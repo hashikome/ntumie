@@ -238,6 +238,23 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
+- Decision (owner, 27 November 2026): every signed-in person has "Your home", and the wordmark
+  takes them there. With a hub, home is the hub band and five tabs (My collections, Shared with
+  me, Saved, Subscriptions, Communities). Without one, the band is replaced by the
+  "Start your first collection" prompt from the own-profile board, followed by Shared with me,
+  Saved, Subscriptions and Communities, opening on Shared with me.
+  Rationale: Drive's model, where your space exists before your first file. The hub still
+  comes only with a first collection, so there are no empty hubs. The profile is public and its
+  Saved is opt-in and published-only, so private lists (unavailable saves, pending requests)
+  stay off it.
+  Date/Author: 2026-11-27 / owner (Claude's recommendation)
+- Decision (owner, 27 November 2026): the hub page keeps its tab row on phones. It scrolls
+  sideways, the current tab stays in view and the hidden end fades; Communities and Partners
+  hide when empty. Chosen over the phone board's single "Published collections" heading.
+  Rationale: each tab has its own address that must work when shared to a phone, joining a
+  community is a main hub action, and the phone board predates the tabs.
+  Date/Author: 2026-11-27 / owner (Claude's recommendation)
+
 - Decision (owner, 27 November 2026): an action a signed-out visitor starts (Subscribe, Save a
   collection, Request to join a community) sends them to sign in, which says what they were
   doing, and brings them back to the same page with the action done and a one-line
