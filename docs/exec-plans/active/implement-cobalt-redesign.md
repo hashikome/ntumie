@@ -238,6 +238,15 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
+- Decision (owner, 27 November 2026): page widths use one frame. The header's content and every
+  wide page (home, hub, collection, Discover) share one centred frame capped at 90rem, so the
+  wordmark sits on the content's left edge; wide pages fill the frame (the home list included);
+  a narrow page's box (sign-in 32rem, settings 66rem) is centred. Below the cap everything fills
+  the window. Chosen over today's shared left edge (collection band misaligned with its sections
+  by about 110px at 2000px, an empty strip beside hub cards, settings and sign-in off the
+  wordmark's edge) and over a full-width header with centred pages (wordmark about 290px from
+  the content at 2000px), after an independent design-audit comparison at 2000, 1440, 1280 and
+  390px; all three are identical on phones. The cap is set in one place by page type.
 - Decision (owner, 27 November 2026): prototype the whole product before M6b, as Pigfarm did:
   one plain-HTML prototype of every screen per persona, hash routes `#<persona>-<screen>[-<id>]`,
   a "Viewing as" bar and an "All screens" map, states as screens, a scripted route crawl, and
