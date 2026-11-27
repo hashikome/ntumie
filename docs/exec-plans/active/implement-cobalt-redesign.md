@@ -238,10 +238,14 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
-- Decision (owner, 27 November 2026): page widths use one frame. The header's content and every
-  wide page (home, hub, collection, Discover) share one centred frame capped at 90rem, so the
-  wordmark sits on the content's left edge; wide pages fill the frame (the home list included);
-  a narrow page's box (sign-in 32rem, settings 66rem) is centred. Below the cap everything fills
+- Decision (owner, 27 November 2026; width and narrow pages settled the same day): page widths
+  use one frame. The header's content and every page share one centred frame of 80rem (1280px)
+  of content, so the wordmark sits on the content's left edge and nothing is pinned to the window
+  edge; wide pages fill the frame (the home list included) and running text keeps a 68ch measure;
+  settings-like pages keep the frame's left edge, while single-task pages (sign-in, Start a
+  collection, the Save a link page) centre their box. 1280 over 1440: on the widest page, the
+  collection reader, 1440 gives 93–100 characters a line and 1152 cramps it; HashiNet chose the
+  same width (its handoff, `ref/hashinet-frame-handoff-2026-11-27.md`). Below the cap everything fills
   the window. Chosen over today's shared left edge (collection band misaligned with its sections
   by about 110px at 2000px, an empty strip beside hub cards, settings and sign-in off the
   wordmark's edge) and over a full-width header with centred pages (wordmark about 290px from
