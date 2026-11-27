@@ -85,7 +85,8 @@ recommendations or social proof.
   fluid display size on brand pages.
 - Pill-shaped buttons, tags, chips and filters; fields and panels use soft
   corners. Grouping comes from surface changes and separators, not shadows.
-- The lowercase wordmark `ntumie.` alone is the logo — no icon.
+- The lowercase wordmark `ntumie.` is the logo; the header shows nothing else. Browser tabs,
+  bookmarks and phone home screens show its `n.` in white on a cobalt square.
 - UX over compactness; copy in short, scannable paragraphs (see the
   [interface system](docs/design-docs/web-interface-system.md) principles).
 
@@ -274,7 +275,8 @@ rolls back with inline feedback if persistence fails.
 | Page heading (`page`) | `2.25rem / 2.5rem`; weight 700, `-0.03em`; phone collection title |
 | Collection title (`collection`) | `2.75rem / 3rem`; weight 700, `-0.035em`; on the cobalt band from 900 px |
 | Brand lead / heading / display | Lead `1.3125rem`; h2 `2.5rem` (`2rem` below 900 px), `-0.035em`; display `clamp(3rem, …, 5.25rem)`, line height `0.95`, `-0.04em` |
-| Wordmark | The text `ntumie.` alone is the logo (no icon): 24 px on phones, 28 px from 640 px, weight 700, tight tracking ([ADR-0063](docs/engineering-decisions/0063-wordmark-and-account-appearance.md)) |
+| Wordmark | The text `ntumie.` is the logo, alone in the header: 24 px on phones, 28 px from 640 px, weight 700, tight tracking ([ADR-0063](docs/engineering-decisions/0063-wordmark-and-account-appearance.md)) |
+| Tab icon | The wordmark's `n.` (Schibsted Grotesk 700, the wordmark's tracking) in `on-primary` on the light `primary` (`#1f3fbf`) square with a 14/64 corner radius, the same in both themes: `icon.svg`, `favicon.ico` (16, 32, 48) and a full-bleed 180 px `apple-icon.png` in `apps/web/src/app` ([ADR-0063](docs/engineering-decisions/0063-wordmark-and-account-appearance.md)) |
 | Spacing | `0.25rem` unit: 4, 8, 12, 16, 20, 24, 32, 40, 48, 56, 64 px; 2 px only for optical nudges |
 | Page gutters | 16 px below 640 px; 32 px above; brand bands 40 px from 900 px |
 | Shell maximum | `80rem` (brand bands and the collection layout); reader column `48rem` |

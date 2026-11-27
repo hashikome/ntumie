@@ -15,7 +15,8 @@ The [experience](web-product-experience.md) owns journeys and copy direction;
   save space.
 - **Copy scans at a glance.** Short paragraphs with clear space between them;
   emphasis is bold text, not extra panels competing with the actions.
-- **The wordmark is the logo.** Lowercase "ntumie." text only; no icon or mark.
+- **The wordmark is the logo.** Lowercase "ntumie." text only in the header; its `n.` on a cobalt square is the
+  tab and home-screen icon.
 
 ## Layout and hierarchy
 
@@ -615,7 +616,7 @@ immutable ID. Private listing authorization remains backend-owned.
 
 One self-hosted typeface (Schibsted Grotesk) keeps the brand consistent across
 platforms; the wordmark stays the plain text
-`ntumie.` with no icon. All routes share one left content edge, one row
+`ntumie.`. All routes share one left content edge, one row
 vocabulary (collections and resources), one button vocabulary and one form
 control style (fields under `main` share border, hover and focus states).
 Accent blue is reserved for primary actions, inline text links, focus and
