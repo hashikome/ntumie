@@ -187,6 +187,11 @@ communities (opt-in), and private-collection allowances (monetization).
     over the phone's own list (prototype `prototypes/save-link-picker/`).
     finish-work moved the destination list into the API
     (`GET /capture/destinations`) and made a section save a single insert.
+- [x] (2026-11-27) Tab icon (`c95130f`): the wordmark's `n.` on a cobalt square, chosen by the
+  owner from four drawn options; ADR-0063 widened.
+- [ ] Whole-product prototype (`prototypes/ntumie/`, git-ignored): every screen for every role,
+  built from the Round 2 boards, with the page-width comparison, a route crawl and design-audit
+  rounds, then the owner's journey review. M6b and M7 wait for its approval.
   - [ ] M6b Edit workspace (`r2-edit.png`).
 - [ ] M7 Audit, browser acceptance, docs and release (push only here).
 
@@ -233,6 +238,14 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
+- Decision (owner, 27 November 2026): prototype the whole product before M6b, as Pigfarm did:
+  one plain-HTML prototype of every screen per persona, hash routes `#<persona>-<screen>[-<id>]`,
+  a "Viewing as" bar and an "All screens" map, states as screens, a scripted route crawl, and
+  design-audit rounds until none finds a P0 or P1. The Edit workspace is settled there, and so is
+  the page-width question (centre each page's measure under a full-width top bar, or keep one
+  shared left edge), compared at 2000, 1440, 1280 and 390 px. Decisions are recorded here the day
+  they are made; design docs change at design lock. Rationale: the Pigfarm prototype surfaced
+  layout and journey problems the per-screen boards did not.
 - Decision (owner, 15 October 2026): a hub's picture is a generated mark
   only: four tiles from a fixed palette, seeded by the hub's immutable ID,
   served by the API at `GET /api/v1/hubs/:hubId/avatar` like person avatars,
