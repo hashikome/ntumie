@@ -238,6 +238,14 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
+- Decision (owner, 27 November 2026): an action a signed-out visitor starts (Subscribe, Save a
+  collection, Request to join a community) sends them to sign in, which says what they were
+  doing, and brings them back to the same page with the action done and a one-line
+  confirmation. A visitor who leaves sign-in without signing in leaves no pending action behind.
+  Rationale: signing in is a detour from the task, not its end; landing on a home page makes
+  them find the page and press the button again. Prototyped in `prototypes/ntumie/hub.js`.
+  Date/Author: 2026-11-27 / owner
+
 - Decision (owner, 27 November 2026; width and narrow pages settled the same day): page widths
   use one frame. The header's content and every page share one centred frame of 80rem (1280px)
   of content, so the wordmark sits on the content's left edge and nothing is pinned to the window
