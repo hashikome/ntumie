@@ -12,7 +12,7 @@ answer in your own words before continuing. Reading the whole file in one go
 is the failure mode this structure exists to prevent. Every file is a
 clickable link.
 
-**Pin:** verified against commit `a5ffa71348cabb3da2e2532bc2e263f1e03a0033`. This is enforced, not honor
+**Pin:** verified against commit `931e74cb112262e1759616f2209f2b24a48679a5`. This is enforced, not honor
 system: `check:guide-pin` (part of `bun run verify`) fails when any file this
 guide links changes after the pinned commit. To clear it, reread the affected
 sessions, fix any drift, and move the pin to the latest commit — in a
@@ -55,7 +55,7 @@ If this checkout already has a development server running, use
 without writing into the active server's build directory.
 
 While it runs, skim what it does in
-[verification.md](../runbooks/verification.md) (boundaries, local documentation links,
+[verification.md](../runbooks/verification.md) (boundaries, local documentation links and the docs index, unused code,
 this guide's freshness pin, typechecks, format/lint, tooling/email tests,
 build, unit tests, isolated database lifecycle checks and e2e).
 
