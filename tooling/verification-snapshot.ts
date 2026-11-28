@@ -4,13 +4,19 @@ import { dirname, join } from "node:path";
 // Overlay the working tree onto a fresh clone of HEAD, including staged and
 // unstaged deletions. Index contents never replace the files being reviewed.
 export async function snapshotWorkingTree(root: string, temporary: string) {
+  // `root` names the repository. Git's own variables (a hook's GIT_DIR, GIT_INDEX_FILE) would
+  // override it, so they are not passed on.
+  const env = withoutGitVariables();
   const listing = Bun.spawnSync(
     ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-    { cwd: root },
+    { cwd: root, env },
   );
   if (listing.exitCode) throw new Error("Cannot enumerate the working tree");
   // The index omits staged deletions, but the clone still contains HEAD's files.
-  const head = Bun.spawnSync(["git", "ls-tree", "-r", "--name-only", "-z", "HEAD"], { cwd: root });
+  const head = Bun.spawnSync(["git", "ls-tree", "-r", "--name-only", "-z", "HEAD"], {
+    cwd: root,
+    env,
+  });
   if (head.exitCode) throw new Error("Cannot enumerate HEAD");
   const files = [
     ...new Set(`${head.stdout.toString()}${listing.stdout.toString()}`.split("\0").filter(Boolean)),
@@ -35,4 +41,8 @@ export async function snapshotWorkingTree(root: string, temporary: string) {
     await mkdir(dirname(target), { recursive: true });
     await cp(source, target);
   }
+}
+
+export function withoutGitVariables() {
+  return Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
 }

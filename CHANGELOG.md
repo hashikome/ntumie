@@ -9,6 +9,10 @@ summary of what changed after completed work has been promoted out of `ref/`.
 
 ## Unreleased
 
+- The pre-push hook runs verification without git's hook variables, and the snapshot and its test
+  never pass them to git. A push from a worktree no longer lets a test's temporary repository act
+  on the real one (it had set `core.bare` and committed a fixture). A test reproduces it.
+- The deployment docs name the server ntumie. runs on, `hashikome`.
 - The release job's migration credential names Postgres by its current host, `infra-postgres`
   (`ntumie_migration_database_url_20261127_v2`); the old one named a host that no longer exists,
   so the next release with a migration would have been refused.

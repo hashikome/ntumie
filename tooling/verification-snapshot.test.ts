@@ -2,19 +2,22 @@ import { expect, it } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { snapshotWorkingTree } from "./verification-snapshot";
+import { withoutGitVariables as env, snapshotWorkingTree } from "./verification-snapshot";
 
-it("snapshots staged deletions and renames alongside current edits without changing the index", async () => {
+// Git hooks export GIT_DIR, GIT_INDEX_FILE and friends; from a worktree GIT_DIR is absolute, so a
+// fixture's git commands would act on the real repository. Fixture git never inherits them.
+
+async function snapshotFixture() {
   const fixture = await mkdtemp(join(tmpdir(), "verification-snapshot-"));
   const source = join(fixture, "source"),
     target = join(fixture, "target");
   function git(...args: string[]) {
-    const result = Bun.spawnSync(["git", "-C", source, ...args]);
+    const result = Bun.spawnSync(["git", "-C", source, ...args], { env: env() });
     if (result.exitCode) throw new Error(result.stderr.toString());
     return result.stdout;
   }
   try {
-    const initialized = Bun.spawnSync(["git", "init", "--quiet", source]);
+    const initialized = Bun.spawnSync(["git", "init", "--quiet", source], { env: env() });
     expect(initialized.exitCode).toBe(0);
     for (const name of [
       "staged-delete",
@@ -39,7 +42,9 @@ it("snapshots staged deletions and renames alongside current edits without chang
       "-m",
       "fixture",
     );
-    const cloned = Bun.spawnSync(["git", "clone", "--shared", "--quiet", source, target]);
+    const cloned = Bun.spawnSync(["git", "clone", "--shared", "--quiet", source, target], {
+      env: env(),
+    });
     expect(cloned.exitCode).toBe(0);
     git("rm", "staged-delete");
     git("mv", "rename-old", "rename-new");
@@ -68,5 +73,34 @@ it("snapshots staged deletions and renames alongside current edits without chang
     expect(await readFile(join(source, ".git/index"))).toEqual(index);
   } finally {
     await rm(fixture, { recursive: true, force: true });
+  }
+}
+
+it(
+  "snapshots staged deletions and renames alongside current edits without changing the index",
+  snapshotFixture,
+);
+
+it("leaves the repository a hook names in GIT_DIR untouched", async () => {
+  // Run the fixture as a pre-push hook from a worktree would: in a process whose environment
+  // names another repository in GIT_DIR. That repository must gain no commit and stay non-bare.
+  const decoy = await mkdtemp(join(tmpdir(), "verification-snapshot-decoy-"));
+  try {
+    expect(Bun.spawnSync(["git", "init", "--quiet", decoy], { env: env() }).exitCode).toBe(0);
+    const run = Bun.spawnSync(
+      ["bun", "test", import.meta.path, "--test-name-pattern", "snapshots staged deletions"],
+      {
+        env: { ...env(), GIT_DIR: join(decoy, ".git"), GIT_INDEX_FILE: join(decoy, ".git/index") },
+      },
+    );
+    expect(run.exitCode).toBe(0);
+    const inDecoy = (...args: string[]) =>
+      Bun.spawnSync(["git", "-C", decoy, ...args], { env: env() })
+        .stdout.toString()
+        .trim();
+    expect(inDecoy("rev-list", "--all")).toBe("");
+    expect(inDecoy("config", "--bool", "core.bare")).toBe("false");
+  } finally {
+    await rm(decoy, { recursive: true, force: true });
   }
 });

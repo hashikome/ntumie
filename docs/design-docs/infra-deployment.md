@@ -1,7 +1,7 @@
 # Infrastructure and deployment (Hashikome)
 
-ntumie. runs on Hashikome's shared server, `hs`, under Docker Swarm. GitHub builds and records each
-release; infra's deploy agent on `hs` pulls and applies it. The [release runbook](../runbooks/release.md)
+ntumie. runs on Hashikome's server, `hashikome`, under Docker Swarm. GitHub builds and records each
+release; infra's deploy agent on `hashikome` pulls and applies it. The [release runbook](../runbooks/release.md)
 owns the commands, inputs, migration ordering and checks; this document owns the boundaries.
 
 ## Who owns what
@@ -41,7 +41,7 @@ only permanent environments: there are no pull requests, previews or staging ser
 
 ```txt
 GitHub Actions: verify, build, push SHA-tagged images to GHCR, record the release
-hs (Docker Swarm)
+hashikome (Docker Swarm)
   infra-traefik, on hashikome-edge   -> ntumie_ntumie-web, ntumie_ntumie-api
   ntumie_ntumie-worker               (email and link metadata)
   infra stack, on hashikome-network  -> infra-postgres (one database per product)

@@ -1,6 +1,6 @@
 # Releases
 
-A push to `main` is a release. GitHub verifies it and records it; the deploy agent on `hs`
+A push to `main` is a release. GitHub verifies it and records it; the deploy agent on `hashikome`
 (infra's [retire-Dokploy plan](https://github.com/hashikome/infra/blob/main/docs/exec-plans/active/retire-dokploy-pull-based-deploys.md))
 pulls the latest release, migrates, then applies it. Nothing in this repository can deploy, and
 there is no Dokploy path.
