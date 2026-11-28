@@ -238,6 +238,16 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
+- Decision (owner, 28 November 2026): "Confirm it's you" is the shared code screens, purpose
+  `confirm`, not a form inside the page. Security changes in Settings, deactivating or deleting an
+  account, and every Manage command go to it; it names what is being confirmed, sends nothing
+  until Send code (a passkey can answer instead), adds the authenticator step for protected
+  accounts, then runs the kept action once and returns to where it started with the result. A
+  confirmation lasts ten minutes.
+  Rationale: PRODUCT.md 6.11 and email-verification.md already make every code-sending situation
+  one flow with a purpose; three inline variants had drifted apart (labels, order, no Resend).
+  Date/Author: 2026-11-28 / owner
+
 - Decision (owner, 27 November 2026): every signed-in person has "Your home", and the wordmark
   takes them there. With a hub, home is the hub band and five tabs (My collections, Shared with
   me, Saved, Subscriptions, Communities). Without one, the band is replaced by the
