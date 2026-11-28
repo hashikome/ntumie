@@ -238,6 +238,24 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
+- Decision (owner, 28 November 2026): the prototype's open questions, settled as recommended.
+  Toast: dark, at the bottom at every width. One code-screen voice: "Send a new code" and "Confirm
+  it's you". Contributors get a role line in the reader ("You contribute to this collection"). "Can
+  view" is hidden on published collections. Transfer ownership is on phones too. Sign-up with an
+  existing account's email says so, then signs in. A first hub is named "<Name>'s collections",
+  editable. Maintainers don't save what they maintain. A partner credit sits above the title,
+  naming both hubs. Cancelling an invitation needs no Undo. Share rows keep the order people were
+  added. A hold notice and its release collapse into one notification. A suspended person sees one
+  page after sign-in (suspended, the reason category, Support). The audit log links Who as it
+  links Target. Support, Notifications and hub search sit left in the frame; single-task pages are
+  centred. Settings › On this device applies the same-tab choice at once, like Appearance
+  (web-interface-system.md to follow). Actions confirm in a toast; field saves beside the field.
+  The collection band's actions and per-item disclosure are left to the redesign below.
+  Next: three redesign directions for the core screens (reader, Your home, capture, editing):
+  A "Document", B "Workbench", C "Path", built side by side in prototypes/ntumie-redesign/ for the
+  owner to choose.
+  Date/Author: 2026-11-28 / owner (Claude's recommendations)
+
 - Decision (owner, 28 November 2026): the header follows sign-in state, not the page. Signed out,
   every page uses the cobalt band header the boards draw; signed in, every page uses the white
   header, including the code screens of Confirm it's you and Start. Rule: one theme throughout,
