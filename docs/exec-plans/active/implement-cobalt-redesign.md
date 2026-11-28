@@ -238,6 +238,15 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
+- Decision (owner, 28 November 2026): three gaps the boards leave open, settled as recommended.
+  On phones, where the hub sidebar is hidden, the collection band carries a search button that
+  opens Search this hub as a full-height sheet. Segmented choices (Settings › Appearance, the
+  discussion filter) use the r2-states choice chip: a soft fill with link-blue text, not a filled
+  primary pill. The "Not saved." block keeps a Save without a preview button beside its words.
+  Rationale: search must reach phones; one control, one look; the button is the action the
+  message already names, one step shorter.
+  Date/Author: 2026-11-28 / owner (Claude's recommendation)
+
 - Decision (owner, 28 November 2026): "Confirm it's you" is the shared code screens, purpose
   `confirm`, not a form inside the page. Security changes in Settings, deactivating or deleting an
   account, and every Manage command go to it; it names what is being confirmed, sends nothing
