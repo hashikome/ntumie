@@ -238,6 +238,17 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
+- Decision (owner, 28 November 2026): the header follows sign-in state, not the page. Signed out,
+  every page uses the cobalt band header the boards draw; signed in, every page uses the white
+  header, including the code screens of Confirm it's you and Start. Rule: one theme throughout,
+  changing only when the change communicates a state. Owners are notified, always on, when a
+  collection of theirs is put on hold and when it is released. The owner's hub page is the visitor
+  preview, whose visitor actions explain themselves instead of acting; removing a partner hub offers
+  Undo.
+  Rationale: the band mid-flow read as a different place; an owner who isn't told about a hold
+  can't correct what it is about.
+  Date/Author: 2026-11-28 / owner (Claude's recommendation)
+
 - Decision (owner, 28 November 2026): three gaps the boards leave open, settled as recommended.
   On phones, where the hub sidebar is hidden, the collection band carries a search button that
   opens Search this hub as a full-height sheet. Segmented choices (Settings › Appearance, the
