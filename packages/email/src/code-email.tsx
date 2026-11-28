@@ -51,7 +51,7 @@ export function assertValidBaseInput(input: CodeEmailBaseInput): string[] {
   return errors;
 }
 
-export function expiryPhrase(expiresInMinutes: number): string {
+function expiryPhrase(expiresInMinutes: number): string {
   return expiresInMinutes === 1 ? "1 minute" : `${expiresInMinutes} minutes`;
 }
 
@@ -158,7 +158,7 @@ export function supportLine(supportUrl: string): string {
 
 // Why this came, what to do about it, then the name. Links stay plain so the
 // mail app colours them for its theme.
-export function EmailFooter({
+function EmailFooter({
   recipient,
   reason,
   supportUrl,
@@ -190,7 +190,7 @@ export interface CodeEmailCopy {
   note?: string;
 }
 
-export function CodeEmail({ input, copy }: { input: CodeEmailBaseInput; copy: CodeEmailCopy }) {
+function CodeEmail({ input, copy }: { input: CodeEmailBaseInput; copy: CodeEmailCopy }) {
   return (
     <EmailLayout
       lang={input.locale}

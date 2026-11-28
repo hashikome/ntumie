@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "../../generated/prisma/client";
 import { HANDLE_RE, RESERVED_HANDLES } from "../hubs/handle";
-export const reservedUsernames = new Set([
+
+const reservedUsernames = new Set([
   ...RESERVED_HANDLES,
   "home",
   "settings",

@@ -34,7 +34,7 @@ export interface SecurityContext {
 }
 const denied = () =>
   new APIError("UNAUTHORIZED", { message: "Authentication could not be completed" });
-export const factorCookieName = (baseURL: string) =>
+const factorCookieName = (baseURL: string) =>
   `${baseURL.startsWith("https:") ? "__Secure-" : ""}better-auth.two_factor`;
 
 export function securityPlugins(

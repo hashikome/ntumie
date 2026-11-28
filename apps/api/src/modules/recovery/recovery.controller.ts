@@ -36,7 +36,7 @@ class RecoveryDto {
 // drafts. The browser never receives the proof, and only holds a token whose
 // hash keys the row; encryption and validation remain in the web adapter.
 @Controller("api/v1/action-recovery")
-export class RecoveryController {
+class RecoveryController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Post()

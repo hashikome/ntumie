@@ -161,7 +161,7 @@ export function invitationsRows(items: ServiceInvitationView[]): ManageRow[] {
   });
 }
 
-export const collectionActionLabels: Record<ManagedCollectionAction, string> = {
+const collectionActionLabels: Record<ManagedCollectionAction, string> = {
   open: "View",
   edit: "Edit",
   add_link: "Add a link",

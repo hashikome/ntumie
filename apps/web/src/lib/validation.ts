@@ -2,7 +2,7 @@ import { collectionAddress, isPublicLinkHost, maxTagLength, maxTags } from "@ntu
 
 // Browser-safe input checks shared by forms, form routes and client components.
 
-export const uuidPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const uuidPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 export const isUuid = (value: unknown): value is string =>
   typeof value === "string" && uuidPattern.test(value);
 
@@ -41,7 +41,7 @@ export function captureUrl(value: unknown): string | null {
 
 // "design, Reading list" → ["design", "Reading list"]. The API normalises and
 // validates them; callers that must not send invalid tags use `parseTags`.
-export const splitTags = (value: string | null | undefined) =>
+const splitTags = (value: string | null | undefined) =>
   (value ?? "")
     .split(",")
     .map((tag) => tag.trim())

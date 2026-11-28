@@ -8,7 +8,7 @@ const plural = (count: number, one: string) => `${count} ${count === 1 ? one : `
 
 // "4 sections · 8 resources · 24 saves", leaving out what a listing did not count
 // and saves while there are none.
-export function CollectionCounts({ item }: { item: Collection }) {
+function CollectionCounts({ item }: { item: Collection }) {
   const parts = [
     // Like the reader, a count of none is left out.
     Boolean(item.sectionCount) && plural(item.sectionCount ?? 0, "section"),

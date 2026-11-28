@@ -18,13 +18,7 @@ import { Retry } from "./feedback";
 import { NativeForm } from "./native-form";
 import { OperatorTableRegion } from "./operator-table-region";
 
-export function ImportRevision({
-  draft,
-  status,
-}: {
-  draft: ImportDraftView;
-  status?: ImportRowStatus;
-}) {
+function ImportRevision({ draft, status }: { draft: ImportDraftView; status?: ImportRowStatus }) {
   return (
     <>
       <input type="hidden" name="id" value={draft.id} />

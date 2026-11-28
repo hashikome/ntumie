@@ -23,7 +23,7 @@ export interface PendingAction {
 
 const key = (secret: string) =>
   createHash("sha256").update(`web-pending-action:${secret}`).digest();
-export const pendingCookieLimit = 3800;
+const pendingCookieLimit = 3800;
 export interface ActionStorage {
   put(token: string, payload: string): Promise<unknown>;
   get(token: string): Promise<string | null>;

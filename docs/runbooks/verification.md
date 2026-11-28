@@ -21,14 +21,20 @@ queue and secret masking rules. It removes its temporary checkout afterward.
 Do not build into an active development server's `.next` or remove its lock.
 The wrapper also accepts `test:dev` and passes remaining arguments to the runner.
 
-It runs client/telemetry boundary checks, local documentation links, the
-guide-pin check, shared typechecks, Biome format/lint, tooling/email tests,
+It runs client/telemetry boundary checks, local documentation links, unused
+code, the guide-pin check, shared typechecks, Biome format/lint, tooling/email tests,
 then API generation/build, typecheck, source unit tests and real-service e2e,
 plus web boundary checks, HTTP tests, production compilation and typechecking.
 Test discovery names source files explicitly and excludes generated/compiled
 copies. `check:docs` checks local inline/reference links and heading anchors
-in current Markdown documents; completed plans are historical snapshots and
-are excluded. External links are not fetched.
+in current Markdown documents, and that every doc under `docs/` is listed by
+`docs/README.md` or the README of its folder; completed plans are historical
+snapshots and are excluded. External links are not fetched. `check:unused` runs
+knip across the workspace for unused files, exports, types and dependencies.
+`knip.json` declares the entry points knip can't see on its own (CLIs, workers,
+test fixtures spawned by path, browser tests, the typecheck-only contract file)
+and `tailwindcss`, which only CSS imports; add a new entry point there rather
+than exporting something to quiet it.
 
 The e2e stage first runs `tooling/verify-test-isolation.ts`: a sentinel database
 is created before four concurrent child processes prove distinct databases,

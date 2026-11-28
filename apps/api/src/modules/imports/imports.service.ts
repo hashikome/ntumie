@@ -26,7 +26,7 @@ import { IMPORT_BYTES, IMPORT_ROWS, importAddress, parseImport } from "./import-
 import { destination, importState, type LoadedDraft } from "./import-state";
 
 const expiry = () => new Date(Date.now() + 30 * 86400_000);
-export const IMPORT_COMMIT_BATCH = 100;
+const IMPORT_COMMIT_BATCH = 100;
 export const IMPORT_LOOKUPS_PER_DAY = IMPORT_ROWS * 3;
 @Injectable()
 export class ImportsService {

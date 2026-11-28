@@ -7,8 +7,13 @@ Substantial work is recorded in versioned ExecPlans (format: `PLANS.md`).
 - `completed/` — finished plans and foundation adoption evidence, kept as
   historical records after their decisions
   are represented in docs, tests, tooling, and `CHANGELOG.md`.
-- `TEMPLATE.md` — starting point for new plans.
-- `tech-debt-tracker.md` — accepted compromises with revisit conditions.
+- [TEMPLATE.md](TEMPLATE.md) — starting point for new plans.
+- [tech-debt-tracker.md](tech-debt-tracker.md) — accepted compromises with revisit conditions.
+
+Active plans:
+
+- [implement-cobalt-redesign.md](active/implement-cobalt-redesign.md) — the cobalt redesign.
+- [evaluate-curation-and-paid-services.md](active/evaluate-curation-and-paid-services.md) — document curation and paid services.
 
 Current and next work is summarized in `PRODUCT.md` §11. `PLANS.md` § Shared Hashikome workspace maps these records to the
 shared workspace's plan and task conventions.

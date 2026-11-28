@@ -57,6 +57,43 @@ export function checkMarkdownLinks(root: string, files: string[]): string[] {
   }
   return failures;
 }
+// Every doc under docs/ is listed by an index: a link from the README.md in its own folder or a
+// parent folder up to docs/. Indexes themselves are listed by the index above them.
+export function checkDocsIndexed(root: string, files: string[]): string[] {
+  const linksIn = new Map<string, Set<string>>();
+  const linked = (index: string) => {
+    if (!linksIn.has(index)) {
+      const set = new Set<string>();
+      if (existsSync(resolve(root, index))) {
+        const content = prose(readFileSync(resolve(root, index), "utf8"));
+        for (const m of [
+          ...content.matchAll(/!?\[[^\]]*\]\(\s*(<[^>]+>|[^\s)]+)(?:\s+"[^"]*")?\s*\)/g),
+          ...content.matchAll(/^ {0,3}\[[^\]]+\]:\s*(<[^>]+>|\S+)/gm),
+        ]) {
+          const href = m[1].replace(/^<|>$/g, "").split("#")[0];
+          if (href && !/^[a-z][\w+.-]*:/i.test(href))
+            set.add(relative(root, resolve(root, dirname(index), decodeURIComponent(href))));
+        }
+      }
+      linksIn.set(index, set);
+    }
+    return linksIn.get(index) as Set<string>;
+  };
+  const failures: string[] = [];
+  for (const file of files) {
+    if (!file.startsWith("docs/") || file === "docs/README.md") continue;
+    let dir = file.endsWith("/README.md") ? dirname(dirname(file)) : dirname(file);
+    let found = false;
+    while (!found) {
+      found = linked(`${dir}/README.md`).has(file);
+      if (dir === "docs" || !dir.startsWith("docs")) break;
+      dir = dirname(dir);
+    }
+    if (!found)
+      failures.push(`${file}: not listed by docs/README.md or the README.md of its folder`);
+  }
+  return failures;
+}
 if (import.meta.main) {
   const listed = Bun.spawnSync([
     "git",
@@ -71,12 +108,15 @@ if (import.meta.main) {
     (path) =>
       path.endsWith(".md") && existsSync(path) && !path.startsWith("docs/exec-plans/completed/"),
   );
-  const failures = checkMarkdownLinks(process.cwd(), files);
+  const failures = [
+    ...checkMarkdownLinks(process.cwd(), files),
+    ...checkDocsIndexed(process.cwd(), files),
+  ];
   if (failures.length) {
     console.error(failures.join("\n"));
     process.exit(1);
   }
   console.log(
-    `Local links and heading anchors resolve in ${files.length} current Markdown documents (historical completed plans excluded).`,
+    `Local links and heading anchors resolve in ${files.length} current Markdown documents, and every doc under docs/ is indexed (historical completed plans excluded).`,
   );
 }

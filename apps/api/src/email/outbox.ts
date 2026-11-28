@@ -18,7 +18,7 @@ export function emailKey(secret: string, purpose: string, value: string) {
 function encryptionKey(secret: string) {
   return createHmac("sha256", secret).update("email-outbox-encryption:v1").digest();
 }
-export function seal(payload: DeliveryPayload, secret: string): string {
+function seal(payload: DeliveryPayload, secret: string): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", encryptionKey(secret), iv);
   const bytes = Buffer.concat([cipher.update(JSON.stringify(payload)), cipher.final()]);

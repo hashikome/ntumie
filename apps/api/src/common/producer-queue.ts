@@ -13,7 +13,7 @@ export class ProducerQueue extends Queue {
 // How long Redis may stay unreachable before the worker gives up. A sustained
 // outage ends the process (exit 1) instead of reconnecting forever; the stack's
 // capped restart policy decides whether to try again.
-export function redisOutageLimitMs(env: NodeJS.ProcessEnv = process.env) {
+function redisOutageLimitMs(env: NodeJS.ProcessEnv = process.env) {
   const configured = Number(env.REDIS_OUTAGE_LIMIT_MS);
   return Number.isInteger(configured) && configured > 0 ? configured : 300_000;
 }

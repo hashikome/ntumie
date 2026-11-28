@@ -16,13 +16,13 @@ const browserWrappers = new Set([
 
 export const IMPORT_BYTES = 10 * 1024 * 1024;
 export const IMPORT_ROWS = 5000;
-export interface ParsedFolder {
+interface ParsedFolder {
   parent: number | null;
   name: string;
   path: string;
   mode?: "collection" | "section";
 }
-export interface ParsedRow {
+interface ParsedRow {
   folder: number;
   address: string;
   tags: string[];

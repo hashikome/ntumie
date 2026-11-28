@@ -4,7 +4,7 @@ import type { Prisma } from "../../generated/prisma/client";
 
 // Free accounts keep a limited number of owner-only private collections
 // (ADR-0028, PRODUCT.md §6.13). Paid allowances replace this number later.
-export function privateCollectionLimit() {
+function privateCollectionLimit() {
   const configured = Number(process.env.FREE_PRIVATE_COLLECTIONS);
   return Number.isInteger(configured) && configured >= 0 ? configured : 3;
 }

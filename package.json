@@ -26,7 +26,7 @@
     "check:boundaries": "bun tooling/check-client-boundaries.ts",
     "check:guide-pin": "bun tooling/check-guide-pin.ts",
     "verify:isolated": "bun tooling/verify-isolated.ts",
-    "verify": "bun run check:boundaries && bun run check:telemetry && bun run check:docs && bun run check:guide-pin && bun run types:typecheck && bun run email:typecheck && bun run format:check && bun run lint && bun run tooling:test && bun run email:test && bun run --filter @ntumie/api verify && bun run check:web && bun run web:test && bun run web:build && bun run web:typecheck",
+    "verify": "bun run check:boundaries && bun run check:telemetry && bun run check:docs && bun run check:unused && bun run check:guide-pin && bun run types:typecheck && bun run email:typecheck && bun run format:check && bun run lint && bun run tooling:test && bun run email:test && bun run --filter @ntumie/api verify && bun run check:web && bun run web:test && bun run web:build && bun run web:typecheck",
     "check": "biome check --write package.json biome.json apps packages tooling",
     "format": "biome format --write package.json biome.json apps packages tooling",
     "format:check": "biome format package.json biome.json apps packages tooling",
@@ -34,6 +34,7 @@
     "check:telemetry": "bun tooling/check-telemetry.ts",
     "verify:release-image": "bun tooling/verify-release-image.ts",
     "check:docs": "bun tooling/check-docs.ts",
+    "check:unused": "knip --no-progress",
     "tooling:test": "bun test ./tooling/check-docs.test.ts ./tooling/dev-config.test.ts ./tooling/release-config.test.ts ./tooling/verification-env.test.ts ./tooling/verification-snapshot.test.ts ./tooling/deployment-contract.test.ts",
     "web:dev": "bun run infra:up && bun run --filter @ntumie/web dev",
     "web:build": "bun run --filter @ntumie/web build",
@@ -47,7 +48,8 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.16",
-    "@playwright/test": "1.63.0"
+    "@playwright/test": "1.63.0",
+    "knip": "6.46.1"
   },
   "trustedDependencies": [
     "@prisma/engines",

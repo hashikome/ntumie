@@ -17,7 +17,6 @@
     "react": "^19.0.0"
   },
   "devDependencies": {
-    "@ntumie/config": "workspace:*",
     "@types/bun": "^1.4.4",
     "@types/react": "^19.0.0",
     "typescript": "^6.0.3"

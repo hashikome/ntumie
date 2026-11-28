@@ -9,6 +9,10 @@ summary of what changed after completed work has been promoted out of `ref/`.
 
 ## Unreleased
 
+- Verification checks unused code (`check:unused`, knip across the workspace) and that every doc
+  under `docs/` is listed by an index (`check:docs`). The tree passes: an unused web hook is
+  gone, two unused `@ntumie/config` dev dependencies are dropped, and 32 names used only inside
+  their own file are no longer exported. The runbooks and active plans are indexed.
 - The pre-push hook runs verification without git's hook variables, and the snapshot and its test
   never pass them to git. A push from a worktree no longer lets a test's temporary repository act
   on the real one (it had set `core.bare` and committed a fixture). A test reproduces it.

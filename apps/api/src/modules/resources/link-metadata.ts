@@ -13,7 +13,7 @@ export interface LinkMeta {
 const empty: LinkMeta = { title: null, description: null, siteName: null };
 
 /** Ready metadata is looked up again when read after this long. */
-export const METADATA_REFRESH_MS = 30 * 86400_000;
+const METADATA_REFRESH_MS = 30 * 86400_000;
 /** A failed lookup becomes due again this long after giving up. */
 export const FAILED_RETRY_MS = 86400_000;
 

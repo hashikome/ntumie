@@ -16,7 +16,7 @@ export const EDGE_BYPASS_COOKIES = ["better-auth", "appearance", "resource_same_
 
 // Top-level static paths; any other username-shaped segment is a person profile.
 // A unit test keeps this in step with apps/web/src/app.
-export const RESERVED_TOP_LEVEL = new Set([
+const RESERVED_TOP_LEVEL = new Set([
   "about",
   "account",
   "api",

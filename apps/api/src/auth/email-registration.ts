@@ -4,7 +4,7 @@ import { emailKey } from "../email/outbox";
 import type { Prisma, PrismaClient } from "../generated/prisma/client";
 
 type Store = PrismaClient | Prisma.TransactionClient;
-export const registrationCookieName = (baseURL: string) =>
+const registrationCookieName = (baseURL: string) =>
   `${baseURL.startsWith("https:") ? "__Secure-" : ""}better-auth.email_registration`;
 export function registrationToken(headers: Headers, baseURL: string) {
   return (headers.get("cookie") ?? "")

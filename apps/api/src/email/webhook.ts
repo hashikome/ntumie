@@ -11,7 +11,7 @@ const outcomes: Record<string, number> = {
   suppressed: 6,
   complained: 7,
 };
-export function verifyWebhook(
+function verifyWebhook(
   body: string,
   id: string,
   timestamp: string,

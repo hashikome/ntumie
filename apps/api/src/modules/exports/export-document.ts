@@ -5,7 +5,7 @@ export interface ExportLink {
 }
 
 // An explicitly expanded, independently authorized collection reference.
-export interface ExportSection {
+interface ExportSection {
   kind: "section";
   title: string;
   description?: string;

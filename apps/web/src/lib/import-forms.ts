@@ -23,7 +23,7 @@ function notice(status: number = 0) {
             ? "forbidden"
             : "unavailable";
 }
-export async function importRequest<T>(
+async function importRequest<T>(
   request: Request,
   path: ApiPath,
   body: unknown,

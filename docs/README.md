@@ -14,8 +14,18 @@ walk the [onboarding guide](guides/developer-onboarding-walkthrough.md) first.
 | [design-docs/](design-docs/README.md) | Focused current designs: domain, web, platform and delivery |
 | [engineering-decisions/](engineering-decisions/README.md) | Settled foundations and their rationale; current decisions only |
 | [exec-plans/](exec-plans/README.md) | Active ExecPlans, completed plans and the tech-debt tracker |
-| [runbooks/](runbooks/) | Local development, verification, migrations, release, operations |
+| [runbooks](#runbooks) | Local development, verification, migrations, release, operations |
 | [guides/](guides/) | The onboarding walkthrough, pinned to a reviewed commit |
+
+## Runbooks
+
+- [local-development.md](runbooks/local-development.md) — setup and everyday commands.
+- [verification.md](runbooks/verification.md) — the verification gate.
+- [migrations.md](runbooks/migrations.md) — Prisma migration discipline.
+- [release.md](runbooks/release.md) — what a push to `main` does, rollback and checks after a release.
+- [edge-cache.md](runbooks/edge-cache.md) — the edge cache for signed-out public pages.
+- [service-operations.md](runbooks/service-operations.md) — operating the service.
+- [reference-context.md](runbooks/reference-context.md) — the disposable `ref/` folder.
 
 ## Top-level policies
 

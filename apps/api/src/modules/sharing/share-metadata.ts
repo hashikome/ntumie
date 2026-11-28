@@ -7,7 +7,7 @@ import {
 } from "@ntumie/types";
 import { isISO8601 } from "class-validator";
 
-export function ignored(warnings: ApiWarning[], field: string, message: string) {
+function ignored(warnings: ApiWarning[], field: string, message: string) {
   warnings.push({ code: "optional_field_ignored", field, message });
 }
 

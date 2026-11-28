@@ -3,7 +3,7 @@ import { emailKey } from "../email/outbox";
 import type { Prisma } from "../generated/prisma/client";
 import { accountActionContext } from "./account-lifecycle";
 
-export const recoveryCookieName = (baseURL: string) =>
+const recoveryCookieName = (baseURL: string) =>
   `${baseURL.startsWith("https:") ? "__Secure-" : ""}better-auth.account_recovery`;
 export const recoveryCookie = (baseURL: string, token = "") =>
   `${recoveryCookieName(baseURL)}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? 600 : 0}${baseURL.startsWith("https:") ? "; Secure" : ""}`;

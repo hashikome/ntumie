@@ -36,7 +36,7 @@ export function registerRouteTemplate(route: string): string {
   routes.add(route);
   return route;
 }
-export function safeRoute(value: unknown): string {
+function safeRoute(value: unknown): string {
   return typeof value === "string" && routes.has(value) ? value : "<unmatched>";
 }
 export function safeMethod(value: unknown): string {

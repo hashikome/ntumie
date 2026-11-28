@@ -1,0 +1,26 @@
+{
+  "$schema": "https://unpkg.com/knip@6.46.1/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": ["tooling/*.ts", "tooling/fixtures/*.ts"],
+      "project": ["tooling/**/*.ts"]
+    },
+    "apps/api": {
+      "entry": [
+        "src/operations/migrate-release.ts",
+        "test/**/*.spec.ts",
+        "test/browser/*.browser.ts",
+        "test/fixtures/*.ts",
+        "test/request-contracts.typecheck.ts"
+      ],
+      "project": ["src/**/*.ts", "test/**/*.ts", "prisma/**/*.ts"]
+    },
+    "apps/web": {
+      "project": ["src/**/*.{ts,tsx}", "server/**/*.ts"],
+      "ignoreDependencies": ["tailwindcss"]
+    },
+    "packages/*": {
+      "project": ["src/**/*.{ts,tsx}"]
+    }
+  }
+}

@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import {
   applyEdgeCachePolicy,
+  EDGE_BYPASS_COOKIES,
   edgeCacheable,
   PUBLIC_EDGE_POLICY,
   publicPagePath,
@@ -74,6 +75,10 @@ describe("edge cache eligibility", () => {
       "__cf_bm=a; anything=b",
     ])
       expect(edgeCacheable("GET", "/", { cookie })).toBe(false);
+    // The Cloudflare bypass rule lists these cookies (docs/runbooks/edge-cache.md); each must
+    // keep the origin from marking a page public, so the list and the code stay in step.
+    for (const name of EDGE_BYPASS_COOKIES)
+      expect(edgeCacheable("GET", "/", { cookie: `${name}=1` })).toBe(false);
   });
 });
 
