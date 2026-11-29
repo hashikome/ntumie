@@ -160,7 +160,9 @@ data without the owner's explicit go at the time.
   decision there.
 - Design new screens and flows as plain HTML in `prototypes/`, testing each view
   in browser DevTools as you go, and implement only what the owner approved (see
-  `prototypes/README.md`). Publish artifacts only when explicitly asked.
+  `prototypes/README.md`). Prototype work (create, variations, live review,
+  amendments, checks, the gate) goes through the prototype skill. Publish
+  artifacts only when explicitly asked.
 - From prototype to product: a journey and role review is the approval gate;
   the build ships in vertical slices on local branches (never pushed, no pull
   requests), each merged with `git merge --ff-only` and accepted live before
