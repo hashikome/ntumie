@@ -342,7 +342,7 @@ Read:
    settings arrive as environment variables and sensitive ones as Docker secrets
    (`_FILE` inputs); the application starts from those two alone. Local development and production are the only
    environments. [Engineering decisions](../engineering-decisions/README.md)
-   owns settled rationale; [PRODUCT.md §11](../../PRODUCT.md#11-delivery)
+   owns settled rationale; [PRODUCT.md §5](../../PRODUCT.md#5-delivery)
    owns delivery status and order.
 
 Install the browser for local acceptance with `bunx playwright install chromium`.

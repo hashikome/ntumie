@@ -9,6 +9,12 @@ summary of what changed after completed work has been promoted out of `ref/`.
 
 ## Unreleased
 
+- PRODUCT.md and DESIGN.md follow the workspace standard. PRODUCT.md opens with the product context
+  design tools read (Impeccable's product schema), then the requirements renumbered 1 to 5: Scope
+  (the modules, so §6.13 is now §1.13, with the acceptance criteria), Data (hubs, ownership and
+  access), Non-functional requirements, Out of scope and Delivery (§11 is now §5). DESIGN.md is in
+  Google's DESIGN.md format, with the light theme's tokens as YAML front matter and the eight
+  sections; nothing was dropped, and links to the renumbered sections are repaired.
 - Verification checks unused code (`check:unused`, knip across the workspace) and that every doc
   under `docs/` is listed by an index (`check:docs`). The tree passes: an unused web hook is
   gone, two unused `@ntumie/config` dev dependencies are dropped, and 32 names used only inside

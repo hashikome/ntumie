@@ -14,7 +14,7 @@ clients), forgotten on restart, and fetched twice (preview, then save).
 Afterwards: saving writes a pending lookup in the same transaction; the worker
 resolves it within seconds and retries failures with backoff; reads join the
 stored metadata; previews reuse it. This is the foundation for bulk import
-(PRODUCT.md §6.2) and preview cards (§6.4), and the first step of the
+(PRODUCT.md §1.2) and preview cards (§1.4), and the first step of the
 internals pass (`final-pass-internals.md` M1).
 
 Observe it: save a link with the worker running; within a few seconds the
@@ -75,7 +75,7 @@ it: the title still arrives.
   person typed or an import file carried. Rationale: the row is shared by every
   saver of that address. Date/Author: 2026-10-08 / Claude (security review)
 - Decision: text only — title (≤255), description (≤500), site name (≤120); no
-  images or icons. Rationale: PRODUCT.md §6.4 privacy rule. Date/Author: 2026-10-08 / Paul
+  images or icons. Rationale: PRODUCT.md §1.4 privacy rule. Date/Author: 2026-10-08 / Paul
 - Decision: link items no longer store a title; the wire field `titleOverride`
   becomes `title` (heading text, a link's resolved title, or null). Rationale:
   an item's title is no longer an override, and pre-deployment renames are

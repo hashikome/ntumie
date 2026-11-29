@@ -26,7 +26,7 @@ Sentry. This foundation does not constitute a domain-wide event strategy.
 ## Decision
 
 Give audit logging and wide event logging separate later milestones in
-[PRODUCT.md §11](../../PRODUCT.md#11-delivery). Finish the fundamental product
+[PRODUCT.md §5](../../PRODUCT.md#5-delivery). Finish the fundamental product
 and service operations first, so their real workflows inform both strategies.
 Do not resume the audit redesign or add broad domain telemetry as incidental
 work in the intervening milestones.

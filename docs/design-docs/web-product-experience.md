@@ -3,7 +3,7 @@
 Status: public reading, passwordless sign-in, account settings, Save a link,
 collection details editing, discussion, attribution/History and service
 operations are implemented. Planned journeys are listed below;
-[PRODUCT.md](../../PRODUCT.md#11-delivery) owns delivery status and order.
+[PRODUCT.md](../../PRODUCT.md#5-delivery) owns delivery status and order.
 The [interface system](web-interface-system.md) owns components and interaction;
 [DESIGN.md](../../DESIGN.md) owns visual tokens.
 

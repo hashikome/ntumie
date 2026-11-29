@@ -8,7 +8,7 @@ baseline. Grafana/Loki/Alloy below is deferred direction, not a launch gate; see
 
 The API telemetry foundation below is implemented. A comprehensive wide event
 logging strategy is a separate deferred milestone, after most system operations
-are built ([PRODUCT.md §11](../../PRODUCT.md#11-delivery),
+are built ([PRODUCT.md §5](../../PRODUCT.md#5-delivery),
 [ADR-0020](../engineering-decisions/0020-logging-after-core-operations.md)).
 Future domain context, pseudonymous references and audit correlation described
 here are direction, not instructions to implement them during current feature
@@ -175,7 +175,7 @@ affected hub, collection, and user identifiers in the internal audit record.
 Sensitive audit records live in PostgreSQL with implemented scope-aware access,
 retention rules and audited reads; see [attribution and activity](attribution-and-activity.md)
 and [service operations](service-operations.md). The broader strategy and
-presentation redesign remain deferred in `PRODUCT.md` §11. Existing evidence
+presentation redesign remain deferred in `PRODUCT.md` §5. Existing evidence
 records who acted, the entity, timestamp and bounded effects/reasons where captured.
 
 When external telemetry needs to correlate with an internal audit record, emit an

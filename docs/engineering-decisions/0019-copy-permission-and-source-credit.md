@@ -32,5 +32,5 @@ expose unreadable source metadata or silently strip attribution.
 
 ## Links
 
-- [Product](../../PRODUCT.md#64-link-previews-and-notes)
+- [Product](../../PRODUCT.md#14-link-previews-and-notes)
 - [Collections and resources](../design-docs/collections-and-resources.md)

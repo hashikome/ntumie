@@ -2,7 +2,7 @@
 
 **Status:** accepted; the collection-role rename to `viewer` / `contributor`
 is recorded in [ADR-0017](0017-hubs-are-entities-with-members.md) and
-[PRODUCT.md](../../PRODUCT.md#11-delivery), implemented on 2026-10-09.
+[PRODUCT.md](../../PRODUCT.md#5-delivery), implemented on 2026-10-09.
 **Date:** 2026-10-08
 
 ## Context

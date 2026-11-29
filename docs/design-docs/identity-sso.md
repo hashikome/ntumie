@@ -4,7 +4,7 @@ Status: accepted direction; integration is not built. Local email codes,
 user-verified passkeys, Google sign-in and confirmed account creation and optional TOTP/recovery are
 implemented. [ADR-0035](../engineering-decisions/0035-passwordless-account-security.md)
 explicitly amends delivery order to ship these methods before nsauth. Delivery order is in
-[PRODUCT.md](../../PRODUCT.md#11-delivery).
+[PRODUCT.md](../../PRODUCT.md#5-delivery).
 
 ## Scope and ownership
 

@@ -653,7 +653,7 @@ export class CollectionsService {
   }
 
   // Tags most used across published collections active in the last 90 days
-  // (PRODUCT §6.6); private content never contributes.
+  // (PRODUCT §1.6); private content never contributes.
   async popularTags(limit: number): Promise<PopularTag[]> {
     const rows = await this.prisma.$queryRaw<Array<{ name: string; collections: number }>>`
       SELECT t.name, COUNT(*)::int AS collections

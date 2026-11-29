@@ -6,7 +6,7 @@ People sign in, comment and collaborate as themselves without being given a hub.
 Their username opens a public profile at `/username`. A hub is created atomically
 when they first save a link, create a collection or receive a collection transfer;
 its name and handle stay independent. Existing immutable links and per-collection
-access rules continue to work. ADR-0018 and PRODUCT §11 define this slice.
+access rules continue to work. ADR-0018 and PRODUCT §5 define this slice.
 
 ## Progress
 

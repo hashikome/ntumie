@@ -8,7 +8,7 @@ Collection collaborators use viewer and contributor consistently in persistence,
 API contracts and web forms. Anyone who can read a collection can open an item
 at `?item=<id>` on its permanent or pretty address, with or without JavaScript.
 The backend authorizes the collection, scopes the item to it and filters reference
-targets independently. This delivers PRODUCT.md §11 milestone 4.
+targets independently. This delivers PRODUCT.md §5 milestone 4.
 
 ## Progress
 

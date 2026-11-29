@@ -19,7 +19,7 @@ the only blocker is a change to behaviour, business workflow or UX.)
   renamed to `title`.
   (2026-10-08: delivered first, as the link-metadata foundation — title,
   description and site name, text only — ahead of bulk import; see
-  `PRODUCT.md` §11.)
+  `PRODUCT.md` §5.)
 - [x] (2026-10-11) M2 Fewer queries: batched reference access, batched comment
   replies, comment writes reuse loaded rows. Baseline, regressions, full isolated
   standard gate and production browser acceptance pass. Review found no

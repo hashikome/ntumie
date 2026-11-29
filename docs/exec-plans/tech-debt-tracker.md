@@ -1,7 +1,7 @@
 # Technical Debt Tracker
 
 Record accepted compromises with an impact and a condition for revisiting the
-decision. `PRODUCT.md` §11 owns implementation order; the
+decision. `PRODUCT.md` §5 owns implementation order; the
 [release runbook](../runbooks/release.md) owns public-release gates.
 Items below are outstanding work, not claims of completed behavior.
 
@@ -69,7 +69,7 @@ discovery use case.
 
 ## Sharing and hub engagement
 
-Revisit in the home/subscriptions and web-sharing slices in `PRODUCT.md` §11.
+Revisit in the home/subscriptions and web-sharing slices in `PRODUCT.md` §5.
 Profiles, hubs, collections and the site use one contextual Share page with
 Copy link. Social destinations and footer social links remain deferred; the
 collection sidebar presents Contributors above Discussion.

@@ -15,5 +15,5 @@ Active plans:
 - [implement-cobalt-redesign.md](active/implement-cobalt-redesign.md) — the cobalt redesign.
 - [evaluate-curation-and-paid-services.md](active/evaluate-curation-and-paid-services.md) — document curation and paid services.
 
-Current and next work is summarized in `PRODUCT.md` §11. `PLANS.md` § Shared Hashikome workspace maps these records to the
+Current and next work is summarized in `PRODUCT.md` §5. `PLANS.md` § Shared Hashikome workspace maps these records to the
 shared workspace's plan and task conventions.

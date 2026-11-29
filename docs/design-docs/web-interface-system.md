@@ -2,7 +2,7 @@
 
 Status: interface contract for implemented reading, account, capture, discussion
 and service-operation journeys. Planned feature scope and delivery status live
-in [PRODUCT.md](../../PRODUCT.md#11-delivery). Each new journey requires its own
+in [PRODUCT.md](../../PRODUCT.md#5-delivery). Each new journey requires its own
 browser acceptance.
 The [experience](web-product-experience.md) owns journeys and copy direction;
 [DESIGN.md](../../DESIGN.md) owns all concrete theme values.

@@ -25,4 +25,4 @@ the collapsed section's Show items cue so hidden content remains discoverable.
 ## References
 
 - [Collections and resources](../design-docs/collections-and-resources.md)
-- [Product](../../PRODUCT.md#63-collections-and-guides)
+- [Product](../../PRODUCT.md#13-collections-and-guides)

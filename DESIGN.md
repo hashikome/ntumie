@@ -2,51 +2,158 @@
 name: "ntumie."
 description: "Good links belong together: one cobalt brand, legible titles, visible structure."
 colors:
-  canvas: "oklch(1 0 0) / oklch(0.173 0.015 267)"
-  surface: "oklch(0.971 0.01 273) / oklch(0.222 0.019 266)"
-  ink: "oklch(0.212 0.058 271) / oklch(0.976 0.007 269)"
-  muted: "oklch(0.445 0.054 273) / oklch(0.839 0.021 267)"
-  border: "oklch(0.606 0.037 272) / oklch(0.616 0.029 266)"
-  divider: "oklch(0.923 0.018 272) / oklch(0.305 0.023 267)"
-  primary: "oklch(0.438 0.202 266) / oklch(0.529 0.217 267)"
-  primary-hover: "oklch(0.4 0.183 266) / oklch(0.495 0.213 267)"
-  primary-pressed: "oklch(0.367 0.155 266) / oklch(0.46 0.198 267)"
-  primary-soft: "oklch(0.945 0.023 275) / oklch(0.295 0.053 269)"
+  canvas: "oklch(1 0 0)"
+  surface: "oklch(0.971 0.01 273)"
+  ink: "oklch(0.212 0.058 271)"
+  muted: "oklch(0.445 0.054 273)"
+  border: "oklch(0.606 0.037 272)"
+  divider: "oklch(0.923 0.018 272)"
+  primary: "oklch(0.438 0.202 266)"
+  primary-hover: "oklch(0.4 0.183 266)"
+  primary-pressed: "oklch(0.367 0.155 266)"
+  primary-soft: "oklch(0.945 0.023 275)"
   on-primary: "oklch(1 0 0)"
-  on-primary-muted: "oklch(0.874 0.062 275) / oklch(0.942 0.028 275)"
-  link: "oklch(0.438 0.202 266) / oklch(0.781 0.111 272)"
-  focus: "oklch(0.438 0.202 266) / oklch(0.781 0.111 272)"
-  annotation: "oklch(0.553 0.174 38) / oklch(0.758 0.159 56)"
-  notice: "oklch(0.96 0.045 95) / oklch(0.28 0.035 90)"
-  notice-ink: "oklch(0.42 0.08 75) / oklch(0.88 0.08 85)"
-  danger: "oklch(0.48 0.17 25) / oklch(0.74 0.13 25)"
-  danger-soft: "oklch(0.955 0.022 25) / oklch(0.27 0.04 25)"
-  success: "oklch(0.485 0.102 160) / oklch(0.837 0.111 159)"
-  success-soft: "oklch(0.955 0.018 161) / oklch(0.28 0.048 156)"
+  on-primary-muted: "oklch(0.874 0.062 275)"
+  band-overlay: "oklch(0.17 0.05 270 / 0.22)"
+  link: "oklch(0.438 0.202 266)"
+  focus: "oklch(0.438 0.202 266)"
+  annotation: "oklch(0.553 0.174 38)"
+  scrim: "oklch(0.21 0.06 271 / 0.45)"
+  notice: "oklch(0.96 0.045 95)"
+  notice-ink: "oklch(0.42 0.08 75)"
+  danger: "oklch(0.48 0.17 25)"
+  danger-soft: "oklch(0.955 0.022 25)"
+  success: "oklch(0.485 0.102 160)"
+  success-soft: "oklch(0.955 0.018 161)"
 typography:
-  family: "Schibsted Grotesk (self-hosted, variable), system sans fallback"
-  meta: { fontSize: "0.875rem", lineHeight: "1.25rem", fontWeight: 400 }
-  ui: { fontSize: "0.9375rem", lineHeight: "1.375rem", fontWeight: 500 }
-  body: { fontSize: "1rem", lineHeight: "1.5rem", fontWeight: 400 }
-  title: { fontSize: "1.125rem", lineHeight: "1.5rem", fontWeight: 600 }
-  section: { fontSize: "1.25rem", lineHeight: "1.75rem", fontWeight: 700, letterSpacing: "-0.015em" }
-  reader-section: { fontSize: "1.5rem", lineHeight: "2rem", fontWeight: 700, letterSpacing: "-0.02em" }
-  page: { fontSize: "2.25rem", lineHeight: "2.5rem", fontWeight: 700, letterSpacing: "-0.03em" }
-  collection: { fontSize: "2.75rem", lineHeight: "3rem", fontWeight: 700, letterSpacing: "-0.035em" }
-  display: { fontSize: "clamp(3rem, 1.5rem + 4.5vw, 5.25rem)", lineHeight: 0.95, fontWeight: 700, letterSpacing: "-0.04em" }
+  meta:
+    fontFamily: "Schibsted Grotesk, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    fontSize: 0.875rem
+    lineHeight: 1.25rem
+    fontWeight: 400
+  ui:
+    fontFamily: "Schibsted Grotesk, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    fontSize: 0.9375rem
+    lineHeight: 1.375rem
+    fontWeight: 500
+  body:
+    fontFamily: "Schibsted Grotesk, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    fontSize: 1rem
+    lineHeight: 1.5rem
+    fontWeight: 400
+  brand-body:
+    fontFamily: "Schibsted Grotesk, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    fontSize: 1.0625rem
+    lineHeight: 1.6
+  title:
+    fontFamily: "Schibsted Grotesk, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    fontSize: 1.125rem
+    lineHeight: 1.5rem
+    fontWeight: 600
+  section:
+    fontFamily: "Schibsted Grotesk, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    fontSize: 1.25rem
+    lineHeight: 1.75rem
+    fontWeight: 700
+    letterSpacing: -0.015em
+  lead:
+    fontFamily: "Schibsted Grotesk, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    fontSize: 1.3125rem
+    lineHeight: 1.55
+  reader-section:
+    fontFamily: "Schibsted Grotesk, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    fontSize: 1.5rem
+    lineHeight: 2rem
+    fontWeight: 700
+    letterSpacing: -0.02em
+  page:
+    fontFamily: "Schibsted Grotesk, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    fontSize: 2.25rem
+    lineHeight: 2.5rem
+    fontWeight: 700
+    letterSpacing: -0.03em
+  brand-heading:
+    fontFamily: "Schibsted Grotesk, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    fontSize: 2.5rem
+    lineHeight: 1.05
+    letterSpacing: -0.035em
+  collection:
+    fontFamily: "Schibsted Grotesk, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    fontSize: 2.75rem
+    lineHeight: 3rem
+    fontWeight: 700
+    letterSpacing: -0.035em
+  display:
+    fontFamily: "Schibsted Grotesk, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    fontSize: "clamp(3rem, 1.5rem + 4.5vw, 5.25rem)"
+    lineHeight: 0.95
+    fontWeight: 700
+    letterSpacing: -0.04em
 rounded:
-  control: "0.5rem"
-  field: "0.75rem"
-  panel: "1rem"
-  dialog: "1.25rem"
-  pill: "999px"
+  control: 0.5rem
+  field: 0.75rem
+  panel: 1rem
+  dialog: 1.25rem
+  pill: 999px
 spacing:
-  unit: "0.25rem"
-  button-sm: "2rem (2.75rem on coarse pointers)"
-  control: "2.5rem (2.75rem on coarse pointers; 3rem for sheet actions)"
-  cta: "3.125rem"
-  shell-max: "80rem"
-  reader-max: "48rem"
+  unit: 0.25rem
+  button-sm: 2rem
+  control: 2.5rem
+  control-coarse: 2.75rem
+  sheet-action: 3rem
+  cta: 3.125rem
+  shell-max: 80rem
+  reader-max: 48rem
+components:
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.pill}"
+    height: "{spacing.control}"
+  button-primary-hover:
+    backgroundColor: "{colors.primary-hover}"
+    textColor: "{colors.on-primary}"
+  button-primary-pressed:
+    backgroundColor: "{colors.primary-pressed}"
+    textColor: "{colors.on-primary}"
+  button-secondary:
+    backgroundColor: "{colors.canvas}"
+    rounded: "{rounded.pill}"
+    height: "{spacing.control}"
+  button-text:
+    textColor: "{colors.muted}"
+    rounded: "{rounded.control}"
+    height: "{spacing.button-sm}"
+  button-cta:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.pill}"
+    height: "{spacing.cta}"
+  button-disabled:
+    backgroundColor: "{colors.divider}"
+    textColor: "{colors.muted}"
+  field:
+    rounded: "{rounded.field}"
+    height: "{spacing.control}"
+  option-selected:
+    backgroundColor: "{colors.primary-soft}"
+    textColor: "{colors.link}"
+  tag:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.muted}"
+    typography: "{typography.meta}"
+    rounded: "{rounded.pill}"
+  tag-on-band:
+    backgroundColor: "{colors.band-overlay}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.pill}"
+  band:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+  panel:
+    rounded: "{rounded.panel}"
+  dialog:
+    rounded: "{rounded.dialog}"
 ---
 
 # Design System: ntumie.
@@ -55,7 +162,11 @@ The product name is **ntumie.**, lowercase with a mandatory trailing dot in
 both text and the wordmark. The chosen domain is `ntumie.link`; machine names
 use `ntumie`. See [ADR-0059](docs/engineering-decisions/0059-ntumie-product-name.md).
 
-> **Status (14 October 2026).** The tokens below are the locked Track W3
+> The visual system in Google's DESIGN.md format: the tokens above are the light theme's (the
+> dark theme's are in Colors, in the canonical variables block) and are normative; the prose gives
+> their context.
+
+> **Status (14 October 2026).** The tokens in this document are the locked Track W3
 > redesign ([ADR-0067](docs/engineering-decisions/0067-cobalt-visual-system.md)).
 > `apps/web/src/app/globals.css` installs these tokens (M1 of the W3 plan); the
 > screens are rebuilt to the Round 2 designs in later milestones, so component
@@ -63,12 +174,17 @@ use `ntumie`. See [ADR-0059](docs/engineering-decisions/0059-ntumie-product-name
 
 ## Overview
 
-**Creative north star: "Good links belong together."** A collection gathers the
+**Creative North Star: "Good links belong together."** A collection gathers the
 resources that explain one idea, in the order they make sense. Reading gets the
 most space; nothing is invented to fill a page — no counts, decorative covers,
 recommendations or social proof.
 
-**Key characteristics:**
+This document owns every concrete theme value. Layouts, components and states
+are in the [interface system](docs/design-docs/web-interface-system.md); journeys
+and copy in the [product experience](docs/design-docs/web-product-experience.md).
+`apps/web/src/app/globals.css` installs these tokens.
+
+**Key Characteristics:**
 
 - One cobalt hue (~266) across both themes. Brand surfaces (home, About and the
   collection header) carry it as a full-bleed band; app surfaces stay quiet,
@@ -89,11 +205,6 @@ recommendations or social proof.
   bookmarks and phone home screens show its `n.` in white on a cobalt square.
 - UX over compactness; copy in short, scannable paragraphs (see the
   [interface system](docs/design-docs/web-interface-system.md) principles).
-
-This document owns every concrete theme value. Layouts, components and states
-are in the [interface system](docs/design-docs/web-interface-system.md); journeys
-and copy in the [product experience](docs/design-docs/web-product-experience.md).
-`apps/web/src/app/globals.css` installs these tokens.
 
 ## Colors
 
@@ -261,7 +372,7 @@ the device preference. The header has no theme control. Existing reader appearan
 cookies are ignored. Appearance applies immediately, saves in the background and
 rolls back with inline feedback if persistence fails.
 
-## Typography, spacing and shape
+## Typography
 
 | Role | Value |
 | --- | --- |
@@ -275,21 +386,6 @@ rolls back with inline feedback if persistence fails.
 | Page heading (`page`) | `2.25rem / 2.5rem`; weight 700, `-0.03em`; phone collection title |
 | Collection title (`collection`) | `2.75rem / 3rem`; weight 700, `-0.035em`; on the cobalt band from 900 px |
 | Brand lead / heading / display | Lead `1.3125rem`; h2 `2.5rem` (`2rem` below 900 px), `-0.035em`; display `clamp(3rem, …, 5.25rem)`, line height `0.95`, `-0.04em` |
-| Wordmark | The text `ntumie.` is the logo, alone in the header: 24 px on phones, 28 px from 640 px, weight 700, tight tracking ([ADR-0063](docs/engineering-decisions/0063-wordmark-and-account-appearance.md)) |
-| Tab icon | The wordmark's `n.` (Schibsted Grotesk 700, the wordmark's tracking) in `on-primary` on the light `primary` (`#1f3fbf`) square with a 14/64 corner radius, the same in both themes: `icon.svg`, `favicon.ico` (16, 32, 48) and a full-bleed 180 px `apple-icon.png` in `apps/web/src/app` ([ADR-0063](docs/engineering-decisions/0063-wordmark-and-account-appearance.md)) |
-| Spacing | `0.25rem` unit: 4, 8, 12, 16, 20, 24, 32, 40, 48, 56, 64 px; 2 px only for optical nudges |
-| Page gutters | 16 px below 640 px; 32 px above; brand bands 40 px from 900 px |
-| Shell maximum | `80rem` (brand bands and the collection layout); reader column `48rem` |
-| Buttons | Pills. Primary: `primary` fill, `on-primary` label. Secondary: `border` outline on canvas. Text: no boundary, `muted` label. Heights: `2.5rem` (`control`) for primary and secondary; `2rem` (`button-sm`) for text buttons and segmented filters; both at least `2.75rem` on coarse pointers, `3rem` for sheet actions; brand calls to action `3.125rem` |
-| Fields | `2.5rem` (`2.75rem` coarse); `field` radius; 1.5 px `border`; labels stay visible above |
-| Radii | `control` 8 px (text buttons, sidebar rows) · `field` 12 px (fields, expanded items, banners) · `panel` 16 px (cards, discussion) · `dialog` 20 px (dialogs, sheets) · `pill` (buttons, tags, chips, filters) · circles for avatars |
-| Tags | Pills on `surface` with `muted` `meta` text; on the band, `band-overlay` with `on-primary` text. Tags are labels, not filters |
-| Border | `1px` dividers; `1.5px` control boundaries; no decorative accent side-stripes |
-| Focus | `2px` solid `focus` outline with `3px` offset; fields also get a `primary` border and a 3 px `primary-soft` glow |
-| Elevation | One `shadow-elevation` for surfaces that float above content (dialogs, the account menu, the About guide card); never for grouping |
-| Breakpoints | 520 px compact header; 640 px gutters; 900 px single column and sidebar collapse; 1024 px Manage sidebar |
-| Motion | `160ms`, `cubic-bezier(0.22, 1, 0.36, 1)`; immediate for reduced motion |
-| Layers | content 0, sticky 10, dropdown 20, modal backdrop 30, modal 40, toast 50, tooltip 60 |
 
 Product pages use fixed rem typography; brand pages (home, About) use the fluid
 display size. Headings wrap balanced, prose wraps normally, and user content uses
@@ -297,16 +393,49 @@ display size. Headings wrap balanced, prose wraps normally, and user content use
 Off-scale values (6/10/14/18 px gaps, 10/14/18/22 px radii, one-off font sizes)
 are drift: map them to the nearest token.
 
-Exact timestamps use the account's selected timezone, or the device in Automatic
-mode, without a timezone suffix. Explicit account choices render on the server;
-Automatic waits for browser formatting rather than showing UTC before hydration.
-With JavaScript disabled, Automatic uses a labelled UTC fallback; operator tables
-label that fallback once. Saved explicit choices still apply without JavaScript.
-Relative ages retain exact timestamps in the same timezone on hover. Profile
-Settings offers a labelled Timezone select with Automatic first, using the ordinary
-autosave/native Save changes flow.
+## Layout
+
+| Role | Value |
+| --- | --- |
+| Spacing | `0.25rem` unit: 4, 8, 12, 16, 20, 24, 32, 40, 48, 56, 64 px; 2 px only for optical nudges |
+| Page gutters | 16 px below 640 px; 32 px above; brand bands 40 px from 900 px |
+| Shell maximum | `80rem` (brand bands and the collection layout); reader column `48rem` |
+| Breakpoints | 520 px compact header; 640 px gutters; 900 px single column and sidebar collapse; 1024 px Manage sidebar |
+| Motion | `160ms`, `cubic-bezier(0.22, 1, 0.36, 1)`; immediate for reduced motion |
+| Layers | content 0, sticky 10, dropdown 20, modal backdrop 30, modal 40, toast 50, tooltip 60 |
+
+## Elevation & Depth
+
+| Role | Value |
+| --- | --- |
+| Elevation | One `shadow-elevation` for surfaces that float above content (dialogs, the account menu, the About guide card); never for grouping |
+
+## Shapes
+
+| Role | Value |
+| --- | --- |
+| Radii | `control` 8 px (text buttons, sidebar rows) · `field` 12 px (fields, expanded items, banners) · `panel` 16 px (cards, discussion) · `dialog` 20 px (dialogs, sheets) · `pill` (buttons, tags, chips, filters) · circles for avatars |
+| Border | `1px` dividers; `1.5px` control boundaries; no decorative accent side-stripes |
 
 ## Components
+
+Buttons, fields, tags, toasts, the verification screens and every other
+component are specified in the
+[interface system](docs/design-docs/web-interface-system.md).
+
+| Role | Value |
+| --- | --- |
+| Buttons | Pills. Primary: `primary` fill, `on-primary` label. Secondary: `border` outline on canvas. Text: no boundary, `muted` label. Heights: `2.5rem` (`control`) for primary and secondary; `2rem` (`button-sm`) for text buttons and segmented filters; both at least `2.75rem` on coarse pointers, `3rem` for sheet actions; brand calls to action `3.125rem` |
+| Fields | `2.5rem` (`2.75rem` coarse); `field` radius; 1.5 px `border`; labels stay visible above |
+| Tags | Pills on `surface` with `muted` `meta` text; on the band, `band-overlay` with `on-primary` text. Tags are labels, not filters |
+| Focus | `2px` solid `focus` outline with `3px` offset; fields also get a `primary` border and a 3 px `primary-soft` glow |
+
+### Header, wordmark and footer
+
+| Role | Value |
+| --- | --- |
+| Wordmark | The text `ntumie.` is the logo, alone in the header: 24 px on phones, 28 px from 640 px, weight 700, tight tracking ([ADR-0063](docs/engineering-decisions/0063-wordmark-and-account-appearance.md)) |
+| Tab icon | The wordmark's `n.` (Schibsted Grotesk 700, the wordmark's tracking) in `on-primary` on the light `primary` (`#1f3fbf`) square with a 14/64 corner radius, the same in both themes: `icon.svg`, `favicon.ico` (16, 32, 48) and a full-bleed 180 px `apple-icon.png` in `apps/web/src/app` ([ADR-0063](docs/engineering-decisions/0063-wordmark-and-account-appearance.md)) |
 
 The header separates the left wordmark from Discover and the avatar-only account menu on the right. The menu groups Profile, Hub (when owned),
 Notifications (with an unread count), Settings and role-gated Manage above
@@ -319,6 +448,18 @@ link. There is no footer tagline, year, repeated wordmark or divider. Links reta
 content and sits at the bottom of short pages, including the empty About variant.
 Site sharing, Support and the maker's portfolio live on `/about`; legal links
 join the collection when those pages exist. See [ADR-0063](docs/engineering-decisions/0063-wordmark-and-account-appearance.md).
+
+The account-menu trigger shows only the avatar, and Notifications sits directly
+below Profile inside the popup.
+
+### Home and About
+
+Homepage and About share the existing hero composition. Home says “Good links
+deserve a place to belong.”; About says “Good links belong together.” The homepage retains
+Save your first link; About uses Share ntumie. and three follow-up questions.
+Their embedded collections use a 32 px title, 24 px section headings, 18 px resource
+titles and 16 px body-ink section descriptions. Semantic levels start at h2 under
+the hero h1. About's links are real destinations within a simulated collection.
 
 About's useful links use the same `CollectionPreview`, section disclosures,
 resource rows, tags, expanded context and item-link controls as the homepage
@@ -333,37 +474,29 @@ The destinations themselves are real: Support stays on the current installation
 and the maker link opens the portfolio. Neither embedded collection has a visible Example badge; the homepage retains
 its accessible Example collection label.
 
-Homepage and About share the existing hero composition. Home says “Good links
-deserve a place to belong.”; About says “Good links belong together.” The homepage retains
-Save your first link; About uses Share ntumie. and three follow-up questions.
-Their embedded collections use a 32 px title, 24 px section headings, 18 px resource
-titles and 16 px body-ink section descriptions. Semantic levels start at h2 under
-the hero h1. About's links are real destinations within a simulated collection.
+Home and About use the shared collection preview, built from the reader heading,
+sections, rows and inline details. At desktop sizes the hero and preview fit the
+space between navigation and the bottom-right footer link; lengthy resource content
+scrolls inside the panel. Smaller or short viewports retain document scrolling.
+
+### Avatars
 
 Generated geometric
 SVGs come from the API, seeded by immutable user UUID. The approved avatar palette
 and grid geometry stay fixed in both themes; no external provider is involved.
 
-The account-menu trigger shows only the avatar, and Notifications sits directly
-below Profile inside the popup.
+### Timestamps
 
-Buttons, fields, tags, toasts, the verification screens and every other
-component are specified in the
-[interface system](docs/design-docs/web-interface-system.md).
+Exact timestamps use the account's selected timezone, or the device in Automatic
+mode, without a timezone suffix. Explicit account choices render on the server;
+Automatic waits for browser formatting rather than showing UTC before hydration.
+With JavaScript disabled, Automatic uses a labelled UTC fallback; operator tables
+label that fallback once. Saved explicit choices still apply without JavaScript.
+Relative ages retain exact timestamps in the same timezone on hover. Profile
+Settings offers a labelled Timezone select with Automatic first, using the ordinary
+autosave/native Save changes flow.
 
-## Do's and Don'ts
-
-**Do:** consume semantic roles (`bg-canvas`, `text-ink`), never raw palette
-numbers; keep accent for actions, inline links, focus and selection; use
-`primary` for fills and `link` for blue text; keep labels visible and controls at
-the shared height; show fewer items rather than crowd a layout.
-
-**Don't:** copy a second palette into components or email templates; add
-decorative shadows, accent side-stripes or icons beside the wordmark; dim whole
-controls with opacity; use the pale notice color as decoration; use blue for
-headings or titles; use orange anywhere but annotation; put text under 14 px.
-
-## Authentication entry
+### Authentication entry
 
 Sign-in and signup share a roughly 400px column, horizontally centered and slightly
 above the viewport midpoint. Keep the same anchor across proof/creation screens.
@@ -387,7 +520,14 @@ Navigation sections with children use native expand/collapse controls; expanding
 Import never navigates. New import and Review are the navigation links. Sections
 without children remain direct links. The current section starts expanded.
 
-Home and About use the shared collection preview, built from the reader heading,
-sections, rows and inline details. At desktop sizes the hero and preview fit the
-space between navigation and the bottom-right footer link; lengthy resource content
-scrolls inside the panel. Smaller or short viewports retain document scrolling.
+## Do's and Don'ts
+
+**Do:** consume semantic roles (`bg-canvas`, `text-ink`), never raw palette
+numbers; keep accent for actions, inline links, focus and selection; use
+`primary` for fills and `link` for blue text; keep labels visible and controls at
+the shared height; show fewer items rather than crowd a layout.
+
+**Don't:** copy a second palette into components or email templates; add
+decorative shadows, accent side-stripes or icons beside the wordmark; dim whole
+controls with opacity; use the pale notice color as decoration; use blue for
+headings or titles; use orange anywhere but annotation; put text under 14 px.

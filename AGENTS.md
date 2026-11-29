@@ -130,7 +130,7 @@ data without the owner's explicit go at the time.
   model: hub owner (full) → direct share (viewer/contributor) → active link →
   published. At most one hub per user; no memberships, no roles beyond owner/viewer/
   contributor in the implemented collection contract, no admin bypass. Optional hubs
-  and person usernames are implemented (ADR-0018). See `PRODUCT.md` §11. Service-operator
+  and person usernames are implemented (ADR-0018). See `PRODUCT.md` §5. Service-operator
   permissions are separate and never grant private-content access; see
   `docs/design-docs/service-operations.md`.
 - NestJS route order: literal routes are declared before parameter routes in

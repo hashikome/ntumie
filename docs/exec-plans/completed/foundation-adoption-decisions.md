@@ -2,7 +2,7 @@
 
 > Historical foundation comparison and delivery evidence (2026-10-05–06).
 > This record does not describe current implementation status or delivery order.
-> Use [PRODUCT.md](../../../PRODUCT.md#11-delivery), the
+> Use [PRODUCT.md](../../../PRODUCT.md#5-delivery), the
 > [design map](../../design-docs/README.md) and
 > [release runbook](../../runbooks/release.md) for current guidance.
 

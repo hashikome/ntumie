@@ -130,5 +130,5 @@ preserve data; product naming does not change schema, API contracts or routes.
 The product remains in development. Existing collection, section, resource,
 sharing, discussion and discovery workflows provide concrete examples. Following,
 broader notifications, monetization and other planned capabilities retain their status in
-[PRODUCT.md §11](../../PRODUCT.md#11-delivery). A narrative about where the product
+[PRODUCT.md §5](../../PRODUCT.md#5-delivery). A narrative about where the product
 is heading must not present the entire direction as shipped.

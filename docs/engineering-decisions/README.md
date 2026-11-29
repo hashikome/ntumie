@@ -39,7 +39,7 @@ Status and date; context; options considered; the decision; rationale;
 constraints that implementation must preserve; links to design docs and plans.
 Number records sequentially (`NNNN-short-slug.md`) and list them below.
 
-Accepted records can define work that has not shipped. Check `PRODUCT.md` §11
+Accepted records can define work that has not shipped. Check `PRODUCT.md` §5
 and each linked design for implementation status. Current implementation guidance
 lives in the linked design documents.
 

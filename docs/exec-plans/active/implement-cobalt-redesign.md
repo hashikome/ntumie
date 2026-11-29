@@ -24,7 +24,7 @@ invitations, notifications, Settings and account, Support and Manage.
 
 Designed in final state but built after this plan, each as its own slice:
 Discover search (hubs and collections) and popular-tag filters (`PRODUCT.md`
-§6.6), Discover sections and tabs (Everything, Popular this month by saves and
+§1.6), Discover sections and tabs (Everything, Popular this month by saves and
 subscriptions over 30 days, Newest, Hubs with hub cards and Subscribe), hub search,
 subscriptions with per-hub bells and the Subscriptions tab, hub subscriber and
 collection-save counts, saving collections (Save on a collection and the Saved
@@ -41,7 +41,7 @@ communities (opt-in), and private-collection allowances (monetization).
   no P0–P2 findings.
 - [x] (2026-10-14 21:30Z) Approved the Round 2 boards and the three Start a
   collection product changes (owner, 14 October 2026); recorded in `PRODUCT.md`
-  §6.1 with this plan.
+  §1.1 with this plan.
 - [ ] M1 Tokens and shared primitives (completed 2026-10-14: `@theme` from
   DESIGN.md with legacy `--text-row`/`--radius-tag` aliases, blue text moved to
   `link`, pill buttons at 40 px with 32 px text buttons and 44 px coarse,
@@ -91,7 +91,7 @@ communities (opt-in), and private-collection allowances (monetization).
   saves, then latest update; owner decision 15 October 2026) in `PRODUCT.md`
   Discover requirements; the footer removal (supersedes ADR-0063's footer
   link); the API hub mark (DESIGN.md palette and an ADR); Discover, hub and
-  profile layouts (`web-product-experience.md`, PRODUCT.md §6.6). From M5:
+  profile layouts (`web-product-experience.md`, PRODUCT.md §1.6). From M5:
   the registration contract (`email-registration/confirm` and
   `google-connection/register` take an optional `name`, no longer `hubName`;
   the Google preview returns `name`) in the auth design docs and ADR-0069's
@@ -198,8 +198,8 @@ communities (opt-in), and private-collection allowances (monetization).
 ## Surprises & Discoveries
 
 - Observation: link notes are designed in every save and item view but are not
-  built (`PRODUCT.md` §6.4 "preview cards and notes Planned").
-  Evidence: §11 Delivery row "6.4 Preview cards, notes — Planned".
+  built (`PRODUCT.md` §1.4 "preview cards and notes Planned").
+  Evidence: §5 Delivery row "1.4 Preview cards, notes — Planned".
 - Observation: private-collection quotas do not exist yet; the boards' "[N] of
   [N] free private collections left" has no data source.
   Evidence: `docs/design-docs/monetization.md` "Billing, entitlements and
@@ -253,7 +253,7 @@ communities (opt-in), and private-collection allowances (monetization).
   share one head (name, ×, divider) at every size: a centred card on desktop and tablet, one bottom
   sheet container on phones (menus too); on phones Share opens the native share sheet. Comments follow
   the built app: username, Contributor, short time, text aligned under the username, edit, delete and
-  hide behind a ⋮. Docs to reconcile with this: PRODUCT.md §6.3–6.4 and the sharing and discussion
+  hide behind a ⋮. Docs to reconcile with this: PRODUCT.md §1.3–1.4 and the sharing and discussion
   design docs.
   Date/Author: 2026-11-29 / owner
 
@@ -301,7 +301,7 @@ communities (opt-in), and private-collection allowances (monetization).
   until Send code (a passkey can answer instead), adds the authenticator step for protected
   accounts, then runs the kept action once and returns to where it started with the result. A
   confirmation lasts ten minutes.
-  Rationale: PRODUCT.md 6.11 and email-verification.md already make every code-sending situation
+  Rationale: PRODUCT.md 1.11 and email-verification.md already make every code-sending situation
   one flow with a purpose; three inline variants had drifted apart (labels, order, no Resend).
   Date/Author: 2026-11-28 / owner
 
@@ -392,7 +392,7 @@ communities (opt-in), and private-collection allowances (monetization).
   Settings → Profile; Contributions always show. Your home adds a Communities tab
   (memberships and pending requests). This supersedes "saved collections stay
   private" in `docs/design-docs/people-and-hubs.md` only for people who opt in;
-  update that doc and `PRODUCT.md` §6.11 when the slice is built. Dormant saves
+  update that doc and `PRODUCT.md` §1.11 when the slice is built. Dormant saves
   and private collections never appear publicly.
   Rationale: owner direction (14 October 2026): a profile should be useful before
   someone curates. Defaults stay private, so nobody's reading habits are exposed
@@ -509,7 +509,7 @@ shipped sizes.
 **M2 Backend contracts.** All create-only Prisma migrations with review.
 (a) Notes: an optional `note` (≤ 280 characters) on collection items, written by
 owners and contributors on capture and edit, returned on item reads; history
-records note changes. Update `PRODUCT.md` §6.4 status. (b) Section-tied
+records note changes. Update `PRODUCT.md` §1.4 status. (b) Section-tied
 comments: an optional `sectionId` on top-level comments (replies inherit their
 parent's), validated to belong to the same collection; an optional `itemId`
 attachment, validated likewise. Filtering "Answered" uses the existing answer
@@ -566,7 +566,7 @@ keeps the draft visible with Edit, then lands on the new collection with the
 or a section. Restyle sign-in, code, passkey, second factor, create account (no hub
 option, per ADR-0069; the API stops accepting `hubName` at sign-up), no-account
 and Google-confirmation screens to the boards
-without changing their behavior or copy rules in `PRODUCT.md` §6.11.
+without changing their behavior or copy rules in `PRODUCT.md` §1.11.
 
 **M6 Save a link and Edit.** One Save a link dialog (desktop) and full-height
 sheet (phone): link with title preview, collection picker with "New
@@ -580,7 +580,7 @@ redirect targets until removed in a later change.
 
 **M7 Audit and release.** Run design-audit `audit` on every changed route in
 light and dark at 375 and 1280 px; fix P0–P2. Update browser tests for changed
-journeys. Update `CHANGELOG.md`, `PRODUCT.md` §11, the interface and experience
+journeys. Update `CHANGELOG.md`, `PRODUCT.md` §5, the interface and experience
 design docs, remove the tech-debt row, move this plan to `completed/`, then
 push (with `57c934d`, `9881514`).
 

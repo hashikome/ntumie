@@ -43,4 +43,4 @@ and explicit permalink anchors remain usable without scripting.
 ## References
 
 - [Collections and resources](../design-docs/collections-and-resources.md)
-- [Product](../../PRODUCT.md#63-collections-and-guides)
+- [Product](../../PRODUCT.md#13-collections-and-guides)

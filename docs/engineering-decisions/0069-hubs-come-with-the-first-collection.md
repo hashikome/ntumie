@@ -46,7 +46,7 @@ the product's real first step.
 - Existing empty hubs are hidden by the same rule when it ships; no migration
   deletes a hub.
 - Imports that create a collection also create the missing hub, replacing
-  "imports never create a hub" in `PRODUCT.md` §5 (owner decision,
+  "imports never create a hub" in `PRODUCT.md` §2 (owner decision,
   14 October 2026).
 - A hub is public only while it has at least one published collection (owner
   decision, 14 October 2026). With collections that are all private or

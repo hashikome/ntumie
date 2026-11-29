@@ -7,7 +7,7 @@ system is shaped, `DESIGN.md` how it looks; settled rationale is in
 implementation work in [../exec-plans/active/](../exec-plans/active/).
 
 Each document distinguishes implemented contracts from planned behavior.
-[PRODUCT.md §11](../../PRODUCT.md#11-delivery) owns delivery status and order.
+[PRODUCT.md §5](../../PRODUCT.md#5-delivery) owns delivery status and order.
 
 ## Product direction
 

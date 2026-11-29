@@ -7,7 +7,7 @@ share-link enable/disable/rotation, direct-access changes and collection transfe
 New hub records retain before/after state and the actual result in the mutation
 transaction. Service records already carry reasons/results/state transitions.
 The reader presents this evidence without inventing missing historical values.
-The comprehensive audit and wide-event milestones in PRODUCT §11 remain deferred.
+The comprehensive audit and wide-event milestones in PRODUCT §5 remain deferred.
 
 ## Progress
 

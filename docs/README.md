@@ -37,7 +37,7 @@ walk the [onboarding guide](guides/developer-onboarding-walkthrough.md) first.
 ## Reading status and history
 
 Designs state what is implemented and label accepted work that is still planned.
-`PRODUCT.md` §11 owns delivery order; code and shared contracts establish the
+`PRODUCT.md` §5 owns delivery order; code and shared contracts establish the
 implemented API. An accepted decision can precede its implementation.
 
 Current designs and runbooks describe behavior directly. Resolve contradictions
@@ -58,7 +58,7 @@ as documented compatibility exceptions in the
 ## Where things go
 
 ```text
-idea or question -> PRODUCT.md §10 open decisions
+idea or question -> PRODUCT.md open product decisions
   -> focused design in design-docs/, when needed
   -> engineering decision, when a durable foundation is settled
   -> active ExecPlan, when implementation is ready

@@ -29,7 +29,7 @@ Next.js web app uses its HTTP contracts.
 - Browse Discover, public hubs and profiles; read and discuss collections;
   manage sharing, imports, notifications, and collection history.
 
-The [product definition](PRODUCT.md#11-delivery) distinguishes implemented
+The [product definition](PRODUCT.md#5-delivery) distinguishes implemented
 features from planned work. Billing, shared company IAM, and the browser
 extension are not implemented. Production uses shared company PostgreSQL and queue Redis.
 
