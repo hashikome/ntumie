@@ -12,7 +12,7 @@ answer in your own words before continuing. Reading the whole file in one go
 is the failure mode this structure exists to prevent. Every file is a
 clickable link.
 
-**Pin:** verified against commit `70b587bca56e95267720b9b814dc01502c799387`. This is enforced, not honor
+**Pin:** verified against commit `4b0aa50d0f341c325d2f6b5d1cb3bd87e42a99be`. This is enforced, not honor
 system: `check:guide-pin` (part of `bun run verify`) fails when any file this
 guide links changes after the pinned commit. To clear it, reread the affected
 sessions, fix any drift, and move the pin to the latest commit — in a
