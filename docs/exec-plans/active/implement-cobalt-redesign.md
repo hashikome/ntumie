@@ -244,7 +244,13 @@ communities (opt-in), and private-collection allowances (monetization).
   link is one panel (prototypes/ntumie-redesign/h-document/save.js): the link first, then "Into
   <collection> › <section>", a note and tags on request. A new collection asks only who can read it
   (remembered), then lands in Editing with its dated name selected and is named and described in
-  place. Docs to reconcile: PRODUCT.md §1.1 (Save a link's in-dialog Name and Description).
+  place. Collection and Section are pickers you type into (last section by default, + New section
+  first, Above the sections last). Where it starts: the collection you're on if you can edit it (at
+  the section you last saved into there); anywhere else, your last save's collection and section;
+  otherwise your most recently updated collection. Only a completed save moves it; it is kept per
+  account. A new collection opens untitled ("Name this collection"); left unnamed, it gets the dated
+  default. Docs to reconcile: PRODUCT.md §1.1 (Save a link's in-dialog Name and Description, its
+  collection list and "the last one by default").
   Date/Author: 2026-11-30 / owner
 
 - Decision (owner, 30 November 2026, relayed from another session in the owner's words): "the cobalt
