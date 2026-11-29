@@ -9,7 +9,7 @@ not permissions or runtime acceptance.
 
 ## Progress
 
-- [x] (2026-10-09) Compared Pigfarm's shared types, API adapters and backend-authority design.
+- [x] (2026-10-09) Compared the reference project's shared types, API adapters and backend-authority design.
 - [x] (2026-10-09) Identified untyped web payloads and missing commentsEnabled in UpdateCollectionRequest.
 - [x] (2026-10-09) Connected backend DTOs and web payloads to shared request types; added 18 exact DTO/contract checks.
 - [x] (2026-10-09) Updated conventions, ADR-0003 and CHANGELOG; `bun run verify` passes.
@@ -17,7 +17,7 @@ not permissions or runtime acceptance.
 
 ## Surprises & Discoveries
 
-Pigfarm consumes shared response types, guards and backend capabilities, but its
+The reference project consumes shared response types, guards and backend capabilities, but its
 HTTP mutation helper also accepts unknown bodies. It is a reference for ownership
 boundaries, not a generated client to copy. NSLinkHub's unreferenced request types
 had already drifted: UpdateCollectionDto accepts commentsEnabled, the wire type
@@ -50,8 +50,8 @@ generated client, commit or external publication was needed.
 
 packages/types exports framework-free wire contracts. apps/api uses decorated
 DTOs and raw auth handlers; apps/web uses lib/form-server.ts and lib/http.ts for
-HTTP and native forms. Pigfarm's reference is docs/designs/backend-authority.md
-in the sibling hashikome/pigfarm repository; this repo's ADR-0003 is authoritative.
+HTTP and native forms. The reference project's own reference is docs/designs/backend-authority.md
+in the reference project's repository; this repo's ADR-0003 is authoritative.
 
 ## Plan Of Work
 

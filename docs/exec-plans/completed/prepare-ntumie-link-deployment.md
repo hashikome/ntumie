@@ -11,7 +11,7 @@ from public-launch capacity, recovery and complete provider/user acceptance.
 ## Progress
 
 - [x] (2026-10-12) Registered `ntumie.link`; owner confirmed its proxied Cloudflare
-  root record points to hs. Same-origin `/api/*` routing preserves host-only cookies.
+  root record points to the server. Same-origin `/api/*` routing preserves host-only cookies.
   iCloud and Resend mail records are preserved.
 - [x] (2026-10-12) Added the non-root custom web image and compiled migration/grant
   task, immutable image publication, coordinator and scoped application Stack.
@@ -72,7 +72,7 @@ from public-launch capacity, recovery and complete provider/user acceptance.
   changes capacity, not the environment model. Runtime names remain neutral.
 - Owner: shared data infrastructure is part of this setup now. Product-specific
   roles/ACLs allocate shared services; never use Dokploy's internal data stores.
-- Owner: images build on GitHub, never Dokploy/hs. Coordinated releases use main,
+- Owner: images build on GitHub, never Dokploy or the server. Coordinated releases use main,
   immutable GHCR digests, an explicit migration barrier and raw Swarm Stacks.
 - Owner: secret shape follows the consumer. Complete application environments,
   reusable API fields, separate privileged/CI credentials and native SSH keys;
@@ -146,7 +146,7 @@ sender test is accepted; delivery webhook integration remains backlogged.
 ## Idempotence And Recovery
 
 Rehearsals use uniquely named disposable resources and remove only those. Do not
-initialize Swarm on the shared workstation or restore over hs. Preserve existing
+initialize Swarm on the shared workstation or restore over the old server. Preserve existing
 DNS/mail, development data and unrelated services. Production rollout uses the
 separate migration barrier; SQL rollback is never automatic. Review old-binary/new-
 schema compatibility before selecting an earlier image pair.

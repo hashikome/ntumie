@@ -141,7 +141,7 @@ tests can run without web screens; visual browser acceptance remains separate.
   Docker builds/rehearsals to the manually dispatched release workflow before
   publication. Preserve fresh image acceptance as deployment debt.
   Rationale: Local PostgreSQL/Redis containers and host application processes
-  support product development without release images, as in Pigfarm. Earlier
+  support product development without release images, as in the reference project. Earlier
   image checks remain historical evidence, not proof of the latest fixes.
   Date/Author: 2026-10-06 / User, recorded by Codex
 

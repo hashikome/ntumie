@@ -1,7 +1,7 @@
 # Infrastructure and deployment (Hashikome)
 
-Ntumie runs on Hashikome's server, `hashikome`, under Docker Swarm. GitHub builds and records each
-release; infra's deploy agent on `hashikome` pulls and applies it. The [release runbook](../runbooks/release.md)
+Ntumie runs on Hashikome's shared platform under Docker Swarm. GitHub builds and records each
+release; the platform's deploy agent pulls and applies it. The [release runbook](../runbooks/release.md)
 owns the commands, inputs, migration ordering and checks; this document owns the boundaries.
 
 ## Who owns what
@@ -15,9 +15,9 @@ owns the commands, inputs, migration ordering and checks; this document owns the
 - **This repository** owns its runtime definition: Dockerfiles, `docker-stack.yml` and
   `docker-stack.migrate.yml`, `deploy/release.json`, health and readiness checks, the environment and
   secret-file contracts, the migration command and release ordering.
-- **`hashikome/infra`** owns the shared layer: the server, Traefik (`infra-traefik` on the
-  `hashikome-edge` network), the shared data stack, backups to R2, Kuma, DNS and TLS, and the deploy
-  agent.
+- **The platform** (Hashikome's private infra) owns the shared layer: the server, Traefik, the
+  shared PostgreSQL and queue Redis, backups, monitoring, DNS and TLS, and the deploy agent. Where
+  and how it runs is documented there, not in this public repository.
 
 ## Stack files
 
@@ -41,13 +41,12 @@ only permanent environments: there are no pull requests, previews or staging ser
 
 ```txt
 GitHub Actions: verify, build, push SHA-tagged images to GHCR, record the release
-hashikome (Docker Swarm)
-  infra-traefik, on hashikome-edge   -> ntumie_ntumie-web, ntumie_ntumie-api
-  ntumie_ntumie-worker               (email and link metadata)
-  infra stack, on hashikome-network  -> infra-postgres (one database per product)
-                                      -> infra-redis-queue (product ACLs, namespaces)
-                                      -> infra-backup (encrypted, to R2)
-  infra-agent                        (applies releases), Kuma
+The platform (Docker Swarm)
+  Traefik                -> ntumie-web, ntumie-api
+  ntumie-worker          (email and link metadata)
+  shared PostgreSQL      (one database per product)
+  shared queue Redis     (product ACLs, namespaces)
+  the deploy agent       (applies releases), backups, monitoring
 ```
 
 Queue Redis is never a cache. The server is one failure domain: explicit resource limits, disk and
@@ -56,7 +55,7 @@ memory monitoring, builds off-host and off-host backups with tested restores.
 ### Origins: direct backend routing
 
 Production uses `https://ntumie.link` as one public origin: Traefik routes `/api/*` straight to the API,
-all other paths to the web. Development follows Pigfarm's direct API pattern:
+all other paths to the web. Development follows the reference project's direct API pattern:
 API 4004, web 3004, with no Next rewrite. Exact-origin credentialed CORS admits
 only WEB_ORIGIN; cookie mutation checks remain independent (ADR-0036).
 
@@ -104,5 +103,5 @@ PostgreSQL 18 with product database/roles and connection budgets, and persistent
 queue Redis with tested ACL/key/channel boundaries. Product Stack releases never
 create or replace these services. Web has no data-network attachment or database
 credential; API/worker have only ntumie's runtime credentials. Migration uses the
-separate scoped owner role. Admission of Pigfarm or another product needs its own
+separate scoped owner role. Admission of another product needs its own
 isolation, capacity and restore acceptance.

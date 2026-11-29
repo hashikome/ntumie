@@ -343,13 +343,13 @@ communities (opt-in), and private-collection allowances (monetization).
   wordmark's edge) and over a full-width header with centred pages (wordmark about 290px from
   the content at 2000px), after an independent design-audit comparison at 2000, 1440, 1280 and
   390px; all three are identical on phones. The cap is set in one place by page type.
-- Decision (owner, 27 November 2026): prototype the whole product before M6b, as Pigfarm did:
+- Decision (owner, 27 November 2026): prototype the whole product before M6b, as the reference project did:
   one plain-HTML prototype of every screen per persona, hash routes `#<persona>-<screen>[-<id>]`,
   a "Viewing as" bar and an "All screens" map, states as screens, a scripted route crawl, and
   design-audit rounds until none finds a P0 or P1. The Edit workspace is settled there, and so is
   the page-width question (centre each page's measure under a full-width top bar, or keep one
   shared left edge), compared at 2000, 1440, 1280 and 390 px. Decisions are recorded here the day
-  they are made; design docs change at design lock. Rationale: the Pigfarm prototype surfaced
+  they are made; design docs change at design lock. Rationale: the reference project's prototype surfaced
   layout and journey problems the per-screen boards did not.
 - Decision (owner, 15 October 2026): a hub's picture is a generated mark
   only: four tiles from a fixed palette, seeded by the hub's immutable ID,

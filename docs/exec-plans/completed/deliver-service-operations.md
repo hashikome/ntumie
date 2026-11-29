@@ -38,7 +38,7 @@ gain private-content access. The authoritative contract is
   audited CLI after ordinary email-code verification. Verified the grant/audit;
   the user confirmed `/ops` and operator navigation in their browser. Real
   email, user IDs, codes and session secrets are excluded from these notes.
-- [x] (2026-10-06) Compared Pigfarm and reproduced successful but silent web
+- [x] (2026-10-06) Compared the reference project and reproduced successful but silent web
   startup. Added workspace script delegation and explicit readiness/failure
   output. Dev-loop acceptance and full verification (132 tests) passed; the
   restarted local web returned 200 and printed its ready URL. Corrected only

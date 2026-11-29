@@ -120,7 +120,7 @@ Profile section remains eager. No schema, authorization, API or caching change.
 
 The paired benchmark compares the preserved **pre-milestone working tree** (which
 already includes the earlier client-navigation/UI work) against this implementation.
-It does not compare with committed `6fb4cd3` or with production on hs. Each cell is
+It does not compare with committed `6fb4cd3` or with production. Each cell is
 the median of ten samples in milliseconds:
 
 | Journey | Before, local | After, local | Before, throttled | After, throttled |

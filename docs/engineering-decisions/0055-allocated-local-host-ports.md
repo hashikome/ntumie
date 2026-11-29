@@ -37,5 +37,5 @@ Existing running stacks retain their pinned environment until deliberately
 restarted. No data/volume rename or reset follows from this change.
 
 The workstation registry at `../../docs/local-port-registry.md` records the
-allocation across repositories. Pigfarm owns verification of its 3001/4001 move;
+allocation across repositories. The reference project owns verification of its 3001/4001 move;
 LinkHub does not change that product or claim unverified coexistence.

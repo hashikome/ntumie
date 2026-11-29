@@ -2,14 +2,14 @@
 
 ## Purpose / Big Picture
 
-Follow Pigfarm's transport pattern: browser API requests and Google callbacks
+Follow the reference project's transport pattern: browser API requests and Google callbacks
 reach the API directly in development; production ingress routes API paths to
 Nest without passing through Next. Keep native web forms and server rendering
 as delivery adapters, with backend-owned authentication and business rules.
 
 ## Progress
 
-- [x] (2026-10-10) Inspect Pigfarm, the local port registry and current routing.
+- [x] (2026-10-10) Inspect the reference project, the local port registry and current routing.
 - [x] (2026-10-10) Separate auth/API origin from web origin and remove Next API rewrite.
 - [x] (2026-10-10) Add exact-origin credentialed CORS and update browser API addressing.
 - [x] (2026-10-10) Verify direct Google callback, passkeys, session cookies and native forms.
@@ -17,7 +17,7 @@ as delivery adapters, with backend-owned authentication and business rules.
 
 ## Surprises & Discoveries
 
-Pigfarm uses browser-to-API requests locally (API 4001, web 3000), exact-origin
+The reference project uses browser-to-API requests locally (API 4001, web 3000), exact-origin
 credentialed CORS and production Traefik path routing. NSLinkHub currently uses
 BETTER_AUTH_URL for both backend callbacks and frontend destinations, including
 passkey origin, exported links and invitations. These responsibilities must split.
@@ -120,7 +120,7 @@ Google console registration is external and may remain pending user configuratio
 - Live web /sign-in returns 200 with backend port 4000 in public config; the API
   returns exact web-origin CORS; the old web /api/v1/auth/methods path returns 404.
 
-Reference: `/home/ns/Person/stack/hashikome/pigfarm` (read-only). Do not copy secrets
+Reference: the reference project's checkout (read-only). Do not copy secrets
 into documentation or tests. Registry permits API 4000 and web 3000 exceptions.
 
 ## Interfaces And Dependencies

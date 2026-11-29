@@ -32,12 +32,12 @@ The existing performance work is uncommitted and has a separate active plan.
 
 Use +4 for host application defaults, retaining explicit environment overrides.
 Keep container internal ports and dynamic isolated test ports unchanged. Do not
-reset databases/volumes or change Pigfarm. Date: 2026-10-11.
+reset databases/volumes or change the reference project. Date: 2026-10-11.
 
 ## Outcomes & Retrospective
 
 Local port migration is implemented and active, with development and production-web
-acceptance passing. Full standard and browser verification pass. Pigfarm live coexistence remains an explicit follow-up. The user subsequently
+acceptance passing. Full standard and browser verification pass. Live coexistence with the reference project remains an explicit follow-up. The user subsequently
 confirmed Google callback registration was updated.
 
 ## Context And Orientation
@@ -67,7 +67,7 @@ Defaults and ordinary starts use web 3004/API 4004. Sign-in redirects, exact-ori
 CORS, generated links and server-to-API reads agree. Port collisions fail without
 falling back or disturbing another listener. Container API stays 4000. Shared
 registry and public setup docs match. External Google callback changes and
-Pigfarm coexistence remain explicit follow-ups if not verifiable locally.
+Coexistence with the reference project remains an explicit follow-ups if not verifiable locally.
 
 ## Idempotence And Recovery
 
@@ -97,7 +97,7 @@ real defaults. Initial code-send probe omitted fields from the real native form;
 corrected the probe without changing the application contract.
 
 Updated only LinkHub rows and the obsolete combined collision note in the shared
-registry. Pigfarm source now sets web 3001 and tests API 4001; no Pigfarm listener
+registry. The reference project's source now sets web 3001 and tests API 4001; no listener of the reference project's
 was running on those ports during inspection, so actual coexistence acceptance
 remains pending with its owning session. No external Google setting was changed by the agent. The user subsequently
 confirmed the callback settings were updated on 2026-10-11, then tested Google
@@ -121,7 +121,7 @@ PID/cwd/command, sent it SIGTERM, and started `bun run dev` normally. Live web
 3004 and API 4004 both respond successfully; old 3000/4000 listeners are absent.
 PostgreSQL and Redis container IDs and mounts were identical before/after. The
 existing external PostgreSQL volume remains `nslinkhub_nslinkhub_pgdata`; no
-volume/database rename or reset occurred. Pigfarm was not started or changed.
+volume/database rename or reset occurred. The reference project was not started or changed.
 
 The first disk-backed TMPDIR was too long for Chromium's Unix singleton socket.
 Using `$PWD/test-results/t` keeps the complete socket path under 108 bytes here;

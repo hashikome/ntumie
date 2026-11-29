@@ -36,7 +36,7 @@ a real value for anything beyond local development.
 The stack-wide local port registry assigns this project offset +4: web uses 3004, API uses 4004, PostgreSQL uses
 5436 and Redis uses 6383. Local services bind to `127.0.0.1`; the production API
 binds to `0.0.0.0` for container networking and its image explicitly sets internal
-port 4000. Host defaults do not change container routing. Pigfarm's coordinated
+port 4000. Host defaults do not change container routing. The reference project's coordinated
 target is web 3001/API 4001; verify its owning repository before assuming it moved.
 `bun run dev` aligns WEB_ORIGIN with WEB_PORT and BETTER_AUTH_URL/internal API
 transport with PORT. Occupied ports fail with an error; there is no automatic

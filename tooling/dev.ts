@@ -4,7 +4,7 @@ import { requireFreePort, resolveApiPort, resolveWebPort } from "./dev-config";
 
 const root = resolve(import.meta.dir, "..");
 const builtWeb = process.argv.includes("--built-web");
-// Pigfarm's pattern: infrastructure first, three host processes, fail together.
+// The reference project's pattern: infrastructure first, three host processes, fail together.
 // Refuse occupied ports rather than terminate independently started processes.
 const [apiPort, webPort] = await Promise.all([
   resolveApiPort(resolve(root, "apps/api")),

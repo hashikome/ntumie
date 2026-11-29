@@ -6,7 +6,7 @@ Date: 2026-10-12
 ## Context
 
 The owner bought `ntumie.link`, confirmed Cloudflare DNS and selected continuing
-on `hs` with an upgrade assessment before launch. He reaffirmed that shared data
+on the shared server with an upgrade assessment before launch. He reaffirmed that shared data
 infrastructure must be designed into this deployment now. Earlier product release
 notes still described dedicated queue Redis and Alloy as a release prerequisite.
 

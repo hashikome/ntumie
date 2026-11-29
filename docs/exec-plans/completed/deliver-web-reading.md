@@ -63,7 +63,7 @@ run on the host. Release images remain deployment work.
   Blocking initial document rendering restored the required URL pagination
   fallback; enhanced navigation still displays loading feedback. Browser test
   evidence covers both script-enabled and no-script contexts.
-- Shared wire modules use NodeNext `.js` specifiers. The web uses Pigfarm's
+- Shared wire modules use NodeNext `.js` specifiers. The web uses the reference project's
   Webpack build pattern plus TS extension aliases, rather than changing the
   shared/backend module convention or bundling backend code.
 - The test ingress must request identity encoding when relaying fetch responses;
@@ -111,7 +111,7 @@ run on the host. Release images remain deployment work.
   title as fallback.
   Date/Author: 2026-10-06 / Codex, review corrections P2
 
-- Decision: Adopt inspected Pigfarm scaffold patterns: runtime-specific config
+- Decision: Adopt the reference project's inspected scaffold patterns: runtime-specific config
   exports, server-only read modules, bounded no-store requests, centralized
   browser adapter, source/config boundaries and one host dev orchestrator.
   Evidence: `packages/config/src/web{,-browser}.ts`, `apps/web/src/lib/api-client.ts`,

@@ -94,7 +94,7 @@ Status/account/mutation journeys and remote publication remain separate work.
 
 Read `AGENTS.md`, `docs/SYSTEM_DESIGN.md`, `docs/design-docs/adoption-decisions.md`
 and the three `web-*` design documents. Use Impeccable under those contracts
-when implementing the UI. Pigfarm reference adoption is already mapped in
+when implementing the UI. Adoption from the reference project is already mapped in
 `web-interface-system.md`; consult its pinned sources for a concrete gap,
 not as a replacement product specification.
 

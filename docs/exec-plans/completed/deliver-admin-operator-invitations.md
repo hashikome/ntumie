@@ -160,7 +160,7 @@ the intended milestone commit. No real identity or credentials are stored here.
 ## Email-entry correction (2026-10-06)
 
 The user clarified that acceptance begins from the emailed link, before ordinary
-sign-in. Pigfarm ADR-0012 and its invitation acceptance/auth-plugin implementation
+sign-in. The reference project's ADR-0012 and its invitation acceptance/auth-plugin implementation
 confirm the intended order. The previous sign-in-first journey is superseded.
 Use a random emailed token (digest only in the database, fragment in the URL),
 read-only preview, name required only for a new identity, explicit acceptance,
@@ -175,7 +175,7 @@ New accounts remain unverified until the invitation OTP verifies them. Raw
 invitation tokens never reach logs, request URLs, audit, or analytics. Native
 forms retain a manual email-link paste fallback when JavaScript is disabled.
 
-- [x] Read Pigfarm ADR-0012, bootstrap, acceptance service and recipient UI.
+- [x] Read the reference project's ADR-0012, bootstrap, acceptance service and recipient UI.
 - [x] Replace authenticated-ID acceptance with emailed-token preview/acceptance.
 - [x] Implement existing/new/mismatched session journeys and OTP continuation.
 - [x] Verify HTTP/browser/security paths, migrate locally and refresh the pending
@@ -185,7 +185,7 @@ forms retain a manual email-link paste fallback when JavaScript is disabled.
 
 The user clarified that everyone verifies email OTPs for invitations and
 sensitive actions. TOTP is explicitly deferred. This supersedes the intermediate
-Pigfarm-style matching-session shortcut and all earlier grant-on-consent wording.
+The reference-project-style matching-session shortcut and all earlier grant-on-consent wording.
 Current operator mutations retain the five-minute email-verification requirement;
 every invitation requires its own fresh, purpose-bound proof. Pending proof can
 be resumed, rotated or cancelled; authority is rechecked at final verification.

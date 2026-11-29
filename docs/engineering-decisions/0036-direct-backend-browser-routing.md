@@ -4,10 +4,10 @@ Status: accepted (2026-10-10).
 
 ## Context
 
-The user requested Pigfarm's transport pattern and reaffirmed that business
+The user requested the reference project's transport pattern and reaffirmed that business
 logic belongs in the backend. NSLinkHub's development Next rewrite obscured the
 API destination, and BETTER_AUTH_URL served both OAuth callbacks and web links.
-Pigfarm instead uses direct browser-to-API calls with exact-origin CORS locally;
+The reference project instead uses direct browser-to-API calls with exact-origin CORS locally;
 production ingress routes API paths directly to the API.
 
 ## Decision
@@ -48,7 +48,7 @@ form-origin and backend-authority rules are unchanged.
 
 Restart development after the launcher environment changes. Register Google's
 new local callback `http://localhost:4000/api/v1/auth/callback/google` (or the
-explicit API port). Do not change Pigfarm's existing callback registration.
+explicit API port). Do not change the reference project's existing callback registration.
 Verify both direct local origins and production ingress routing, including
 passkeys, protected Google redirects, cookies, avatars and foreign-origin denial.
 

@@ -11,7 +11,7 @@ and single-use recovery codes; Support explains setup and recovery.
 
 ## Progress
 
-- [x] (2026-10-10) Confirmed user authorization, inspected Pigfarm and Better Auth 1.6.23.
+- [x] (2026-10-10) Confirmed user authorization, inspected the reference project and Better Auth 1.6.23.
 - [x] (2026-10-10) Recorded ADR-0035 and focused design; implemented additive schema, paired Google configuration and protected authentication boundary.
 - [x] (2026-10-10) Implemented passkey/Google sign-in and reauthentication, factor challenge, security settings and Support.
 - [x] (2026-10-10) Eight integration tests pass: Google linking/no-signup, pending sessions, recovery concurrency/rollback, TOTP replay/limits and invitation completion. Native no-JS authenticator recovery and positive WebAuthn browser journeys pass.
@@ -22,7 +22,7 @@ and single-use recovery codes; Support explains setup and recovery.
 ## Surprises & Discoveries
 
 Better Auth 1.6.23's two-factor hook only matches password-based sign-in paths.
-Pigfarm widens that hook for email OTP and Google callbacks. The installed
+The reference project widens that hook for email OTP and Google callbacks. The installed
 version's enrollment endpoint can replace an existing authenticator; the app
 must reject that operation until deliberate removal. NSLinkHub serializes auth
 mutations and delivery under the shared database authority lock. Browser passkeys
@@ -42,7 +42,7 @@ serve a local response so no synthetic credentials reach the provider.
   future nsauth boundary; see ADR-0035.
 - 2026-10-10: Require WebAuthn user verification on the server, not just the
   browser preference. No trusted-device bypass in this milestone.
-- 2026-10-10: Reuse only Google's client ID/secret from Pigfarm's local env for
+- 2026-10-10: Reuse only Google's client ID/secret from the reference project's local env for
   local development. Never copy unrelated settings or print credentials.
 
 ## Outcomes & Retrospective
@@ -129,7 +129,7 @@ diff. A failed auth transaction must expose no successful proof/session cookie.
   Real user consent/sign-in acceptance is not claimed by mocked tests.
 
 
-References: Pigfarm ADR-0008 and `auth-passwordless-plugin.ts` (read-only),
+References: the reference project's ADR-0008 and `auth-passwordless-plugin.ts` (read-only),
 https://better-auth.com/docs/plugins/2fa,
 https://better-auth.com/docs/plugins/passkey,
 https://developers.google.com/identity/gsi/web/guides/verify-google-id-token.

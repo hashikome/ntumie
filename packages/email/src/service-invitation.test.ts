@@ -23,7 +23,6 @@ describe("service invitations", () => {
       expect(mail.text).toMatch(
         /This invitation expires on Tuesday, 13 October 2026 \(in \d+ days?\)\./,
       );
-      expect(mail.html).not.toContain("Pigfarm");
       // The plain-text footer reads in the HTML's order: who and why, then the sign-off.
       expect(mail.text.indexOf("Sent to reader@example.com")).toBeLessThan(mail.text.indexOf("© "));
       for (const body of [mail.html, mail.text]) {

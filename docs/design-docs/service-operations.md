@@ -100,7 +100,7 @@ GET and preview consume nothing. Repeat startup neither duplicates mail nor
 restores revoked authority. Changing the configured address does not replace
 an existing bootstrap invitation; recovery is an explicit operator command.
 
-Both roles use the same email-entry journey, adapted from Pigfarm ADR-0012:
+Both roles use the same email-entry journey, adapted from the reference project's ADR-0012:
 
 - A new recipient enters their name and explicitly accepts. In one transaction,
   better-auth's adapter creates the unverified account, the app-owned onboarding

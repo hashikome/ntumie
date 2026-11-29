@@ -9,6 +9,11 @@ summary of what changed after completed work has been promoted out of `ref/`.
 
 ## Unreleased
 
+- The deployment design doc describes the boundary with Hashikome's platform without naming its
+  server, networks or internal services, since this repository is public. Another company's project
+  is referred to as "the reference project" and its old server is no longer named; the completed
+  plan comparing with it is now `reconcile-reference-adoption.md`.
+
 - DESIGN.md names the shared colour roles (primary, error, and per theme surface, on-surface,
   surface-container, outline and their variants) from Ntumie's tokens as the built app uses them (H · Document's own roles live in its prototype folder), and
   its status note records that H uses the locked cobalt tokens unchanged.
@@ -60,7 +65,7 @@ summary of what changed after completed work has been promoted out of `ref/`.
   store takes a signed lifetime of up to 30 minutes.
 - No pull requests: verification no longer runs on them, and the same-host pull-request
   previews direction is dropped.
-- Releases are pulled by infra's deploy agent on hs: a push records a GitHub release
+- Releases are pulled by infra's deploy agent on the server: a push records a GitHub release
   (`ntumie-<commit>`), and the agent migrates, then applies it; rolling back is
   marking an earlier release latest. The release runbook, the infrastructure design,
   `deploy/release.json` and the docs that described Dokploy say so now. The stack is
@@ -769,12 +774,12 @@ summary of what changed after completed work has been promoted out of `ref/`.
   expire, reject changed accounts and commit atomically with authentication.
 
 - Route browser API requests and Google callbacks directly to the backend,
-  following Pigfarm: remove the Next rewrite, add exact-origin credentialed CORS,
+  following the reference project: remove the Next rewrite, add exact-origin credentialed CORS,
   and separate web redirects/passkeys/public links from the backend auth URL.
   Avatar lookup and fallback remain backend-owned; the browser displays API images.
 
 - Bind the development API to loopback to match the workstation port registry;
-  document the API/web port exceptions and concurrent Pigfarm configuration.
+  document the API/web port exceptions and the reference project's concurrent configuration.
 
 - Add passwordless account security: user-verified passkeys, existing-account
   Google sign-in, optional authenticator apps and single-use recovery codes.
@@ -1188,7 +1193,7 @@ summary of what changed after completed work has been promoted out of `ref/`.
   preview reuses stored metadata. The resource field `titleOverride` is now
   `title`, with `description` and `siteName`; imports ignore source titles and
   cap addresses at 2,048 characters.
-- `PRODUCT.md` reorganized as a PRD in pigfarm's flow: design context,
+- `PRODUCT.md` reorganized as a PRD in the reference project's flow: design context,
   overview, goals (guides north star; free library, paid Curator accounts),
   target users with their needs, proposed success measures, the hub and access
   model with roles, thirteen functional modules (purpose, status, behavior),
@@ -1246,7 +1251,7 @@ summary of what changed after completed work has been promoted out of `ref/`.
   surface (ADR-0013). Bulk import is designed as Save a link at scale — a
   reviewed draft with resolved titles, in-place fixes and folders mapped to
   sections or separate collections (ADR-0012, `docs/design-docs/bulk-import.md`).
-- Documentation reorganized the pigfarm way: `PRODUCT.md` is the PRD (now with
+- Documentation reorganized the reference project's way: `PRODUCT.md` is the PRD (now with
   a product design context), `ARCHITECTURE.md` the system-architecture
   authority (domain model, client surfaces and invariants absorbed), and the
   new root `DESIGN.md` the visual system with every theme token (replacing
@@ -1589,7 +1594,7 @@ summary of what changed after completed work has been promoted out of `ref/`.
 - Added the first W3 vertical slice: explore → collection permalink → section
   or external resource, with cursor continuation, no-JavaScript fallback,
   safe errors, explicit shared-link copying and responsive keyboard reading.
-- Adopted Pigfarm's separate runtime config, HTTP-client and host dev-loop
+- Adopted the reference project's separate runtime config, HTTP-client and host dev-loop
   patterns under NSLinkHub's same-origin, uncached-data contracts. Web code
   consumes API wire types; import checks reject persistence/backend access.
 - Added browser-origin protection for cookie-authenticated API mutations and
@@ -1657,7 +1662,7 @@ summary of what changed after completed work has been promoted out of `ref/`.
   queue and audit retention, and separated local backend completion from
   outstanding browser and live-provider acceptance.
 
-- Recorded a pinned comparison with Pigfarm (`f0bab0a`) and the remaining
+- Recorded a pinned comparison with the reference project (`f0bab0a`) and the remaining
   foundation adoption decisions in `docs/design-docs/adoption-decisions.md`.
   The sequence separates W3 design, test isolation and safe wire/error contracts
   before web implementation, auth/email delivery with the code-first account
@@ -1668,7 +1673,7 @@ summary of what changed after completed work has been promoted out of `ref/`.
   the comparison was documentation-only; implementation follows below.
   Retained NSLinkHub's individual
   hubs, stable URL scheme, and synchronous exports rather than adopting
-  Pigfarm-specific product behavior.
+  reference-project-specific product behavior.
 - Reconciled the security document's stale membership rules with the built
   Drive model, recorded cookie-mutation/CSRF and auth-origin verification gates,
   expanded delivery failure/retention acceptance, and refreshed the debt tracker
@@ -1749,7 +1754,7 @@ summary of what changed after completed work has been promoted out of `ref/`.
   and README's remaining pre-reshape claims (username plugin/routes, queued
   PDF note) are gone.
 
-- Verified pushes, enforced locally (pigfarm pre-push handoff): a versioned
+- Verified pushes, enforced locally (the reference project's pre-push handoff): a versioned
   `tooling/git-hooks/pre-push` hook runs `bun run verify` before every push;
   `bun install` wires it via the root `prepare` script
   (`tooling/setup-git-hooks.ts` sets `core.hooksPath`, no-op without
@@ -1762,7 +1767,7 @@ summary of what changed after completed work has been promoted out of `ref/`.
   doc): six follow-along sessions — make it run, product model, curl
   walkthrough, failure drills + policy trace, config/verification, W3
   direction + readiness gate — replacing the read-everything-then-act ref/
-  guide (pigfarm walkthrough-format handoff). The guide pins the commit it
+  guide (the reference project's walkthrough-format handoff). The guide pins the commit it
   was last verified against, and `check:guide-pin` (in `bun run verify`)
   fails when any file the guide links changes after the pin; clearing it is
   a sweep + pin bump in a guide-only commit. `docs/exec-plans/` and
@@ -1852,7 +1857,7 @@ summary of what changed after completed work has been promoted out of `ref/`.
   the email), `null` for link-source shares (their email was never the
   owner's to see).
 
-- System status/readiness (pigfarm pattern): `GET /api/v1/status` now reports
+- System status/readiness (the reference project's pattern): `GET /api/v1/status` now reports
   per-dependency readiness — postgres (authoritative; down = 503
   `dependencies_unavailable`) and the queue Redis (reserved for future email
   delivery; down = `degraded`, product fully usable). Checks use a fresh,
@@ -2118,7 +2123,7 @@ summary of what changed after completed work has been promoted out of `ref/`.
 - Renamed `docker-compose.yml` to `compose.yml` (local development only);
   production topology will live in swarm-dialect `docker.stack.<env>.yml`
   files.
-- Adopted the pigfarm workflow wholesale: `AGENTS.md` map + `CLAUDE.md`,
+- Adopted the reference project's workflow wholesale: `AGENTS.md` map + `CLAUDE.md`,
   `PRODUCT.md` as the canonical product definition, ExecPlans under
   `docs/exec-plans/` (`PLANS.md` format, tech-debt tracker), focused
   principles docs (`docs/CORE_BELIEFS.md`, `docs/SECURITY.md`,

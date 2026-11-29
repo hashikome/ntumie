@@ -2,7 +2,7 @@
 
 ## Purpose / Big Picture
 
-Compare the current Pigfarm checkout with NSLinkHub and record a bounded,
+Compare the reference project's current checkout with NSLinkHub and record a bounded,
 repository-owned adoption sequence before web design begins. A contributor
 must be able to distinguish implemented foundations, decisions to adopt,
 implementation gates, and patterns that do not fit individual-hub tenancy.
@@ -13,7 +13,7 @@ This milestone changes documentation only; it does not start W3 or copy code.
 - [x] (2026-10-05) Read repository guidance, delivery status, existing handoff,
   verification rules, and both workspaces' script inventories.
 - [x] (2026-10-05) Inspected focused designs and implementation evidence in both
-  repositories, pinned Pigfarm at `f0bab0ab8a9d5ec4b09c8804ab95c7ee6a9a0e9c`.
+  repositories, pinned the reference project at `f0bab0ab8a9d5ec4b09c8804ab95c7ee6a9a0e9c`.
 - [x] (2026-10-05) Recorded the comparison and reconciled focused contracts,
   security, delivery sequence, debt tracker, changelog, and walkthrough.
 - [x] (2026-10-05) Reviewed the documentation, checked local links/reference
@@ -22,13 +22,13 @@ This milestone changes documentation only; it does not start W3 or copy code.
 
 ## Surprises & Discoveries
 
-- Pigfarm has replaced its earlier Pino/OTel direction with LogTape and Sentry;
-  NSLinkHub recorded the earlier direction at baseline. Pigfarm's active observability
+- The reference project has replaced its earlier Pino/OTel direction with LogTape and Sentry;
+  NSLinkHub recorded the earlier direction at baseline. The reference project's active observability
   plan separates delivered application work from unfinished operator rollout.
 - The onboarding freshness check compares committed trees only. Changes to
   linked documents require a guide sweep now and a guide-only pin update after
   the reviewed documentation milestone is committed.
-- Pigfarm's accepted Zod ADR is not implemented in the inspected API manifest
+- The reference project's accepted Zod ADR is not implemented in the inspected API manifest
   or source. Its verification CI exists, but application image/stack artifacts
   do not. The comparison labels these separately from delivered patterns.
 - NSLinkHub's security document still described hub memberships and last-owner
@@ -43,7 +43,7 @@ This milestone changes documentation only; it does not start W3 or copy code.
 - Decision: Record local decisions from a pinned comparison; do not make the
   sibling repository an ongoing dependency or copy its product model.
   Rationale: NSLinkHub documents are authoritative and its individual-hub
-  authorization model differs from Pigfarm organizations.
+  authorization model differs from the reference project's organizations.
   Date/Author: 2026-10-05 / Codex
 - Decision: Keep class-validator, existing envelopes, product auth choices,
   individual hubs, and synchronous exports. Adopt tested boundaries and failure
@@ -65,7 +65,7 @@ gates for foundation work, W3, auth delivery, and public release. Updated the
 authoritative observability, security, reliability, delivery, infrastructure,
 and wire-contract guidance; refreshed the system sequence, debt tracker,
 changelog, and walkthrough. Marked the disposable old handoff as superseded.
-Runtime behavior and dependencies remain unchanged; Pigfarm was read-only.
+Runtime behavior and dependencies remain unchanged; the reference project was read-only.
 
 The next implementation milestone is the foundation gate (isolated verification,
 safe typed errors, and wire-contract checks); W3 design can follow review of
@@ -82,7 +82,7 @@ does not certify the uncommitted dependency edits.
 
 NSLinkHub at `25df1ab` has a working backend, shared wire types, three email
 templates, readiness probes, and workflow checks. `apps/web` does not exist.
-The read-only reference is `../../hashikome/pigfarm`, initially at `f0bab0a`.
+The read-only reference is the reference project's checkout, initially at `f0bab0a`.
 `docs/SYSTEM_DESIGN.md`, `docs/design-docs/`, and the technical-debt tracker own
 the durable decisions. The old `ref/w3-web-app-handoff.md` is disposable.
 
@@ -150,4 +150,4 @@ Validation on 2026-10-05:
 Preserve `resolveSessionUser` / `AuthUser`, app-owned onboarding,
 `CollectionPolicyService`, UUIDv7 identities, better-auth before body parsers,
 `@nslinkhub/types`, Bun/Biome, and the deployment `_FILE` contract. The review
-adds no runtime dependency on Pigfarm.
+adds no runtime dependency on the reference project.

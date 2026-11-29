@@ -9,7 +9,7 @@ is automatic after proof; no separate linking workflow is required.
 
 ## Progress
 
-- [x] (2026-10-10) Compare Pigfarm policy and implementation; update copy, entry routing and cancellation destination.
+- [x] (2026-10-10) Compare the reference project's policy and implementation; update copy, entry routing and cancellation destination.
 - [x] (2026-10-10) Update ADR-0038, focused designs, product definition and support.
 - [x] (2026-10-10) Implement confirmed Google identity registration through Better Auth and document ADR-0039.
 - [x] (2026-10-10) Focused API (9 tests, 306 assertions), API/web types and browser (3 tests, 110 assertions) pass.
@@ -17,7 +17,7 @@ is automatic after proof; no separate linking workflow is required.
 
 ## Surprises & Discoveries
 
-Pigfarm ADR-0008 and `apps/api/src/auth/create-auth.ts` auto-link verified same-email
+The reference project's ADR-0008 and `apps/api/src/auth/create-auth.ts` auto-link verified same-email
 existing users, disable provider signup and refuse explicit linking UI. Its closed
 invitation registration differs from nslinkhub's confirmed Google identity creation.
 The existing Google cancellation form discarded the saved destination.

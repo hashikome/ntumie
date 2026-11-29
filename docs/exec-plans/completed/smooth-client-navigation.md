@@ -160,7 +160,7 @@ Slow theme feedback improves 89%, but first navigation to a collection regresses
 21% and Settings regresses 10%. The causes of those regressions have not been
 isolated. Cold entry is essentially unchanged, including roughly four seconds in
 the slow fixture. This does not establish that the owner's earlier three-second
-live page loads have been fixed: neither hs nor Cloudflare was measured here.
+live page loads have been fixed: neither the server nor Cloudflare was measured here.
 
 All 80 measured navigation/theme actions replaced the document before; none did
 after (theme feedback and persistence count as one action). Normal navigation

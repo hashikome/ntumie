@@ -29,7 +29,7 @@ PostgreSQL/Redis run in containers while app processes run on the host, with
 Next.js now running on the host too. Keep Docker image builds/rehearsals in deployment
 preparation and the manual release workflow; they do not gate web scaffolding.
 The latest auth fixes still need fresh image acceptance before deployment.
-This separation follows the inspected Pigfarm development/verification setup,
+This separation follows the reference project's inspected development/verification setup,
 without adopting its product or infrastructure topology.
 
 ## Local #4 implementation status (2026-10-05)
@@ -89,7 +89,7 @@ committed; live acceptance and web account screens remain outstanding.
 User direction: complete one end-to-end MLP journey before the next. The first
 slice is explore → permalink → section/external resource, with production
 browser proof, no-JavaScript pagination, safe HTTP boundaries and access-change
-checks. Pigfarm's scaffold patterns and backend-authority rules were inspected
+checks. The reference project's scaffold patterns and backend-authority rules were inspected
 and adapted; details are in [the interface system](../../design-docs/web-interface-system.md).
 Public hub/pretty URLs, status, account and editing journeys follow separately;
 no placeholders or navigation for them ship in the first slice.
@@ -117,7 +117,7 @@ The user requested service administration before further account implementation.
 [Service operations](../../design-docs/service-operations.md) now defines account lookup,
 suspension/reactivation, session revocation, public-content holds and operator
 audit. This explicitly extends the earlier decision not to adopt platform
-authority by implication. No Pigfarm role graph, hub memberships, private-content
+authority by implication. No role graph of the reference project's, hub memberships, private-content
 bypass or identity-provider migration is adopted. Operator grants are separate,
 product-owned authority. Startup invites the initial admin; admins invite
 operators and both roles require verified, explicit recipient acceptance.
@@ -139,13 +139,13 @@ entry points and subsequent account/mutation journeys.
 
 ## Baseline and evidence
 
-Compared NSLinkHub `25df1ab` with the clean Pigfarm checkout at
+Compared NSLinkHub `25df1ab` with the reference project's clean checkout at
 `f0bab0ab8a9d5ec4b09c8804ab95c7ee6a9a0e9c` (2026-10-03), read through
-`../../hashikome/pigfarm`. Source paths in the evidence inventory below are
+the reference project's checkout. Source paths in the evidence inventory below are
 relative to that pinned reference repository. It is evidence, not an ongoing
 dependency: these decisions remain understandable without that checkout.
 Reference tests were inspected, not executed; their presence is not a claim
-that Pigfarm's current deployment has been verified here.
+that the reference project's current deployment has been verified here.
 
 NSLinkHub already has the individual-hub backend, shared wire types, client
 import boundaries, Bun/Biome, `_FILE` secrets, request IDs, dependency readiness,
@@ -157,11 +157,11 @@ structured telemetry, release pipeline, or deployment artifact.
 
 Two reference claims need qualification:
 
-- Pigfarm's ADR-0005 accepts Zod as the schema source, but its API manifest
+- The reference project's ADR-0005 accepts Zod as the schema source, but its API manifest
   still uses class-validator and class-transformer, and the inspected source
   has no `createZodDto` / `ZodResponse` implementation. Treat that as a design
   proposal to evaluate, not a proven migration to copy.
-- Pigfarm implements LogTape/Sentry request context and email workers, but its
+- The reference project implements LogTape/Sentry request context and email workers, but its
   observability plan still leaves worker metrics and shared Alloy rollout
   unfinished. Its checkout has verification CI, not Dockerfiles or production
   stack files. Do not describe its operational rollout as complete.
@@ -179,15 +179,15 @@ the current state. Timing refers to the acceptance gates in the next section.
 
 | Area | Reference evidence and local gap | Decision and timing |
 | --- | --- | --- |
-| Repository workflow | R1; walkthrough, pin, pre-push verification already adopted | Keep existing workflow. Add local Markdown-link checking with foundation verification; do not import Pigfarm's whole documentation taxonomy. |
+| Repository workflow | R1; walkthrough, pin, pre-push verification already adopted | Keep existing workflow. Add local Markdown-link checking with foundation verification; do not import the reference project's whole documentation taxonomy. |
 | Test isolation | R2 creates a disposable database; local e2e uses the development database | Adopt per-run database and queue isolation in gate 1, before adding auth/outbox tests. Never reset the developer database as a test prerequisite. |
 | Verification tiers and CI | R2 separates fast verification from required infrastructure tests; NSLinkHub has only the full local gate | Add CI with explicit required infrastructure coverage. Keep current `bun run verify` semantics until both tiers are available; missing services must not silently turn the required gate green. |
-| Typed errors | R3 has a discriminated error catalog; local `ApiError.code` is arbitrary text and the filter forwards arbitrary HttpException messages/details | Adopt a local error catalog and safe exception mapping in gate 1. Preserve the existing envelope and hidden-resource 404 semantics; do not copy Pigfarm's codes or remove `details`. |
+| Typed errors | R3 has a discriminated error catalog; local `ApiError.code` is arbitrary text and the filter forwards arbitrary HttpException messages/details | Adopt a local error catalog and safe exception mapping in gate 1. Preserve the existing envelope and hidden-resource 404 semantics; do not copy the reference project's codes or remove `details`. |
 | Contract drift | R3 proposes Zod; local DTOs, mappers, Swagger, and `packages/types` can drift | Keep class-validator/Nest compilation. Add wire-contract checks for W3 reads in gate 1 and expand per slice. Defer a Zod/OpenAPI-generator migration until drift evidence warrants its own plan. |
 | Configuration | R4 has typed runtime entry points and a config boundary check; local `packages/config` only contains TypeScript configuration | Adopt runtime-specific typed config when the web or worker creates the second runtime (gate 2). Preserve local defaults, `_FILE` precedence, and server-only secrets. No wholesale env-var rename or dependency upgrade. |
-| Auth composition | R5 injects configuration, persistence, and delivery into a factory; local auth creates a separate Prisma client at module load | Adopt explicit auth dependencies with the auth-delivery slice, maintaining raw-handler ordering, `resolveSessionUser`, and app-owned onboarding. Avoid copying Pigfarm's large authority/plugin graph. |
+| Auth composition | R5 injects configuration, persistence, and delivery into a factory; local auth creates a separate Prisma client at module load | Adopt explicit auth dependencies with the auth-delivery slice, maintaining raw-handler ordering, `resolveSessionUser`, and app-owned onboarding. Avoid copying the reference project's large authority/plugin graph. |
 | Sign-in product | R5 is closed-registration, code-only, no passwords or sign-in links; local product requires self-service sign-up and email codes only (password removal approved 2026-10-05) | Retain NSLinkHub's product contract. Adopt tested challenge expiry, replay prevention, enumeration resistance, and issue/verify budgets through better-auth's boundary in gate 3. |
-| Email change and sessions | R5 uses purpose/session-bound proof and factor-specific revocation; local double-verification exists only as a design/templates | Implement current-address confirmation, new-address verification, then revoke **all** sessions in gate 3. Do not copy Pigfarm's keep-current-session factor-change policy. |
+| Email change and sessions | R5 uses purpose/session-bound proof and factor-specific revocation; local double-verification exists only as a design/templates | Implement current-address confirmation, new-address verification, then revoke **all** sessions in gate 3. Do not copy the reference project's keep-current-session factor-change policy. |
 | Async delivery | R6 has transactional outbox, queue adapter, worker, leases, terminal failures, and maintenance; local BullMQ is unused | Adopt the small provider/queue seams and failure tests in gate 3. Email is the first consumer; synchronous exports stay synchronous. No general domain-event framework yet. |
 | Email credential retention | R6 removes credential-bearing render inputs after terminal outcomes and sweeps abandoned intents | Adopt explicit retention and cleanup with delivery. A hashed auth challenge does not protect a plaintext copy in an email intent. Include provider-success/DB-failure recovery and do not promise exactly-once external sends. |
 | Telemetry | R7 implements LogTape + Sentry; local direction still says Pino + separate OTel pipeline | Replace the direction with LogTape, Sentry-owned application traces/errors, and shared Alloy collection of stdout/dependency metrics. Prove compatibility locally before installing it; land by gate 4. |

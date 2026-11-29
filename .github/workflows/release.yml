@@ -86,7 +86,7 @@ jobs:
           path: release-inputs.txt
           retention-days: 90
   release:
-    # Nothing here can deploy: this job records the release, and the deploy agent on hs (infra,
+    # Nothing here can deploy: this job records the release, and the deploy agent on the server (infra,
     # retire-Dokploy M3) migrates, then applies the latest release; its verdict goes to Kuma.
     # Rolling back is marking an earlier release as latest (`gh release edit <tag> --latest`).
     needs: image

@@ -6,7 +6,7 @@ Date: 2026-10-29
 ## Context
 
 The owner set one retry policy across the company's products (first recorded
-in Pigfarm's ADR-0017): a failure must never go unnoticed for long, but the
+in the reference project's ADR-0017): a failure must never go unnoticed for long, but the
 system must keep trying to recover by itself. ntumie's worker previously
 reconnected to Redis forever without saying so; a first fix capped Swarm
 restarts at five, which left the worker stopped after a short Redis restart
