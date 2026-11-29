@@ -201,6 +201,10 @@ domain is `ntumie.link`; machine names use `ntumie`. See [ADR-0059](docs/enginee
 > `apps/web/src/app/globals.css` installs these tokens (M1 of the W3 plan); the
 > screens are rebuilt to the Round 2 designs in later milestones, so component
 > and screen descriptions further down still describe the current layouts.
+> The H · Document redesign (`prototypes/ntumie-redesign/h-document`) uses these
+> locked cobalt tokens unchanged. Overview, Layout and Components still describe
+> the screens as built; they are rewritten from H once the owner approves it, with
+> design-audit's lock confirming the tokens H uses.
 
 ## Overview
 
