@@ -238,6 +238,26 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
+- Decision (owner, 30 November 2026): Start a collection belongs to the public pages; signed in, the
+  + is Save a link. Ntumie is built around shared collections and a person rarely starts a new one,
+  so New collection is the first destination in Save a link rather than an action of its own. Save a
+  link is one panel (prototypes/ntumie-redesign/h-document/save.js): the link first, then "Into
+  <collection> › <section>", a note and tags on request. A new collection asks only who can read it
+  (remembered), then lands in Editing with its dated name selected and is named and described in
+  place. Docs to reconcile: PRODUCT.md §1.1 (Save a link's in-dialog Name and Description).
+  Date/Author: 2026-11-30 / owner
+
+- Decision (owner, 30 November 2026, relayed from another session in the owner's words): "the cobalt
+  theme is good for the product and the public pages (landing page and the about page) had the
+  presentation well, especially the light modes. The redesign has room to change the look but I
+  believe the content and the light theme is already good to an extent and the theme works with the
+  product theme." Nothing is frozen. The live public pages' content and light theme are the baseline:
+  the hero "Good links belong together." with the kitchen-garden path, About's "A guide is more than a
+  pile of links.", "How to read a collection" and "How a collection comes together". Cobalt stays the
+  product's colour. A screen that moves away from it or from the light presentation has to earn the
+  change, shown against the live pages in Compare.
+  Date/Author: 2026-11-30 / owner
+
 - Decision (owner, 29 November 2026): the collection screen is H · Document's shell with the
   "D · Plain list, structured" contents (prototypes/ntumie-redesign/h-document, `?v=plain`; every step
   is in that folder's AMENDMENTS.md). A collection is the product's model, not a document (reversing
