@@ -238,6 +238,25 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
+- Decision (owner, 29 November 2026): the collection screen is H · Document's shell with the
+  "D · Plain list, structured" contents (prototypes/ntumie-redesign/h-document, `?v=plain`; every step
+  is in that folder's AMENDMENTS.md). A collection is the product's model, not a document (reversing
+  H's "a collection is a document"): title, description, metadata, derived tags (top three, then +N);
+  then sections (with or without a description) and links in order, plus collection references from a
+  pasted collection link. Each link reads as the owner's document did: underlined title; site and tag
+  pills; the page's description (grey); the curator's note as plain body text. Reading modes are
+  Compact and Detailed, beside Editing in one mode menu. Find (search icon on the metadata line) and
+  tag filters (several tags narrow together) appear only when used. Editing is in place, by kind:
+  "/" lists only the kinds that fit (Link, Section, Section description, Note, Tag), a + opens a line
+  below any link, a handle moves or removes a line, /tag takes several tags as chips; no formatting
+  controls. The owner's Manage access and Delete are icons at the toolbar's left end. Named dialogs
+  share one head (name, ×, divider) at every size: a centred card on desktop and tablet, one bottom
+  sheet container on phones (menus too); on phones Share opens the native share sheet. Comments follow
+  the built app: username, Contributor, short time, text aligned under the username, edit, delete and
+  hide behind a ⋮. Docs to reconcile with this: PRODUCT.md §6.3–6.4 and the sharing and discussion
+  design docs.
+  Date/Author: 2026-11-29 / owner
+
 - Decision (owner, 28 November 2026): the prototype's open questions, settled as recommended.
   Toast: dark, at the bottom at every width. One code-screen voice: "Send a new code" and "Confirm
   it's you". Contributors get a role line in the reader ("You contribute to this collection"). "Can
