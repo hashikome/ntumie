@@ -2,8 +2,8 @@
 name: "Ntumie"
 description: "Good links belong together: one cobalt brand, legible titles, visible structure."
 # The colour roles every Hashikome DESIGN.md defines (the Material roles of Google's DESIGN.md spec),
-# mapped from Ntumie's own tokens as the chosen H · Document design uses them: the page is the tinted
-# `surface` and its panels (sheet, menus, dialogs) are white `canvas` in light; in dark they swap.
+# mapped from Ntumie's own tokens as the built app uses them: the page is white `canvas` and panels the
+# tinted `surface` in light; in dark the page is the darkest tone and panels a step lighter.
 colors:
   primary: "oklch(0.438 0.202 266)"
   on-primary: "oklch(1 0 0)"
@@ -12,10 +12,10 @@ colors:
   error: "oklch(0.48 0.17 25)"
   on-error: "oklch(1 0 0)"
   light:
-    surface: "oklch(0.971 0.01 273)"
+    surface: "oklch(1 0 0)"
     on-surface: "oklch(0.212 0.058 271)"
     on-surface-variant: "oklch(0.445 0.054 273)"
-    surface-container: "oklch(1 0 0)"
+    surface-container: "oklch(0.971 0.01 273)"
     outline: "oklch(0.606 0.037 272)"
     outline-variant: "oklch(0.923 0.018 272)"
   dark:

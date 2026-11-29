@@ -10,7 +10,7 @@ summary of what changed after completed work has been promoted out of `ref/`.
 ## Unreleased
 
 - DESIGN.md names the shared colour roles (primary, error, and per theme surface, on-surface,
-  surface-container, outline and their variants) from Ntumie's tokens as H · Document uses them, and
+  surface-container, outline and their variants) from Ntumie's tokens as the built app uses them (H · Document's own roles live in its prototype folder), and
   its status note records that H uses the locked cobalt tokens unchanged.
 - DESIGN.md lists the two theme tokens it lacked: `row` (the default heading for rows and panels,
   `1.0625rem / 1.5rem`) and the `tag` radius (a pill today, its own token so tags can change alone).
