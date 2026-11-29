@@ -1,18 +1,40 @@
 ---
 name: "Ntumie"
 description: "Good links belong together: one cobalt brand, legible titles, visible structure."
+# The colour roles every Hashikome DESIGN.md defines (the Material roles of Google's DESIGN.md spec),
+# mapped from Ntumie's own tokens as the chosen H · Document design uses them: the page is the tinted
+# `surface` and its panels (sheet, menus, dialogs) are white `canvas` in light; in dark they swap.
 colors:
+  primary: "oklch(0.438 0.202 266)"
+  on-primary: "oklch(1 0 0)"
+  secondary: "oklch(0.445 0.054 273)"
+  on-secondary: "oklch(1 0 0)"
+  error: "oklch(0.48 0.17 25)"
+  on-error: "oklch(1 0 0)"
+  light:
+    surface: "oklch(0.971 0.01 273)"
+    on-surface: "oklch(0.212 0.058 271)"
+    on-surface-variant: "oklch(0.445 0.054 273)"
+    surface-container: "oklch(1 0 0)"
+    outline: "oklch(0.606 0.037 272)"
+    outline-variant: "oklch(0.923 0.018 272)"
+  dark:
+    surface: "oklch(0.173 0.015 267)"
+    on-surface: "oklch(0.976 0.007 269)"
+    on-surface-variant: "oklch(0.839 0.021 267)"
+    surface-container: "oklch(0.222 0.019 266)"
+    outline: "oklch(0.616 0.029 266)"
+    outline-variant: "oklch(0.305 0.023 267)"
+  # Ntumie's own tokens (light values; the dark ones are in Colors), as globals.css names them.
   canvas: "oklch(1 0 0)"
   surface: "oklch(0.971 0.01 273)"
   ink: "oklch(0.212 0.058 271)"
   muted: "oklch(0.445 0.054 273)"
   border: "oklch(0.606 0.037 272)"
   divider: "oklch(0.923 0.018 272)"
-  primary: "oklch(0.438 0.202 266)"
   primary-hover: "oklch(0.4 0.183 266)"
   primary-pressed: "oklch(0.367 0.155 266)"
   primary-soft: "oklch(0.945 0.023 275)"
-  on-primary: "oklch(1 0 0)"
   on-primary-muted: "oklch(0.874 0.062 275)"
   band-overlay: "oklch(0.17 0.05 270 / 0.22)"
   link: "oklch(0.438 0.202 266)"
