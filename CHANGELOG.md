@@ -9,6 +9,8 @@ summary of what changed after completed work has been promoted out of `ref/`.
 
 ## Unreleased
 
+- DESIGN.md lists the two theme tokens it lacked: `row` (the default heading for rows and panels,
+  `1.0625rem / 1.5rem`) and the `tag` radius (a pill today, its own token so tags can change alone).
 - The product's name is written Ntumie in prose, titles, labels and emails; `ntumie.` is only the
   wordmark (the logo text in the header, the emails' head and foot). The rule that the name was
   lowercase with a mandatory dot is gone from DESIGN.md, PRODUCT.md and ADR-0059 (amended). The

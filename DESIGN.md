@@ -45,6 +45,12 @@ typography:
     fontFamily: "Schibsted Grotesk, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
     fontSize: 1.0625rem
     lineHeight: 1.6
+  row:
+    fontFamily: "Schibsted Grotesk, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    fontSize: 1.0625rem
+    lineHeight: 1.5rem
+    fontWeight: 600
+    letterSpacing: -0.005em
   title:
     fontFamily: "Schibsted Grotesk, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
     fontSize: 1.125rem
@@ -95,6 +101,7 @@ rounded:
   panel: 1rem
   dialog: 1.25rem
   pill: 999px
+  tag: 999px
 spacing:
   unit: 0.25rem
   button-sm: 2rem
@@ -267,6 +274,8 @@ Do not copy a second palette into components or email templates.
   --text-ui--line-height: 1.375rem;
   --text-body: 1rem;
   --text-body--line-height: 1.5rem;
+  --text-row: 1.0625rem;
+  --text-row--line-height: 1.5rem;
   --text-title: 1.125rem;
   --text-title--line-height: 1.5rem;
   --text-section: 1.25rem;
@@ -295,6 +304,7 @@ Do not copy a second palette into components or email templates.
   --radius-panel: 1rem;
   --radius-dialog: 1.25rem;
   --radius-pill: 999px;
+  --radius-tag: 999px;
   --shadow-elevation: 0 1px 2px oklch(0.21 0.06 271 / 0.08), 0 20px 50px oklch(0.21 0.06 271 / 0.14);
   --ease-feedback: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -381,6 +391,7 @@ rolls back with inline feedback if persistence fails.
 | Metadata (`meta`) | `0.875rem / 1.25rem`; regular. The floor for any text, including tags, hostnames, timestamps and hints |
 | UI (`ui`) | `0.9375rem / 1.375rem`; sidebar rows, buttons, comment bodies; medium for controls |
 | Body | `1rem / 1.5rem` in the product (`1.6` for descriptions and discussion); brand pages use `1.0625rem / 1.6` |
+| Row heading (`row`) | `1.0625rem / 1.5rem`; weight 600, `-0.005em`; the default `h2` for rows and panels |
 | Resource title (`title`) | `1.125rem / 1.5rem`; weight 600–700, ink (not accent) |
 | Section heading (`section`) | `1.25rem / 1.75rem`; weight 700, `-0.015em` |
 | Reader section heading | `1.5rem / 2rem`; weight 700, `-0.02em`; section descriptions are body ink, maximum `60ch` |
@@ -415,7 +426,7 @@ are drift: map them to the nearest token.
 
 | Role | Value |
 | --- | --- |
-| Radii | `control` 8 px (text buttons, sidebar rows) · `field` 12 px (fields, expanded items, banners) · `panel` 16 px (cards, discussion) · `dialog` 20 px (dialogs, sheets) · `pill` (buttons, tags, chips, filters) · circles for avatars |
+| Radii | `control` 8 px (text buttons, sidebar rows) · `field` 12 px (fields, expanded items, banners) · `panel` 16 px (cards, discussion) · `dialog` 20 px (dialogs, sheets) · `pill` (buttons, chips, filters) · `tag` (tags; a pill today, its own token so tags can change shape alone) · circles for avatars |
 | Border | `1px` dividers; `1.5px` control boundaries; no decorative accent side-stripes |
 
 ## Components
