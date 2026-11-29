@@ -256,8 +256,8 @@ Unknown or section identifiers fall back to Support. Internal links stay in this
 preference. Add Terms/Privacy only once actual pages exist. Embedded collections
 follow reader typography, with heading levels offset beneath the hero h1.
 Service status remains API monitoring without a navigation entry.
-Settings → On this device offers System, Light and Dark buttons with a visible
-selected state and an Appearance saved confirmation. System remains the default.
+Settings → On this device offers Light, Dark and System buttons with a visible
+selected state and an Appearance saved confirmation. Light is the default.
 
 Manage is one role-aware workspace. Owners see Access, Collections and Audit;
 operators also see Accounts and Analytics, and admins have Team and Invitations.
@@ -417,9 +417,9 @@ inline saving/failure feedback. The account
 menu is a native disclosure enhanced with Escape and outside-click dismissal.
 
 Appearance lives in Settings → On this device for signed-in users, with explicit
-System, Light and Dark choices. System is the default. The choice is saved in
-this browser and applies only with a valid session; signed-out pages always follow
-the device preference. The header has no theme control. Existing reader appearance
+Light, Dark and System choices. Light is the default. The choice is saved in
+this browser and applies only with a valid session; signed-out pages are always
+light. The header has no theme control. Existing reader appearance
 cookies are ignored. JavaScript-free behavior is a fallback, not a product gate.
 The account-menu trigger shows only the avatar; the popup begins with Profile
 and Hub, followed by Notifications.

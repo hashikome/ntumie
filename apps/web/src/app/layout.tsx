@@ -46,7 +46,7 @@ export default async function Layout({
     readResourceNewTab(),
   ]);
   const { authOrigin, publicOrigin, analyticsToken } = webServerConfig();
-  const theme = session ? savedTheme : "system";
+  const theme = session ? savedTheme : "light";
   return (
     <html
       lang="en"

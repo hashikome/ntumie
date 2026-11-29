@@ -9,6 +9,9 @@ summary of what changed after completed work has been promoted out of `ref/`.
 
 ## Unreleased
 
+- Ntumie is light-first: Light is the default appearance, for signed-out pages and for signed-in
+  people who haven't chosen, and Settings → On this device lists Light (the default), Dark and
+  System. A saved Dark or System choice is kept. ADR-0063 is widened with the reason.
 - The deployment design doc describes the boundary with Hashikome's platform without naming its
   server, networks or internal services, since this repository is public. Another company's project
   is referred to as "the reference project" and its old server is no longer named; the completed

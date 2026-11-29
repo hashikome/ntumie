@@ -1,7 +1,7 @@
 # ADR-0063: Wordmark and account appearance
 
 Status: Accepted
-Date: 2026-10-13 (tab icon added 2026-11-27)
+Date: 2026-10-13 (tab icon added 2026-11-27; light-first appearance 2026-11-30)
 
 Colour follows the cobalt visual system ([ADR-0067](0067-cobalt-visual-system.md)), interaction is
 client-side ([ADR-0064](0064-client-navigation-and-interactive-forms.md)), and emails follow the
@@ -22,12 +22,16 @@ The owner selected a quieter shell with appearance choices in account settings.
   the wordmark's own `n.` in white on a cobalt square, drawn from the font's outlines, so the
   icon is the logo cut down rather than a second mark. Tabs without an icon looked unfinished
   next to other sites (owner, 27 November 2026).
-- No header theme controls. Signed-out pages always follow the device. Signed-in people choose
-  System, Light or Dark under Settings → On this device, saved in the browser's `appearance`
+- Ntumie is light-first: Light is the default, because the product is read more than anything
+  else and the tinted, not pure white, page is easy on the eyes. This replaces System as the
+  default: the dark theme under the cobalt band did not look right, and the owner chose light as
+  the presentation (owner, 30 November 2026). Dark stays supported and is checked on every screen.
+- No header theme controls. Signed-out pages are always light. Signed-in people choose Light (the
+  default), Dark or System under Settings → On this device, saved in the browser's `appearance`
   cookie, not an account record. Changing it requires a valid session and a same-origin POST, and
   signing out does not overwrite the saved choice.
 
 ## Consequences
 
-The header has fewer controls and branding has a deliberate hierarchy. Signed-out visitors cannot
-override their device theme; account appearance stays local to the browser.
+The header has fewer controls and branding has a deliberate hierarchy. Signed-out visitors always
+see light, whatever their device prefers; account appearance stays local to the browser.

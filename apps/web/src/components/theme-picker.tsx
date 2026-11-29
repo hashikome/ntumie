@@ -53,11 +53,11 @@ export function ThemePicker({ theme, saved }: { theme: Theme; saved: boolean }) 
       >
         <legend>Appearance</legend>
         <p className="field-help" id="appearance-help">
-          System follows your device’s light or dark appearance. Your choice is saved in this
-          browser and used while you’re signed in.
+          Light is the default. System follows your device’s light or dark appearance. Your choice
+          is saved in this browser and used while you’re signed in.
         </p>
         <div className="theme-options">
-          {(["system", "light", "dark"] as const).map((value) => (
+          {(["light", "dark", "system"] as const).map((value) => (
             <button
               key={value}
               type="submit"

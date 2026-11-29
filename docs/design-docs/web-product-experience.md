@@ -221,9 +221,9 @@ or upload field; a help question below the profile fields links to
 `/support#profile-picture`. Support explains optional Gravatar setup and updates;
 a missing image is never presented as proof that no provider account exists.
 See [the avatar contract](identity-and-handles.md#profile-pictures).
-Appearance lives in Settings → On this device, with System, Light and Dark
-choices saved in this browser and applied only with a valid session. Signed-out
-visitors always follow the device preference. The header has no theme control.
+Appearance lives in Settings → On this device, with Light (the default), Dark and
+System choices saved in this browser and applied only with a valid session.
+Signed-out visitors always see light. The header has no theme control.
 Product footers show a right-aligned About Ntumie link. On About, signed-out
 visitors see Join Ntumie to `/sign-up`; signed-in visitors see no footer link.
 The web footer has no tagline, year or divider. About holds site sharing, Support

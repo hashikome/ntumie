@@ -238,6 +238,16 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
+- Decision (owner, 30 November 2026): Ntumie is light-first. Light is the default appearance, for
+  signed-out pages and for signed-in people who haven't chosen; Settings → On this device offers Light
+  (the default), Dark and System. Screens are designed in light and checked in dark. The prototype
+  opens in light (`theme: "light"`). The cobalt band gets its own dark treatment when the public
+  pages are redesigned.
+  Rationale: Ntumie is mostly reading, and the tinted (not pure white) page is easy on the eyes; the
+  live dark theme under the blue band did not look right. Recorded in ADR-0063, DESIGN.md, PRODUCT.md
+  and the web design docs.
+  Date/Author: 2026-11-30 / owner
+
 - Decision (owner, 30 November 2026): Start a collection belongs to the public pages; signed in, the
   + is Save a link. Ntumie is built around shared collections and a person rarely starts a new one,
   so New collection is the first destination in Save a link rather than an action of its own. Save a

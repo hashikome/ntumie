@@ -275,15 +275,16 @@ export async function benchmarkNavigation(input: {
         await open("/settings?section=device");
         await start();
         before = await page.evaluate(() => performance.timeOrigin);
-        await click(page.locator('form[action="/forms/theme"] button[value="light"]'));
-        await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+        // Light is the default, so the timed change is to Dark.
+        await click(page.locator('form[action="/forms/theme"] button[value="dark"]'));
+        await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
         await result("theme-visible", before);
         // Persisted completion is reported separately from optimistic visual feedback.
         await expect
           .poll(
             async () => (await context.cookies(origin)).find((c) => c.name === "appearance")?.value,
           )
-          .toBe("light");
+          .toBe("dark");
         await hydrated(page);
         await result("theme-saved", before);
         console.log(

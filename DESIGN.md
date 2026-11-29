@@ -229,8 +229,9 @@ and copy in the [product experience](docs/design-docs/web-product-experience.md)
 - Neutrals tint toward the brand hue so canvas, ink and accent read as one family.
 - Orange (`annotation`) appears only in annotated explanations such as "How to
   read a collection"; it never marks actions or state.
-- Light, Dark and System appearances from one set of semantic OKLCH tokens; no
-  dim theme.
+- Light-first: Light is the default appearance, with Dark and System as options,
+  all from one set of semantic OKLCH tokens; no dim theme. Screens are designed
+  in light and checked in dark.
 - One self-hosted sans (Schibsted Grotesk): fixed rem type in the product, a
   fluid display size on brand pages.
 - Pill-shaped buttons, tags, chips and filters; fields and panels use soft
@@ -245,8 +246,8 @@ and copy in the [product experience](docs/design-docs/web-product-experience.md)
 The web's global stylesheet exposes semantic Tailwind theme variables for
 canvas, surface, ink, muted text, border, accent, link, focus and feedback.
 Components consume those roles rather than raw palette numbers. All color values
-use OKLCH. Light, Dark and System themes are available in Settings → On this
-device. System follows `prefers-color-scheme`; a validated theme cookie selects
+use OKLCH. Light (the default), Dark and System themes are available in
+Settings → On this device. System follows `prefers-color-scheme`; a validated theme cookie selects
 explicit light/dark server-side without a client flash. Account data is never
 stored in it.
 
@@ -403,9 +404,9 @@ error, success, focus, hover and native control colors. Motion respects
 reduced-motion preferences.
 
 Appearance lives in Settings → On this device for signed-in users, with explicit
-System, Light and Dark choices. System is the default. The choice is saved in
-this browser and applies only with a valid session; signed-out pages always follow
-the device preference. The header has no theme control. Existing reader appearance
+Light, Dark and System choices. Light is the default. The choice is saved in
+this browser and applies only with a valid session; signed-out pages are always
+light. The header has no theme control. Existing reader appearance
 cookies are ignored. Appearance applies immediately, saves in the background and
 rolls back with inline feedback if persistence fails.
 

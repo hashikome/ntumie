@@ -465,7 +465,7 @@ afterAll(async () => {
 }, 10000);
 
 describe("explore to resource: production browser journey", () => {
-  it("introduces the product with working discovery and a responsive system theme", async () => {
+  it("introduces the product with working discovery, light on every device", async () => {
     for (const js of [true, false]) {
       const { page, close } = await freshPage(js);
       try {
@@ -473,7 +473,7 @@ describe("explore to resource: production browser journey", () => {
           await page.emulateMedia({ colorScheme: theme });
           await ready(page, "/");
           await browserExpect(page).toHaveTitle("Ntumie · Good links belong together.");
-          await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "system");
+          await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "light");
           await browserExpect(
             page.getByRole("figure", { name: /^A sample collection labelled/ }),
           ).toBeVisible();

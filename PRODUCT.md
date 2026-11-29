@@ -604,9 +604,9 @@ self-service account lifecycle, public Gravatar avatars and passwordless securit
   independent of the hub description. A missing hub is explained with a first-save action. Profile changes
   save as they are made. Timezone defaults to Automatic (the device); an explicit
   choice is stored on the account and follows it across devices, including initial
-  server-rendered dates and calendar filters (ADR-0045). Appearance (System, Light, Dark)
-  is available in Settings → On this device and saved in this browser, applying
-  only while signed in. Signed-out pages follow the device theme. The same section
+  server-rendered dates and calendar filters (ADR-0045). Appearance (Light by default, Dark,
+  System) is available in Settings → On this device and saved in this browser,
+  applying only while signed in. Signed-out pages are light. The same section
   offers an off-by-default preference to open external resources in the same tab,
   saved in this browser rather than synced to the account. External resources
   otherwise open in new tabs to keep the collection available. Ntumie destinations
