@@ -1,4 +1,4 @@
-name: Release ntumie.
+name: Release Ntumie
 on:
   push:
     branches: [main]

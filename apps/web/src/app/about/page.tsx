@@ -3,7 +3,7 @@ import { ShareAction } from "../../components/share-action";
 import { kitchenGarden, kitchenGardenItems } from "../../lib/kitchen-garden";
 
 export const metadata: Metadata = {
-  title: "About ntumie.",
+  title: "About Ntumie",
   description:
     "Put the links worth passing on around one idea, say why each matters, and share one address.",
 };
@@ -32,7 +32,7 @@ export default function Page() {
           <div className="brand-intro">
             <h1 id="about-title">A guide is more than a pile of links.</h1>
             <p className="brand-lead">
-              Most saved links are never opened again. ntumie. is for the ones worth passing on: put
+              Most saved links are never opened again. Ntumie is for the ones worth passing on: put
               them around one idea, add a sentence on why each matters, and share an address that
               gets better every time you add to it.
             </p>
@@ -43,7 +43,7 @@ export default function Page() {
               <ShareAction
                 target={{ kind: "site" }}
                 returnTo="/about"
-                label="Share ntumie."
+                label="Share Ntumie"
                 className="button band-ghost"
               />
             </div>
@@ -124,7 +124,7 @@ export default function Page() {
         </ol>
       </section>
 
-      <section className="brand-more" aria-label="Help and the person behind ntumie.">
+      <section className="brand-more" aria-label="Help and the person behind Ntumie">
         <div>
           <h2>Need a hand?</h2>
           <p>
@@ -135,7 +135,7 @@ export default function Page() {
         </div>
         <div>
           <h2>Who makes it</h2>
-          <p>ntumie. is built by Paul John.</p>
+          <p>Ntumie is built by Paul John.</p>
           <a href="https://namestarlit.com" rel="noopener">
             namestarlit.com
           </a>

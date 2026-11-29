@@ -1,6 +1,6 @@
 # Infrastructure and deployment (Hashikome)
 
-ntumie. runs on Hashikome's server, `hashikome`, under Docker Swarm. GitHub builds and records each
+Ntumie runs on Hashikome's server, `hashikome`, under Docker Swarm. GitHub builds and records each
 release; infra's deploy agent on `hashikome` pulls and applies it. The [release runbook](../runbooks/release.md)
 owns the commands, inputs, migration ordering and checks; this document owns the boundaries.
 

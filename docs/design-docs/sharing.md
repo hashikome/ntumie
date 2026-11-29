@@ -2,7 +2,7 @@
 
 Status: implemented for profiles, hubs, collections and the site. Social destinations remain deferred.
 
-The site-wide “Share ntumie.” entry is on `/about`; site URLs point to `/`.
+The site-wide “Share Ntumie” entry is on `/about`; site URLs point to `/`.
 
 One `/share` page renders the resource name, share heading, labeled URL, Copy link
 and a contextual return link below. Copy link is visible but disabled before

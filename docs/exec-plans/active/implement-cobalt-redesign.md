@@ -106,7 +106,7 @@ communities (opt-in), and private-collection allowances (monetization).
   "Updated · N sections · N resources", Share and Edit), sections that read
   straight through (no folding; sticky chips on phones), open items with the
   note card, "Added by … on …", Copy link and Discuss, the Next in hub card and
-  "Made with ntumie.", and a sticky Discussion with All / Answered, a one-line
+  "Made with Ntumie", and a sticky Discussion with All / Answered, a one-line
   prompt that opens in place, avatars, "On <section>", About (follows the
   section in view), the attached item and a counter near 2,000. Backend: one
   `GET /collections/:id/outline` read (hub, collections in order with
@@ -554,7 +554,7 @@ sidebar with hub row and collection tree (no search box yet), sections with
 descriptions, one expanded item at a time (description, then note with the
 adder's avatar and username, "Added by … on …", Copy link to this item,
 Discuss), Discussion panel (All / Answered filter, Ask field, avatar headers,
-"On <section>" links), next-guide card, "Made with ntumie." line. Phone: band,
+"On <section>" links), next-guide card, "Made with Ntumie" line. Phone: band,
 section chips, full-width actions, 44 px targets. Keep existing URL contracts
 (`?item=`, anchors) and pagination behavior.
 

@@ -1,6 +1,6 @@
 # Repository Guide
 
-This repository is the source of truth for the ntumie. product and
+This repository is the source of truth for the Ntumie product and
 engineering decisions. External documents are references only. Keep this file
 short: it is a map for contributors and coding agents, not a complete manual.
 Public repository, licensed FSL-1.1-ALv2 (`LICENSE.md`).
@@ -101,7 +101,7 @@ authoritative.
 
 ## Pre-Deployment Compatibility
 
-While ntumie. has no users, compatibility costs more than it earns. Until the
+While Ntumie has no users, compatibility costs more than it earns. Until the
 owner changes this policy, the repository is one unreleased release unit, and
 what is built now is the authoritative code and the base for what follows.
 Remove dead code as you go: when something is replaced, delete the old route,

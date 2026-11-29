@@ -9,6 +9,10 @@ summary of what changed after completed work has been promoted out of `ref/`.
 
 ## Unreleased
 
+- The product's name is written Ntumie in prose, titles, labels and emails; `ntumie.` is only the
+  wordmark (the logo text in the header, the emails' head and foot). The rule that the name was
+  lowercase with a mandatory dot is gone from DESIGN.md, PRODUCT.md and ADR-0059 (amended). The
+  deployed sender name in `EMAIL_FROM_ADDRESS` is set outside the repository and still needs changing.
 - PRODUCT.md and DESIGN.md follow the workspace standard. PRODUCT.md opens with the product context
   design tools read (Impeccable's product schema), then the requirements renumbered 1 to 5: Scope
   (the modules, so §6.13 is now §1.13, with the acceptance criteria), Data (hubs, ownership and

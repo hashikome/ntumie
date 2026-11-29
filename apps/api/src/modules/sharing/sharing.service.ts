@@ -410,7 +410,7 @@ export class SharingService {
   ): Promise<ShareDescriptor> {
     const id = query.id ?? "";
     let path = "/",
-      name = "ntumie.";
+      name = "Ntumie";
     let access: ShareDescriptor["access"] = "public";
     let canManageAccess = false;
     let resourceId: string | null = null;

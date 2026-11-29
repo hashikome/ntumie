@@ -1,5 +1,5 @@
 ---
-name: "ntumie."
+name: "Ntumie"
 description: "Good links belong together: one cobalt brand, legible titles, visible structure."
 colors:
   canvas: "oklch(1 0 0)"
@@ -156,11 +156,12 @@ components:
     rounded: "{rounded.dialog}"
 ---
 
-# Design System: ntumie.
+# Design System: Ntumie
 
-The product name is **ntumie.**, lowercase with a mandatory trailing dot in
-both text and the wordmark. The chosen domain is `ntumie.link`; machine names
-use `ntumie`. See [ADR-0059](docs/engineering-decisions/0059-ntumie-product-name.md).
+The product name is **Ntumie**, capitalized and without a dot, wherever the
+product is named in prose, titles, labels and messages. The lowercase `ntumie.`
+is only the wordmark: the logo text, the brand mark and the icon. The chosen
+domain is `ntumie.link`; machine names use `ntumie`. See [ADR-0059](docs/engineering-decisions/0059-ntumie-product-name.md).
 
 > The visual system in Google's DESIGN.md format: the tokens above are the light theme's (the
 > dark theme's are in Colors, in the canonical variables block) and are normative; the prose gives
@@ -441,8 +442,8 @@ The header separates the left wordmark from Discover and the avatar-only account
 Notifications (with an unread count), Settings and role-gated Manage above
 Sign out. The wordmark is the logo: 24 px on phones and 28 px from 640 px,
 weight 700, with tight tracking and a 1.25 line height. Product footers contain
-one right-aligned About ntumie. link, at 18 px and weight 500. On About, signed-out
-visitors see Join ntumie. linking to `/sign-up`; signed-in visitors see no footer
+one right-aligned About Ntumie link, at 18 px and weight 500. On About, signed-out
+visitors see Join Ntumie linking to `/sign-up`; signed-in visitors see no footer
 link. There is no footer tagline, year, repeated wordmark or divider. Links retain
 44 px touch targets and shared hover/focus feedback. The footer follows long
 content and sits at the bottom of short pages, including the empty About variant.
@@ -456,7 +457,7 @@ below Profile inside the popup.
 
 Homepage and About share the existing hero composition. Home says “Good links
 deserve a place to belong.”; About says “Good links belong together.” The homepage retains
-Save your first link; About uses Share ntumie. and three follow-up questions.
+Save your first link; About uses Share Ntumie and three follow-up questions.
 Their embedded collections use a 32 px title, 24 px section headings, 18 px resource
 titles and 16 px body-ink section descriptions. Semantic levels start at h2 under
 the hero h1. About's links are real destinations within a simulated collection.
@@ -500,7 +501,7 @@ autosave/native Save changes flow.
 
 Sign-in and signup share a roughly 400px column, horizontally centered and slightly
 above the viewport midpoint. Keep the same anchor across proof/creation screens.
-Sign-in heading: Sign in to ntumie. Signup heading: Create your account.
+Sign-in heading: Sign in to Ntumie. Signup heading: Create your account.
 Email label/input precedes the full-width primary Continue with email; quiet or
 and full-width secondary Continue with Google follow. Footer links switch intent.
 No image or extra marketing copy is needed. Optional hub creation is progressively

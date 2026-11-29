@@ -4,7 +4,7 @@
   "private": true,
   "license": "FSL-1.1-ALv2",
   "type": "module",
-  "description": "Shared API request/response contract types for ntumie. clients.",
+  "description": "Shared API request/response contract types for Ntumie clients.",
   "exports": {
     ".": "./src/index.ts"
   },

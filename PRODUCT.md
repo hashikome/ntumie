@@ -85,7 +85,7 @@ see private content.
 
 ## Product Purpose
 
-ntumie. turns the links people collect into **collections**: ordered,
+Ntumie turns the links people collect into **collections**: ordered,
 shareable guides with one stable address. A collection can be read by anyone it
 is shared with, published for anyone to discover, followed, discussed, and
 downloaded as a document.
@@ -101,7 +101,7 @@ again. Instead, a person keeps one living collection and shares its address;
 when the collection improves, everyone who has the address sees the
 improvement.
 
-ntumie. supports free public curation and paid convenience:
+Ntumie supports free public curation and paid convenience:
 
 - Everyone can create unlimited public collections, share their links, invite
   public contributors, and import bookmarks/CSV for free.
@@ -208,13 +208,14 @@ and in `docs/engineering-decisions/`.
 ## Brand Commitments
 
 Calm, legible and trustworthy — a dependable personal library. The selected
-product name is **ntumie.**, lowercase with the trailing dot, and the slogan is
+product name is **Ntumie**, and the slogan is
 **“Good links belong together.”** The registered domain is `ntumie.link` (owner-confirmed 12 October 2026). The repository
 uses `ntumie`; workspace packages use `@ntumie/*`.
 
-The selected name is **ntumie.**, drawn from the everyday Swahili request
-“ntumie link.” The trailing dot is part of the name in both plain text and the
-wordmark. Use `ntumie.link` as the chosen product domain; reserving the `.com` is
+The selected name is **Ntumie**, drawn from the everyday Swahili request
+“ntumie link.” Write **Ntumie** wherever the product is named in prose, titles,
+labels, emails and messages; the lowercase `ntumie.` is only the wordmark (the
+logo text, brand mark and icon). Use `ntumie.link` as the chosen product domain; reserving the `.com` is
 not part of the decision. The repository and application now use the selected name.
 See [ADR-0059](docs/engineering-decisions/0059-ntumie-product-name.md). Keep
 **“Good links belong together.”** as the slogan.
@@ -462,7 +463,7 @@ saves API only; subscriptions and home tabs Planned
   and links the viewer can read in that hub.
 - **Public hub page:** the hub's name, handle, description, the planned **Join community** action, and
   published collections. The contextual Share page is implemented for hubs,
-  profiles, collections and the site, with site sharing on the About ntumie. page. Planned
+  profiles, collections and the site, with site sharing on the About Ntumie page. Planned
   hub counts prioritize subscribers and total collection saves: readers saving
   curated collections to return to. Individual resource copies are a separate
   action and do not contribute to collection-save counts.
@@ -476,7 +477,7 @@ saves API only; subscriptions and home tabs Planned
   Communities are planned for paid Curator owners; invited members need no paid
   plan. Membership in one community grants nothing in another. The reusable intake
   service is planned to handle applications, team review, and client follow-up,
-  with ntumie. as its first integration; ntumie. retains invitations and access.
+  with Ntumie as its first integration; Ntumie retains invitations and access.
   Direct invitations need no form. See
   [ADR-0050](docs/engineering-decisions/0050-community-entities-and-intake-integration.md)
   and the [integration backlog](docs/backlog/curation-and-paid-services.md#community-access-and-intake-integration-task).
@@ -565,7 +566,7 @@ self-service account lifecycle, public Gravatar avatars and passwordless securit
 
 - **Sign-in and signup:** Separate `/sign-in` and `/sign-up` pages share email-first
   authentication, with Continue with Google secondary (ADR-0044). Sign-in reads
-  **Sign in to ntumie.**; signup reads **Create your account**. Account absence
+  **Sign in to Ntumie**; signup reads **Create your account**. Account absence
   is disclosed only after proof. A missing account requires explicit Create account;
   sign-in offers Use a different email, signup offers Already have an account? Sign in.
   Verified email proof is reused without another code. Creation offers optional
@@ -608,7 +609,7 @@ self-service account lifecycle, public Gravatar avatars and passwordless securit
   only while signed in. Signed-out pages follow the device theme. The same section
   offers an off-by-default preference to open external resources in the same tab,
   saved in this browser rather than synced to the account. External resources
-  otherwise open in new tabs to keep the collection available. ntumie. destinations
+  otherwise open in new tabs to keep the collection available. Ntumie destinations
   stay in the same tab regardless of ownership; native links preserve browser
   shortcuts and no-referrer behavior.
 - **Account identity:** user UUID and the chosen email are fixed. Profile updates

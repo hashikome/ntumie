@@ -127,8 +127,8 @@ Audit persistence failure rolls back the protected action.
 ## Configuration and acceptance
 
 For Resend, `EMAIL_FROM_ADDRESS` includes the sender display name as well as
-the configured mailbox, for example `ntumie. <no-reply@your-domain.example>`.
-The subject and body come from the ntumie. templates; the sender name comes
+the configured mailbox, for example `Ntumie <no-reply@your-domain.example>`.
+The subject and body come from the Ntumie templates; the sender name comes
 from this setting. Keep deployment/local sender configuration consistent.
 
 API and web must share backend `BETTER_AUTH_URL`, browser `WEB_ORIGIN`,

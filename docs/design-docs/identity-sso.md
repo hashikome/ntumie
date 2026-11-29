@@ -20,7 +20,7 @@ and federated login. Operator access may also be considered during the shared
 platform review; no cross-product grants are introduced by this rename.
 Organizations, business tenants, groups and
 service accounts are outside this scope. Product authorization stays in each
-product: ntumie. owns hub ownership, collection grants and service-operator
+product: Ntumie owns hub ownership, collection grants and service-operator
 permissions. An identity-provider claim never grants access to a collection or
 creates an operator grant.
 
@@ -29,7 +29,7 @@ Shared identity (separate service)
   owns: credentials, immutable identity subject, identity sessions,
         MFA/recovery, basic profile, consent and connected services
   authenticates through OIDC
-    -> ntumie.: local user ID, product sessions, onboarding,
+    -> Ntumie:  local user ID, product sessions, onboarding,
                   hub ownership, collection policy and product data
     -> other company products: their own users, sessions, policies and data
 ```

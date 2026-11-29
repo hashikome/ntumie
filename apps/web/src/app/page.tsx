@@ -8,7 +8,7 @@ import { kitchenGarden, kitchenGardenItems } from "../lib/kitchen-garden";
 import { serverRead } from "../lib/server-api";
 
 export const metadata: Metadata = {
-  title: { absolute: "ntumie. · Good links belong together." },
+  title: { absolute: "Ntumie · Good links belong together." },
   description:
     "Gather the resources that explain one idea, put them in order, and share one guide people can follow.",
 };

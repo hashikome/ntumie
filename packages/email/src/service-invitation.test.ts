@@ -12,7 +12,7 @@ describe("service invitations", () => {
         supportUrl: "https://links.example/support",
         recipient: "reader@example.com",
       });
-      expect(mail.subject).toContain(`ntumie. service ${role}`);
+      expect(mail.subject).toContain(`Ntumie service ${role}`);
       // A one-time link stays behind its button; the plain text writes it after its words.
       expect(mail.html).toContain(`href="${url}"`);
       expect(mail.html).not.toContain(`>${url}</a>`);

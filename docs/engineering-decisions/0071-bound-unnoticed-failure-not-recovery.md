@@ -19,7 +19,7 @@ By layer:
 - **Jobs.** A bounded number of attempts with backoff; permanent errors fail
   at once (`UnrecoverableError`, terminal delivery errors). Work that runs out
   of attempts is kept as failed so it can be replayed, never dropped. In
-  ntumie the BullMQ jobs are pointers to durable rows: email deliveries stop
+  Ntumie the BullMQ jobs are pointers to durable rows: email deliveries stop
   after 5 attempts and stay `failed` for 30 days; link lookups retry at 1 min,
   10 min, 1 h and 6 h, stay `failed`, and are tried again a day later.
 - **Durable work (the email outbox, link metadata).** Never silently give up;

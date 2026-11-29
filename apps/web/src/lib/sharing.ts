@@ -23,7 +23,7 @@ export function shareReturn(value: unknown, fallback: string) {
   const path = new URL(href, "http://local.invalid").pathname;
   const label =
     path === "/about"
-      ? "Back to About ntumie."
+      ? "Back to About Ntumie"
       : path === "/"
         ? "Back to home"
         : path === "/manage/collections"

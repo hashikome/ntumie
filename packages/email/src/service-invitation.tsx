@@ -49,7 +49,7 @@ export async function renderServiceInvitation(input: {
     throw new Error("Invalid invitation URL");
   const role = input.role === "admin" ? "service admin" : "service operator";
   const expiry = expiryWhen(input.expiresAt, input.timeZone);
-  const subject = `You're invited to be a ntumie. ${role}`;
+  const subject = `You're invited to be a Ntumie ${role}`;
   // The HTML and plain text say the same thing in the same words.
   const heading = `You have been invited to be a ${role}.`;
   const steps =
@@ -62,7 +62,7 @@ export async function renderServiceInvitation(input: {
       preview={subject}
       footer={{
         recipient: input.recipient,
-        reason: `because you were invited to be a ntumie. ${role}.`,
+        reason: `because you were invited to be a Ntumie ${role}.`,
         supportUrl: input.supportUrl,
         prompt: "Not expecting this invitation? You can ignore it; nothing changes.",
       }}
@@ -93,6 +93,6 @@ export async function renderServiceInvitation(input: {
   return {
     subject,
     html,
-    text: `${heading}\n\n${steps}\n\nReview invitation: ${url.href}\n\n${expires}\n${signIn}\n\nSent to ${input.recipient} because you were invited to be a ntumie. ${role}.\nNot expecting this invitation? You can ignore it; nothing changes.\n${supportLine(input.supportUrl)}\n\nntumie.\n${productSite(input.supportUrl)}\n${companyLine()}`,
+    text: `${heading}\n\n${steps}\n\nReview invitation: ${url.href}\n\n${expires}\n${signIn}\n\nSent to ${input.recipient} because you were invited to be a Ntumie ${role}.\nNot expecting this invitation? You can ignore it; nothing changes.\n${supportLine(input.supportUrl)}\n\nntumie.\n${productSite(input.supportUrl)}\n${companyLine()}`,
   };
 }

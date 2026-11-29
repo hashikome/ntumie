@@ -197,7 +197,7 @@ function CodeEmail({ input, copy }: { input: CodeEmailBaseInput; copy: CodeEmail
       preview={copy.preview}
       footer={{
         recipient: input.recipient,
-        reason: "because this code was requested for ntumie.",
+        reason: "because this code was requested for Ntumie.",
         supportUrl: input.supportUrl,
       }}
     >

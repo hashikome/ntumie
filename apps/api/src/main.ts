@@ -15,9 +15,9 @@ export async function bootstrap() {
   configureApp(app);
 
   const config = new DocumentBuilder()
-    .setTitle("ntumie. API")
+    .setTitle("Ntumie API")
     .setDescription(
-      "ntumie. HTTP API (v1). Browsers authenticate with better-auth cookie " +
+      "Ntumie HTTP API (v1). Browsers authenticate with better-auth cookie " +
         "sessions; API clients and the extension use bearer tokens.",
     )
     .setVersion("1.0")

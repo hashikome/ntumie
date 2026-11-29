@@ -13,7 +13,7 @@ Joining a learning community currently crosses social messages, a form, a group
 invitation, and a separately shared resource document. New members struggle to
 find earlier answers or follow their application. The owner distinguished joining a community from freely subscribing to updates,
 and identified the shared workspace's inquiry product as a reusable intake service,
-with ntumie. as its first planned integration, with the portfolio as another client.
+with Ntumie as its first planned integration, with the portfolio as another client.
 
 ## Decision
 
@@ -48,7 +48,7 @@ are separate decisions. No new authorization role is introduced by a paid plan.
 
 The reusable intake product owns forms, inquiries/applications, assignment, review,
 private team notes, and client-visible follow-up. Its scope includes both a team
-portal and a client view. ntumie. owns communities, invitations, membership,
+portal and a client view. Ntumie owns communities, invitations, membership,
 entitlements, and collection authorization. The portfolio's independent API/email
 delivery requirements remain part of that separate product's brief.
 
@@ -69,9 +69,9 @@ publication nor a subscription alone proves membership. Define trusted review ou
 changed decisions, and deleted communities with the intake integration contract.
 Client-visible updates must exclude internal notes and other applicants' records.
 
-The [ntumie. backlog](../backlog/curation-and-paid-services.md#community-access-and-intake-integration-task)
+The [Ntumie backlog](../backlog/curation-and-paid-services.md#community-access-and-intake-integration-task)
 owns local implementation work. The local shared intake and applications brief
 (`../workspace/backlog/inquiry-workspace.md`, relative to the repository root)
 owns the separate product. `../workspace/backlog/README.md` links both. Those sibling documents are planning references; this record is the
-self-contained authority for ntumie.'s boundary. Neither product integration nor
+self-contained authority for Ntumie's boundary. Neither product integration nor
 community access is implemented by this documentation milestone.

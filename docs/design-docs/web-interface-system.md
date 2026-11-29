@@ -54,7 +54,7 @@ Do not make a row containing secondary controls into one enclosing link.
 | Heading resource | Section heading in resource order, with supporting description and native expand/collapse behavior. The reader uses the 24 px section role above 18 px resource titles. |
 | Expanded resource | Keep a persistent neutral surface and fine inset boundary around the title, destination, details and copy action. A small outer gap separates the open item from its neighbors. The grouping follows native `open` state, including without JavaScript; hover is not required, and keyboard focus remains distinct. |
 | Button | Filled accent for the primary action, bordered neutral with ink text for secondary, accent text for low emphasis. Button and field sizes, shapes and state colors come from `DESIGN.md` (pill buttons; 40 px primary/secondary and fields, 32 px text buttons with fine pointers; at least 44 px on coarse pointers; ADR-0067). These sizes ship from M1 of the cobalt redesign. Default/hover/focus/active/disabled/pending states share geometry. Signed-out navigation renders Sign in as a compact secondary button. |
-| Sharing | Profile, hub and collection sharing use contextual controls; Share ntumie. belongs on About. Contributors occupy the top of the collection sidebar; Discussion sits directly below them and grows with its own content on wide, tall screens, capped by the available page space above the footer before scrolling internally. Empty discussions stay compact. Its position is independent of the collection header. The footer contains a right-aligned About ntumie. link; About uses the variants below. |
+| Sharing | Profile, hub and collection sharing use contextual controls; Share Ntumie belongs on About. Contributors occupy the top of the collection sidebar; Discussion sits directly below them and grows with its own content on wide, tall screens, capped by the available page space above the footer before scrolling internally. Empty discussions stay compact. Its position is independent of the collection header. The footer contains a right-aligned About Ntumie link; About uses the variants below. |
 | Toast | Transient confirmations (saved, resent, signed out, done, copied) appear top-center as a small card in the page's own surface, border and radius, with a tone mark (✓ success, dot info), fitted to the message; they clear after ~5 s and the `?notice=` code is removed afterwards. Errors, warnings and anything needing action stay inline: info (neutral blue), warning (amber), error (red). |
 | Email verification | One flow for every purpose (sign in, first link, continue, resume, confirm, invitation): the start screen (reason line; the known address in bold or an email field; what happens next; Send code, plus Cancel where backing out makes sense) and the code screen (where it went in bold, the code, the purpose's button, "Didn't receive the code? Send a new code"). Short paragraphs with clear space; no extra panels. |
 | Pagination | Visible continuation control with pending state and result-count announcement; prevent duplicate loads; preserve existing results on a retryable page failure. |
@@ -232,8 +232,8 @@ The notification badge counts items newer than the account's last visit to
 Notifications (`users.notifications_seen_at`); “Clear all” sets
 `notifications_cleared_at`. `GET /api/v1/notifications`, `POST …/seen` and
 `POST …/clear` are account-owned and separate from audited operator APIs.
-Product footers show one right-aligned About ntumie. link at 18 px, without a
-tagline, year or divider. About shows Join ntumie. to `/sign-up` for signed-out
+Product footers show one right-aligned About Ntumie link at 18 px, without a
+tagline, year or divider. About shows Join Ntumie to `/sign-up` for signed-out
 visitors and no footer link for signed-in visitors. All variants render in initial
 HTML and remain native links. The header wordmark is 24 px on phones and 28 px
 from 640 px, weight 700; it serves as the logo. See
@@ -241,8 +241,8 @@ from 640 px, weight 700; it serves as the logo. See
 About uses “Good links belong together.” as its headline and the shared question animation with the prompts “Found a
 good read?”, “Built a useful collection?” and “Know someone who would enjoy it?”.
 Its paragraph reads “Give someone else a place for their good finds. Get a little
-help, meet the person building it, or share ntumie.” Its Share
-ntumie. action opens site sharing and returns to About, while shared site URLs
+help, meet the person building it, or share Ntumie.” Its Share
+Ntumie action opens site sharing and returns to About, while shared site URLs
 still point to the homepage. The minimal collection contains Support and Paul
 John's portfolio at `https://namestarlit.com`. Like the homepage's Ada collection,
 About uses a static typed collection/resource fixture, including a simulated hub,
@@ -355,7 +355,7 @@ guidance. **Show owner** edits `Hub.showOwner`; no visibility field lives on Use
 Notifications contains invitation delivery information; future notification
 preferences also belong here. On this device contains the off-by-default
 **Open external resources in the same tab** switch and an explicit **Save preference**
-button. Its help explains that ntumie. links stay in the same tab and other
+button. Its help explains that Ntumie links stay in the same tab and other
 browsers keep their own choice. Native and enhanced saving share the same cookie;
 failed enhanced saves retain the choice and offer a retry through the save button.
 
@@ -478,7 +478,7 @@ Routine profile-save confirmation is a compact green “Saved” with a check be
 the form; errors remain prominent. Show the public-address preview below the
 handle and only show format/availability guidance when it changes. Keep native
 field values intact through hydration and preserve edits made during a request.
-Page titles use the current surface name followed by “· ntumie.”; hub titles
+Page titles use the current surface name followed by “· Ntumie”; hub titles
 use the public hub display name. Account/private collection data and tokens do not appear
 in metadata titles.
 
@@ -739,7 +739,7 @@ only the final deletion confirmation receives destructive emphasis.
 
 Separate `/sign-in` and `/sign-up` share a centered 400px email-first column,
 slightly above the viewport midpoint, with stable placement across subsequent
-screens. Sign-in reads Sign in to ntumie.; signup reads Create your account.
+screens. Sign-in reads Sign in to Ntumie; signup reads Create your account.
 Visible email label/input, full-width primary Continue with email, quiet or, then
 full-width secondary Continue with Google. The footer switches entry while keeping
 the validated destination. Passkeys and factors appear only in subsequent steps.

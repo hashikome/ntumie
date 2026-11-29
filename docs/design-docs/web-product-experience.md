@@ -49,7 +49,7 @@ method and a perspective on cultivating and sharing knowledge.
 | Surface | Route and data | Main action |
 | --- | --- | --- |
 | Landing | `/` | Save your first link; Discover in the header |
-| About | `/about`; real Support and maker-portfolio links | Share ntumie.; Join ntumie. in the footer goes directly to `/sign-up` (no footer link when signed in) |
+| About | `/about`; real Support and maker-portfolio links | Share Ntumie; Join Ntumie in the footer goes directly to `/sign-up` (no footer link when signed in) |
 | Discover | `/discover`; `GET /api/v1/discover` | Open a collection |
 | Hub | `/@handle` or `/h/<hubId>`; hub lookup and authorized collection list | Open a collection |
 | Collection | `/c/<id>`; collection, resources and discussion APIs | Open a resource or referenced collection |
@@ -203,8 +203,8 @@ The preference belongs to this browser, not the account: desktop and mobile can
 choose independently. A one-year cookie retains the opt-in across sign-out;
 clearing browser data or turning it off restores new-tab behavior. Native links
 honor it before hydration and without JavaScript, including paginated resources.
-All ntumie. destinations stay same-tab, regardless of collection ownership or
-whether an absolute ntumie. URL was stored as an ordinary link. External links
+All Ntumie destinations stay same-tab, regardless of collection ownership or
+whether an absolute Ntumie URL was stored as an ordinary link. External links
 retain no-referrer behavior and new tabs receive no opener; new-tab links carry
 an accessible hint. Browser modifier keys and menus retain their usual behavior.
 
@@ -224,8 +224,8 @@ See [the avatar contract](identity-and-handles.md#profile-pictures).
 Appearance lives in Settings → On this device, with System, Light and Dark
 choices saved in this browser and applied only with a valid session. Signed-out
 visitors always follow the device preference. The header has no theme control.
-Product footers show a right-aligned About ntumie. link. On About, signed-out
-visitors see Join ntumie. to `/sign-up`; signed-in visitors see no footer link.
+Product footers show a right-aligned About Ntumie link. On About, signed-out
+visitors see Join Ntumie to `/sign-up`; signed-in visitors see no footer link.
 The web footer has no tagline, year or divider. About holds site sharing, Support
 and the maker’s portfolio. See
 [ADR-0063](../engineering-decisions/0063-wordmark-and-account-appearance.md).

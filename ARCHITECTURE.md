@@ -2,7 +2,7 @@
 
 ## Purpose
 
-ntumie. turns the links people collect into curated, shareable collections.
+Ntumie turns the links people collect into curated, shareable collections.
 Each user may own one hub (their publishing space, the tenant root); collections are
 shared per collection, Google-Drive style, or published to Discover.
 

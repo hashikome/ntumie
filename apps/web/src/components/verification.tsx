@@ -119,7 +119,7 @@ export function VerifyCode({
         <CodeInput invalid={mismatch} />
         {mismatch && (
           <p className="field-error" id="code-error" role="alert">
-            That code does not match. Check the newest email from ntumie., or send a new code.
+            That code does not match. Check the newest email from Ntumie, or send a new code.
           </p>
         )}
       </NativeForm>

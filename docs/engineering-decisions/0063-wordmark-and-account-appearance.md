@@ -6,7 +6,7 @@ Date: 2026-10-13 (tab icon added 2026-11-27)
 Colour follows the cobalt visual system ([ADR-0067](0067-cobalt-visual-system.md)), interaction is
 client-side ([ADR-0064](0064-client-navigation-and-interactive-forms.md)), and emails follow the
 company's email standard ([transactional email](../design-docs/transactional-email.md)). This record
-first also set a footer with an About ntumie. link and an About collection, replacing ADR-0056's
+first also set a footer with an About Ntumie link and an About collection, replacing ADR-0056's
 footer; the redesign removed the footer and the About collection, so the pages end without one.
 
 ## Context
@@ -16,7 +16,7 @@ The owner selected a quieter shell with appearance choices in account settings.
 
 ## Decision
 
-- ntumie. is a typographic logo: 24 px on phones, 28 px from 640 px, weight 700 and tight
+- The wordmark `ntumie.` is a typographic logo: 24 px on phones, 28 px from 640 px, weight 700 and tight
   tracking, in the product font (Schibsted Grotesk). The header shows the wordmark and no mark.
 - Where a browser or phone needs a square icon (tabs, bookmarks, the home screen), the icon is
   the wordmark's own `n.` in white on a cobalt square, drawn from the font's outlines, so the

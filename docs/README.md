@@ -48,8 +48,8 @@ accounts in `CHANGELOG.md`, completed plans and ADR rationale when they
 explain a decision, migration or acceptance limit. Completed plans are historical
 evidence, not current implementation instructions.
 
-Current branding is **ntumie.** in display text and `ntumie` in repository and
-package identifiers ([ADR-0059](engineering-decisions/0059-ntumie-product-name.md)).
+Current branding is **Ntumie** in display text, `ntumie.` only as the wordmark,
+and `ntumie` in repository and package identifiers ([ADR-0059](engineering-decisions/0059-ntumie-product-name.md)).
 Earlier names in historical ADRs, completed plans and changelog entries record
 their original context. Physical storage and seed identities retain legacy names
 as documented compatibility exceptions in the

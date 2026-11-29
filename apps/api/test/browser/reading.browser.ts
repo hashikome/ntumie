@@ -472,7 +472,7 @@ describe("explore to resource: production browser journey", () => {
         for (const theme of ["dark", "light"] as const) {
           await page.emulateMedia({ colorScheme: theme });
           await ready(page, "/");
-          await browserExpect(page).toHaveTitle("ntumie. · Good links belong together.");
+          await browserExpect(page).toHaveTitle("Ntumie · Good links belong together.");
           await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "system");
           await browserExpect(
             page.getByRole("figure", { name: /^A sample collection labelled/ }),
@@ -801,12 +801,12 @@ describe("explore to resource: production browser journey", () => {
         await ready(page, "/");
         const main = page.getByRole("navigation", { name: "Main navigation" });
         await main.getByRole("link", { name: "About", exact: true }).click();
-        await browserExpect(page).toHaveTitle("About ntumie. · ntumie.");
+        await browserExpect(page).toHaveTitle("About Ntumie · Ntumie");
         await browserExpect(main.getByRole("link", { name: "About", exact: true })).toHaveAttribute(
           "aria-current",
           "page",
         );
-        const help = page.getByRole("region", { name: "Help and the person behind ntumie." });
+        const help = page.getByRole("region", { name: "Help and the person behind Ntumie" });
         const support = help.getByRole("link", { name: "Open Support", exact: true });
         const maker = help.getByRole("link", { name: "namestarlit.com", exact: true });
         await browserExpect(support).toHaveAttribute("href", "/support");
@@ -829,7 +829,7 @@ describe("explore to resource: production browser journey", () => {
     try {
       await ready(page);
       await browserExpect(page.locator(".wordmark")).toHaveAttribute("href", "/");
-      await browserExpect(page).toHaveTitle("Discover · ntumie.");
+      await browserExpect(page).toHaveTitle("Discover · Ntumie");
       await browserExpect(
         page
           .getByRole("navigation", { name: "Main navigation" })
@@ -1007,7 +1007,7 @@ describe("explore to resource: production browser journey", () => {
         }
         await ready(page, `/@${handle}?view=public&s=discovery-must-ignore-this`);
         await browserExpect(page.locator("h1")).toHaveText(publicHubName);
-        await browserExpect(page).toHaveTitle(`${publicHubName} · ntumie.`);
+        await browserExpect(page).toHaveTitle(`${publicHubName} · Ntumie`);
         await browserExpect(page.locator(".band-handle")).toHaveText(`@${handle} by Reader`);
         await browserExpect(
           page
@@ -2465,7 +2465,7 @@ describe("management: production browser journey", () => {
             .getByRole("link", { name: "Sign in", exact: true }),
         ).toBeVisible();
         await ready(page, "/manage");
-        await browserExpect(page.locator("h1")).toHaveText("Sign in to ntumie.");
+        await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
       } finally {
         await close();
       }
@@ -2550,7 +2550,7 @@ describe("management: production browser journey", () => {
       await page.screenshot({ path: "/tmp/verify-code.png" });
       await browserExpect(page.locator("h1")).toHaveText("Confirm it's you");
       // A pasted code with a space ("336 865") is accepted.
-      const confirmCode = await capturedCode(op.email, "Confirm it's you · ntumie.");
+      const confirmCode = await capturedCode(op.email, "Confirm it's you · Ntumie");
       await page
         .getByLabel("Six-digit code")
         .fill(`${confirmCode.slice(0, 3)} ${confirmCode.slice(3)}`);
@@ -2862,7 +2862,7 @@ describe("account shell and appearance", () => {
             position: 0,
           },
           { collectionId: source.id, kind: "external_link", url: external, position: 1 },
-          // Absolute ntumie. URLs can also be stored as ordinary link resources.
+          // Absolute Ntumie URLs can also be stored as ordinary link resources.
           { collectionId: source.id, kind: "external_link", url: internal, position: 2 },
           ...Array.from({ length: 20 }, (_, index) => ({
             collectionId: source.id,
@@ -3321,7 +3321,7 @@ describe("account shell and appearance", () => {
       await browserExpect(page.locator(".hub-band .band-lead")).toHaveText(
         "Resources for curious readers.",
       );
-      await browserExpect(page).toHaveTitle("The Reference Shelf · ntumie.");
+      await browserExpect(page).toHaveTitle("The Reference Shelf · Ntumie");
       await ready(page, `/@${hub.handle}`);
       await browserExpect(page.locator("h1")).toHaveText("The Reference Shelf");
       await browserExpect(page.locator(".hub-band .band-lead")).toHaveText(
@@ -3412,7 +3412,7 @@ describe("account shell and appearance", () => {
           "href",
           /^\/h\/[a-f0-9-]{36}$/,
         );
-        await browserExpect(page).toHaveTitle("Settings · ntumie.");
+        await browserExpect(page).toHaveTitle("Settings · Ntumie");
         await browserExpect(page).toHaveURL(`${origin}/settings`);
         await browserExpect(page.locator("header .theme-picker")).toHaveCount(0);
         const wordmarkColor = await page
@@ -3479,7 +3479,7 @@ describe("account shell and appearance", () => {
             await page.screenshot({ path: `/tmp/own-hub-${width}.png` });
           }
         }
-        await browserExpect(page).toHaveTitle(`${account.hub?.name} · ntumie.`);
+        await browserExpect(page).toHaveTitle(`${account.hub?.name} · Ntumie`);
         await browserExpect(page).toHaveURL(`${origin}/h/${account.hub?.id}`);
         await page.getByLabel("Account menu", { exact: true }).click();
         await browserExpect(
@@ -3539,7 +3539,7 @@ describe("account shell and appearance", () => {
         ).toContainText("Manage");
         await page.getByRole("link", { name: "Settings", exact: true }).click();
         await browserExpect(page.locator("h1")).toHaveText("Settings");
-        await browserExpect(page).toHaveTitle("Settings · ntumie.");
+        await browserExpect(page).toHaveTitle("Settings · Ntumie");
         await page.getByRole("link", { name: "On this device", exact: true }).click();
         const appearance = page.getByRole("group", { name: "Appearance", exact: true });
         await browserExpect(appearance).toBeVisible();
@@ -3622,7 +3622,7 @@ describe("account shell and appearance", () => {
           .getByRole("link", { name: "Notifications", exact: true })
           .click();
         await browserExpect(page.locator("h1")).toHaveText("Notifications");
-        await browserExpect(page).toHaveTitle("Notifications · ntumie.");
+        await browserExpect(page).toHaveTitle("Notifications · Ntumie");
         await browserExpect(page.locator("main")).toContainText("You're all caught up");
         const invitation = await prisma.serviceInvitation.create({
           data: {
@@ -3679,7 +3679,7 @@ describe("account shell and appearance", () => {
         ).toBeVisible();
         await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "system");
         await ready(page, "/settings");
-        await browserExpect(page.locator("h1")).toHaveText("Sign in to ntumie.");
+        await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
       } finally {
         await close();
       }
@@ -3918,7 +3918,7 @@ it("[critical] saves a first private link through email, preserves retries, then
       await page.getByRole("button", { name: sendCode }).click();
       await browserExpect(page.locator("h1")).toHaveText("Check your email");
       await browserExpect(page.locator('.start-steps [aria-current="step"]')).toHaveText("Confirm");
-      await capturedCode(email, "Verify your email to save your first link · ntumie.");
+      await capturedCode(email, "Verify your email to save your first link · Ntumie");
       expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
       await page.getByLabel("Six-digit code").fill("000000");
       await page.getByRole("button", { name: "Create collection", exact: true }).click();
@@ -3927,10 +3927,7 @@ it("[critical] saves a first private link through email, preserves retries, then
       await waitForResend(page);
       await page.getByRole("button", { name: "Send a new code", exact: true }).click();
       await browserExpect(page.locator(".toast")).toContainText("sent a new code");
-      const proof = await capturedCode(
-        email,
-        "Verify your email to save your first link · ntumie.",
-      );
+      const proof = await capturedCode(email, "Verify your email to save your first link · Ntumie");
       expect(proof).toMatch(/^\d{6}$/);
       await page
         .getByLabel("Six-digit code")
@@ -4440,7 +4437,7 @@ describe("collection discussion", () => {
           await discussion.locator(".comment-compose > summary").click();
         await page.getByLabel("Add to the discussion").fill(`After a break (${js})`);
         await page.getByRole("button", { name: "Post", exact: true }).click();
-        await browserExpect(page.locator("h1")).toHaveText("Sign in to ntumie.");
+        await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
         await browserExpect(page.locator(".auth-lead")).toContainText("post your comment");
         await page.getByLabel("Email", { exact: true }).fill(discussant);
         // Fast earlier actions can still be inside the harness's two-second
@@ -4471,7 +4468,7 @@ describe("collection discussion", () => {
           await discussion.locator(".comment-compose > summary").click();
         await page.getByLabel("Add to the discussion").fill(`Not theirs (${js})`);
         await page.getByRole("button", { name: "Post", exact: true }).click();
-        await browserExpect(page.locator("h1")).toHaveText("Sign in to ntumie.");
+        await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
         const stranger = `stranger-${crypto.randomUUID()}@example.com`;
         await page.getByLabel("Email", { exact: true }).fill(stranger);
         await page.getByRole("button", { name: "Continue with email", exact: true }).click();
@@ -4577,7 +4574,7 @@ describe("support page", () => {
         await browserExpect(
           page.getByRole("link", { name: "support@example.com", exact: true }),
         ).toHaveAttribute("href", "mailto:support@example.com");
-        await browserExpect(page).toHaveTitle("Support · ntumie.");
+        await browserExpect(page).toHaveTitle("Support · Ntumie");
       } finally {
         await close();
       }
@@ -4798,7 +4795,7 @@ it("lays the reader out like its board: hub tree, band, sections, next and phone
       // A section count shows only when there are sections.
       /Updated .* · (\d+ sections? · )?\d+ resources?/,
     );
-    await browserExpect(page.locator(".made-with")).toContainText("Made with ntumie.");
+    await browserExpect(page.locator(".made-with")).toContainText("Made with Ntumie");
     await browserExpect(page.getByRole("link", { name: /Search this hub/ })).toBeVisible();
     const sections = tree.locator("a[data-section-link]");
     if ((await sections.count()) > 0) {
@@ -6380,9 +6377,9 @@ it("shares profiles, hubs, collections and the site through one contextual page"
           kind: "site",
           path: "/",
           label: "Site link",
-          heading: "Share ntumie.",
-          back: "Back to About ntumie.",
-          trigger: "Share ntumie.",
+          heading: "Share Ntumie",
+          back: "Back to About Ntumie",
+          trigger: "Share Ntumie",
         },
       ];
       if (js) await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -7053,7 +7050,7 @@ it("preserves private sharing destinations and resumes access, link and transfer
       for (const label of ["Create share link", "Replace share link", "Turn off link access"]) {
         await expire();
         await page.getByRole("button", { name: label, exact: true }).click();
-        await browserExpect(page.locator("h1")).toHaveText("Sign in to ntumie.");
+        await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
         await verify();
         await browserExpect(page.locator("h1")).toHaveText("Share collection");
         const link = new URL(
@@ -7128,7 +7125,7 @@ it("binds resumed collection commands to their account and rechecks current auth
           data: { expiresAt: new Date(0) },
         });
         await page.getByRole("button", { name: "Yes, delete", exact: true }).click();
-        await browserExpect(page.locator("h1")).toHaveText("Sign in to ntumie.");
+        await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
         // Ownership changes while the command is waiting. The new owner could
         // delete it, but must never inherit the previous account's pending action.
         const nextHub = await prisma.hub.findUniqueOrThrow({
@@ -8390,7 +8387,7 @@ for (const registration of [false, true]) {
           page.getByRole("button", { name: "Create account", exact: true }),
         ).toBeVisible();
         await browserExpect(
-          page.getByText("There is no ntumie. account for this Google email yet.", {
+          page.getByText("There is no Ntumie account for this Google email yet.", {
             exact: false,
           }),
         ).toBeVisible();
@@ -8663,7 +8660,7 @@ it("offers deliberate account creation, an optional name and never a hub after e
         );
         await browserExpect(
           page.getByRole("heading", {
-            name: signup ? "Create your account" : "Sign in to ntumie.",
+            name: signup ? "Create your account" : "Sign in to Ntumie",
             exact: true,
           }),
         ).toBeVisible();
@@ -9505,7 +9502,7 @@ it("resumes submitted import corrections after sign-in with and without JavaScri
         data: { expiresAt: new Date(0) },
       });
       await page.getByRole("button", { name: "Save", exact: true }).click();
-      await browserExpect(page.locator("h1")).toHaveText("Sign in to ntumie.");
+      await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
       const recovery = (await page.context().cookies()).find((c) => c.name === "pending_action");
       expect(recovery?.value).toMatch(/^ref\.[a-f0-9]{64}$/);
       await verify();

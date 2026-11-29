@@ -267,7 +267,7 @@ export async function CollectionReader({
               </a>
             )}
             <p className="made-with">
-              Made with ntumie. <a href="/start">Start your own collection</a>
+              Made with Ntumie <a href="/start">Start your own collection</a>
             </p>
           </article>
           {ready ? (

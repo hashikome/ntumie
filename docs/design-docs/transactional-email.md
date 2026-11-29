@@ -199,7 +199,7 @@ The plain text writes every address after its words. The
 support link uses
 `EMAIL_SUPPORT_URL`, the web `/support` page,
 which shows the support address (`SUPPORT_EMAIL`). Emails never write the address
-out; the sender is a named address (`ntumie. <ntumie@notify.ntumie.link>`, never
+out; the sender is a named address (`Ntumie <ntumie@notify.ntumie.link>`, never
 `no-reply`), and every email's Reply-To is `SUPPORT_EMAIL`, so clicking Reply
 reaches support (the worker requires it when sending through Resend). One setting
 serves the web's support page and the worker.

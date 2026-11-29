@@ -153,11 +153,11 @@ describe("transactional codes-only auth", () => {
 
   it("persists purpose-specific copy on issue and resend without changing proof verification", async () => {
     const subjects = {
-      "sign-in": "Your ntumie. sign-in code",
-      "first-link": "Verify your email to save your first link · ntumie.",
-      continue: "Your code to continue in ntumie.",
-      resume: "Sign back in to ntumie.",
-      confirm: "Confirm it's you · ntumie.",
+      "sign-in": "Your Ntumie sign-in code",
+      "first-link": "Verify your email to save your first link · Ntumie",
+      continue: "Your code to continue in Ntumie",
+      resume: "Sign back in to Ntumie",
+      confirm: "Confirm it's you · Ntumie",
     };
     for (const purpose of signInCodePurposes) {
       const email = address();

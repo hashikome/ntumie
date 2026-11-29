@@ -62,7 +62,7 @@ describe("email-entry service invitations (HTTP)", () => {
     });
     const payload = unseal(mail.payload as string, emailConfig().secret);
     if (invitation) {
-      expect(payload.subject).toBe("Verify your email to accept your ntumie. invitation");
+      expect(payload.subject).toBe("Verify your email to accept your Ntumie invitation");
       expect(payload.text).toContain("activate your invited role");
     }
     const code = payload.text.match(/^\d{6}$/m)?.[0];

@@ -258,7 +258,7 @@ localhost is not a production credential. Configure passkeys and TOTP through
 Settings → Security; store recovery codes outside the account. The additive
 passwordless-security migration must be deployed before running the new API.
 
-## Existing checkout renamed to ntumie.
+## Existing checkout renamed to ntumie
 
 The Compose project is explicitly `ntumie`, with `ntumie-postgres` and
 `ntumie-redis` containers. PostgreSQL retains the existing database name

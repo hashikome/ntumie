@@ -2,7 +2,7 @@
 
 Status: Accepted product direction, 12 October 2026.
 
-ntumie. helps people turn useful resources into ordered, maintained collections
+Ntumie helps people turn useful resources into ordered, maintained collections
 that others can understand, explore and share. Its unit of value is the collection:
 why these resources belong together, where a reader can begin, and how the guide
 stays useful as its owner or contributors improve it.
@@ -105,8 +105,8 @@ complete or current merely because someone published it.
 
 ## Naming and delivery boundaries
 
-The selected product name is **ntumie.**, lowercase with a mandatory trailing
-dot in plain text and in the wordmark. The slogan remains **“Good links belong
+The selected product name is **Ntumie**, written that way wherever the product
+is named in text; the lowercase `ntumie.` is only the wordmark (logo). The slogan remains **“Good links belong
 together.”** The chosen domain is `ntumie.link`.
 
 The name comes from Paul's everyday Swahili exchanges: “nitumie link,” “nitumie
@@ -123,7 +123,7 @@ extra domain. This records a choice, not a completed registration or deployment.
 name. [ADR-0059](../engineering-decisions/0059-ntumie-product-name.md)
 subsequently applies it to the app and repository, superseding the earlier choice
 to retain the `linkhub` codebase name. The repository and packages use `ntumie`;
-the display name is **ntumie.** LinkHub remains in historical accounts and explicit
+the display name is **Ntumie**. LinkHub remains in historical accounts and explicit
 “formerly LinkHub” introductions. Legacy storage identities are retained to
 preserve data; product naming does not change schema, API contracts or routes.
 

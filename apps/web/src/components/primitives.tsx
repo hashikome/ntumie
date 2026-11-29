@@ -131,7 +131,7 @@ export function ResourceRow({
           </ResourceTitle>
           <div className="meta resource-meta">
             {internal ? (
-              <span>ntumie.</span>
+              <span>Ntumie</span>
             ) : reference ? (
               destination ? (
                 <>

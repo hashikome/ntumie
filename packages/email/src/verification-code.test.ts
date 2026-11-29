@@ -42,7 +42,7 @@ describe("code emails", () => {
       expect(email.text).toContain(`Need help? Visit support ${valid.supportUrl}.`);
       // Subjects never carry the code.
       expect(email.subject).not.toContain(valid.code);
-      expect(email.subject.toLowerCase()).toContain("ntumie.");
+      expect(email.subject).toContain("Ntumie");
     }
   });
 

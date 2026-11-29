@@ -133,7 +133,7 @@ lives in the linked design documents.
 
 - [0058-curated-guides-positioning.md](0058-curated-guides-positioning.md) — Maintained guides and context between resources define the product.
 
-- [0059-ntumie-product-name.md](0059-ntumie-product-name.md) — The name ntumie., the domain ntumie.link and the slogan, applied across product and repository.
+- [0059-ntumie-product-name.md](0059-ntumie-product-name.md) — The name Ntumie (wordmark `ntumie.`), the domain ntumie.link and the slogan, applied across product and repository.
 
 
 - [0061-shared-platform-deployment-baseline.md](0061-shared-platform-deployment-baseline.md) — Registered ntumie.link, shared product database/queue isolation, capacity and migration-before-serve deployment gates.

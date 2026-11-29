@@ -52,8 +52,8 @@ export function DeviceSettings({ saved }: { saved: boolean }) {
               <span className="settings-toggle-track" aria-hidden="true" />
             </div>
             <p className="field-help" id="resource-same-tab-help">
-              External resources open in new tabs by default. Links within ntumie. always stay in
-              the same tab. Saved only in this browser; your other devices keep their own setting.
+              External resources open in new tabs by default. Links within Ntumie always stay in the
+              same tab. Saved only in this browser; your other devices keep their own setting.
             </p>
           </div>
         </div>

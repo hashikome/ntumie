@@ -27,7 +27,7 @@ const brandFont = localFont({
 });
 
 export const metadata: Metadata = {
-  title: { default: "ntumie.", template: "%s · ntumie." },
+  title: { default: "Ntumie", template: "%s · Ntumie" },
   description: "Useful links, collected and shared.",
   referrer: "strict-origin",
   robots: { index: false, follow: false },

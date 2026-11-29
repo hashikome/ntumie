@@ -1,6 +1,8 @@
-# ADR-0059: ntumie. product name and chosen domain
+# ADR-0059: Ntumie product name and chosen domain
 
-Status: Accepted
+Status: Accepted; amended 29 November 2026, when the owner made the name **Ntumie** and kept
+`ntumie.` only for the wordmark, because the lowercase dotted form contradicted using the name in
+sentences.
 Date: 2026-10-12
 
 ## Context
@@ -12,7 +14,9 @@ The domain `ntumie.link` carries that phrase into the address of a collection.
 
 ## Decision
 
-The product name is **ntumie.**: lowercase, with the trailing dot, including in plain text. Keep
+The product name is **Ntumie**: capitalized, without a dot, wherever the product is named in
+prose, titles, labels, emails and messages. The lowercase `ntumie.` is only the wordmark: the logo
+text in the header, the brand mark in emails and the icon's `n.`. Keep
 **“Good links belong together.”** as the slogan, and `ntumie.link` as the domain (Paul chose only
 `.link`, though `.com` was also free).
 

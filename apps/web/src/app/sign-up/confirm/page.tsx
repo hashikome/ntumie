@@ -52,7 +52,7 @@ export default async function Page({
     return (
       <section className="auth-column verify">
         <h1>Create an account with Google?</h1>
-        <p className="auth-lead">There is no ntumie. account for this Google email yet.</p>
+        <p className="auth-lead">There is no Ntumie account for this Google email yet.</p>
         {notice}
         <div className="identity-card">
           <span className="identity-mark" aria-hidden="true">
@@ -81,7 +81,7 @@ export default async function Page({
       <section className="auth-column verify">
         <h1>No account for this email</h1>
         <p className="auth-lead">
-          <strong>{email}</strong> is confirmed, but it has no ntumie. account yet.
+          <strong>{email}</strong> is confirmed, but it has no Ntumie account yet.
         </p>
         {notice}
         <NativeForm action={action} className="auth-form">

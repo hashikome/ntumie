@@ -17,7 +17,7 @@ export async function AuthEntry({
   const signup = intent === "sign-up";
   return (
     <section className="auth-column auth-entry">
-      <h1>{signup ? "Create your account" : "Sign in to ntumie."}</h1>
+      <h1>{signup ? "Create your account" : "Sign in to Ntumie"}</h1>
       <p className="auth-lead">
         {reason ??
           (signup

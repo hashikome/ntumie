@@ -49,7 +49,7 @@ export function securityPlugins(
     return denied();
   };
   const factor = twoFactor({
-    issuer: "ntumie.",
+    issuer: "Ntumie",
     allowPasswordless: true,
     skipVerificationOnEnable: false,
     twoFactorCookieMaxAge: 600,
@@ -131,7 +131,7 @@ export function securityPlugins(
   };
   const webauthn = passkey({
     rpID: new URL(webOrigin).hostname,
-    rpName: "ntumie.",
+    rpName: "Ntumie",
     origin: webOrigin,
     authenticatorSelection: { residentKey: "required", userVerification: "required" },
     registration: {

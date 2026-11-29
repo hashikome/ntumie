@@ -1,6 +1,6 @@
-# ntumie.
+# Ntumie
 
-**ntumie. (formerly LinkHub)** turns related web resources into maintained,
+**Ntumie (formerly LinkHub)** turns related web resources into maintained,
 shareable guides. **Good links belong together.**
 
 Source: [hashikome/ntumie](https://github.com/hashikome/ntumie). The selected
@@ -150,7 +150,7 @@ implementation remain separate work. Application authorization stays product-own
 ## Licence
 
 [Functional Source License 1.1, Apache 2.0 future licence](LICENSE.md) (FSL-1.1-ALv2). You may
-use, modify and redistribute ntumie for any purpose except offering a competing commercial
+use, modify and redistribute Ntumie for any purpose except offering a competing commercial
 product or service; each release becomes available under the Apache License 2.0 two years
 after it is published. The fonts in `apps/web/src/fonts` keep their own licence (`OFL.txt`).
 
