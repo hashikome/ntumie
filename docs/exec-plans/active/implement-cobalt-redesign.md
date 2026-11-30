@@ -238,6 +238,20 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
+- Decision (owner, 30 November 2026): What's new and Notifications split by kind of thing, not by
+  topic. What's new (Your home) is what's true now and worth your attention: questions waiting on you
+  in what you keep (they leave when answered, not when read), new collections from hubs you subscribe
+  to this week, and summaries of how your work is doing ("40 new subscribers this week", "6 people
+  saved …"), never one line per person; at most six items, no read state, no count. Notifications is
+  what happened to you, one entry per event with read and unread: each comment and reply, each
+  question as it is asked, invitations, access changes, new contributors, imports, holds and
+  releases, security and service notices, and individual saves and subscriptions where that kind is
+  on. The only overlap is a question: an event in Notifications, and in What's new until answered.
+  The avatar's badge counts notifications only. Muting a hub hides it in both; the per-kind switches
+  in Settings › Notifications govern the inbox and email. Analytics trends leave the hub banner and
+  come as What's new summaries. Docs to reconcile: PRODUCT.md §1.8 and the notifications design doc.
+  Date/Author: 2026-11-30 / owner
+
 - Decision (owner, 30 November 2026): Ntumie is light-first. Light is the default appearance, for
   signed-out pages and for signed-in people who haven't chosen; Settings → On this device offers Light
   (the default), Dark and System. Screens are designed in light and checked in dark. The prototype
