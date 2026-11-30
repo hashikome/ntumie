@@ -246,9 +246,9 @@ communities (opt-in), and private-collection allowances (monetization).
   portrait never changes on its own. A hub shows a picture generated from its UUID, or one its owner
   uploads (stored in Cloudflare R2); there is no picker set. Hub settings offers Shuffle, which
   draws another generated picture and stores only a number beside the hub's id, and Upload. The
-  generator is either the block shapes the person fallback uses today, moved to hubs, or the
-  expanded 5×5 mirrored patterns (32,768, rare repeats); both are compared on the prototype's
-  "Hub pictures" design page, and the owner picks one. The four colour tiles and hub
+  generator is the block shapes the person fallback uses today, moved to hubs, unchanged (a richer
+  5×5 set was compared and declined): repeats across hubs are fine beside the hub's name, and a hub
+  that wants to be unique uploads its own. The four colour tiles and hub
   initials are retired. The prototype shows sample portraits and hub pictures, with a Hub pictures
   scenario showing the generated ones. Built when the finalised prototype is
   implemented, not before; to settle then: where a hub picture is changed (Hub settings), crop and
