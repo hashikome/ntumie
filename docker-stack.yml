@@ -7,7 +7,6 @@ services:
       NODE_ENV: production
       PORT: '4000'
       RELEASE_SHA: ${RELEASE_SHA:?RELEASE_SHA_required}
-      RELEASE_ATTEMPT: ${RELEASE_ATTEMPT:?RELEASE_ATTEMPT_required}
       DATABASE_URL_FILE: /run/secrets/database_url
       BETTER_AUTH_SECRET_FILE: /run/secrets/auth_secret
       EMAIL_SUPPRESSION_SECRET_FILE: /run/secrets/email_suppression
@@ -78,7 +77,6 @@ services:
       NODE_ENV: production
       WEB_HOST: 0.0.0.0
       WEB_PORT: '3000'
-      RELEASE_ATTEMPT: ${RELEASE_ATTEMPT}
       BETTER_AUTH_URL: https://${PUBLIC_HOST}
       WEB_ORIGIN: https://${PUBLIC_HOST}
       API_INTERNAL_ORIGIN: http://ntumie-api:4000
@@ -121,7 +119,6 @@ services:
     command: [bun, --tsconfig-override, tsconfig.runtime.json, dist/src/email/worker.js]
     environment:
       NODE_ENV: production
-      RELEASE_ATTEMPT: ${RELEASE_ATTEMPT}
       DATABASE_URL_FILE: /run/secrets/database_url
       BETTER_AUTH_SECRET_FILE: /run/secrets/auth_secret
       EMAIL_SUPPRESSION_SECRET_FILE: /run/secrets/email_suppression

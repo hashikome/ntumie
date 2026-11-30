@@ -46,7 +46,8 @@ authoritative.
    Substantial work goes on a local branch, then
    `git switch main && git merge --ff-only <branch>` and `main` is pushed
    with the owner's go; never push the branch or open a pull request. Every
-   push to `main` releases, so no half-reviewed state reaches it.
+   push to `main` that changes what runs releases (docs-only pushes run the gate
+   and release nothing), so no half-reviewed state reaches it.
 
 ## Focused References
 

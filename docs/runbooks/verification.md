@@ -127,6 +127,7 @@ This escalation path is the decided design; only its trigger is pending.
   for broad browser changes. [ADR-0062](../engineering-decisions/0062-focused-release-browser-gate.md)
   replaces the earlier requirement to run the full browser suite for every milestone.
 - `.github/workflows/release.yml` runs on pushes to main for automatic deployment
+  (a push that changes nothing that runs, such as docs, runs the gate and releases nothing)
   and also supports manual artifact rehearsal or promotion. It requires the full gate, then builds and rehearses an image
   before the publication job can run. Image acceptance is separate from local application
   development. See [release preparation](release.md) for evidence and live gates.

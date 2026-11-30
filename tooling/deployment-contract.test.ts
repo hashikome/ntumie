@@ -60,6 +60,13 @@ test("a failed update rolls back to the previous tasks (ADR-0073)", () => {
   }
 });
 
+// The deploy agent updates only the services a release changed; a per-release value in their
+// environment would restart every service on every release. Only the migration carries it.
+test("application services carry nothing that changes on every release", () => {
+  for (const service of Object.values(stack.services))
+    expect(Object.keys(service.environment ?? {})).not.toContain("RELEASE_ATTEMPT");
+});
+
 test("migration is a one-shot isolated service with its own database credential", () => {
   const migration = Bun.YAML.parse(source("docker-stack.migrate.yml")) as {
     services: Record<string, Service>;

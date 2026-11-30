@@ -16,9 +16,37 @@ concurrency:
 jobs:
   verify:
     uses: ./.github/workflows/verify.yml
+  changes:
+    # Whether this push changed what runs since the latest release's commit (workspace
+    # plans/release-downtime). A docs-only push still runs verify, then builds and records nothing.
+    # A manual run or a first release always counts as needed.
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.needed.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: needed
+        uses: hashikome/actions/release-needed@efc2654d5d2986acc1c51bb2e787371f1d93b0c5
+        with:
+          github-token: ${{ github.token }}
+          # What the images take in (both Dockerfiles build from `COPY . .` less .dockerignore, and read
+          # only apps/, packages/ and the root manifests), the deploy manifests and this workflow.
+          paths: |
+            apps
+            packages
+            package.json
+            bun.lock
+            .dockerignore
+            docker-stack.yml
+            docker-stack.migrate.yml
+            deploy/release.json
+            .github/workflows/release.yml
+            :(exclude)**/*.md
   image-check:
-    needs: verify
-    if: github.ref == 'refs/heads/main'
+    needs: [verify, changes]
+    if: github.ref == 'refs/heads/main' && needs.changes.outputs.release == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -29,8 +57,8 @@ jobs:
       - run: docker build -f apps/web/Dockerfile -t web-release-check .
       - run: bun run verify:release-image -- release-check web-release-check
   image:
-    needs: image-check
-    if: github.ref == 'refs/heads/main'
+    needs: [image-check, changes]
+    if: github.ref == 'refs/heads/main' && needs.changes.outputs.release == 'true'
     runs-on: ubuntu-latest
     outputs:
       api: ${{ steps.inputs.outputs.api }}
@@ -89,8 +117,8 @@ jobs:
     # Nothing here can deploy: this job records the release, and the deploy agent on the server (infra,
     # retire-Dokploy M3) migrates, then applies the latest release; its verdict goes to Kuma.
     # Rolling back is marking an earlier release as latest (`gh release edit <tag> --latest`).
-    needs: image
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.deploy)
+    needs: [image, changes]
+    if: github.ref == 'refs/heads/main' && needs.changes.outputs.release == 'true' && (github.event_name == 'push' || inputs.deploy)
     runs-on: ubuntu-latest
     permissions:
       contents: write

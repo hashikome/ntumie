@@ -11,17 +11,22 @@ there is no Dokploy path.
 
 1. **verify**: the reusable gate in `.github/workflows/verify.yml` (compilation, real-service
    tests, four critical browser journeys). The full browser suite is the manually dispatched
-   `browser.yml`.
-2. **image-check**: builds and rehearses the API/worker and web images (below).
-3. **image**: builds and publishes both images to GHCR, tagged with the full commit SHA, with
+   `browser.yml`. It always runs.
+2. **changes**: `hashikome/actions/release-needed` decides whether the push changed what runs since
+   the latest release's commit: the images' sources (`apps/`, `packages/`, the root `package.json`,
+   `bun.lock`, `.dockerignore`), the stack files, `deploy/release.json` and the workflow, Markdown
+   excluded. When nothing did (a docs-only push), the steps below are skipped and nothing restarts.
+   A manual run or a first release always counts as needed.
+3. **image-check**: builds and rehearses the API/worker and web images (below).
+4. **image**: builds and publishes both images to GHCR, tagged with the full commit SHA, with
    provenance and SBOM.
-4. **release**: `hashikome/actions/github-release` records the GitHub release `ntumie-<7-digit
+5. **release**: `hashikome/actions/github-release` records the GitHub release `ntumie-<7-digit
    commit>` with the exact image digests. A re-run marks the existing release latest.
-5. **prune-images**: GHCR keeps the newest three tagged images per package.
+6. **prune-images**: GHCR keeps the newest three tagged images per package.
 
-The agent then deploys the stack `ntumie-migrate` and waits for this release's migration task,
-running `deploy/release.json`'s command, to exit 0. Only then does it deploy the stack `ntumie`
-(`ntumie_ntumie-api`, `-web`, `-worker`) with `RELEASE_SHA`, `RELEASE_ATTEMPT=<tag>` and
+The agent then deploys the stack `ntumie-migrate` and waits for this release's migration task
+(`RELEASE_ATTEMPT=<tag>`), running `deploy/release.json`'s command, to exit 0. Only then does it deploy the stack `ntumie`
+(`ntumie_ntumie-api`, `-web`, `-worker`), updating only the services the release changed, with `RELEASE_SHA` and
 `APP_REPLICAS=1`. Its verdict (released, rolled back, or no verdict) goes to Kuma's combined push
 monitor. A failed update rolls back in Swarm
 ([ADR-0073](../engineering-decisions/0073-failed-updates-roll-back.md)).

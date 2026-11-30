@@ -9,6 +9,10 @@ summary of what changed after completed work has been promoted out of `ref/`.
 
 ## Unreleased
 
+- A push to `main` that changes nothing that runs (docs, plans) still runs the verify gate but
+  builds no images and records no release (`hashikome/actions/release-needed`); a manual run always
+  releases. The application services no longer carry `RELEASE_ATTEMPT`, so the deploy agent
+  restarts only the services a release changed; the migration keeps it.
 - Ntumie is light-first: Light is the default appearance, for signed-out pages and for signed-in
   people who haven't chosen, and Settings → On this device lists Light (the default), Dark and
   System. A saved Dark or System choice is kept. ADR-0063 is widened with the reason.
