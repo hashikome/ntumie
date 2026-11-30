@@ -58,6 +58,8 @@ describe("telemetry privacy boundary", () => {
       release: undefined,
       sampleRate: 0.1,
     });
+    // An image built without NTUMIE_REVISION carries an empty RELEASE_SHA: no release, not an error.
+    expect(telemetryConfig({ RELEASE_SHA: "" }).release).toBeUndefined();
     for (const env of [
       { SENTRY_DSN: "private-value" },
       { SENTRY_TRACES_SAMPLE_RATE: "2" },

@@ -86,6 +86,7 @@ jobs:
         with:
           context: .
           file: apps/api/Dockerfile
+          build-args: NTUMIE_REVISION=${{ github.sha }}
           push: true
           tags: ${{ steps.name.outputs.api }}:${{ github.sha }}
           provenance: true
@@ -95,6 +96,7 @@ jobs:
         with:
           context: .
           file: apps/web/Dockerfile
+          build-args: NTUMIE_REVISION=${{ github.sha }}
           push: true
           tags: ${{ steps.name.outputs.web }}:${{ github.sha }}
           provenance: true
@@ -105,7 +107,7 @@ jobs:
           API_IMAGE: ${{ steps.name.outputs.api }}:${{ github.sha }}@${{ steps.build.outputs.digest }}
           WEB_IMAGE: ${{ steps.name.outputs.web }}:${{ github.sha }}@${{ steps.web.outputs.digest }}
         run: |
-          printf 'API_IMAGE=%s\nWEB_IMAGE=%s\nRELEASE_SHA=%s\n' "$API_IMAGE" "$WEB_IMAGE" "$GITHUB_SHA" > release-inputs.txt
+          printf 'API_IMAGE=%s\nWEB_IMAGE=%s\n' "$API_IMAGE" "$WEB_IMAGE" > release-inputs.txt
           cat release-inputs.txt >> "$GITHUB_STEP_SUMMARY"
           printf 'api=%s\nweb=%s\n' "$API_IMAGE" "$WEB_IMAGE" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7

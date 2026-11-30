@@ -16,6 +16,9 @@ COPY --from=build --chown=bun:bun /app/apps/web/server ./apps/web/server
 COPY --from=build --chown=bun:bun /app/apps/web/server.ts /app/apps/web/next.config.ts /app/apps/web/package.json /app/apps/web/tsconfig.json ./apps/web/
 COPY --from=build --chown=bun:bun /app/package.json /app/bun.lock ./
 WORKDIR /app/apps/web
+# The released commit, baked in by the release workflow, as an image label.
+ARG NTUMIE_REVISION=""
+LABEL org.opencontainers.image.revision=$NTUMIE_REVISION
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 WEB_HOST=0.0.0.0 WEB_PORT=3000
 USER bun
 EXPOSE 3000

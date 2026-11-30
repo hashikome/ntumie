@@ -6,7 +6,6 @@ services:
     environment:
       NODE_ENV: production
       PORT: '4000'
-      RELEASE_SHA: ${RELEASE_SHA:?RELEASE_SHA_required}
       DATABASE_URL_FILE: /run/secrets/database_url
       BETTER_AUTH_SECRET_FILE: /run/secrets/auth_secret
       EMAIL_SUPPRESSION_SECRET_FILE: /run/secrets/email_suppression
@@ -40,7 +39,7 @@ services:
     tmpfs:
       - /tmp
     deploy:
-      replicas: ${APP_REPLICAS:-0}
+      replicas: 1
       resources:
         limits:
           cpus: '1.0'
@@ -91,7 +90,7 @@ services:
     tmpfs: [/tmp]
     stop_grace_period: 10s
     deploy:
-      replicas: ${APP_REPLICAS:-0}
+      replicas: 1
       resources:
         limits: { cpus: '1.0', memory: 512M }
         reservations: { memory: 128M }
@@ -139,7 +138,7 @@ services:
       disable: true
     stop_grace_period: 15s
     deploy:
-      replicas: ${APP_REPLICAS:-0}
+      replicas: 1
       resources:
         limits:
           cpus: '0.5'

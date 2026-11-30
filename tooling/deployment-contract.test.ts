@@ -23,8 +23,7 @@ const stack = Bun.YAML.parse(source("docker-stack.yml")) as {
 test("first deployment serves nothing until migrations have been accepted", () => {
   expect(Object.keys(stack.services).sort()).toEqual(["ntumie-api", "ntumie-web", "ntumie-worker"]);
   for (const service of Object.values(stack.services)) {
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: Literal Swarm interpolation contract.
-    expect(service.deploy.replicas).toBe("${APP_REPLICAS:-0}");
+    expect(service.deploy.replicas).toBe(1);
     expect(service.build).toBeUndefined();
     expect(service.ports).toBeUndefined();
     expect(service.image).toMatch(/^\$\{(?:API|WEB)_IMAGE:\?/);

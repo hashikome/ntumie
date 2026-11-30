@@ -5,24 +5,11 @@
   "migration": {
     "manifest": "docker-stack.migrate.yml",
     "service": "ntumie-migration",
-    "image": "API_IMAGE",
     "command": [
       "--tsconfig-override",
       "tsconfig.runtime.json",
       "dist/src/operations/migrate-release.js"
     ]
-  },
-  "services": {
-    "ntumie-api": {
-      "image": "API_IMAGE"
-    },
-    "ntumie-web": {
-      "image": "WEB_IMAGE"
-    },
-    "ntumie-worker": {
-      "image": "API_IMAGE",
-      "healthcheck": false
-    }
   },
   "images": {
     "API_IMAGE": "ghcr.io/hashikome/ntumie/api",

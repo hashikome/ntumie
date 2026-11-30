@@ -30,7 +30,7 @@ export function maskVerificationOverrides<T extends Record<string, string | unde
     "WEB_TRUSTED_PROXY_CIDRS",
   ])
     (isolated as Record<string, string | undefined>)[key] = "";
-  // Unlike optional secrets, release validation rejects an empty string.
+  // A release commit, as a released image carries one.
   (isolated as Record<string, string | undefined>).RELEASE_SHA = "0".repeat(40);
   return isolated;
 }

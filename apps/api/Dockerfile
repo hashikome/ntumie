@@ -18,7 +18,11 @@ COPY --from=build --chown=bun:bun /app/apps/api/src/config/secret.ts ./apps/api/
 COPY --from=build --chown=bun:bun /app/apps/api/package.json /app/apps/api/tsconfig.runtime.json ./apps/api/
 COPY --from=build --chown=bun:bun /app/package.json /app/bun.lock ./
 WORKDIR /app/apps/api
-ENV NODE_ENV=production PORT=4000
+# The released commit, baked in by the release workflow; Sentry reports it as the release. An image
+# built without it (the local rehearsal) reports none.
+ARG NTUMIE_REVISION=""
+LABEL org.opencontainers.image.revision=$NTUMIE_REVISION
+ENV NODE_ENV=production PORT=4000 RELEASE_SHA=$NTUMIE_REVISION
 USER bun
 EXPOSE 4000
 HEALTHCHECK --interval=15s --timeout=4s --start-period=20s --retries=3 CMD ["bun", "-e", "const r=await fetch('http://127.0.0.1:4000/api/v1/health',{signal:AbortSignal.timeout(2500)});process.exit(r.ok?0:1)"]

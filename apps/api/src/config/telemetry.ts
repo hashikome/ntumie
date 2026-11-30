@@ -34,7 +34,8 @@ export function telemetryConfig(
   if (!sampleInput.trim() || !Number.isFinite(sampleRate) || sampleRate < 0 || sampleRate > 1) {
     throw new Error("SENTRY_TRACES_SAMPLE_RATE must be between 0 and 1");
   }
-  const release = env.RELEASE_SHA;
+  // Baked into the image (NTUMIE_REVISION); empty in an image built without one.
+  const release = env.RELEASE_SHA || undefined;
   if (release !== undefined && !/^[a-f0-9]{40}$/.test(release)) {
     throw new Error("RELEASE_SHA must be a full lowercase git commit SHA");
   }

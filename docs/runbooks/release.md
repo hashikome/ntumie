@@ -26,8 +26,8 @@ there is no Dokploy path.
 
 The agent then deploys the stack `ntumie-migrate` and waits for this release's migration task
 (`RELEASE_ATTEMPT=<tag>`), running `deploy/release.json`'s command, to exit 0. Only then does it deploy the stack `ntumie`
-(`ntumie_ntumie-api`, `-web`, `-worker`), updating only the services the release changed, with `RELEASE_SHA` and
-`APP_REPLICAS=1`. Its verdict (released, rolled back, or no verdict) goes to Kuma's combined push
+(`ntumie_ntumie-api`, `-web`, `-worker`, one replica each), updating only the services the release
+changed. Its verdict (released, rolled back, or no verdict) goes to Kuma's combined push
 monitor. A failed update rolls back in Swarm
 ([ADR-0073](../engineering-decisions/0073-failed-updates-roll-back.md)).
 
@@ -59,7 +59,9 @@ compatibility and recovery review before promotion.
 ## Checks after a release
 
 `https://ntumie.link/`, `/sign-in` and `/api/v1/status` (ready: PostgreSQL and Redis) return 200;
-the API container's `RELEASE_SHA` is the released commit; the worker runs without error logs.
+the images carry the released commit (built with `NTUMIE_REVISION`, the label
+`org.opencontainers.image.revision`; the API reports it to Sentry as the release); the worker runs
+without error logs.
 Off-host product restore, the Google callback, capacity under rolling updates and product
 monitors remain launch checks.
 
