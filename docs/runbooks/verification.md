@@ -22,7 +22,7 @@ Do not build into an active development server's `.next` or remove its lock.
 The wrapper also accepts `test:dev` and passes remaining arguments to the runner.
 
 It runs client/telemetry boundary checks, local documentation links, unused
-code, the guide-pin check, shared typechecks, Biome format/lint, tooling/email tests,
+code, shared typechecks, Biome format/lint, tooling/email tests,
 then API generation/build, typecheck, source unit tests and real-service e2e,
 plus web boundary checks, HTTP tests, production compilation and typechecking.
 Test discovery names source files explicitly and excludes generated/compiled

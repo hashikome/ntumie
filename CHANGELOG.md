@@ -9,6 +9,10 @@ summary of what changed after completed work has been promoted out of `ref/`.
 
 ## Unreleased
 
+- The onboarding guide no longer pins a commit: `check:guide-pin` is gone from `bun run verify`. It
+  flagged any change to a linked file, not a guide that had become wrong, and cost a pin-only commit
+  each time. `check:docs` keeps the guide's links and anchors resolving; its content is reviewed at
+  each milestone's close-out and in the upkeep docs sweep. The pre-push hook only verifies.
 - The API's traces in Sentry carry their release and environment, as its errors already did (the
   transaction filter rebuilt each trace without them), so performance can be compared by release.
 - A push to `main` that changes nothing that runs (docs, plans) still runs the verify gate but

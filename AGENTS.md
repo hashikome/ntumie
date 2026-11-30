@@ -9,7 +9,8 @@ Public repository, licensed FSL-1.1-ALv2 (`LICENSE.md`).
 
 New to the repository entirely? Walk
 `docs/guides/developer-onboarding-walkthrough.md` first (six hands-on
-sessions; commit-pinned and freshness-enforced by `bun run verify`). Then:
+sessions; `check:docs` keeps its links resolving, and its content is reviewed at
+each milestone's close-out). Then:
 
 1. Read `PRODUCT.md` — the product definition (PRD): users, journeys,
    requirements, acceptance criteria, current state and open decisions.

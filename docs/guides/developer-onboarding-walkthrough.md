@@ -12,15 +12,10 @@ answer in your own words before continuing. Reading the whole file in one go
 is the failure mode this structure exists to prevent. Every file is a
 clickable link.
 
-**Pin:** verified against commit `7b3f145377403b569b35b1d733e525052e050ce7`. This is enforced, not honor
-system: `check:guide-pin` (part of `bun run verify`) fails when any file this
-guide links changes after the pinned commit. To clear it, reread the affected
-sessions, fix any drift, and move the pin to the latest commit — in a
-guide-only commit, which never re-triggers the check. `docs/exec-plans/` and
-`CHANGELOG.md` are exempt by design: this guide points at them rather than
-restating them. The pre-push hook runs this check; it never edits the guide or
-advances the pin automatically. Review and commit source changes first, then
-review this guide against that commit and record the pin before pushing.
+**Kept current:** `check:docs` (part of `bun run verify`) keeps this guide's
+links and anchors resolving. Its content is read against what changed at each
+milestone (the finish-work close-out) and in the upkeep docs sweep.
+`docs/exec-plans/` and `CHANGELOG.md` are pointed at rather than restated here.
 
 ---
 

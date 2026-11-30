@@ -90,11 +90,9 @@ formatting, linting, types, tests, and API/web builds. The isolated wrapper runs
 that same gate in a temporary checkout. Browser changes also require
 `bun run verify:isolated test:browser`.
 
-The pre-push hook runs verification; it does **not** update the onboarding
-guide's commit pin. If `check:guide-pin` fails, review the affected guide
-sections against the implementation, correct any drift, then refresh the pin
-in a guide-only commit. A passing check before a source commit does not prove
-that the resulting commit has a current pin. See
+The pre-push hook runs verification and never commits. `check:docs` keeps the
+onboarding guide's links and anchors resolving; its content is reviewed at each
+milestone's close-out and in the upkeep docs sweep. See
 [verification](docs/runbooks/verification.md) for the complete workflow.
 
 ## Repository map
