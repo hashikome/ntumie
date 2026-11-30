@@ -244,8 +244,8 @@ communities (opt-in), and private-collection allowances (monetization).
   to this week, and summaries of how your work is doing ("40 new subscribers this week", "6 people
   saved …"), never one line per person; at most six items, no read state, no count. Only what needs
   action has a guaranteed place (questions first); the rest share the remaining places by date. Each
-  row is one link to where you would act (a question opens its thread with the reply box ready);
-  only a row that takes you into an action names it, as a quiet "Answer", never a button. Notifications is
+  row is one link to the thing it names (a question opens on its thread, to read; Reply is there),
+  with no action words or buttons. Notifications is
   what happened to you, one entry per event with read and unread: each comment and reply, each
   question as it is asked, invitations, access changes, new contributors, imports, holds and
   releases, security and service notices, and individual saves and subscriptions where that kind is
