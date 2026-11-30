@@ -6,7 +6,7 @@ import express from "express";
 import { telemetryConfig } from "../../config/telemetry";
 import { requestIdMiddleware } from "../middleware/request-id";
 import { httpTelemetry, requestRoute } from "./http-telemetry";
-import { safeErrorEvent, safeProperties } from "./privacy";
+import { safeErrorEvent, safeProperties, safeTransaction } from "./privacy";
 import {
   captureFailure,
   emitEvent,
@@ -49,6 +49,20 @@ describe("telemetry privacy boundary", () => {
     });
     expect(JSON.stringify(result)).not.toContain("private");
     expect(result.exception?.values?.[0]?.stacktrace?.frames?.[0]?.lineno).toBe(12);
+  });
+
+  it("keeps a trace's release and environment, so traces compare across releases", () => {
+    const release = "d".repeat(40);
+    const kept = safeTransaction({ type: "transaction", release, environment: "production" });
+    expect(kept.release).toBe(release);
+    expect(kept.environment).toBe("production");
+    const dropped = safeTransaction({
+      type: "transaction",
+      release: "private",
+      environment: "private",
+    });
+    expect(dropped.release).toBeUndefined();
+    expect(dropped.environment).toBeUndefined();
   });
 
   it("validates telemetry configuration without reflecting values", () => {

@@ -9,6 +9,8 @@ summary of what changed after completed work has been promoted out of `ref/`.
 
 ## Unreleased
 
+- The API's traces in Sentry carry their release and environment, as its errors already did (the
+  transaction filter rebuilt each trace without them), so performance can be compared by release.
 - A push to `main` that changes nothing that runs (docs, plans) still runs the verify gate but
   builds no images and records no release (`hashikome/actions/release-needed`); a manual run always
   releases. The application services no longer carry `RELEASE_ATTEMPT`, so the deploy agent

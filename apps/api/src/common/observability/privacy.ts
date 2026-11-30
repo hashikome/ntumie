@@ -120,6 +120,13 @@ function traceContext(context: Sentry.ErrorEvent["contexts"]): Sentry.ErrorEvent
   return { trace: { trace_id: trace.trace_id, span_id: trace.span_id, op: "http.server" } };
 }
 
+// Only a known environment and a full commit SHA cross; both errors and traces carry them, so
+// performance and failures can be compared by release.
+const safeEnvironment = (environment?: string) =>
+  ["development", "test", "production"].includes(environment ?? "") ? environment : undefined;
+const safeRelease = (release?: string) =>
+  /^[a-f0-9]{40}$/.test(release ?? "") ? release : undefined;
+
 // Reconstruct SDK envelopes: a blacklist cannot cover arbitrary authored data.
 export function safeErrorEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
   return {
@@ -128,10 +135,8 @@ export function safeErrorEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
     timestamp: event.timestamp,
     platform: "javascript",
     level: "error",
-    environment: ["development", "test", "production"].includes(event.environment ?? "")
-      ? event.environment
-      : undefined,
-    release: /^[a-f0-9]{40}$/.test(event.release ?? "") ? event.release : undefined,
+    environment: safeEnvironment(event.environment),
+    release: safeRelease(event.release),
     contexts: traceContext(event.contexts),
     tags: safeProperties(event.tags ?? {}),
     exception: {
@@ -180,6 +185,8 @@ export function safeTransaction(
     event_id: event.event_id,
     timestamp: event.timestamp,
     start_timestamp: event.start_timestamp,
+    environment: safeEnvironment(event.environment),
+    release: safeRelease(event.release),
     transaction: `${safeMethod(properties["http.method"])} ${safeRoute(properties["http.route"])}`,
     transaction_info: { source: "route" },
     contexts: traceContext(event.contexts),
