@@ -12,7 +12,7 @@ answer in your own words before continuing. Reading the whole file in one go
 is the failure mode this structure exists to prevent. Every file is a
 clickable link.
 
-**Pin:** verified against commit `8b5459815873a6f58eb9038edd445e60a47b0768`. This is enforced, not honor
+**Pin:** verified against commit `288c60b70e9a026ae41efbd51e115ef7829f4ae7`. This is enforced, not honor
 system: `check:guide-pin` (part of `bun run verify`) fails when any file this
 guide links changes after the pinned commit. To clear it, reread the affected
 sessions, fix any drift, and move the pin to the latest commit — in a
@@ -334,8 +334,8 @@ Read:
 3. [web-product-experience.md](../design-docs/web-product-experience.md),
    [web-interface-system.md](../design-docs/web-interface-system.md) and
    [DESIGN.md](../../DESIGN.md) for journeys, interaction and theme values.
-4. [release.md](../runbooks/release.md) for what a push does (verify, image rehearsal, GHCR,
-   the GitHub release the deploy agent applies), rolling back and the checks after a release. [edge-cache.md](../runbooks/edge-cache.md) owns the Cloudflare rule
+4. [release.md](../runbooks/release.md) for what a push does (verify; then, only when it changed
+   what runs, image rehearsal, GHCR and the GitHub release the deploy agent applies), rolling back and the checks after a release. [edge-cache.md](../runbooks/edge-cache.md) owns the Cloudflare rule
    behind edge-cached signed-out public pages.
    Production uses shared product PostgreSQL/queue Redis with scoped roles/ACLs;
    migration and grant verification precede application promotion. Ordinary
