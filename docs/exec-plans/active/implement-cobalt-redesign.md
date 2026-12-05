@@ -238,6 +238,18 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
+- Decision (owner, 5 December 2026): no personal profile pages, as YouTube keeps the Google account
+  apart from the channel. The hub is a person's public face; without one they are their picture,
+  name and @username beside what they write. A username beside a comment or in a collection's people
+  links to the person's hub when they have one and is plain text otherwise. Saves and subscriptions
+  are private (Your home only). The avatar menu reads Your home, Notifications, Settings, Manage
+  (with a hub), Sign out. Settings › Account holds the picture (Gravatar, else the generated
+  portrait), the fixed email, name, @username, timezone and "How you appear". Retired with the
+  profile: the personal bio, the optional public profile–hub connection (`Hub.showOwner`) and profile
+  sharing. Docs to reconcile: PRODUCT.md (people and identity, profiles), identity-and-handles.md,
+  and the `/username` profile route.
+  Date/Author: 2026-12-05 / owner
+
 - Decision (owner, 30 November 2026): pictures. A person's picture stays their Gravatar (proxied, as
   today; there is no upload for people); without one, the fallback becomes a DiceBear "notionists"
   portrait generated from the account's UUID, replacing the current UUID-seeded SVG. Its artwork is
