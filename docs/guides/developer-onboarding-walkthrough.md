@@ -32,7 +32,7 @@ before starting Compose, so the renamed project keeps the original development d
 bun --version            # expect 1.3.x
 docker compose version
 bun install              # prisma generate (postinstall) + wires the pre-push verify hook
-bun run infra:up         # PostgreSQL 18 + Redis 7
+bun run infra:up         # PostgreSQL 18 + Redis 8.6
 (cd apps/api && bunx prisma migrate deploy)
 ```
 

@@ -3,13 +3,13 @@
 ## Prerequisites
 
 - Bun 1.3+
-- Docker (for PostgreSQL 18 + Redis 7)
+- Docker (for PostgreSQL 18 + Redis 8.6)
 
 ## First Run
 
 ```bash
 bun install                                # also runs `prisma generate` (postinstall)
-bun run infra:up                           # local services: PostgreSQL 18 + Redis 7 (docker compose up -d)
+bun run infra:up                           # local services: PostgreSQL 18 + Redis 8.6 (docker compose up -d)
 (cd apps/api && bunx prisma migrate deploy)
 bun run dev                                # infra + API watcher + email worker + Next.js watcher
 ```
@@ -64,7 +64,7 @@ restart them deliberately to adopt changed defaults.
 
 ```bash
 bun run dev              # daily: infra + API/worker + Next.js
-bun run infra:up         # PostgreSQL 18 + Redis 7 (docker compose up -d)
+bun run infra:up         # PostgreSQL 18 + Redis 8.6 (docker compose up -d)
 bun run infra:down       # stop the local services
 bun run api:dev          # infra:up + API watch mode
 bun run api:build        # nest build → dist/

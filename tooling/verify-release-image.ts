@@ -152,7 +152,7 @@ try {
     `type=bind,source=${join(secrets, "redis_acl")},target=/run/secrets/redis_acl,readonly`,
     "--network-alias",
     "redis",
-    "redis:7",
+    "redis:8.6.3",
     "redis-server",
     "--aclfile",
     "/run/secrets/redis_acl",

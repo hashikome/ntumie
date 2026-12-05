@@ -21,7 +21,7 @@ services:
       retries: 10
 
   redis:
-    image: redis:7
+    image: redis:8.6.3
     container_name: ntumie-redis
     ports:
       - '127.0.0.1:6383:6379'

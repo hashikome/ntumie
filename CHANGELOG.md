@@ -9,6 +9,8 @@ summary of what changed after completed work has been promoted out of `ref/`.
 
 ## Unreleased
 
+- Local development, CI (verify, browser) and the release-image rehearsal run Redis 8.6.3, the
+  version production's queue moved to on 6 December 2026, so every environment matches.
 - The onboarding guide no longer pins a commit: `check:guide-pin` is gone from `bun run verify`. It
   flagged any change to a linked file, not a guide that had become wrong, and cost a pin-only commit
   each time. `check:docs` keeps the guide's links and anchors resolving; its content is reviewed at
