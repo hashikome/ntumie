@@ -238,6 +238,15 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
+- Decision (owner, 6 December 2026): Settings › Notifications and On this device. Notifications has a
+  switch per kind the person can receive (Questions and comments, Shared with you, New from hubs you
+  subscribe to; with a hub, Saves and subscribers and Imports), security and invitations always on,
+  and each subscribed hub with its own switch, which is the same mute as Your home's bell; the
+  switches govern the Notifications page and the avatar's count. No email switches while email
+  carries only sign-in codes and invitations. On this device keeps Appearance (Light, the default,
+  Dark, System) and "Open links to other sites in this tab" (off by default) in the browser only.
+  Date/Author: 2026-12-06 / owner
+
 - Decision (owner, 6 December 2026): Settings › Sign-in and security. "Confirm it's you" (the
   ten-minute freshness rule for security changes) asks for the strongest method the person has: a
   passkey, else an authenticator code, else an emailed code. An emailed code never stands in for a
