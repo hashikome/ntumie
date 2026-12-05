@@ -238,6 +238,17 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
+- Decision (owner, 6 December 2026): Manage is designed for hub owners first, operators and admins in
+  their own round. An owner's Manage is the hub-wide work that Your home and a single collection
+  don't do: Access (Requests first, then people by person with their collections and roles,
+  subscribers and blocked accounts; a collection's Manage access links here, filtered to it),
+  Comments (every discussion on the hub, filtered by collection and Waiting / Answered / Hidden),
+  Import (a reviewed draft before anything is added) and Audit log. There is no Collections section
+  for owners: Your home lists them, so a second list would only repeat it. "Shared by link" is gone
+  with the two read settings (public or private). Requests and blocking are planned features shown
+  working in the prototype. Docs to reconcile: manage-workspace.md (owner sections), ADR-0014.
+  Date/Author: 2026-12-06 / owner
+
 - Decision (owner, 6 December 2026): Settings › Notifications and On this device. Notifications has a
   switch per kind the person can receive (Questions and comments, Shared with you, New from hubs you
   subscribe to; with a hub, Saves and subscribers and Imports), security and invitations always on,
