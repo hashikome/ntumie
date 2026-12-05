@@ -238,13 +238,24 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
+- Decision (owner, 6 December 2026): the Notifications page is one list of events, newest first,
+  with New and Earlier. Each row is one link (who or which hub, one sentence, when) to the exact
+  place it names: a question or reply opens on its thread, a save on the collection, a new
+  subscriber on the hub as visitors see it, a share on the shared collection; no action words, like
+  What's new. Opening the page marks everything read and resets the avatar's badge; what was new
+  keeps its mark until you leave. There is no Clear all: the badge already resets, and the list is
+  the history of who did what. Settings › Notifications is linked from the page. Replaces the
+  Clear all of notifications.md; docs to reconcile: notifications.md, PRODUCT.md §1.8.
+  Date/Author: 2026-12-06 / owner
+
 - Decision (owner, 5 December 2026): no personal profile pages, as YouTube keeps the Google account
   apart from the channel. The hub is a person's public face; without one they are their picture,
   name and @username beside what they write. A username beside a comment or in a collection's people
   links to the person's hub when they have one and is plain text otherwise. Saves and subscriptions
   are private (Your home only). The avatar menu reads Your home, Notifications, Settings, Manage
   (with a hub), Sign out. Settings › Account holds the picture (Gravatar, else the generated
-  portrait), the fixed email, name, @username, timezone and "How you appear". Retired with the
+  portrait), the fixed email, name, @username and timezone (a "How you appear" preview was tried and
+  removed: it belongs to a profile, not to a comment). Retired with the
   profile: the personal bio, the optional public profile–hub connection (`Hub.showOwner`) and profile
   sharing. Docs to reconcile: PRODUCT.md (people and identity, profiles), identity-and-handles.md,
   and the `/username` profile route.
