@@ -238,6 +238,14 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
+- Decision (owner, 6 December 2026): Settings › Hub is the one place a hub's public identity is
+  edited (Your home's "Hub settings" opens it): its picture (Shuffle, Upload, and Use a generated
+  picture after an upload), name, optional description and handle. The handle changes deliberately:
+  checked as you type, applied with Change handle, then fixed for 30 days, the old one retired
+  (ADR-0043). The Hub ID is not shown, and "Show that this hub is yours" is gone with profiles.
+  Without a hub, the section says so and offers Start a collection, as Your home's banner does.
+  Date/Author: 2026-12-06 / owner
+
 - Decision (owner, 6 December 2026): the Notifications page is one list of events, newest first,
   with New and Earlier. Each row is one link (who or which hub, one sentence, when) to the exact
   place it names: a question or reply opens on its thread, a save on the collection, a new
