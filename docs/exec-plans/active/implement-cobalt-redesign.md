@@ -238,6 +238,18 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
+- Decision (owner, 6 December 2026): Settings › Sign-in and security. "Confirm it's you" (the
+  ten-minute freshness rule for security changes) asks for the strongest method the person has: a
+  passkey, else an authenticator code, else an emailed code. An emailed code never stands in for a
+  passkey or authenticator, so access to the inbox alone can't remove them. There is no Google section:
+  an address that is a Google account links by itself on Continue with Google, and a different
+  Google address can't link, so Connect and Disconnect did nothing useful; the opening line names
+  Google among the ways you sign in when it applies. Only changes that lose protection ask first
+  (removing the only passkey, turning off the last authenticator, making new codes). Docs to
+  reconcile: passwordless-security.md (explicit linking and Disconnect), the built Settings ›
+  Security page's Google section, and the freshness check's accepted methods.
+  Date/Author: 2026-12-06 / owner
+
 - Decision (owner, 6 December 2026): Settings › Hub is the one place a hub's public identity is
   edited (Your home's "Hub settings" opens it): its picture (Shuffle, Upload, and Use a generated
   picture after an upload), name, optional description and handle. The handle changes deliberately:
