@@ -333,7 +333,8 @@ communities (opt-in), and private-collection allowances (monetization).
   words and both drawings, as kept on 30 November; the cobalt band is the header and runs on into
   the hero (28 November); below it, H's frame and cards; in dark the band deepens to its own
   cobalt (proposed, the light-first decision's open item). What step 1 links to that has no
-  signed-out form yet says so in a toast.
+  signed-out form yet says so in a toast. Sign out (the account menu) lands on the landing page,
+  signed out, with "You're signed out." as a toast.
   Date/Author: 2026-12-06 / owner
 
 - Decision (owner, 6 December 2026): Import and Export are separate Manage sections, each one job.
