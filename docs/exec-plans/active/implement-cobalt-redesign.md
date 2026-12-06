@@ -376,6 +376,9 @@ communities (opt-in), and private-collection allowances (monetization).
   "light presentation" baseline for the public pages. Docs to reconcile: web-product-experience.md,
   web-interface-system.md (header), DESIGN.md at lock.
   Date/Author: 2026-12-06 / owner
+- Decision (owner, 6 December 2026, last word): About is a short signed note from Paul to the person
+  reading, on one sheet under the hero, linking to his Ntumie project page (namestarlit.com/w/ntumie)
+  and his LinkedIn post for the longer story; no story structure. Superseded the same day:
 - Decision (owner, 6 December 2026): About tells how Ntumie began, as one document sheet under the
   hero (the way Ntumie shows a guide), drafted with Codex from Paul's own notebook posts and LinkedIn
   post on namestarlit.com, following a story's arc (a scene, the want, the obstacles, a first try, the
