@@ -246,6 +246,14 @@ communities (opt-in), and private-collection allowances (monetization).
   tags when nothing matches). Only Public collections appear. Hub search's "Search Discover" carries
   its words there. Signed-out Discover and Communities are later rounds.
   Date/Author: 2026-12-06 / owner
+- Decision (owner, 6 December 2026): one search language, hub search's, everywhere. Discover's field
+  is the same field as Search this hub (one component in code: squared, the search icon, the / key),
+  with the same results as you type: a count, grouped (Hubs, then Collections by best match), matched
+  words marked at a word's start, a line saying why a result matched (its hub, a tag, its
+  description, a link in it), the arrow keys and Enter. "See all results for …" at the foot, or Enter
+  with nothing highlighted, opens the full results page; nothing matching shows one line and popular
+  tags.
+  Date/Author: 2026-12-06 / owner
 
 - Decision (owner, 6 December 2026): Import and Export are separate Manage sections, each one job.
   Import is a flow of steps (Upload · Review · Done) under one pinned header ("Import · Step N of 3",
