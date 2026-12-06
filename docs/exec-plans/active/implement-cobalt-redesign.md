@@ -346,7 +346,7 @@ communities (opt-in), and private-collection allowances (monetization).
   Date/Author: 2026-12-06 / owner
 - Decision (owner, 6 December 2026): Ntumie is presented as Shikome Technology Limited's product, as
   HashiNet is. The public pages end in a footer: "© <year> Shikome Technology Limited" with Privacy,
-  Terms, Support and Send feedback (support@hashikome.com); signed-in screens have no footer (the
+  Terms, Support and Send feedback (support@ntumie.link, Ntumie's own support inbox; support@hashikome.com retired 7 December); signed-in screens have no footer (the
   product is used like a dashboard) and keep Privacy and Terms at the foot of the account menu.
   Privacy notice and Terms of service exist as stand-in drafts written from what Ntumie does, with
   the open points marked "to confirm"; a lawyer reviews them against Tanzania's Personal Data
