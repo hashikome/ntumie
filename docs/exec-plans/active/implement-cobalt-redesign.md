@@ -365,6 +365,17 @@ communities (opt-in), and private-collection allowances (monetization).
   Product Privacy Policy frameworks). Docs to reconcile: PRODUCT.md 1.11 (Start's visibility choice,
   the consent line), email-verification.md.
   Date/Author: 2026-12-06 / owner
+- Decision (owner, 6 December 2026): the public pages connect to the signed-in ones. Signed out,
+  they use H's own bar (the mark alone, then Discover, About, Sign in; Start a collection only where
+  no hero offers it), and the brand's blue becomes the hero as a rounded card on the page's frame
+  (its own deeper cobalt in dark), chosen over the cobalt band, H's bar over a full-width blue hero,
+  and no blue at all. Sign-in, sign-up and Start sit in H's card. Signed in, the public pages follow
+  sign-in (H's bar with the person's picture). The footer is one slim strip (HashiNet's and
+  Pigfarm's). Start a collection asks for the first link only (the name optional, who can read it
+  one line, Public by default). This replaces the 28 November cobalt band header and the 30 November
+  "light presentation" baseline for the public pages. Docs to reconcile: web-product-experience.md,
+  web-interface-system.md (header), DESIGN.md at lock.
+  Date/Author: 2026-12-06 / owner
 
 - Decision (owner, 6 December 2026): Import and Export are separate Manage sections, each one job.
   Import is a flow of steps (Upload · Review · Done) under one pinned header ("Import · Step N of 3",
