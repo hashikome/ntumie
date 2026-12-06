@@ -294,6 +294,19 @@ communities (opt-in), and private-collection allowances (monetization).
   (Sign out everywhere, Deactivate, Suspend, Schedule deletion). Docs to reconcile: notifications
   (PRODUCT.md), service-operations.md (holds record the public title).
   Date/Author: 2026-12-06 / owner
+- Decision (owner, 6 December 2026): Analytics and the Audit log are one page each for hub owners and
+  the team, each person seeing what is theirs (supersedes the separate Service log and the team-only
+  Analytics). **Analytics:** an owner sees their hub (views, link clicks, saves, new subscribers, with
+  the change from the period before; one chart; top collections; where readers come from; the links
+  readers open most; subscribers gained and lost), filtered to one collection from its toolbar; counts
+  only, under 5 reads "fewer than 5"; the team also sees the service's share counts. **Audit log:** the
+  Service log's form for everyone: who always named, the reason on the row, refused attempts marked;
+  the team's events appear for the team. Rows that open in place carry a chevron and no Close button.
+  The account menu shows the person's team role instead of "Staff". On phones nothing wraps: every row
+  of tabs, sections or pills scrolls sideways (Soko's tabs, Material's scrollable tabs), the chosen
+  item in view and a fade on the side with more. Team puts Invite first. Open: the team roles' names
+  (Operator or Moderator) and what each role sees in the Audit log.
+  Date/Author: 2026-12-06 / owner
 
 - Decision (owner, 6 December 2026): Import and Export are separate Manage sections, each one job.
   Import is a flow of steps (Upload · Review · Done) under one pinned header ("Import · Step N of 3",
