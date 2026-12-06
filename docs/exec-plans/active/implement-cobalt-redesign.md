@@ -356,8 +356,8 @@ communities (opt-in), and private-collection allowances (monetization).
   Date/Author: 2026-12-06 / owner
 - Decision (owner, 6 December 2026, later the same day): sign-in follows the company's sign-in pattern
   (Pigfarm, HashiNet): no site header, one card centred, the wordmark large and faint at the foot, the
-  footer strip; "Email me a code", Google as the one alternative, the passkey offered after the email
-  for an account that has one, the no-password and consent line as one small paragraph, and "Need help
+  footer strip; "Continue", Google as the one alternative, then for an account with a passkey
+  "Choose how to sign in" (Use a passkey, or Email me a code; "Signing in as … Change"), the no-password and consent line as one small paragraph, and "Need help
   signing in?" behind a rule. Check your email never reveals whether an account exists ("If <email>
   can sign in, a code is on its way"), one code field, "Expires in 10 minutes", "Send another code",
   and "No email? Check your spam folder, or use a different email." Replaces the band-headed column.
