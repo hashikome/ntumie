@@ -365,13 +365,20 @@ communities (opt-in), and private-collection allowances (monetization).
   password. A wrong password and an unknown address read the same. Replaces the email-code sign-in
   settled the day before. Docs to reconcile: PRODUCT.md 1.11, email-verification.md,
   passwordless-security.md, identity-sso.md.
+- Decision (owner, 7 December 2026): the password's three pieces match HashiNet's. Choose a new
+  password, the screen the reset email's link opens ("For <email>.", New password, Save and sign in;
+  then the authenticator when it's on). Settings › Sign-in and security gains a Password card: set or
+  changed in place, never removed; the last passkey can't go while there's no password, so an account
+  always keeps a way in; the authenticator guards password sign-ins; "Confirm it's you" asks for a
+  passkey, else the password (and the authenticator's code). Three emails, to the workspace email
+  standard: Confirm your email (the sign-up code), Reset your Ntumie password (the link works once, for
+  one hour), and Your Ntumie password was changed (sent for every change). A password is at least 12
+  characters, as HashiNet's. Prototype: h-document's auth.js, settings.js and emails.html.
 - Note (7 December 2026, corrected the same day from workspace/plans/shared-identity, M1b): Ntumie
   keeps its own sign-in screens and connects them to Zitadel (hashikome/auth) through its session API;
   nothing moves to auth.hashikome.com, whose own sign-in serves the handbook and internal tools
-  (passkey first, password fallback, Google). Open, Paul's call: M1b sets passkey first with a password
-  fallback for products and asks a product keeping an email-code sign-in to say so in its plan;
-  Ntumie's settled screens are an email-code sign-in with passkeys. Align the screens with the session
-  API's steps before the sign-in slice is built.
+  (passkey first, password fallback, Google). Settled the same day: passkey first, password fallback (the
+  decision above). Align the screens with the session API's steps before the sign-in slice is built.
 - Decision (owner, 6 December 2026, later the same day): sign-in follows the company's sign-in pattern
   (Pigfarm, HashiNet): no site header, one card centred, the wordmark large and faint at the foot, the
   footer strip, at their scale (a 26rem card, 40px controls in H's control shape); email and
