@@ -253,7 +253,8 @@ communities (opt-in), and private-collection allowances (monetization).
   without loss. Import fetches each page's title and description as Save a link does, using the file's
   title only when a page can't be reached; a folder without a matching collection can become a new
   one, and missing sections are made. A collection's own Export (PRODUCT.md's Download, in its
-  toolbar, for anyone who can read it) is for reading, simple and fast: Word, Markdown or PDF, the
+  toolbar) is for its owner and contributors only, since the curation is theirs (readers read, save,
+  share the link or print the page); it is for reading, simple and fast: PDF first, Word, Markdown, the
   collection as it is, one file; a collection it references stays a link, and one the reader can't
   open is a notice that reveals nothing. A full backup is the person's, not the hub's: Settings ›
   Account › Download your data (as Google Takeout) zips their collections, comments, saved,
