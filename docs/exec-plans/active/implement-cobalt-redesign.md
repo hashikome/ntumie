@@ -243,12 +243,15 @@ communities (opt-in), and private-collection allowances (monetization).
   get the file (no list of past imports; an unfinished import is one notice, finished ones are in the
   Audit log), a summary of what was found before anything is added, a review where what needs
   attention never blocks the rest and one Import button, and a done screen with where the links went
-  and Undo import. Export takes all or chosen collections as browser bookmarks, CSV or documents;
-  small exports download at once, bigger ones are emailed as a link that works for 7 days and are
-  listed under Recent exports. A single collection's Download becomes Export, in its toolbar, for
-  anyone who can read it (document as Word, Markdown or PDF, or its links). Replaces the bulk export
-  from a selection in Manage › Collections (PRODUCT.md §1.10). Docs to reconcile: PRODUCT.md §1.10
-  and import, manage-workspace.md (Import, Export extensions), export design docs.
+  and Undo import. Export is for formats you can import back: Manage › Export takes all or chosen
+  collections as CSV (the complete copy) or browser bookmarks, and Import reads back everything they
+  hold (collections, sections, descriptions, tags, notes). Documents are a single collection's: its
+  Download becomes Export, in its toolbar, for anyone who can read it, as Word, Markdown or PDF.
+  Small exports download at once; a big one is prepared and emailed as a link that opens only for
+  the person who asked, signed in, for 7 days, and is then deleted, so nobody waits on a long
+  export. Replaces PRODUCT.md §1.10's zipped documents from Manage › Collections and its "exports are
+  never stored". Docs to reconcile: PRODUCT.md §1.10, import and data retention, manage-workspace.md
+  (Import, Export extensions), export design docs.
   Date/Author: 2026-12-06 / owner
 
 - Decision (owner, 6 December 2026): General access has three choices, shown as Google Docs shows
