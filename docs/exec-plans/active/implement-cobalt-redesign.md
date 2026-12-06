@@ -291,8 +291,9 @@ communities (opt-in), and private-collection allowances (monetization).
   subscribers and blocked accounts; a collection's Manage access links here, filtered to it),
   Comments (every discussion on the hub, filtered by collection and Waiting / Answered / Hidden),
   Import (a reviewed draft before anything is added) and Audit log (grouped by day, one sentence a
-  row with an icon for its kind, who only when it isn't you, a side panel with each event's details,
-  date presets, sign-ins and security changes standing out). The details panel follows the fields
+  row with an icon for its kind, who only when it isn't you, each event opening in place under its row
+  (as GitHub's audit log; its own address to link or send to support) with its details,
+  date presets, sign-ins and security changes standing out). The details follow the fields
   audit trails share: the outcome (failed attempts included), the event's machine name and facts, a
   Field / Before / After table, who and their role and how they signed in, local time and UTC, where
   from on every event (IP, device and browser, approximate place), the event and session IDs (the
