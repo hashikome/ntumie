@@ -264,6 +264,26 @@ communities (opt-in), and private-collection allowances (monetization).
   Save on the last line; "Yours" for your own). No "Best match first" hint on results. Not taken: a
   side menu, big thumbnails, one endless feed.
   Date/Author: 2026-12-06 / owner
+- Decision (owner, 6 December 2026): Manage for the service's staff. Operators and admins see a
+  **Service** group below their own Manage sections (or alone, with no hub): Accounts, Holds,
+  Analytics, Staff (admins only) and Service log; the account menu marks Manage "Staff".
+  **Accounts:** one search (name, username, email, hub handle, ID); rows show status only when it
+  isn't Active and open in place with the account's facts and actions (Suspend, Deactivate,
+  Reactivate, Sign out everywhere; admins also Schedule deletion). Every action names what it does,
+  takes a required reason, and asks "Confirm it's you" when the sign-in is over 5 minutes old;
+  reactivating warns that links and shares work again. Operators get no actions on staff accounts;
+  admins can't suspend admins; a refused attempt is logged. **Holds:** paste a link or ID of a
+  public collection, see it as the public does, Hold with a reason; held rows keep only the ID,
+  reason, who and when, with Release. A hold, or a suspended or deactivated owner, takes the
+  collection out of sight for everyone but its owner. **Analytics:** service-wide share counts by
+  what and where, with Refresh. **Staff:** people with their roles, Remove access, and invitations
+  (Invite as operator, Resend, Cancel). **Service log:** the audit log's form with the actor always
+  named, the reason on the row, denied attempts standing out. No private-content access, no
+  impersonation, no permission builder, no report queue. Personas: Halima (operator, no hub) and
+  David (admin, keeps Plain money). Also: on Access, the search comes before the collection filter,
+  as on the audit log.
+  Docs to reconcile: service-operations.md, manage-workspace.md.
+  Date/Author: 2026-12-06 / owner
 
 - Decision (owner, 6 December 2026): Import and Export are separate Manage sections, each one job.
   Import is a flow of steps (Upload · Review · Done) under one pinned header ("Import · Step N of 3",
