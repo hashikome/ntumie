@@ -354,6 +354,14 @@ communities (opt-in), and private-collection allowances (monetization).
   hashikome.com. Docs to reconcile: PRODUCT.md (legal pages, the company), web-product-experience.md
   (footer), DESIGN.md at lock.
   Date/Author: 2026-12-06 / owner
+- Note (owner, 7 December 2026): products will move to the company's sign-in, hashikome/auth at
+  auth.hashikome.com on Zitadel (see docs/design-docs/identity-sso.md), which Paul is building now.
+  Ntumie's sign-in, code, passkey and authenticator screens would then be auth's, reached by redirect
+  and returning to where the person was; Ntumie keeps the ways in (Sign in, Start a collection's
+  draft, a pending action) and Create your account's product parts (the name, the first collection).
+  The prototype's sign-in stays the design auth's screens should follow; align it with auth's
+  workflows (Zitadel's session API: identify, then passkey, email code or authenticator) once they are
+  known, before the sign-in slice is built.
 - Decision (owner, 6 December 2026, later the same day): sign-in follows the company's sign-in pattern
   (Pigfarm, HashiNet): no site header, one card centred, the wordmark large and faint at the foot, the
   footer strip, at their scale (a 26rem card, 40px controls in H's control shape); email and
