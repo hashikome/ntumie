@@ -292,7 +292,11 @@ communities (opt-in), and private-collection allowances (monetization).
   Comments (every discussion on the hub, filtered by collection and Waiting / Answered / Hidden),
   Import (a reviewed draft before anything is added) and Audit log (grouped by day, one sentence a
   row with an icon for its kind, who only when it isn't you, a side panel with each event's details,
-  date presets, sign-ins and security changes standing out). There is no Collections section
+  date presets, sign-ins and security changes standing out). The details panel follows the fields
+  audit trails share: the outcome (failed attempts included), the event's machine name and facts, a
+  Field / Before / After table, who and their role and how they signed in, local time and UTC, where
+  from on every event (IP, device and browser, approximate place), the event and session IDs (the
+  session's other events one click away) and the raw event; events are append-only. There is no Collections section
   for owners: Your home lists them, so a second list would only repeat it. Blocking is a planned
   feature shown working in the prototype. Later the same day, General access (above) dropped
   Requests and brought back "Shared by link". Docs to reconcile: manage-workspace.md (owner
