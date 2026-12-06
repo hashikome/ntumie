@@ -354,6 +354,17 @@ communities (opt-in), and private-collection allowances (monetization).
   hashikome.com. Docs to reconcile: PRODUCT.md (legal pages, the company), web-product-experience.md
   (footer), DESIGN.md at lock.
   Date/Author: 2026-12-06 / owner
+- Decision (owner, 6 December 2026): step 2 of the signed-out side is built in H (auth.js): Sign in,
+  Create your account and Start a collection keep the live app's words, steps and rules (email code,
+  no password; Google; passkeys; a protected account finishes with its own factor; ordinary sign-in
+  never creates an account; an existing address on sign-up or Start signs in), as one centred
+  column under the cobalt band with the public footer. Start's visibility is the product's three
+  settings (Public, Anyone with the link, Only people with access). New: a consent line under each
+  first step, "By continuing, you agree to Ntumie's Terms and Privacy notice." The Privacy notice and
+  Terms are drafted from Shikome Technology's drafting standards (Product Terms of Service and
+  Product Privacy Policy frameworks). Docs to reconcile: PRODUCT.md 1.11 (Start's visibility choice,
+  the consent line), email-verification.md.
+  Date/Author: 2026-12-06 / owner
 
 - Decision (owner, 6 December 2026): Import and Export are separate Manage sections, each one job.
   Import is a flow of steps (Upload · Review · Done) under one pinned header ("Import · Step N of 3",
