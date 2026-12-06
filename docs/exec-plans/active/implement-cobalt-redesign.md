@@ -336,6 +336,13 @@ communities (opt-in), and private-collection allowances (monetization).
   signed-out form yet says so in a toast. Sign out (the account menu) lands on the landing page,
   signed out, with "You're signed out." as a toast.
   Date/Author: 2026-12-06 / owner
+- Decision (owner, 6 December 2026): each public page has one job. The landing page shows how to
+  read a collection (the labelled sample; its three-ideas row, which repeated the sample, is gone).
+  About shows how to make one: its three steps each sit beside a small piece of the real screens
+  (Save a link, a link's note in Editing, Share), with the hero's sample links. Chosen over a
+  collection's story over time and a page by kind of person. Docs to reconcile:
+  web-product-experience.md (landing and About copy).
+  Date/Author: 2026-12-06 / owner
 
 - Decision (owner, 6 December 2026): Import and Export are separate Manage sections, each one job.
   Import is a flow of steps (Upload · Review · Done) under one pinned header ("Import · Step N of 3",
