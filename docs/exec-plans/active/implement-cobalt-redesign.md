@@ -377,11 +377,12 @@ communities (opt-in), and private-collection allowances (monetization).
   web-interface-system.md (header), DESIGN.md at lock.
   Date/Author: 2026-12-06 / owner
 - Decision (owner, 6 December 2026): About tells where Ntumie comes from, in Paul's first person and
-  signed with his name (linked to namestarlit.com), after the hero: the bookmarks that became a
+  signed (his name linked to namestarlit.com), after the hero: the bookmarks that became a
   72-page document, LinkHub, the name ("ntumie link"), the launch on 12 October 2026, and Shikome
   Technology and the bonfire; its dates beside it. It replaces "How a collection comes together"
   (people learn that by using it) and the Support and "Who makes it" cards (the footer carries both).
-  Open: Paul's own signature as an SVG, to replace the script stand-in. Docs to reconcile:
+  Signed with Paul's own signature (from his photo; it takes the ink colour in either theme), his
+  name and Dar es Salaam, Tanzania. Docs to reconcile:
   web-product-experience.md (About).
   Date/Author: 2026-12-06 / owner
 
