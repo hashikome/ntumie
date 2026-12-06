@@ -344,6 +344,16 @@ communities (opt-in), and private-collection allowances (monetization).
   collection's story over time and a page by kind of person. Docs to reconcile:
   web-product-experience.md (landing and About copy).
   Date/Author: 2026-12-06 / owner
+- Decision (owner, 6 December 2026): Ntumie is presented as Shikome Technology Limited's product, as
+  HashiNet is. The public pages end in a footer: "© <year> Shikome Technology Limited" with Privacy,
+  Terms, Support and Send feedback (support@hashikome.com); signed-in screens have no footer (the
+  product is used like a dashboard) and keep Privacy and Terms at the foot of the account menu.
+  Privacy notice and Terms of service exist as stand-in drafts written from what Ntumie does, with
+  the open points marked "to confirm"; a lawyer reviews them against Tanzania's Personal Data
+  Protection Act before launch. About's "Who makes it" names the company, in Dar es Salaam, with
+  hashikome.com. Docs to reconcile: PRODUCT.md (legal pages, the company), web-product-experience.md
+  (footer), DESIGN.md at lock.
+  Date/Author: 2026-12-06 / owner
 
 - Decision (owner, 6 December 2026): Import and Export are separate Manage sections, each one job.
   Import is a flow of steps (Upload · Review · Done) under one pinned header ("Import · Step N of 3",
