@@ -238,15 +238,30 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
+- Decision (owner, 6 December 2026): General access has three choices, shown as Google Docs shows
+  them (one control, each choice a sentence about who can open it, an icon that follows the
+  collection): Public (the default; listed on Discover and the hub), Anyone with the link (anyone who
+  has it can read; listed nowhere; the link carries a secret key, and Reset link replaces it) and
+  Only people with access. Nobody can request access: a request only makes sense if a private
+  collection shows that it exists, and the owner decides who sees what, so Request access (PRODUCT.md,
+  planned) and Manage's Requests are dropped, and Manage › Access lists "Shared by link" instead.
+  Link readers read and save but don't comment; contributors are always added by name. Link sharing
+  is free; full privacy is the paid feature: the free plan's three-person limit applies only to Only
+  people with access. Replaces the 30 November two-setting choice (public or private) and supersedes
+  Request access. Docs to reconcile: PRODUCT.md (sharing, Request access), manage-workspace.md,
+  tenancy and access docs, pricing.
+  Date/Author: 2026-12-06 / owner
+
 - Decision (owner, 6 December 2026): Manage is designed for hub owners first, operators and admins in
   their own round. An owner's Manage is the hub-wide work that Your home and a single collection
   don't do: Access (Requests first, then people by person with their collections and roles,
   subscribers and blocked accounts; a collection's Manage access links here, filtered to it),
   Comments (every discussion on the hub, filtered by collection and Waiting / Answered / Hidden),
   Import (a reviewed draft before anything is added) and Audit log. There is no Collections section
-  for owners: Your home lists them, so a second list would only repeat it. "Shared by link" is gone
-  with the two read settings (public or private). Requests and blocking are planned features shown
-  working in the prototype. Docs to reconcile: manage-workspace.md (owner sections), ADR-0014.
+  for owners: Your home lists them, so a second list would only repeat it. Blocking is a planned
+  feature shown working in the prototype. Later the same day, General access (above) dropped
+  Requests and brought back "Shared by link". Docs to reconcile: manage-workspace.md (owner
+  sections), ADR-0014.
   Date/Author: 2026-12-06 / owner
 
 - Decision (owner, 6 December 2026): Settings › Notifications and On this device. Notifications has a
