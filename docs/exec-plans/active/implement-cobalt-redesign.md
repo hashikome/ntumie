@@ -239,8 +239,10 @@ communities (opt-in), and private-collection allowances (monetization).
 ## Decision Log
 
 - Decision (owner, 6 December 2026): Import and Export are separate Manage sections, each one job.
-  Import is a flow of steps (Upload · Review · Done): a start screen with one drop area and how to
-  get the file (no list of past imports; an unfinished import is one notice, finished ones are in the
+  Import is a flow of steps (Upload · Review · Done) under one pinned header ("Import · Step N of 3",
+  the title, the step's actions): a start screen asking where the links are (a button each for
+  Chrome, Edge, Firefox, Safari and CSV, showing how to get the file) above one drop area; browser
+  bookmarks and CSV only, no TXT (no list of past imports; an unfinished import is one notice, finished ones are in the
   Audit log), a summary of what was found before anything is added, a review where what needs
   attention never blocks the rest and one Import button, and a done screen with where the links went
   and Undo import. Manage › Export takes all collections or chosen ones (picked in one search field
