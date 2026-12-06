@@ -290,7 +290,9 @@ communities (opt-in), and private-collection allowances (monetization).
   don't do: Access (Requests first, then people by person with their collections and roles,
   subscribers and blocked accounts; a collection's Manage access links here, filtered to it),
   Comments (every discussion on the hub, filtered by collection and Waiting / Answered / Hidden),
-  Import (a reviewed draft before anything is added) and Audit log. There is no Collections section
+  Import (a reviewed draft before anything is added) and Audit log (grouped by day, one sentence a
+  row with an icon for its kind, who only when it isn't you, a side panel with each event's details,
+  date presets, sign-ins and security changes standing out). There is no Collections section
   for owners: Your home lists them, so a second list would only repeat it. Blocking is a planned
   feature shown working in the prototype. Later the same day, General access (above) dropped
   Requests and brought back "Shared by link". Docs to reconcile: manage-workspace.md (owner
