@@ -325,6 +325,16 @@ communities (opt-in), and private-collection allowances (monetization).
   the page any more; quick undoable actions act at once with Undo (Hide a comment, Turn off a link,
   Save, Subscribe, Leave out in an import's review). On a phone the popup is a bottom sheet.
   Date/Author: 2026-12-06 / owner
+- Decision (owner, 6 December 2026): the redesign is not finished until the signed-out side is
+  designed in H too, before lock, in this order: (1) the landing page and About; (2) Start a
+  collection, sign in, sign up and sign out; (3) Support and a person's public page; and a public
+  collection, a hub and Discover as a signed-out visitor sees them. Step 1 is built
+  (prototypes/ntumie-redesign/h-document/public.js, a "Visitor, signed out" persona): the live pages'
+  words and both drawings, as kept on 30 November; the cobalt band is the header and runs on into
+  the hero (28 November); below it, H's frame and cards; in dark the band deepens to its own
+  cobalt (proposed, the light-first decision's open item). What step 1 links to that has no
+  signed-out form yet says so in a toast.
+  Date/Author: 2026-12-06 / owner
 
 - Decision (owner, 6 December 2026): Import and Export are separate Manage sections, each one job.
   Import is a flow of steps (Upload · Review · Done) under one pinned header ("Import · Step N of 3",
