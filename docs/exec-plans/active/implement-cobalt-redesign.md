@@ -260,7 +260,8 @@ communities (opt-in), and private-collection allowances (monetization).
   Account › Download your data (as Google Takeout) zips their collections, comments, saved,
   subscriptions, account details and audit log. Small exports download at once; a big one is prepared
   and emailed as a link that opens only for the person who asked, signed in, for 7 days, and is then
-  deleted. Replaces PRODUCT.md §1.10's zipped documents from Manage › Collections and its "exports are
+  deleted; Recent exports lists those from the last 30 days, and the Audit log keeps the record.
+  Downloaded files carry their date (name-YYYY-MM-DD). Replaces PRODUCT.md §1.10's zipped documents from Manage › Collections and its "exports are
   never stored". Docs to reconcile: PRODUCT.md §1.10, import and data retention, manage-workspace.md
   (Import, Export extensions), export design docs.
   Date/Author: 2026-12-06 / owner
