@@ -238,6 +238,15 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
+- Decision (owner, 6 December 2026): Discover is in the bar on every signed-in screen (beside the +)
+  and is one page for finding something to read or follow: a search field, and tabs (Everything,
+  Popular, Newest, Hubs) in the selected style. Everything shows Popular this month, Hubs worth
+  subscribing to (with Subscribe) and Newest collections, each with See all. Search keeps PRODUCT.md
+  §1.6 (hubs first, collections by best match with the words marked, a removable tag filter, popular
+  tags when nothing matches). Only Public collections appear. Hub search's "Search Discover" carries
+  its words there. Signed-out Discover and Communities are later rounds.
+  Date/Author: 2026-12-06 / owner
+
 - Decision (owner, 6 December 2026): Import and Export are separate Manage sections, each one job.
   Import is a flow of steps (Upload · Review · Done) under one pinned header ("Import · Step N of 3",
   the title, the step's actions): a start screen asking where the links are (a button each for
