@@ -354,6 +354,17 @@ communities (opt-in), and private-collection allowances (monetization).
   hashikome.com. Docs to reconcile: PRODUCT.md (legal pages, the company), web-product-experience.md
   (footer), DESIGN.md at lock.
   Date/Author: 2026-12-06 / owner
+- Decision (owner, 7 December 2026): Ntumie signs in with a passkey first and the password as the
+  fallback, then the authenticator app when set up (M1b's methods; email codes cost an email each
+  time). Email only confirms a new account's address and resets a password. Every method is in
+  Zitadel's session API (user, webAuthN, password, totp checks; checked in hashikome/auth); a one-time
+  email sign-in was considered and dropped (Zitadel treats email as a second factor; auth's scope
+  excludes it). Screens: Email, Continue; Choose how to sign in for every address (passkey, or
+  password); Enter your password (with Forgot your password?); the authenticator; Reset your
+  password; Create your account: Confirm your email, then your name and Create a passkey or a
+  password. A wrong password and an unknown address read the same. Replaces the email-code sign-in
+  settled the day before. Docs to reconcile: PRODUCT.md 1.11, email-verification.md,
+  passwordless-security.md, identity-sso.md.
 - Note (7 December 2026, corrected the same day from workspace/plans/shared-identity, M1b): Ntumie
   keeps its own sign-in screens and connects them to Zitadel (hashikome/auth) through its session API;
   nothing moves to auth.hashikome.com, whose own sign-in serves the handbook and internal tools
