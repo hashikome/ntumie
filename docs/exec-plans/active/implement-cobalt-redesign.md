@@ -251,10 +251,10 @@ communities (opt-in), and private-collection allowances (monetization).
   matching collection can become a new one, and missing sections are made. A full backup is the
   person's, not the hub's: Settings › Account › Download your data (as Google Takeout) zips their
   collections, comments, saved, subscriptions, account details and audit log. A collection's own
-  Export is for reading or handing on: Markdown first, then Browser bookmarks, then CSV (no Word or
-  PDF); including the collections it points to gives each its own file, linked from the first, so
-  Markdown and CSV come zipped, and one the reader can't open is a notice that reveals nothing. Both
-  exports keep "include the collections they point to" (one level, those you can open). Documents are a single collection's: its
+  Export is for reading or handing on, simple and fast: the collection as it is, one file, as
+  Markdown first, then Browser bookmarks, then CSV (no Word or PDF); a collection it references stays
+  a link, and one the reader can't open is a notice that reveals nothing. Following references is
+  Manage › Export's: "Include the collections they reference" (one level, those you can open). Documents are a single collection's: its
   Download becomes Export, in its toolbar, for anyone who can read it, as Word, Markdown or PDF.
   Small exports download at once; a big one is prepared and emailed as a link that opens only for
   the person who asked, signed in, for 7 days, and is then deleted, so nobody waits on a long
