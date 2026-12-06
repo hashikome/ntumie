@@ -307,6 +307,15 @@ communities (opt-in), and private-collection allowances (monetization).
   item in view and a fade on the side with more. Team puts Invite first. Open: the team roles' names
   (Operator or Moderator) and what each role sees in the Audit log.
   Date/Author: 2026-12-06 / owner
+- Decision (owner, 6 December 2026): the team's two roles are **Admin** and **Moderator** (Operator
+  retired). The Audit log is scoped by role: an admin sees everything the team does; a moderator sees
+  the team's account and hold actions and their own events, not Team management; every person sees
+  what the team did to their own account or collections, signed "The ntumie team" without naming the
+  person, and a hold or release on their collection also reaches Notifications (always on). An event's
+  details carry no raw event (support tools have that). On phones Manage is one continuous tab row,
+  no group heading. Docs to reconcile: service-operations.md (roles, owner notice, the log's scopes),
+  tenancy-and-access.md (role names).
+  Date/Author: 2026-12-06 / owner
 
 - Decision (owner, 6 December 2026): Import and Export are separate Manage sections, each one job.
   Import is a flow of steps (Upload · Review · Done) under one pinned header ("Import · Step N of 3",
