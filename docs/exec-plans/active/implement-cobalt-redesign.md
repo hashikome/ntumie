@@ -244,8 +244,13 @@ communities (opt-in), and private-collection allowances (monetization).
   Audit log), a summary of what was found before anything is added, a review where what needs
   attention never blocks the rest and one Import button, and a done screen with where the links went
   and Undo import. Export is for formats you can import back: Manage › Export takes all or chosen
-  collections as CSV (the complete copy) or browser bookmarks, and Import reads back everything they
-  hold (collections, sections, descriptions, tags, notes). Documents are a single collection's: its
+  collections as CSV or browser bookmarks, carrying what the person added (collections and sections
+  with their descriptions, links, tags, notes) plus each link's title as a label, never a page's
+  fetched description. Import reads all of it back and, as Save a link does, fetches each page's
+  title and description, using the file's title only when a page can't be reached; a folder without a
+  matching collection can become a new one, and missing sections are made. A full backup is the
+  person's, not the hub's: Settings › Account › Download your data (as Google Takeout) zips their
+  collections, comments, saved, subscriptions, account details and audit log. Documents are a single collection's: its
   Download becomes Export, in its toolbar, for anyone who can read it, as Word, Markdown or PDF.
   Small exports download at once; a big one is prepared and emailed as a link that opens only for
   the person who asked, signed in, for 7 days, and is then deleted, so nobody waits on a long
