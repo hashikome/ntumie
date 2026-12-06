@@ -243,22 +243,22 @@ communities (opt-in), and private-collection allowances (monetization).
   get the file (no list of past imports; an unfinished import is one notice, finished ones are in the
   Audit log), a summary of what was found before anything is added, a review where what needs
   attention never blocks the rest and one Import button, and a done screen with where the links went
-  and Undo import. Export is for formats you can import back: Manage › Export takes all or chosen
-  collections as CSV or browser bookmarks, carrying what the person added (collections and sections
-  with their descriptions, links, tags, notes) plus each link's title as a label, never a page's
-  fetched description. Import reads all of it back and, as Save a link does, fetches each page's
-  title and description, using the file's title only when a page can't be reached; a folder without a
-  matching collection can become a new one, and missing sections are made. A full backup is the
-  person's, not the hub's: Settings › Account › Download your data (as Google Takeout) zips their
-  collections, comments, saved, subscriptions, account details and audit log. A collection's own
-  Export is for reading or handing on, simple and fast: the collection as it is, one file, as
-  Markdown first, then Browser bookmarks, then CSV (no Word or PDF); a collection it references stays
-  a link, and one the reader can't open is a notice that reveals nothing. Following references is
-  Manage › Export's: "Include the collections they reference" (one level, those you can open). Documents are a single collection's: its
-  Download becomes Export, in its toolbar, for anyone who can read it, as Word, Markdown or PDF.
-  Small exports download at once; a big one is prepared and emailed as a link that opens only for
-  the person who asked, signed in, for 7 days, and is then deleted, so nobody waits on a long
-  export. Replaces PRODUCT.md §1.10's zipped documents from Manage › Collections and its "exports are
+  and Undo import. Manage › Export takes all or chosen collections, and optionally the collections
+  they reference (one level, those you can open), as Markdown (first: documents to read, linked to
+  each other), Browser bookmarks (into a browser, or for a friend to import) or CSV (back into ntumie,
+  or a spreadsheet); several files come zipped for Markdown and CSV, bookmarks stay one file. Bookmarks
+  and CSV carry what the person added (collections and sections with their descriptions, links, tags,
+  notes) plus each link's title as a label, never a page's fetched description, and import back
+  without loss. Import fetches each page's title and description as Save a link does, using the file's
+  title only when a page can't be reached; a folder without a matching collection can become a new
+  one, and missing sections are made. A collection's own Export (PRODUCT.md's Download, in its
+  toolbar, for anyone who can read it) is for reading, simple and fast: Word, Markdown or PDF, the
+  collection as it is, one file; a collection it references stays a link, and one the reader can't
+  open is a notice that reveals nothing. A full backup is the person's, not the hub's: Settings ›
+  Account › Download your data (as Google Takeout) zips their collections, comments, saved,
+  subscriptions, account details and audit log. Small exports download at once; a big one is prepared
+  and emailed as a link that opens only for the person who asked, signed in, for 7 days, and is then
+  deleted. Replaces PRODUCT.md §1.10's zipped documents from Manage › Collections and its "exports are
   never stored". Docs to reconcile: PRODUCT.md §1.10, import and data retention, manage-workspace.md
   (Import, Export extensions), export design docs.
   Date/Author: 2026-12-06 / owner
