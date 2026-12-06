@@ -238,6 +238,19 @@ communities (opt-in), and private-collection allowances (monetization).
 
 ## Decision Log
 
+- Decision (owner, 6 December 2026): Import and Export are separate Manage sections, each one job.
+  Import is a flow of steps (Upload · Review · Done): a start screen with one drop area and how to
+  get the file (no list of past imports; an unfinished import is one notice, finished ones are in the
+  Audit log), a summary of what was found before anything is added, a review where what needs
+  attention never blocks the rest and one Import button, and a done screen with where the links went
+  and Undo import. Export takes all or chosen collections as browser bookmarks, CSV or documents;
+  small exports download at once, bigger ones are emailed as a link that works for 7 days and are
+  listed under Recent exports. A single collection's Download becomes Export, in its toolbar, for
+  anyone who can read it (document as Word, Markdown or PDF, or its links). Replaces the bulk export
+  from a selection in Manage › Collections (PRODUCT.md §1.10). Docs to reconcile: PRODUCT.md §1.10
+  and import, manage-workspace.md (Import, Export extensions), export design docs.
+  Date/Author: 2026-12-06 / owner
+
 - Decision (owner, 6 December 2026): General access has three choices, shown as Google Docs shows
   them (one control, each choice a sentence about who can open it, an icon that follows the
   collection): Public (the default; listed on Discover and the hub), Anyone with the link (anyone who
