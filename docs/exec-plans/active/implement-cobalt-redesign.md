@@ -376,7 +376,10 @@ communities (opt-in), and private-collection allowances (monetization).
   "light presentation" baseline for the public pages. Docs to reconcile: web-product-experience.md,
   web-interface-system.md (header), DESIGN.md at lock.
   Date/Author: 2026-12-06 / owner
-- Decision (owner, 6 December 2026): About tells where Ntumie comes from, in Paul's first person and
+- Decision (owner, 6 December 2026): About tells how Ntumie began, as one document sheet under the
+  hero (the way Ntumie shows a guide), drafted with Codex from Paul's own notebook posts and LinkedIn
+  post on namestarlit.com, following a story's arc (a scene, the want, the obstacles, a first try, the
+  name, what a collection is for). Earlier the same day: About tells where Ntumie comes from, in Paul's first person and
   signed (his name linked to namestarlit.com), after the hero: the bookmarks that became a
   72-page document, LinkHub, the name ("ntumie link"), the launch on 12 October 2026, and Shikome
   Technology and the bonfire; its dates beside it. It replaces "How a collection comes together"
