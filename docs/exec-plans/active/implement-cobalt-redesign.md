@@ -316,6 +316,15 @@ communities (opt-in), and private-collection allowances (monetization).
   no group heading. Docs to reconcile: service-operations.md (roles, owner notice, the log's scopes),
   tenancy-and-access.md (role names).
   Date/Author: 2026-12-06 / owner
+- Decision (owner, 6 December 2026): one popup for every action, the shared card Manage access and
+  Delete use: a bar with the action's name and ×; a bold question naming the thing and one sentence on
+  what happens; the fields (a reason when the team acts); an error under them; Cancel and the action's
+  own verb at the right, red when something is lost or taken away (Delete, Suspend, Remove access,
+  Revoke, Hold), blue otherwise; popups whose changes apply live (Share, Manage access) end in Done.
+  "Confirm it's you" is the popup's second step, the action then runs once. Nothing confirms inside
+  the page any more; quick undoable actions act at once with Undo (Hide a comment, Turn off a link,
+  Save, Subscribe, Leave out in an import's review). On a phone the popup is a bottom sheet.
+  Date/Author: 2026-12-06 / owner
 
 - Decision (owner, 6 December 2026): Import and Export are separate Manage sections, each one job.
   Import is a flow of steps (Upload · Review · Done) under one pinned header ("Import · Step N of 3",
