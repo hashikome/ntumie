@@ -357,8 +357,9 @@ communities (opt-in), and private-collection allowances (monetization).
 - Decision (owner, 6 December 2026, later the same day): sign-in follows the company's sign-in pattern
   (Pigfarm, HashiNet): no site header, one card centred, the wordmark large and faint at the foot, the
   footer strip, at their scale (a 26rem card, 40px controls in H's control shape); email and
-  "Continue" only (Continue with Google removed, owner, 7 December), then for an account with a passkey
-  "Choose how to sign in" (Use a passkey, or Email me a code; "Signing in as … Change"), the no-password and consent line as one small paragraph, and "Need help
+  "Continue" only (Continue with Google removed, owner, 7 December), then for every address, as
+  HashiNet, "Choose how to sign in" (Use a passkey, or Email me a code; "Signing in as … Change"; a
+  missing passkey is said plainly, so the step never tells which accounts exist), the no-password and consent line as one small paragraph, and "Need help
   signing in?" behind a rule. Check your email never reveals whether an account exists ("If <email>
   can sign in, a code is on its way"), one code field, "Expires in 10 minutes", "Send another code",
   and "No email? Check your spam folder, or use a different email." Replaces the band-headed column.
