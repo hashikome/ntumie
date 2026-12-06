@@ -254,6 +254,16 @@ communities (opt-in), and private-collection allowances (monetization).
   with nothing highlighted, opens the full results page; nothing matching shows one line and popular
   tags.
   Date/Author: 2026-12-06 / owner
+- Decision (owner, 6 December 2026): Discover borrows YouTube's home layout. The search sits in the
+  bar's middle (placeholder "Search"); the page has no visible "Discover" heading, since the bar
+  already says where you are. Under it, one row of topics: All, Hubs, then the most used tags,
+  scrolling sideways with Previous ‹ and Next › at its ends and the chosen topic brought into view;
+  the order (Popular this month, Newest) is a separate control at the row's end where a list has
+  one. A signed-in reader with saves sees **For you** first: public collections sharing tags with
+  their saves, each saying "Because you saved …". Collection cards carry Save (the hub's name and
+  Save on the last line; "Yours" for your own). No "Best match first" hint on results. Not taken: a
+  side menu, big thumbnails, one endless feed.
+  Date/Author: 2026-12-06 / owner
 
 - Decision (owner, 6 December 2026): Import and Export are separate Manage sections, each one job.
   Import is a flow of steps (Upload · Review · Done) under one pinned header ("Import · Step N of 3",
