@@ -244,8 +244,8 @@ communities (opt-in), and private-collection allowances (monetization).
   Audit log), a summary of what was found before anything is added, a review where what needs
   attention never blocks the rest and one Import button, and a done screen with where the links went
   and Undo import. Manage › Export takes all collections or chosen ones (picked in one search field
-  with chips, so it scales to many), and optionally "Include referenced collections" (one level,
-  those you can open), in the order people need them: an Excel workbook
+  with chips, so it scales to many), and, only when the chosen ones reference others, "Include N
+  referenced collections" (one level, those you can open), in the order people need them: an Excel workbook
   (the default: to read, review or pass on; an overview, then a sheet per collection, as the LIMS
   results export is laid out), Browser bookmarks (into a browser, or for a friend to import),
   Markdown (for notes apps: zipped and linked to each other when several) or CSV (back into ntumie or
