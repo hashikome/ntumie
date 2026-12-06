@@ -244,9 +244,10 @@ communities (opt-in), and private-collection allowances (monetization).
   Audit log), a summary of what was found before anything is added, a review where what needs
   attention never blocks the rest and one Import button, and a done screen with where the links went
   and Undo import. Manage › Export takes all or chosen collections, and optionally the collections
-  they reference (one level, those you can open), as Markdown (first: documents to read, linked to
-  each other), Browser bookmarks (into a browser, or for a friend to import) or CSV (back into ntumie,
-  or a spreadsheet); several files come zipped for Markdown and CSV, bookmarks stay one file. Bookmarks
+  they reference (one level, those you can open), as Markdown (first: documents to read, zipped and
+  linked to each other when several), an Excel workbook (to read and analyse: an overview, then a sheet
+  per collection, as the LIMS results export is laid out), Browser bookmarks (into a browser, or for a
+  friend to import) or CSV (back into ntumie: always one file, descriptions once). Bookmarks
   and CSV carry what the person added (collections and sections with their descriptions, links, tags,
   notes) plus each link's title as a label, never a page's fetched description, and import back
   without loss. Import fetches each page's title and description as Save a link does, using the file's
