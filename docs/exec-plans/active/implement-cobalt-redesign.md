@@ -284,6 +284,16 @@ communities (opt-in), and private-collection allowances (monetization).
   as on the audit log.
   Docs to reconcile: service-operations.md, manage-workspace.md.
   Date/Author: 2026-12-06 / owner
+- Decision (owner, 6 December 2026): saves are private, as bookmarks are on YouTube, Instagram, X
+  and Medium: a save notifies no one and never names who saved. Owners see counts only: on the
+  collection, on Discover cards, and an unnamed weekly line in What's new. Subscriptions still
+  notify by name (following a hub is not private; Manage › Access lists subscribers). Settings ›
+  Notifications' "Saves and subscribers" becomes "New subscribers". Also from the walk and review
+  notes: a held row shows what the public saw when it was held (title, hub, size, ID) with the
+  reason, who and when; an account's actions sit in their own Actions section, least to most severe
+  (Sign out everywhere, Deactivate, Suspend, Schedule deletion). Docs to reconcile: notifications
+  (PRODUCT.md), service-operations.md (holds record the public title).
+  Date/Author: 2026-12-06 / owner
 
 - Decision (owner, 6 December 2026): Import and Export are separate Manage sections, each one job.
   Import is a flow of steps (Upload · Review · Done) under one pinned header ("Import · Step N of 3",
