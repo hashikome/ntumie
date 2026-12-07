@@ -20,6 +20,9 @@ the same change, with his words and the date, and says so; a pattern is updated,
 | Side list, plain | Settings (`#amina-settings`) | Icons and names, the current page tinted |
 | Bar with search in the middle | Discover (`#amina-discover`), Help | The product's one search field and dropdown |
 | Chips that scroll, with ‹ › | Discover, Help | `DISCOVER.chipRow`; never wrap |
+| Find a record, open it in place | Service › Accounts, Hubs, Reports | A search, then rows that open in place with their facts and actions; the address follows the open row (owner, 7 December 2026) |
+| A role changed in a list | Manage › People, Manage access | A quiet menu on the row, changed at once, announced and logged; no confirm (owner, 7 December 2026) |
+| Report | A collection you read, a hub's page, another's comment | A flag; one popup with the reason and a few words; the reporter is told the outcome (owner, 7 December 2026) |
 | A choice inside a panel | Save a link › Who can read it | A pill that opens a step of its own in the panel (radio rows, Back, Done); never a popup on a popup (owner, 7 December 2026) |
 | Tabs that scroll on a phone, with ‹ › | Settings, Manage | `rowArrows`: the chips' arrows, shown only where there is more; wide screens unchanged (owner, 7 December 2026) |
 | A hub's own page | Your hub (`#amina-home`) | Exactly as visitors see it (Share only); its left list: the hub, Recent, What's new, the person's lists, Manage |
@@ -51,4 +54,4 @@ the same change, with his words and the date, and says so; a pattern is updated,
 | Help and support | Help (`#visitor-help`), Contact support | Answers to read; support is the form |
 | Search | Discover's (the bar's field) | Dropdown with matched words, "See all results for …", Enter opens the results page, "Nothing in <place> matches …"; Help's follows it |
 | Form errors | Sign-in's fields | Each error under its own field, the field marked invalid and focused |
-| Confirming an email | Check your email (`#visitor-signup/code`) | One link; another device shows a code; Continue, never auto-submit; resend after a countdown |
+| Confirming an email | Check your email (`#visitor-signup/code`) | A code to type, never a link (a password reset is the link); Continue, never auto-submit; resend after a countdown |

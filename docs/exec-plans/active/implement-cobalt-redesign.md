@@ -490,6 +490,14 @@ communities (opt-in), and private-collection allowances (monetization).
   "We usually reply within two working days." Deleting an account, the person's own or an admin's,
   waits 30 days (PRODUCT.md's 14 changes at the docs pass). The emails' wordmark dot is a lighter blue
   in mail apps' dark mode.
+- Decision (owner, 7 December 2026, from the review round): a moderator keeps public content within the
+  rules: Service › Reports, Hubs (hold, release) and Holds; managers add Accounts and Team; admins release
+  handles. Reports are built, not a fake door: Report on a collection you read, a hub's page and others'
+  comments; Service › Reports groups them by what was reported, and the team holds, hides a comment,
+  dismisses or passes to a manager; the reporter is told the outcome; every step is logged. A hub hold
+  reaches every collection of the hub for everyone outside it; its owner, managers and editors keep
+  working, see why and are notified. A transfer dies with the manager it was offered to; seven days as a
+  manager are counted from the date. Team's row action is Remove.
 - Decision (owner, 7 December 2026, from a roles proposal raised in HashiNet's session): a hub has an
   Owner (one; everything, including deleting or handing it over), Managers (its people, settings and every
   collection; not deleting the hub or removing the owner; they invite editors only) and Editors (make and
