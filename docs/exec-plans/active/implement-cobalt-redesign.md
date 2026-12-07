@@ -472,11 +472,14 @@ communities (opt-in), and private-collection allowances (monetization).
   removes the passkeys and authenticator in Zitadel and sends a password reset to the account's address;
   never on a message alone. No recovery codes, and no flow of Ntumie's own that auth can't carry.
   Confirming an address at sign-up is a code to type (no link); a password reset is a link (no code);
-  invitations stay links. Support's Reset sign-in (Manage › Accounts, and Team for admins), only after
-  confirming by phone it's the person: the authenticator removed, or for every way in the passkeys,
-  authenticator and password removed and a link to set a new password emailed; signed out everywhere, in
-  the audit log; never your own, nor someone at or above your role; a hub's owner and managers never
-  reset anyone's sign-in (the platform's model, workspace plans/shared-identity). Support says
+  invitations stay links. Everything short of a lockout is the person's own, in the app: a passkey or the
+  authenticator app is replaced only from another one (the app with its current code; turned off only with
+  a passkey), never with the password alone or by email; a forgotten password is the emailed link, the
+  second factor still asked after; two ways in are advised, and a passkey suggested beside the app.
+  Finding a person, their sign-in methods, Reset sign-in and changing an email are support's, in auth's
+  admin console, never in Ntumie (workspace plans/shared-identity, 776f2b7). The service's team: Admin
+  (everything), Manager (accounts, holds, moderators), Moderator (holds); nobody acts on their own account
+  or anyone at or above their role. Support says
   "We usually reply within two working days." Deleting an account, the person's own or an admin's,
   waits 30 days (PRODUCT.md's 14 changes at the docs pass). The emails' wordmark dot is a lighter blue
   in mail apps' dark mode.
