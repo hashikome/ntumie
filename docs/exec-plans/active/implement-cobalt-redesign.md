@@ -460,9 +460,10 @@ communities (opt-in), and private-collection allowances (monetization).
 - Decision (owner, 7 December 2026): Manage's list reads as YouTube Studio's: Overview, Comments,
   Analytics, Access; then Hub (Profile: the hub's picture, name, description, handle, was
   "Customization"; People) and Tools (Import, Export, Audit log). People takes Team's layout (invite at
-  the top right, the people, pending invitations, ownership). Groups in a side list are items with a
-  chevron that open their pages (Pigfarm's), never headings or labels; on a phone their pages sit in
-  the row of tabs.
+  the top right, the people, pending invitations, ownership). Groups in a side list are sections as
+  Pigfarm's, never headings or labels: an item with a chevron, one open at a time (the one holding the
+  current page, until another is opened), its name bold while you're in it, its pages indented along
+  a rule; on a phone their pages sit in the row of tabs.
 - Decision (owner, 6 December 2026, later the same day): sign-in follows the company's sign-in pattern
   (Pigfarm, HashiNet): no site header, one card centred, the wordmark large and faint at the foot, the
   footer strip, at their scale (a 26rem card, 40px controls in H's control shape); email and
