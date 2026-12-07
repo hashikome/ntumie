@@ -462,6 +462,9 @@ communities (opt-in), and private-collection allowances (monetization).
   sit in the left list beside Saved and Subscriptions; every collection of the hub, private ones too, is
   in Manage › Collections (YouTube Studio's Content). A collection's byline names its hub ("From Kitchen
   garden notes"). Sign-in's links have no underlines.
+- Decision (owner, 7 December 2026): the signed-out reading pages (a collection, a hub, Discover) carry no
+  footer, as signed in. "A person's public page" leaves the step list: there is none (the 5 December rule,
+  and a hub is the public face).
 - Decision (owner, 7 December 2026): Manage's list reads as YouTube Studio's: Overview, Comments,
   Analytics, Access; then Hub (Profile: the hub's picture, name, description, handle, was
   "Customization"; People) and Tools (Import, Export, Audit log). People takes Team's layout (invite at
