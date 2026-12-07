@@ -483,7 +483,9 @@ communities (opt-in), and private-collection allowances (monetization).
   (every account, never "Users"), Team (the service's staff), People (one hub's members). Hubs stay
   Ntumie's when accounts move to auth: Service › Hubs (admins and managers) finds a hub and holds or
   releases it whole (its page and public collections), and admins release a handle; Service holds the
-  service-level scopes, Hubs and Holds, while Accounts and Team are items of their own. Support says
+  service-level scopes (Accounts, Hubs, Holds); Team is an item of its own. Manage's list reads:
+  Overview, Analytics, Hub ›, Tools › (Import, Export), Service ›, Team, and the Audit log last (it's a
+  record, not a tool). Support says
   "We usually reply within two working days." Deleting an account, the person's own or an admin's,
   waits 30 days (PRODUCT.md's 14 changes at the docs pass). The emails' wordmark dot is a lighter blue
   in mail apps' dark mode.
@@ -506,7 +508,7 @@ communities (opt-in), and private-collection allowances (monetization).
 - Decision (owner, 7 December 2026): Manage's list reads as YouTube Studio's: Overview, Analytics (both
   adapted to each role), then Hub › Collections, Comments, Access, People and Profile (owner, 7
   December: everything scoped to a hub, in the order of use: content, people, then the hub's face) (Profile: the hub's picture, name, description, handle, was
-  "Customization"; People) and Tools (Import, Export, Audit log). People takes Team's layout (invite at
+  "Customization"; People) and Tools (Import, Export; the Audit log is the list's last item). People takes Team's layout (invite at
   the top right, the people, pending invitations, ownership). Groups in a side list are sections as
   Pigfarm's, never headings or labels: an item with a chevron, one open at a time (the one holding the
   current page, until another is opened), its name bold while you're in it, its pages indented along
