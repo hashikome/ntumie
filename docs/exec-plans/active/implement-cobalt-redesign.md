@@ -485,8 +485,8 @@ communities (opt-in), and private-collection allowances (monetization).
   Accept. Your account › Deactivate or delete: Deactivate is reversible (signed out everywhere, what you
   own hidden, nothing deleted); Delete waits 30 days and is cancellable, after the hubs you own are
   transferred or deleted; both ask first and are confirmed from an email; Download your data on the way.
-- Decision (owner, 7 December 2026): Manage's list reads as YouTube Studio's: Overview, Collections,
-  Comments, Access (moved below Comments, owner's note #38), Analytics; then Hub (Profile: the hub's picture, name, description, handle, was
+- Decision (owner, 7 December 2026): Manage's list reads as YouTube Studio's: Overview, Access (right
+  below Overview, owner, 7 December), Collections, Comments, Analytics; then Hub (Profile: the hub's picture, name, description, handle, was
   "Customization"; People) and Tools (Import, Export, Audit log). People takes Team's layout (invite at
   the top right, the people, pending invitations, ownership). Groups in a side list are sections as
   Pigfarm's, never headings or labels: an item with a chevron, one open at a time (the one holding the
