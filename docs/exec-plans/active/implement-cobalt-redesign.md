@@ -409,6 +409,15 @@ communities (opt-in), and private-collection allowances (monetization).
   nothing moves to auth.hashikome.com, whose own sign-in serves the handbook and internal tools
   (passkey first, password fallback, Google). Settled the same day: passkey first, password fallback (the
   decision above). Align the screens with the session API's steps before the sign-in slice is built.
+- Decision (Paul, 7 December 2026, recorded in workspace/plans/shared-identity, commits 2f474aa and
+  a29f684; relayed by the workspace session): auth.hashikome.com (Zitadel) is Hashikome's identity
+  provider and Ntumie one of its clients. Ntumie keeps its sign-in screens; its web talks only to its
+  API, which calls auth server to server over gRPC (Zitadel's v2 APIs) for every account check. No
+  single sign-on between products, ever (only internal tools share auth's own sign-in). One unbranded
+  account behind the products: Ntumie presents it as its own; a passkey made on ntumie.link works only
+  there. Nobody signs in with an unconfirmed email. Open: the steps around Zitadel's checks may live in
+  a small sign-in service in hashikome/auth; Ntumie builds no copy of them meanwhile.
+  docs/design-docs/identity-sso.md now says this.
 - Decision (owner, 6 December 2026, later the same day): sign-in follows the company's sign-in pattern
   (Pigfarm, HashiNet): no site header, one card centred, the wordmark large and faint at the foot, the
   footer strip, at their scale (a 26rem card, 40px controls in H's control shape); email and

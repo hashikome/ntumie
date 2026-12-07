@@ -71,7 +71,7 @@ Each document distinguishes implemented contracts from planned behavior.
   PII rules.
 - [infra-deployment.md](infra-deployment.md): shared Hashikome infrastructure, releases applied by
   infra's deploy agent, GHCR images and stack files.
-- [identity-sso.md](identity-sso.md): shared Hashikome IAM direction (integration and final naming pending).
+- [identity-sso.md](identity-sso.md): shared Hashikome identity: auth.hashikome.com (Zitadel) behind Ntumie's own sign-in, called by its API; no single sign-on between products (integration pending).
 - [monetization.md](monetization.md): accepted free public curation and paid private sharing, AI/DOCX and
   monitoring; billing, quotas and public creation defaults await implementation.
 
