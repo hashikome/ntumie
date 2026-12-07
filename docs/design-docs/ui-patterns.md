@@ -20,10 +20,12 @@ the same change, with his words and the date, and says so; a pattern is updated,
 | Side list, plain | Settings (`#amina-settings`) | Icons and names, the current page tinted |
 | Bar with search in the middle | Discover (`#amina-discover`), Help | The product's one search field and dropdown |
 | Chips that scroll, with ‹ › | Discover, Help | `DISCOVER.chipRow`; never wrap |
-| A hub's own page | Your hub (`#amina-home`) | As visitors see it; Share only; Manage in its left list |
+| A hub's own page | Your hub (`#amina-home`) | Exactly as visitors see it (Share only); its left list: the hub, Recent, What's new, the person's lists, Manage |
+| All of a hub's collections | Manage › Collections | Every visibility, as YouTube Studio's Content; the hub's page shows only the public ones |
+| A collection's byline | The collection (`#amina-c/starting`) | "From <hub>", linked; never the person (owner, 7 December 2026) |
 | Switching hubs | The picture's menu | "Your hubs" with role and a check; Start a new hub |
 | Public pages | Landing, About, Help, Privacy, Terms | Wordmark signed out (icon signed in); the one-line footer at the window's foot |
-| Sign-in pages | Sign in (`#visitor-signin`) | One centred card, the faint wordmark at the foot, "Signing in as … Change", small print below a rule |
+| Sign-in pages | Sign in (`#visitor-signin`) | One centred card, the faint wordmark at the foot, "Signing in as … Change" ("Creating an account as …", "… is on its way. Change"), small print below a rule; links in the link colour, never underlined (owner, 7 December 2026) |
 
 ## Lists, rows and cards
 
@@ -43,4 +45,6 @@ the same change, with his words and the date, and says so; a pattern is updated,
 | Resend and Revoke | Team's | Both ask first; Revoke is a danger action |
 | Re-authentication | "Confirm it's you" (the popup's fresh check) | Same rule for every sensitive action on a page |
 | Help and support | Help (`#visitor-help`), Contact support | Answers to read; support is the form |
+| Search | Discover's (the bar's field) | Dropdown with matched words, "See all results for …", Enter opens the results page, "Nothing in <place> matches …"; Help's follows it |
+| Form errors | Sign-in's fields | Each error under its own field, the field marked invalid and focused |
 | Confirming an email | Check your email (`#visitor-signup/code`) | One link; another device shows a code; Continue, never auto-submit; resend after a countdown |

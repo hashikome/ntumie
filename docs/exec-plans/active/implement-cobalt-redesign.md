@@ -457,6 +457,11 @@ communities (opt-in), and private-collection allowances (monetization).
   hub over the last 28 days (subscribers, views, saves), what needs someone (questions waiting, imports
   to review, invitations not accepted, a transfer waiting), the latest collections and comments. An
   invitation to manage lapses 30 days after it's sent; the owner can send it again.
+- Decision (owner, 7 December 2026, from the review against what's settled): a hub's page is the same for
+  its owner and managers as for visitors (Share only); Recent (Pick up where you left off) and What's new
+  sit in the left list beside Saved and Subscriptions; every collection of the hub, private ones too, is
+  in Manage › Collections (YouTube Studio's Content). A collection's byline names its hub ("From Kitchen
+  garden notes"). Sign-in's links have no underlines.
 - Decision (owner, 7 December 2026): Manage's list reads as YouTube Studio's: Overview, Comments,
   Analytics, Access; then Hub (Profile: the hub's picture, name, description, handle, was
   "Customization"; People) and Tools (Import, Export, Audit log). People takes Team's layout (invite at
