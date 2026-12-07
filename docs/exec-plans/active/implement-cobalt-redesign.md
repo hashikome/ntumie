@@ -453,6 +453,10 @@ communities (opt-in), and private-collection allowances (monetization).
   (YouTube's): Customization (name, picture, description, handle) and People (owner, managers,
   transfer) join Access, Comments, Analytics, Import, Export and the audit log. Your account keeps only
   the person's own settings: Account, Sign-in and security, Notifications, On this device.
+- Decision (owner, 7 December 2026): Manage opens on an Overview (YouTube Studio's dashboard): the
+  hub over the last 28 days (subscribers, views, saves), what needs someone (questions waiting, imports
+  to review, invitations not accepted, a transfer waiting), the latest collections and comments. An
+  invitation to manage lapses 30 days after it's sent; the owner can send it again.
 - Decision (owner, 6 December 2026, later the same day): sign-in follows the company's sign-in pattern
   (Pigfarm, HashiNet): no site header, one card centred, the wordmark large and faint at the foot, the
   footer strip, at their scale (a 26rem card, 40px controls in H's control shape); email and
