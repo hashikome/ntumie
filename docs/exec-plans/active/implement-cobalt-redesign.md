@@ -480,6 +480,11 @@ communities (opt-in), and private-collection allowances (monetization).
   "We usually reply within two working days." Deleting an account, the person's own or an admin's,
   waits 30 days (PRODUCT.md's 14 changes at the docs pass). The emails' wordmark dot is a lighter blue
   in mail apps' dark mode.
+- Decision (owner, 7 December 2026, from a roles proposal raised in HashiNet's session): a hub has an
+  Owner (one; everything, including deleting or handing it over), Managers (its people, settings and every
+  collection; not deleting the hub or removing the owner; they invite editors only) and Editors (make and
+  edit every collection in the hub, delete only those they made, no people or settings); a collection keeps
+  Contributor and Reader. Hub roles never reset anyone's sign-in.
 - Decision (owner, 7 December 2026, of three tried): Save a link asks who can read a new collection with
   a pill under Collection that opens a step of its own in the panel (Facebook's and LinkedIn's
   audience), never cards nor a menu over the panel: never a popup on a popup.
