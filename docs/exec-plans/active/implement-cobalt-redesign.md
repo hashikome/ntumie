@@ -390,6 +390,11 @@ communities (opt-in), and private-collection allowances (monetization).
   sentence); each question is its own page (#<person>-help/<question>) with its topic's questions
   beside it; Contact support is its own page. A help centre across Hashikome's products
   (hashikome.com) would group these per product; for now Help is Ntumie's own.
+- Decision (owner, 7 December 2026): Contact support is a form, as Soko's: one message, no subject,
+  sent to the support inbox with the person as Reply-To. Signed in, the reply goes to the account's
+  address and there is nothing else to type; signed out, the person gives the address to reply to.
+  The answers and sign-in's help link to it. Wherever the public footer shows, it sits at the bottom
+  of the window on a short page, as on sign-in.
 - Decision (owner, 7 December 2026): the password's three pieces match HashiNet's. Choose a new
   password, the screen the reset email's link opens ("For <email>.", New password, Save and sign in;
   then the authenticator when it's on). Settings › Sign-in and security gains a Password card: set or
