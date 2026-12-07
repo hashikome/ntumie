@@ -496,6 +496,12 @@ communities (opt-in), and private-collection allowances (monetization).
   "We usually reply within two working days." Deleting an account, the person's own or an admin's,
   waits 30 days (PRODUCT.md's 14 changes at the docs pass). The emails' wordmark dot is a lighter blue
   in mail apps' dark mode.
+- Decision (owner, 8 December 2026): the service has one Admin, the ntumie. account (named "ntumie.",
+  username and handle "ntumie", admin@ntumie.link, which reaches the owner); everyone else on the team is a
+  Manager or a Moderator, and nobody is made an admin. It owns @ntumie, the official guides' hub, which
+  nobody reports. The deploy creates it if it isn't there (one idempotent step: the account as Admin, its
+  hub, the official guides) and sends it an invitation to set up its sign-in (7 days; the step sends a
+  fresh one if it lapsed); until then nobody can sign in to it.
 - Decision (owner, 8 December 2026, before the lock): a hub starts and ends with its collections. Start
   a hub is Start a collection's page adapted (the hub's name, then its first collection, made together);
   only the owner deletes a hub, with its collections, confirming with its handle; it waits 30 days, out of
