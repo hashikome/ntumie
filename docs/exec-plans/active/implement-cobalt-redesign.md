@@ -496,6 +496,9 @@ communities (opt-in), and private-collection allowances (monetization).
   "We usually reply within two working days." Deleting an account, the person's own or an admin's,
   waits 30 days (PRODUCT.md's 14 changes at the docs pass). The emails' wordmark dot is a lighter blue
   in mail apps' dark mode.
+- Decision (owner, 8 December 2026, notes #41-#44): a reader's toolbar is the keeper's: the mode menu
+  (Compact, Detailed; a keeper adds Editing), then icons of one weight (Save as a bookmark, Report, Focus);
+  a menu, never a toggle or a pair, so a third mode fits.
 - Decision (owner, 8 December 2026, of three options, from YouTube's Share): Share shows the apps first,
   each its own logo kept in the ink's colour, then the link with the blue Copy as the main action; the
   apps' brand colours would make them command attention.
