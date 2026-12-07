@@ -382,10 +382,14 @@ communities (opt-in), and private-collection allowances (monetization).
   section (#<person>-help/contact), linked from its opening line, by email to support@ntumie.link or a
   reply to any email Ntumie sends. The emails read "Need help? See Help, or reply to this email to
   contact support."
-- Decision (owner, 7 December 2026): Help is laid out as help pages are, not as a grid of boxes: the
-  answers are written as questions, grouped under a few headings (Signing in, Your account, Your
-  links, Emails from us), each a row that opens in place; each keeps its own address, which opens the
-  page with that answer showing. Contact support follows.
+- Decision (owner, 7 December 2026, replacing the same day's grouped rows): Help takes a help
+  centre's layout (Google Account Help's) in Ntumie's design language, on Discover's frame: the
+  search in the bar ("Search Help", answers in the product's search dropdown); Discover's chips on
+  every Help page (All, Signing in, Your account, Your links, Contact support), the way back from any
+  of them; All lists Popular questions, then each topic, as rows (the question and its first
+  sentence); each question is its own page (#<person>-help/<question>) with its topic's questions
+  beside it; Contact support is its own page. A help centre across Hashikome's products
+  (hashikome.com) would group these per product; for now Help is Ntumie's own.
 - Decision (owner, 7 December 2026): the password's three pieces match HashiNet's. Choose a new
   password, the screen the reset email's link opens ("For <email>.", New password, Save and sign in;
   then the authenticator when it's on). Settings › Sign-in and security gains a Password card: set or
