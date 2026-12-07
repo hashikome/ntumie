@@ -486,8 +486,10 @@ communities (opt-in), and private-collection allowances (monetization).
   (every account, never "Users"), Team (the service's staff), People (one hub's members). Hubs stay
   Ntumie's when accounts move to auth: Service › Hubs (admins and managers) finds a hub and holds or
   releases it whole (its page and public collections), and admins release a handle; Service holds the
-  moderation work (Reports, Holds); Hubs, Accounts and Team are items of their own, as Pigfarm's
-  Businesses, Accounts and Team. Manage's list reads:
+  content (Reports, Hubs, Holds): a hub here is published content, not a customer as Pigfarm's
+  businesses are (it would move out only if hubs became paying customers); Accounts and Team are items of
+  their own. Holding a whole hub is a manager's or an admin's; a moderator dismisses a hub's reports or
+  passes them to a manager. Manage's list reads:
   Overview, Analytics, Hub ›, Tools › (Import, Export), Service ›, Team, and the Audit log last (it's a
   record, not a tool). Support says
   "We usually reply within two working days." Deleting an account, the person's own or an admin's,
@@ -497,7 +499,7 @@ communities (opt-in), and private-collection allowances (monetization).
   the panel, as the audience pill's. Red stays for what shuts something or someone out at once, even if it
   can be undone; offers the other person accepts stay neutral. Team's invitations last 7 days, a hub's 30.
 - Decision (owner, 7 December 2026, from the review round): a moderator keeps public content within the
-  rules: Service › Reports, Hubs (hold, release) and Holds; managers add Accounts and Team; admins release
+  rules: Service › Reports and Holds; managers add Hubs, Accounts and Team; admins release
   handles. Reports are built, not a fake door: Report on a collection you read, a hub's page and others'
   comments; Service › Reports groups them by what was reported, and the team holds, hides a comment,
   dismisses or passes to a manager; the reporter is told the outcome; every step is logged. A hub hold
