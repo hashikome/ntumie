@@ -418,6 +418,11 @@ communities (opt-in), and private-collection allowances (monetization).
   there. Nobody signs in with an unconfirmed email. Open: the steps around Zitadel's checks may live in
   a small sign-in service in hashikome/auth; Ntumie builds no copy of them meanwhile.
   docs/design-docs/identity-sso.md now says this.
+- Decision (owner, 7 December 2026): Confirm your email never submits by itself; Continue does, and
+  the field accepts a pasted or password-manager-filled code (as Cloudflare, GitHub and OpenAI do).
+  Send another code waits 30 seconds after each send, with a countdown. The confirmation email carries
+  both a Confirm email button (a link with the code, Zitadel's url template) and the code. What the
+  link does on another device is open.
 - Decision (owner, 6 December 2026, later the same day): sign-in follows the company's sign-in pattern
   (Pigfarm, HashiNet): no site header, one card centred, the wordmark large and faint at the foot, the
   footer strip, at their scale (a 26rem card, 40px controls in H's control shape); email and
