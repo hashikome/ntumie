@@ -427,6 +427,11 @@ communities (opt-in), and private-collection allowances (monetization).
   Claude's). Sign-up's step reads "Check your email", with the code field for the other-device case.
 - Decision (owner, 7 December 2026): signed out, the bar carries the wordmark "ntumie."; signed in, the
   icon. The public footer stays one line, as it is.
+- Decision (owner, 7 December 2026): a new account gets its own username, made from the name given
+  (or the email's first part): lowercase letters and numbers, a number added when taken; it can be
+  changed in Settings, and the first hub's handle follows it. Without a Gravatar, a person's drawn
+  portrait (DiceBear notionists) can be shuffled in Settings › Account until one looks like them.
+  Sign-in pages carry no logo above the form (the faint wordmark is enough).
 - Decision (owner, 6 December 2026, later the same day): sign-in follows the company's sign-in pattern
   (Pigfarm, HashiNet): no site header, one card centred, the wordmark large and faint at the foot, the
   footer strip, at their scale (a 26rem card, 40px controls in H's control shape); email and
