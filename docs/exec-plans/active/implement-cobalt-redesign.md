@@ -496,8 +496,8 @@ communities (opt-in), and private-collection allowances (monetization).
   waits 30 days (PRODUCT.md's 14 changes at the docs pass). The emails' wordmark dot is a lighter blue
   in mail apps' dark mode.
 - Decision (owner, 7 December 2026): a role changes in place, never by a new invitation: Team's role menu
-  for an admin (Moderator, Manager), confirmed and logged; Make admin hands the admin role to a manager,
-  who accepts, and the old admin stays a manager (one admin). No button ends in "…". Start a collection's
+  for an admin, the same selection list as People's, between Moderator and Manager only, confirmed and
+  logged; nobody is made an admin in Ntumie (not a supported operation). No button ends in "…". Start a collection's
   "Who can read it" is the audience pill. A person's own account is deactivated or deleted in auth's
   console; Ntumie's Your account page prepares it (Download your data, transfer the hubs you own). Import
   and Export stay in Tools.
