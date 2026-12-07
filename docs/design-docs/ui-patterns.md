@@ -33,6 +33,7 @@ the same change, with his words and the date, and says so; a pattern is updated,
 | All of a hub's collections | Manage › Collections | Every visibility, as YouTube Studio's Content; the hub's page shows only the public ones |
 | A collection's byline | The collection (`#amina-c/starting`) | The hub's name, linked, then Updated and the counts; no "From"; never the person (owner, 7 and 8 December 2026) |
 | Starting a hub | Start a hub (`#amina-newhub`) | Start a collection's page adapted: the hub's name, then its first collection; a hub never starts empty (owner, 8 December 2026) |
+| Hiding a hub | Manage › Hub › Profile (`#amina-manage/hub`) | Owner only, red, above Delete hub: out of sight for everyone outside the hub until shown again; nothing deleted; its people keep working (owner, 8 December 2026, YouTube's Hide) |
 | Deleting a hub | Manage › Hub › Profile (`#amina-manage/hub`) | Owner only, red, at the page's foot; the popup names what goes and asks for the handle typed and a recent sign-in; 30 days out of sight, restorable; deleting a hub's last collection is Delete both (owner, 8 December 2026) |
 | Switching hubs | The picture's menu | "Your hubs" with role and a check; Start a new hub |
 | Public pages | Landing, About, Help, Privacy, Terms | Wordmark signed out (icon signed in); the one-line footer at the window's foot |
