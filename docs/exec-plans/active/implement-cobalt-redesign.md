@@ -495,6 +495,12 @@ communities (opt-in), and private-collection allowances (monetization).
   "We usually reply within two working days." Deleting an account, the person's own or an admin's,
   waits 30 days (PRODUCT.md's 14 changes at the docs pass). The emails' wordmark dot is a lighter blue
   in mail apps' dark mode.
+- Decision (owner, 7 December 2026; the platform's model, workspace plans/shared-identity): invitations
+  live in one backend table (hub, team and collection invitations, each with a type, its scope and a
+  status; never hard-deleted; the auth account made only on acceptance). No Invitations page: each shows
+  where the person will belong (People, Team, Manage access); waiting ones with Resend and a red Revoke;
+  lapsed ones marked and kept 30 days; accepted and revoked ones drop out; an email search in Accounts
+  also finds a waiting invitation.
 - Decision (owner, 7 December 2026): in Save a link, choosing a collection or a section is a step inside
   the panel, as the audience pill's. Red stays for what shuts something or someone out at once, even if it
   can be undone; offers the other person accepts stay neutral. Team's invitations last 7 days, a hub's 30.
