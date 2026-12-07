@@ -382,6 +382,10 @@ communities (opt-in), and private-collection allowances (monetization).
   section (#<person>-help/contact), linked from its opening line, by email to support@ntumie.link or a
   reply to any email Ntumie sends. The emails read "Need help? See Help, or reply to this email to
   contact support."
+- Decision (owner, 7 December 2026): Help is laid out as help pages are, not as a grid of boxes: the
+  answers are written as questions, grouped under a few headings (Signing in, Your account, Your
+  links, Emails from us), each a row that opens in place; each keeps its own address, which opens the
+  page with that answer showing. Contact support follows.
 - Decision (owner, 7 December 2026): the password's three pieces match HashiNet's. Choose a new
   password, the screen the reset email's link opens ("For <email>.", New password, Save and sign in;
   then the authenticator when it's on). Settings › Sign-in and security gains a Password card: set or
