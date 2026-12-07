@@ -480,7 +480,10 @@ communities (opt-in), and private-collection allowances (monetization).
   admin console, never in Ntumie (workspace plans/shared-identity, 776f2b7). The service's team: Admin
   (everything), Manager (accounts, holds, moderators), Moderator (holds); nobody acts on their own account
   or anyone at or above their role. Three names in every product (owner, 7 December 2026): Accounts
-  (every account, never "Users"), Team (the service's staff), People (one hub's members). Support says
+  (every account, never "Users"), Team (the service's staff), People (one hub's members). Hubs stay
+  Ntumie's when accounts move to auth: Service › Hubs (admins and managers) finds a hub and holds or
+  releases it whole (its page and public collections), and admins release a handle; Service holds the
+  service-level scopes, Hubs and Holds, while Accounts and Team are items of their own. Support says
   "We usually reply within two working days." Deleting an account, the person's own or an admin's,
   waits 30 days (PRODUCT.md's 14 changes at the docs pass). The emails' wordmark dot is a lighter blue
   in mail apps' dark mode.
