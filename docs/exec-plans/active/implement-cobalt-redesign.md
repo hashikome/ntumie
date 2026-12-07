@@ -440,7 +440,7 @@ communities (opt-in), and private-collection allowances (monetization).
   person, never transferred, no memberships"; the docs, ADRs and AGENTS.md invariants follow at the
   docs pass): hubs work as YouTube's channels. A hub has one owner and any number of managers; both
   keep its collections, settings and Manage; only the owner adds or removes managers, changes the
-  handle, transfers or deletes it. Managers are invited and accept. Ownership transfers to a manager
+  handle, transfers or deletes it. Managers are invited by email (as moderators are) and accept. Ownership transfers to a manager
   of at least 7 days, who accepts; the old owner stays on as a manager. A person can own several hubs
   and manage any number. Managers comment as themselves, marked Manager. An owner transfers or
   deletes their hubs before deleting their account. The hub is the public face: its banner reads
