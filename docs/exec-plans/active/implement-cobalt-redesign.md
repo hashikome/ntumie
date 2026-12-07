@@ -476,8 +476,9 @@ communities (opt-in), and private-collection allowances (monetization).
   authenticator app is replaced only from another one (the app with its current code; turned off only with
   a passkey), never with the password alone or by email; a forgotten password is the emailed link, the
   second factor still asked after; two ways in are advised, and a passkey suggested beside the app.
-  Finding a person, their sign-in methods, Reset sign-in and changing an email are support's, in auth's
-  admin console, never in Ntumie (workspace plans/shared-identity, 776f2b7). The service's team: Admin
+  Each product keeps its own Accounts (owner, 7 December 2026, replacing "auth's console only"): once
+  Ntumie is on auth, Service › Accounts becomes a client of auth's management API, so the service's
+  scoped managers manage accounts inside Ntumie; auth's console stays the platform-wide tool. The service's team: Admin
   (everything), Manager (accounts, holds, moderators), Moderator (holds); nobody acts on their own account
   or anyone at or above their role. Three names in every product (owner, 7 December 2026): Accounts
   (every account, never "Users"), Team (the service's staff), People (one hub's members). Hubs stay
