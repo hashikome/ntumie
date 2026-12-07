@@ -478,6 +478,9 @@ communities (opt-in), and private-collection allowances (monetization).
   "We usually reply within two working days." Deleting an account, the person's own or an admin's,
   waits 30 days (PRODUCT.md's 14 changes at the docs pass). The emails' wordmark dot is a lighter blue
   in mail apps' dark mode.
+- Decision (owner, 7 December 2026, of three tried): Save a link asks who can read a new collection with
+  a pill under Collection that opens a step of its own in the panel (Facebook's and LinkedIn's
+  audience), never cards nor a menu over the panel: never a popup on a popup.
 - Decision (owner, 7 December 2026, from the walkthrough): a hub's page lists only its public collections,
   the same for everyone; a held collection leaves it, and those who run its hub see why and can't share
   it until it's released. Every row of tabs that scrolls sideways on a phone shows ‹ › where there is

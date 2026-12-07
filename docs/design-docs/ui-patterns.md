@@ -20,6 +20,7 @@ the same change, with his words and the date, and says so; a pattern is updated,
 | Side list, plain | Settings (`#amina-settings`) | Icons and names, the current page tinted |
 | Bar with search in the middle | Discover (`#amina-discover`), Help | The product's one search field and dropdown |
 | Chips that scroll, with ‹ › | Discover, Help | `DISCOVER.chipRow`; never wrap |
+| A choice inside a panel | Save a link › Who can read it | A pill that opens a step of its own in the panel (radio rows, Back, Done); never a popup on a popup (owner, 7 December 2026) |
 | Tabs that scroll on a phone, with ‹ › | Settings, Manage | `rowArrows`: the chips' arrows, shown only where there is more; wide screens unchanged (owner, 7 December 2026) |
 | A hub's own page | Your hub (`#amina-home`) | Exactly as visitors see it (Share only); its left list: the hub, Recent, What's new, the person's lists, Manage |
 | All of a hub's collections | Manage › Collections | Every visibility, as YouTube Studio's Content; the hub's page shows only the public ones |
