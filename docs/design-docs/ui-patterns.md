@@ -21,8 +21,9 @@ the same change, with his words and the date, and says so; a pattern is updated,
 | Bar with search in the middle | Discover (`#amina-discover`), Help | The product's one search field and dropdown |
 | Chips that scroll, with ‹ › | Discover, Help | `DISCOVER.chipRow`; never wrap |
 | Find a record, open it in place | Service › Accounts, Hubs, Reports | A search, then rows that open in place with their facts and actions; the address follows the open row (owner, 7 December 2026) |
-| A role changed in a list | Manage › People, Manage access | A quiet menu on the row, changed at once, announced and logged; no confirm (owner, 7 December 2026) |
-| Report | A collection you read, a hub's page, another's comment | A flag; one popup with the reason and a few words; the reporter is told the outcome (owner, 7 December 2026) |
+| A role changed in a list | Manage › People, Manage access | A quiet menu on the row, changed at once, announced and logged; no confirm (owner, 7 December 2026). The named exception: Service › Team's role menu (Moderator, Manager) asks for a reason and a recent sign-in, since a staff role is power over other people's accounts (owner, 8 December 2026) |
+| Report | A collection you read, a hub's page, another's comment | A flag; one popup with the reason and a few words; the reporter is told the outcome, and the notice opens what they reported (owner, 7 December 2026) |
+| Working a report | Service › Reports (`#halima-manage/reports`) | Grouped by what was reported; Open as the public sees it, Hold (Hide comment), Dismiss, or pass it on: a moderator to a manager, a manager to an admin (a handle). What Hubs or Holds does to the same thing closes its reports, and Hubs says when a hub has open ones (owner, 8 December 2026) |
 | A choice inside a panel | Save a link › Who can read it | A pill that opens a step of its own in the panel (radio rows, Back, Done); never a popup on a popup (owner, 7 December 2026) |
 | Tabs that scroll on a phone, with ‹ › | Settings, Manage | `rowArrows`: the chips' arrows, shown only where there is more; wide screens unchanged (owner, 7 December 2026) |
 | A hub's own page | Your hub (`#amina-home`) | Exactly as visitors see it (Share only); its left list: the hub, Recent, What's new, the person's lists, Manage |

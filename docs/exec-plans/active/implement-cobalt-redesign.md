@@ -496,11 +496,20 @@ communities (opt-in), and private-collection allowances (monetization).
   "We usually reply within two working days." Deleting an account, the person's own or an admin's,
   waits 30 days (PRODUCT.md's 14 changes at the docs pass). The emails' wordmark dot is a lighter blue
   in mail apps' dark mode.
+- Decision (owner, 8 December 2026, from the gate's walkthrough by reviewers): the account is unbranded
+  everywhere in Ntumie: Your account › Deactivate or delete opens "your account settings", never a
+  company-named account (the shared-identity rule). A manager passes a reported hub's handle to an admin
+  (With an admin); holding or releasing a handle from Hubs, or holding from Holds, closes the open reports
+  on it and tells the reporters. Team's role menu keeps its confirm and reason, the named exception to
+  "roles change in place". The Audit log keeps its scope line and "Where from" (how an owner spots a
+  sign-in that isn't theirs); the team's refused attempts stay in the team's log, never an owner's;
+  editors have one too. One wording for a hold: out of sight for everyone outside the hub, whose people
+  still open it.
 - Decision (owner, 7 December 2026): a role changes in place, never by a new invitation: Team's role menu
   for an admin, the same selection list as People's, between Moderator and Manager only, confirmed and
   logged; nobody is made an admin in Ntumie (not a supported operation). No button ends in "…". Start a collection's
   "Who can read it" is the audience pill. A person's own account is deactivated or deleted in auth's
-  console; Ntumie's Your account page prepares it (Download your data, transfer the hubs you own). Import
+  console (its account settings, unbranded: 8 December); Ntumie's Your account page prepares it (Download your data, transfer the hubs you own). Import
   and Export stay in Tools.
 - Decision (owner, 7 December 2026; the platform's model, workspace plans/shared-identity): invitations
   live in one backend table (hub, team and collection invitations, each with a type, its scope and a
@@ -515,7 +524,7 @@ communities (opt-in), and private-collection allowances (monetization).
   rules: Service › Reports and Holds; managers add Hubs, Accounts and Team; admins release
   handles. Reports are built, not a fake door: Report on a collection you read, a hub's page and others'
   comments; Service › Reports groups them by what was reported, and the team holds, hides a comment,
-  dismisses or passes to a manager; the reporter is told the outcome; every step is logged. A hub hold
+  dismisses or passes it on (a manager, then an admin for a handle: 8 December); the reporter is told the outcome; every step is logged. A hub hold
   reaches every collection of the hub for everyone outside it; its owner, managers and editors keep
   working, see why and are notified. A transfer dies with the manager it was offered to; seven days as a
   manager are counted from the date. Team's row action is Remove.
