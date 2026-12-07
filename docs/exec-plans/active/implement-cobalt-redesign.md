@@ -486,7 +486,8 @@ communities (opt-in), and private-collection allowances (monetization).
   (every account, never "Users"), Team (the service's staff), People (one hub's members). Hubs stay
   Ntumie's when accounts move to auth: Service › Hubs (admins and managers) finds a hub and holds or
   releases it whole (its page and public collections), and admins release a handle; Service holds the
-  content (Reports, Hubs, Holds); Accounts and Team, the people, are items of their own, as Pigfarm's. Manage's list reads:
+  moderation work (Reports, Holds); Hubs, Accounts and Team are items of their own, as Pigfarm's
+  Businesses, Accounts and Team. Manage's list reads:
   Overview, Analytics, Hub ›, Tools › (Import, Export), Service ›, Team, and the Audit log last (it's a
   record, not a tool). Support says
   "We usually reply within two working days." Deleting an account, the person's own or an admin's,
