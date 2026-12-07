@@ -470,7 +470,11 @@ communities (opt-in), and private-collection allowances (monetization).
   (workspace plans/shared-identity). Another passkey, or the password; no password, or forgot it: a reset
   by email. Lost the authenticator with no passkey, or every way in: support, once sure it's the person,
   removes the passkeys and authenticator in Zitadel and sends a password reset to the account's address;
-  never on a message alone. No recovery codes, and no flow of Ntumie's own that auth can't carry. Support says
+  never on a message alone. No recovery codes, and no flow of Ntumie's own that auth can't carry.
+  Confirming an address at sign-up is a code to type (no link); a password reset is a link (no code);
+  invitations stay links. Support's Reset sign-in (Manage › Accounts, and Team for admins), only after
+  confirming by phone it's the person: the authenticator removed, or for every way in the passkeys and
+  authenticator removed and a password reset emailed; signed out everywhere, in the audit log. Support says
   "We usually reply within two working days." Deleting an account, the person's own or an admin's,
   waits 30 days (PRODUCT.md's 14 changes at the docs pass). The emails' wordmark dot is a lighter blue
   in mail apps' dark mode.
