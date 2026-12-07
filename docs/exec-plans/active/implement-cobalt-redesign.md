@@ -346,7 +346,7 @@ communities (opt-in), and private-collection allowances (monetization).
   Date/Author: 2026-12-06 / owner
 - Decision (owner, 6 December 2026): Ntumie is presented as Shikome Technology Limited's product, as
   HashiNet is. The public pages end in a footer: "© <year> Shikome Technology Limited" with Privacy,
-  Terms, Support and Send feedback (support@ntumie.link, Ntumie's own support inbox; support@hashikome.com retired 7 December); signed-in screens have no footer (the
+  Terms, Help and Send feedback (support@ntumie.link, Ntumie's own support inbox; support@hashikome.com retired 7 December); signed-in screens have no footer (the
   product is used like a dashboard) and keep Privacy and Terms at the foot of the account menu.
   Privacy notice and Terms of service exist as stand-in drafts written from what Ntumie does, with
   the open points marked "to confirm"; a lawyer reviews them against Tanzania's Personal Data
@@ -370,12 +370,18 @@ communities (opt-in), and private-collection allowances (monetization).
   Sign in, Start a collection). Save, Subscribe, a comment and Sign in on a refused page go to Sign in,
   which names the action and returns the person to the same page with it done (the 27 November
   decision); leaving sign-in drops it. Only people with access, or a missing collection, reads Not
-  available either way. Support is one page of topics, each with its own address, reached from the
+  available either way. Help is one page of topics, each with its own address, reached from the
   public footer, the account menu's foot, Settings and sign-in's help; the emails link to it. Open,
   Paul's call: what support can do when every way in is lost; whether the signed-out collection, hub
   and Discover carry the footer (built without, as signed in); and "a person's public page" in the 6
   December step list, which the 5 December decision retired (a name links to its hub, else plain
   text), so nothing was built for it.
+- Decision (owner, 7 December 2026): you read Help and you contact support. The page of answers is
+  Help (#<person>-help[/<topic>]), and the links to it say Help (the public footer, the account
+  menu's foot, Settings, sign-in's help); Contact support is how to reach a person: the page's last
+  section (#<person>-help/contact), linked from its opening line, by email to support@ntumie.link or a
+  reply to any email Ntumie sends. The emails read "Need help? See Help, or reply to this email to
+  contact support."
 - Decision (owner, 7 December 2026): the password's three pieces match HashiNet's. Choose a new
   password, the screen the reset email's link opens ("For <email>.", New password, Save and sign in;
   then the authenticator when it's on). Settings › Sign-in and security gains a Password card: set or
