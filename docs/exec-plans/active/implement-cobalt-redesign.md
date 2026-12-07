@@ -500,14 +500,14 @@ communities (opt-in), and private-collection allowances (monetization).
   everywhere in Ntumie: Your account › Deactivate or delete opens "your account settings", never a
   company-named account (the shared-identity rule). A manager passes a reported hub's handle to an admin
   (With an admin); holding or releasing a handle from Hubs, or holding from Holds, closes the open reports
-  on it and tells the reporters. Team's role menu keeps its confirm and reason, the named exception to
-  "roles change in place". The Audit log keeps its scope line and "Where from" (how an owner spots a
+  on it and tells the reporters. Team's role menu changes in place as People's, no reason asked; an old
+  sign-in confirms it's you first (owner, 8 December: one rule for role menus). The Audit log keeps its scope line and "Where from" (how an owner spots a
   sign-in that isn't theirs); the team's refused attempts stay in the team's log, never an owner's;
   editors have one too. One wording for a hold: out of sight for everyone outside the hub, whose people
   still open it.
 - Decision (owner, 7 December 2026): a role changes in place, never by a new invitation: Team's role menu
-  for an admin, the same selection list as People's, between Moderator and Manager only, confirmed and
-  logged; nobody is made an admin in Ntumie (not a supported operation). No button ends in "…". Start a collection's
+  for an admin, the same selection list as People's, between Moderator and Manager only, changed at once
+  and logged (8 December); nobody is made an admin in Ntumie (not a supported operation). No button ends in "…". Start a collection's
   "Who can read it" is the audience pill. A person's own account is deactivated or deleted in auth's
   console (its account settings, unbranded: 8 December); Ntumie's Your account page prepares it (Download your data, transfer the hubs you own). Import
   and Export stay in Tools.
