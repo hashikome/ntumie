@@ -365,6 +365,17 @@ communities (opt-in), and private-collection allowances (monetization).
   password. A wrong password and an unknown address read the same. Replaces the email-code sign-in
   settled the day before. Docs to reconcile: PRODUCT.md 1.11, email-verification.md,
   passwordless-security.md, identity-sso.md.
+- Decision (owner, 7 December 2026): step 3 of the signed-out side is built in H. A collection, a
+  hub and Discover signed out are the signed-in screens with the public pages' bar (Discover, About,
+  Sign in, Start a collection). Save, Subscribe, a comment and Sign in on a refused page go to Sign in,
+  which names the action and returns the person to the same page with it done (the 27 November
+  decision); leaving sign-in drops it. Only people with access, or a missing collection, reads Not
+  available either way. Support is one page of topics, each with its own address, reached from the
+  public footer, the account menu's foot, Settings and sign-in's help; the emails link to it. Open,
+  Paul's call: what support can do when every way in is lost; whether the signed-out collection, hub
+  and Discover carry the footer (built without, as signed in); and "a person's public page" in the 6
+  December step list, which the 5 December decision retired (a name links to its hub, else plain
+  text), so nothing was built for it.
 - Decision (owner, 7 December 2026): the password's three pieces match HashiNet's. Choose a new
   password, the screen the reset email's link opens ("For <email>.", New password, Save and sign in;
   then the authenticator when it's on). Settings › Sign-in and security gains a Password card: set or
