@@ -488,7 +488,8 @@ communities (opt-in), and private-collection allowances (monetization).
   Owner (one; everything, including deleting or handing it over), Managers (its people, settings and every
   collection; not deleting the hub or removing the owner; they invite editors only) and Editors (make and
   edit every collection in the hub, delete only those they made, no people or settings); a collection keeps
-  Contributor and Reader. Hub roles never reset anyone's sign-in.
+  Contributor and Reader. Hub roles never reset anyone's sign-in. People holds a role menu for the owner
+  (Manager, Editor), changed in place as Manage access's.
 - Decision (owner, 7 December 2026, of three tried): Save a link asks who can read a new collection with
   a pill under Collection that opens a step of its own in the panel (Facebook's and LinkedIn's
   audience), never cards nor a menu over the panel: never a popup on a popup.
