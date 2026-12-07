@@ -496,6 +496,9 @@ communities (opt-in), and private-collection allowances (monetization).
   "We usually reply within two working days." Deleting an account, the person's own or an admin's,
   waits 30 days (PRODUCT.md's 14 changes at the docs pass). The emails' wordmark dot is a lighter blue
   in mail apps' dark mode.
+- Decision (owner, 8 December 2026, of three options, from YouTube's Share): Share shows the apps first,
+  each its own logo kept in the ink's colour, then the link with the blue Copy as the main action; the
+  apps' brand colours would make them command attention.
 - Decision (owner, 8 December 2026, from the gate's walkthrough by reviewers): the account is unbranded
   everywhere in Ntumie: Your account › Deactivate or delete opens "your account settings", never a
   company-named account (the shared-identity rule). A manager passes a reported hub's handle to an admin
