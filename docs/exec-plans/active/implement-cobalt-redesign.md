@@ -432,6 +432,10 @@ communities (opt-in), and private-collection allowances (monetization).
   changed in Settings, and the first hub's handle follows it. Without a Gravatar, a person's drawn
   portrait (DiceBear notionists) can be shuffled in Settings › Account until one looks like them.
   Sign-in pages carry no logo above the form (the faint wordmark is enough).
+- Decision (owner, 7 December 2026; relayed by the workspace session, confirmed here): the username
+  "ntumie" is reserved for Ntumie's own account, no one person's: name "ntumie", the ntumie icon as
+  its picture, admin@ntumie.link. It is the product's public voice, with a hub of official guides
+  (@ntumie); admin work stays with people's own accounts, so the audit log names who did it.
 - Decision (owner, 6 December 2026, later the same day): sign-in follows the company's sign-in pattern
   (Pigfarm, HashiNet): no site header, one card centred, the wordmark large and faint at the foot, the
   footer strip, at their scale (a 26rem card, 40px controls in H's control shape); email and
