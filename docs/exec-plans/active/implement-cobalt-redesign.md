@@ -445,6 +445,14 @@ communities (opt-in), and private-collection allowances (monetization).
   and manage any number. Managers comment as themselves, marked Manager. An owner transfers or
   deletes their hubs before deleting their account. The hub is the public face: its banner reads
   "@handle", with no owner's name (the "show your name" switch of the same day is withdrawn).
+- Decision (owner, 7 December 2026): people switch between the hubs they run from their picture's
+  menu ("Your hubs", with their role; "Start a new hub"), as Pigfarm's workspaces; the logo opens the
+  hub used last (with none, their own page). A hub's page looks to its owner and managers as it does
+  to visitors (Share only); its left list keeps the person's Shared with me, Saved and Subscriptions
+  beside the hub's collections, then Manage for those who run it. Manage is the hub's studio
+  (YouTube's): Customization (name, picture, description, handle) and People (owner, managers,
+  transfer) join Access, Comments, Analytics, Import, Export and the audit log. Your account keeps only
+  the person's own settings: Account, Sign-in and security, Notifications, On this device.
 - Decision (owner, 6 December 2026, later the same day): sign-in follows the company's sign-in pattern
   (Pigfarm, HashiNet): no site header, one card centred, the wordmark large and faint at the foot, the
   footer strip, at their scale (a 26rem card, 40px controls in H's control shape); email and
