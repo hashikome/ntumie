@@ -458,9 +458,11 @@ communities (opt-in), and private-collection allowances (monetization).
   to review, invitations not accepted, a transfer waiting), the latest collections and comments. An
   invitation to manage lapses 30 days after it's sent; the owner can send it again.
 - Decision (owner, 7 December 2026): Manage's list reads as YouTube Studio's: Overview, Comments,
-  Analytics, Access; under "Hub", Profile (the hub's picture, name, description, handle; was
-  "Customization") and People; under "Tools", Import, Export, Audit log. People takes Team's layout
-  (invite at the top right, the people, pending invitations, ownership).
+  Analytics, Access; then Hub (Profile: the hub's picture, name, description, handle, was
+  "Customization"; People) and Tools (Import, Export, Audit log). People takes Team's layout (invite at
+  the top right, the people, pending invitations, ownership). Groups in a side list are items with a
+  chevron that open their pages (Pigfarm's), never headings or labels; on a phone their pages sit in
+  the row of tabs.
 - Decision (owner, 6 December 2026, later the same day): sign-in follows the company's sign-in pattern
   (Pigfarm, HashiNet): no site header, one card centred, the wordmark large and faint at the foot, the
   footer strip, at their scale (a 26rem card, 40px controls in H's control shape); email and
