@@ -465,6 +465,13 @@ communities (opt-in), and private-collection allowances (monetization).
 - Decision (owner, 7 December 2026): the signed-out reading pages (a collection, a hub, Discover) carry no
   footer, as signed in. "A person's public page" leaves the step list: there is none (the 5 December rule,
   and a hub is the public face).
+- Decision (owner, 7 December 2026): an account that has lost every way in is recovered by support
+  only after a code to the account's own email proves the request and a 7-day wait, announced to the
+  account by email and cancellable from it; then its passkeys and authenticator are removed (Zitadel's
+  user API) and the person sets a password from a reset link; never on a message alone. Support says
+  "We usually reply within two working days." Deleting an account, the person's own or an admin's,
+  waits 30 days (PRODUCT.md's 14 changes at the docs pass). The emails' wordmark dot is a lighter blue
+  in mail apps' dark mode.
 - Decision (owner, 7 December 2026): Manage's list reads as YouTube Studio's: Overview, Comments,
   Analytics, Access; then Hub (Profile: the hub's picture, name, description, handle, was
   "Customization"; People) and Tools (Import, Export, Audit log). People takes Team's layout (invite at
