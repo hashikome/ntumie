@@ -479,7 +479,8 @@ communities (opt-in), and private-collection allowances (monetization).
   Finding a person, their sign-in methods, Reset sign-in and changing an email are support's, in auth's
   admin console, never in Ntumie (workspace plans/shared-identity, 776f2b7). The service's team: Admin
   (everything), Manager (accounts, holds, moderators), Moderator (holds); nobody acts on their own account
-  or anyone at or above their role. Support says
+  or anyone at or above their role. Three names in every product (owner, 7 December 2026): Accounts
+  (every account, never "Users"), Team (the service's staff), People (one hub's members). Support says
   "We usually reply within two working days." Deleting an account, the person's own or an admin's,
   waits 30 days (PRODUCT.md's 14 changes at the docs pass). The emails' wordmark dot is a lighter blue
   in mail apps' dark mode.
