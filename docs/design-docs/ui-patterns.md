@@ -49,6 +49,8 @@ the same change, with his words and the date, and says so; a pattern is updated,
 | Invite | Team's Invite a moderator | Email only; an address already in or invited is said so |
 | Resend and Revoke | Team's | Both ask first |
 | A destructive action in a row | Remove, Revoke (Manage › People, Team, Manage access, Manage › Access) | Red quiet text in the row (danger), and it asks first with a red confirm (owner, 7 December 2026) |
+| An action that shuts something or someone out | Deactivate, Suspend, Hold, Hold hub, Cancel transfer, Turn off authenticator | Red, though it can be undone: it takes effect at once (owner, 7 December 2026) |
+| How long an invitation lasts | Team, Manage › People | Team's 7 days (staff access); a hub's 30 (owner, 7 December 2026) |
 | An offer the other person accepts | Transfer (Manage › People) | Neutral, never red: nothing is lost until they accept, and it can be cancelled; red is only for what's lost the moment you confirm (owner, 7 December 2026) |
 | Re-authentication | "Confirm it's you" (the popup's fresh check) | Same rule for every sensitive action on a page |
 | Help and support | Help (`#visitor-help`), Contact support | Answers to read; support is the form |

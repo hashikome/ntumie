@@ -476,9 +476,11 @@ communities (opt-in), and private-collection allowances (monetization).
   authenticator app is replaced only from another one (the app with its current code; turned off only with
   a passkey), never with the password alone or by email; a forgotten password is the emailed link, the
   second factor still asked after; two ways in are advised, and a passkey suggested beside the app.
-  Each product keeps its own Accounts (owner, 7 December 2026, replacing "auth's console only"): once
-  Ntumie is on auth, Service › Accounts becomes a client of auth's management API, so the service's
-  scoped managers manage accounts inside Ntumie; auth's console stays the platform-wide tool. The service's team: Admin
+  Each product keeps its own Accounts (owner, 7 December 2026): its people, their hubs and how they sign
+  in (read from auth), with only Ntumie's own actions: suspend from Ntumie, lift it, sign out of Ntumie.
+  What changes the account itself (deactivate, reactivate, delete, reset a sign-in, change an email,
+  sign out of every product) is auth's console's: a product's key that could change accounts would reach
+  every account on auth (workspace plans/shared-identity, 11a6f3d). The service's team: Admin
   (everything), Manager (accounts, holds, moderators), Moderator (holds); nobody acts on their own account
   or anyone at or above their role. Three names in every product (owner, 7 December 2026): Accounts
   (every account, never "Users"), Team (the service's staff), People (one hub's members). Hubs stay
@@ -490,6 +492,9 @@ communities (opt-in), and private-collection allowances (monetization).
   "We usually reply within two working days." Deleting an account, the person's own or an admin's,
   waits 30 days (PRODUCT.md's 14 changes at the docs pass). The emails' wordmark dot is a lighter blue
   in mail apps' dark mode.
+- Decision (owner, 7 December 2026): in Save a link, choosing a collection or a section is a step inside
+  the panel, as the audience pill's. Red stays for what shuts something or someone out at once, even if it
+  can be undone; offers the other person accepts stay neutral. Team's invitations last 7 days, a hub's 30.
 - Decision (owner, 7 December 2026, from the review round): a moderator keeps public content within the
   rules: Service › Reports, Hubs (hold, release) and Holds; managers add Accounts and Team; admins release
   handles. Reports are built, not a fake door: Report on a collection you read, a hub's page and others'
