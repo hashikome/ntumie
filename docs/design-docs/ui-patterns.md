@@ -20,6 +20,7 @@ the same change, with his words and the date, and says so; a pattern is updated,
 | Side list, plain | Settings (`#amina-settings`) | Icons and names, the current page tinted |
 | Bar with search in the middle | Discover (`#amina-discover`), Help | The product's one search field and dropdown |
 | Chips that scroll, with ‹ › | Discover, Help | `DISCOVER.chipRow`; never wrap |
+| Tabs that scroll on a phone, with ‹ › | Settings, Manage | `rowArrows`: the chips' arrows, shown only where there is more; wide screens unchanged (owner, 7 December 2026) |
 | A hub's own page | Your hub (`#amina-home`) | Exactly as visitors see it (Share only); its left list: the hub, Recent, What's new, the person's lists, Manage |
 | All of a hub's collections | Manage › Collections | Every visibility, as YouTube Studio's Content; the hub's page shows only the public ones |
 | A collection's byline | The collection (`#amina-c/starting`) | "From <hub>", linked; never the person (owner, 7 December 2026) |
@@ -43,7 +44,7 @@ the same change, with his words and the date, and says so; a pattern is updated,
 | Any action that asks | The shared popup (`popup`) | Question, one short sentence of consequence, fields, Cancel and the verb |
 | Invite | Team's Invite a moderator | Email only; an address already in or invited is said so |
 | Resend and Revoke | Team's | Both ask first |
-| A destructive action in a row | Remove, Revoke (Manage › People, Team) | Red quiet text in the row (danger), and it asks first with a red confirm (owner, 7 December 2026) |
+| A destructive action in a row | Remove, Revoke (Manage › People, Team, Manage access, Manage › Access) | Red quiet text in the row (danger), and it asks first with a red confirm (owner, 7 December 2026) |
 | Re-authentication | "Confirm it's you" (the popup's fresh check) | Same rule for every sensitive action on a page |
 | Help and support | Help (`#visitor-help`), Contact support | Answers to read; support is the form |
 | Search | Discover's (the bar's field) | Dropdown with matched words, "See all results for …", Enter opens the results page, "Nothing in <place> matches …"; Help's follows it |
