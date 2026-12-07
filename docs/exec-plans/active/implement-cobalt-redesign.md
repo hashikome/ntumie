@@ -436,10 +436,15 @@ communities (opt-in), and private-collection allowances (monetization).
   "ntumie" is reserved for Ntumie's own account, no one person's: name "ntumie", the ntumie icon as
   its picture, admin@ntumie.link. It is the product's public voice, with a hub of official guides
   (@ntumie); admin work stays with people's own accounts, so the audit log names who did it.
-- Decision (owner, 7 December 2026): a hub's banner keeps "@handle by Name" (it says which person keeps
-  it, which builds trust), and its owner can turn that off in Settings › Hub ("Show your name on your
-  hub", on by default); off, it reads "@handle". Comments still show the username, the access list
-  still shows the name, and Manage still shows every owner.
+- Decision (owner, 7 December 2026, replacing ADR-0017's rejection and ADR-0001/0018's "one hub per
+  person, never transferred, no memberships"; the docs, ADRs and AGENTS.md invariants follow at the
+  docs pass): hubs work as YouTube's channels. A hub has one owner and any number of managers; both
+  keep its collections, settings and Manage; only the owner adds or removes managers, changes the
+  handle, transfers or deletes it. Managers are invited and accept. Ownership transfers to a manager
+  of at least 7 days, who accepts; the old owner stays on as a manager. A person can own several hubs
+  and manage any number. Managers comment as themselves, marked Manager. An owner transfers or
+  deletes their hubs before deleting their account. The hub is the public face: its banner reads
+  "@handle", with no owner's name (the "show your name" switch of the same day is withdrawn).
 - Decision (owner, 6 December 2026, later the same day): sign-in follows the company's sign-in pattern
   (Pigfarm, HashiNet): no site header, one card centred, the wordmark large and faint at the foot, the
   footer strip, at their scale (a 26rem card, 40px controls in H's control shape); email and
