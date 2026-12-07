@@ -473,8 +473,10 @@ communities (opt-in), and private-collection allowances (monetization).
   never on a message alone. No recovery codes, and no flow of Ntumie's own that auth can't carry.
   Confirming an address at sign-up is a code to type (no link); a password reset is a link (no code);
   invitations stay links. Support's Reset sign-in (Manage › Accounts, and Team for admins), only after
-  confirming by phone it's the person: the authenticator removed, or for every way in the passkeys and
-  authenticator removed and a password reset emailed; signed out everywhere, in the audit log. Support says
+  confirming by phone it's the person: the authenticator removed, or for every way in the passkeys,
+  authenticator and password removed and a link to set a new password emailed; signed out everywhere, in
+  the audit log; never your own, nor someone at or above your role; a hub's owner and managers never
+  reset anyone's sign-in (the platform's model, workspace plans/shared-identity). Support says
   "We usually reply within two working days." Deleting an account, the person's own or an admin's,
   waits 30 days (PRODUCT.md's 14 changes at the docs pass). The emails' wordmark dot is a lighter blue
   in mail apps' dark mode.
