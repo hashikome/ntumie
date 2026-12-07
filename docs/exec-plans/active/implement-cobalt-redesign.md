@@ -472,6 +472,13 @@ communities (opt-in), and private-collection allowances (monetization).
   "We usually reply within two working days." Deleting an account, the person's own or an admin's,
   waits 30 days (PRODUCT.md's 14 changes at the docs pass). The emails' wordmark dot is a lighter blue
   in mail apps' dark mode.
+- Decision (owner, 7 December 2026, from the walkthrough): a hub's page lists only its public collections,
+  the same for everyone; a held collection leaves it, and those who run its hub see why and can't share
+  it until it's released. Every row of tabs that scrolls sideways on a phone shows ‹ › where there is
+  more. Running a hub sends two emails: an invitation to manage, and an offer of ownership, each with
+  Accept. Your account › Deactivate or delete: Deactivate is reversible (signed out everywhere, what you
+  own hidden, nothing deleted); Delete waits 30 days and is cancellable, after the hubs you own are
+  transferred or deleted; both ask first and are confirmed from an email; Download your data on the way.
 - Decision (owner, 7 December 2026): Manage's list reads as YouTube Studio's: Overview, Comments,
   Analytics, Access; then Hub (Profile: the hub's picture, name, description, handle, was
   "Customization"; People) and Tools (Import, Export, Audit log). People takes Team's layout (invite at
