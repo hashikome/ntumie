@@ -55,6 +55,7 @@ Each document distinguishes implemented contracts from planned behavior.
 
 - [sharing.md](sharing.md): one contextual Share page for profiles, hubs, collections and the site.
 
+- [ui-patterns.md](ui-patterns.md): which screen is the reference for each reusable piece (side lists, person rows, invite, revoke, popups); kept as the owner settles them.
 - [web-product-experience.md](web-product-experience.md): journeys, copy
   direction, unavailable and dormant states.
 - [web-interface-system.md](web-interface-system.md): principles, layouts,

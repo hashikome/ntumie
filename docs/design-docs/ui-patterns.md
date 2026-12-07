@@ -1,0 +1,46 @@
+# UI patterns
+
+Status: current for the cobalt redesign (prototype `h-document`); the build follows it slice by slice.
+
+Which screen is the reference for each reusable piece of Ntumie's interface. A new screen that needs one
+of these copies the reference (its layout, wording, confirmation and re-authentication) instead of
+building its own. The owner's rules for every product are in the workspace's `brand/design-taste.md`;
+this page holds what is Ntumie's. Tokens and components are in `DESIGN.md` once the design is locked;
+the decisions behind each pattern are in the cobalt redesign plan's Decision Log.
+
+**How this page is kept.** The prototype, design-build and design-audit skills read it before they build
+or judge a Ntumie screen. When the owner settles a pattern in a review, the session records it here in
+the same change, with his words and the date, and says so; a pattern is updated, never repeated.
+
+## Frames and navigation
+
+| Piece | Reference | Notes |
+| --- | --- | --- |
+| Side list with sections | Manage (`#amina-manage`) | Pigfarm's sections: chevron items, one open, the current one bold, pages along a rule; a phone shows tabs |
+| Side list, plain | Settings (`#amina-settings`) | Icons and names, the current page tinted |
+| Bar with search in the middle | Discover (`#amina-discover`), Help | The product's one search field and dropdown |
+| Chips that scroll, with ‹ › | Discover, Help | `DISCOVER.chipRow`; never wrap |
+| A hub's own page | Your hub (`#amina-home`) | As visitors see it; Share only; Manage in its left list |
+| Switching hubs | The picture's menu | "Your hubs" with role and a check; Start a new hub |
+| Public pages | Landing, About, Help, Privacy, Terms | Wordmark signed out (icon signed in); the one-line footer at the window's foot |
+| Sign-in pages | Sign in (`#visitor-signin`) | One centred card, the faint wordmark at the foot, "Signing in as … Change", small print below a rule |
+
+## Lists, rows and cards
+
+| Piece | Reference | Notes |
+| --- | --- | --- |
+| A person row | Manage access (the collection's Share › Manage access) | Picture, name, @username and role line, the control at the end |
+| People who run or staff something | Manage › Team (`#david-manage/team`), Manage › People | Invite at the top right; People; Pending invitations; destructive actions quiet and red |
+| Cards of rows | Manage pages (`mg-card`, `mg-row`) | A card's h2, then rows with their actions at the end |
+| Dashboard | Manage › Overview | At a glance; Needs your attention (links to sections); latest items |
+
+## Actions
+
+| Piece | Reference | Notes |
+| --- | --- | --- |
+| Any action that asks | The shared popup (`popup`) | Question, one short sentence of consequence, fields, Cancel and the verb |
+| Invite | Team's Invite a moderator | Email only; an address already in or invited is said so |
+| Resend and Revoke | Team's | Both ask first; Revoke is a danger action |
+| Re-authentication | "Confirm it's you" (the popup's fresh check) | Same rule for every sensitive action on a page |
+| Help and support | Help (`#visitor-help`), Contact support | Answers to read; support is the form |
+| Confirming an email | Check your email (`#visitor-signup/code`) | One link; another device shows a code; Continue, never auto-submit; resend after a countdown |
