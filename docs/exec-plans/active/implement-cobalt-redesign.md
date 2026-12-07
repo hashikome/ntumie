@@ -488,7 +488,8 @@ communities (opt-in), and private-collection allowances (monetization).
   releases it whole (its page and public collections), and admins release a handle; Service holds the
   content (Reports, Hubs, Holds): a hub here is published content, not a customer as Pigfarm's
   businesses are (it would move out only if hubs became paying customers); Accounts and Team are items of
-  their own. Holding a whole hub is a manager's or an admin's; a moderator dismisses a hub's reports or
+  their own, grouped under Platform › (Accounts, Team), as HashiNet's; the Audit log stays the list's
+  last item, since everyone has one. Holding a whole hub is a manager's or an admin's; a moderator dismisses a hub's reports or
   passes them to a manager. Manage's list reads:
   Overview, Analytics, Hub ›, Tools › (Import, Export), Service ›, Team, and the Audit log last (it's a
   record, not a tool). Support says
