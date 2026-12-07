@@ -496,6 +496,11 @@ communities (opt-in), and private-collection allowances (monetization).
   "We usually reply within two working days." Deleting an account, the person's own or an admin's,
   waits 30 days (PRODUCT.md's 14 changes at the docs pass). The emails' wordmark dot is a lighter blue
   in mail apps' dark mode.
+- Decision (owner, 8 December 2026, before the lock): a hub starts and ends with its collections. Start
+  a hub is Start a collection's page adapted (the hub's name, then its first collection, made together);
+  only the owner deletes a hub, with its collections, confirming with its handle; it waits 30 days, out of
+  sight and restorable; a hub's last collection goes only with the hub. The byline drops "From". Share
+  works on every hub page and on About.
 - Decision (owner, 8 December 2026, notes #41-#44): a reader's toolbar is the keeper's: the mode menu
   (Compact, Detailed; a keeper adds Editing), then icons of one weight (Save as a bookmark, Report, Focus);
   a menu, never a toggle or a pair, so a third mode fits.
