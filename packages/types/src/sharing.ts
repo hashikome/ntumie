@@ -1,5 +1,5 @@
 /** Share resolution never creates a grant or changes resource visibility. */
-export type ShareKind = "site" | "profile" | "hub" | "collection";
+export type ShareKind = "site" | "hub" | "collection";
 export type ShareTarget = { kind: "site" } | { kind: Exclude<ShareKind, "site">; id: string };
 /** POST /api/v1/share; custom text travels in JSON, never in the copied URL. */
 export type ShareRequest = ShareTarget & {

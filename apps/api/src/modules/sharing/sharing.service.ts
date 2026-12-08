@@ -225,17 +225,15 @@ export class SharingService {
           throw new BadRequestException();
         const id = query.resourceId;
         const owned =
-          query.kind === "profile"
-            ? id.toLowerCase() === req.user.userId.toLowerCase()
-            : query.kind === "hub"
-              ? await this.prisma.hub.findFirst({
-                  where: { id, ownerUserId: req.user.userId },
-                  select: { id: true },
-                })
-              : await this.prisma.collection.findFirst({
-                  where: { id, hub: { ownerUserId: req.user.userId } },
-                  select: { id: true },
-                });
+          query.kind === "hub"
+            ? await this.prisma.hub.findFirst({
+                where: { id, ownerUserId: req.user.userId },
+                select: { id: true },
+              })
+            : await this.prisma.collection.findFirst({
+                where: { id, hub: { ownerUserId: req.user.userId } },
+                select: { id: true },
+              });
         if (!owned) throw appError("not_found");
       }
       const where: Prisma.ShareEntryWhereInput = {

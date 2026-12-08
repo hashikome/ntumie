@@ -81,9 +81,9 @@ export class ShareListQueryDto extends CursorQueryDto {
   @IsUUID()
   id?: string;
 
-  @ApiPropertyOptional({ enum: ["site", "profile", "hub", "collection"] })
+  @ApiPropertyOptional({ enum: ["site", "hub", "collection"] })
   @IsOptional()
-  @IsIn(["site", "profile", "hub", "collection"])
+  @IsIn(["site", "hub", "collection"])
   kind?: ShareKind;
 
   @ApiPropertyOptional({ format: "uuid" })
@@ -110,9 +110,9 @@ export class ShareAnalyticsQueryDto {
   @IsIn(["mine", "resource", "service"])
   scope?: "mine" | "resource" | "service";
 
-  @ApiPropertyOptional({ enum: ["site", "profile", "hub", "collection"] })
+  @ApiPropertyOptional({ enum: ["site", "hub", "collection"] })
   @IsOptional()
-  @IsIn(["site", "profile", "hub", "collection"])
+  @IsIn(["site", "hub", "collection"])
   kind?: ShareKind;
 
   @ApiPropertyOptional({ format: "uuid" })

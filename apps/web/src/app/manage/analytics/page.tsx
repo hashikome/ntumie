@@ -11,7 +11,6 @@ export const dynamic = "force-dynamic";
 const kinds: Record<ShareKind, string> = {
   collection: "Collections",
   hub: "Hubs",
-  profile: "Profiles",
   site: "Site",
 };
 const number = (value: number) => value.toLocaleString("en-GB");
