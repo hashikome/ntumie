@@ -522,6 +522,11 @@ communities (opt-in), and private-collection allowances (monetization).
   sign-in that isn't theirs); the team's refused attempts stay in the team's log, never an owner's;
   editors have one too. One wording for a hold: out of sight for everyone outside the hub, whose people
   still open it.
+- Decision (owner, 8 December 2026): the design is locked. The lock audit of h-document found no P0 and
+  four P1s (the dark red button's label, dark placeholders, faint field edges, the tag's remove target),
+  fixed and re-checked clean; its P2 drift (the type scale, off-token sizes, radii and spacing) is tidied
+  in each slice as its screens are built. The root `DESIGN.md` is rewritten from the locked tokens, with
+  the avatars and timestamps rules carried over; the build now goes in MLP slices.
 - Decision (owner, 7 December 2026): a role changes in place, never by a new invitation: Team's role menu
   for an admin, the same selection list as People's, between Moderator and Manager only, changed at once
   and logged (8 December); nobody is made an admin in Ntumie (not a supported operation). No button ends in "…". Start a collection's
