@@ -91,6 +91,12 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     pictures (slice 3), the subscriber count (slice 6).
     Waiting on Paul: dropping `users.show_saved_collections` and the old "profile" share records.
     A person without a hub now goes from `/hub` to Start a collection. Browser suite 113 of 115.
+  - [x] (2026-12-08) Migration `20261208190000_drop_person_profiles` (Paul's go): past "profile" shares
+    and `users.show_saved_collections` deleted; "profile" is no longer a share kind.
+  - [ ] Step 6, in three parts. (a) done: Landing and About as the prototype draws them (the hero a blue
+    card on the frame; About's "A note from me", signed, with the longer story; "One idea each", "How a
+    collection comes together", "Need a hand?" and "Who makes it" removed) and the one-line public
+    footer (the company, Privacy, Terms, Help, Send feedback). (b) Privacy and Terms; (c) Help.
 - [ ] Slice 2 Keeping a collection.
 - [ ] Slice 3 Hubs.
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace

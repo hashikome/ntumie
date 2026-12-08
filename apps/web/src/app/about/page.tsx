@@ -1,5 +1,6 @@
 import { webServerConfig } from "@ntumie/config/web-server";
 import type { Metadata } from "next";
+import { PublicFooter } from "../../components/public-footer";
 import { SharePopup } from "../../components/share-popup";
 import { kitchenGarden, kitchenGardenItems } from "../../lib/kitchen-garden";
 import { readSession } from "../../lib/session";
@@ -28,7 +29,7 @@ const loose = [
 
 export default async function Page() {
   return (
-    <div className="brand-page" data-reader>
+    <div className="brand-page pub" data-reader>
       <section className="brand-band" aria-labelledby="about-title">
         <div className="brand-hero brand-hero-about">
           <div className="brand-intro">
@@ -110,41 +111,66 @@ export default async function Page() {
         </div>
       </section>
 
-      <section className="brand-steps" aria-labelledby="steps-title">
-        <h2 id="steps-title">How a collection comes together</h2>
-        <ol>
-          <li>
-            <h3>Pick the idea</h3>
-            <p>One point you want someone to understand, like starting a kitchen garden.</p>
-          </li>
-          <li>
-            <h3>Add resources in order</h3>
-            <p>Group them into sections, with a line on why each one is there.</p>
-          </li>
-          <li>
-            <h3>Share one address</h3>
-            <p>Improve it whenever you learn more; everyone with the link sees the latest.</p>
-          </li>
-        </ol>
-      </section>
-
-      <section className="brand-more" aria-label="Help and the person behind Ntumie">
-        <div>
-          <h2>Need a hand?</h2>
+      {/* A short letter from Paul to the person reading (owner, 6 December 2026), the longer story
+          beside it. */}
+      <section className="pub-note" aria-labelledby="note-title">
+        <div className="pub-note-text">
+          <h2 id="note-title">A note from me</h2>
           <p>
-            Support covers accounts, signing in, importing your links and keeping collections
-            together.
+            You probably have links like mine: saved somewhere, sent to yourself in a chat, hard to
+            find when you need them.
           </p>
-          <a href="/support">Open Support</a>
+          <p>
+            Mine began as bookmarks when I started learning to code in 2022. They grew into a Google
+            Doc of 72 pages, then into links I sent myself on WhatsApp. I kept everything, and found
+            less and less of it.
+          </p>
+          <p>
+            Ntumie is what I built so you don't have to keep links that way. Put them around one
+            idea, say why each one is there, and share one address that gets better every time you
+            add to it. The name is what we already say: <i lang="sw">“ntumie link”</i>, send me the
+            link.
+          </p>
+          <p>It's still being built, and I'd like to hear how you use it.</p>
+          <div className="pub-story-sig">
+            <span className="pub-sign" role="img" aria-label="Paul John's signature" />
+            <p>
+              <a href="https://namestarlit.com" rel="noopener">
+                Paul John
+              </a>
+            </p>
+            <p className="pub-sig-place">
+              Dar es Salaam, Tanzania · <time dateTime="2026-12-06">6 December 2026</time>
+            </p>
+          </div>
         </div>
-        <div>
-          <h2>Who makes it</h2>
-          <p>Ntumie is built by Paul John.</p>
-          <a href="https://namestarlit.com" rel="noopener">
-            namestarlit.com
+        <aside className="pub-note-more" aria-labelledby="more-title">
+          <h3 id="more-title">The longer story</h3>
+          <a className="guide-card" href="https://namestarlit.com/w/ntumie/" rel="noopener">
+            <span className="guide-card-text">
+              <b>How Ntumie was made</b>
+              <span>
+                The bookmarks, the 72-page document, the first project and the name, on my site.
+              </span>
+            </span>
+            <em>namestarlit.com</em>
           </a>
-        </div>
+          <a
+            className="guide-card"
+            href="https://www.linkedin.com/posts/namestarlit_i-couldnt-deal-with-browser-bookmarks-so-activity-7152753351460282368-SW-Q"
+            rel="noopener"
+          >
+            <span className="guide-card-text">
+              <b>Where it began</b>
+              <span>
+                “I couldn't deal with browser bookmarks.” My post introducing the first version.
+              </span>
+            </span>
+            <em>LinkedIn</em>
+          </a>
+        </aside>
       </section>
+      <PublicFooter />
     </div>
   );
 }

@@ -679,7 +679,7 @@ describe("explore to resource: production browser journey", () => {
     }
   });
 
-  it("lays out home and About as cobalt brand pages with the labelled sample and no footer", async () => {
+  it("lays out home and About with the blue hero card, the labelled sample and the one-line footer", async () => {
     for (const js of [true, false]) {
       const { page, close } = await freshPage(js);
       try {
@@ -714,8 +714,12 @@ describe("explore to resource: production browser journey", () => {
               return { width: document.documentElement.scrollWidth, bandTop: band.top };
             });
             expect(bounds.width).toBeLessThanOrEqual(width);
-            // The boards have no footer: About lives in the header.
-            await browserExpect(page.getByRole("contentinfo")).toHaveCount(0);
+            // The public footer is one line: the company, then Privacy, Terms and Help.
+            const footer = page.getByRole("contentinfo");
+            await browserExpect(footer).toContainText("Shikome Technology Limited");
+            await browserExpect(
+              footer.getByRole("navigation", { name: "Legal and help" }).getByRole("link"),
+            ).toHaveText(["Privacy", "Terms", "Help", "Send feedback"]);
           }
         }
       } finally {
@@ -724,7 +728,7 @@ describe("explore to resource: production browser journey", () => {
     }
   }, 60000);
 
-  it("keeps the wordmark and header at every width without a footer and hides an unavailable Google provider", async () => {
+  it("keeps the wordmark and header at every width, the footer on public pages, and hides an unavailable Google provider", async () => {
     googleMethodsDisabled = true;
     try {
       for (const js of [true, false]) {
@@ -740,7 +744,10 @@ describe("explore to resource: production browser journey", () => {
                   "A guide is more than a pile of links.",
                 );
               }
-              await browserExpect(page.getByRole("contentinfo")).toHaveCount(0);
+              // The public pages have the one-line footer; sign-in has none.
+              await browserExpect(page.getByRole("contentinfo")).toHaveCount(
+                path === "/sign-in" ? 0 : 1,
+              );
               await browserExpect(page.locator("header .theme-picker")).toHaveCount(0);
               const wordmark = page.locator(".wordmark");
               expect(
@@ -778,7 +785,7 @@ describe("explore to resource: production browser journey", () => {
     }
   }, 60000);
 
-  it("connects About, starting a collection and help through the header and About page", async () => {
+  it("connects About through the header, signs its note and reaches Help from the footer", async () => {
     for (const js of [true, false]) {
       const { page, close } = await freshPage(js);
       try {
@@ -790,16 +797,21 @@ describe("explore to resource: production browser journey", () => {
           "aria-current",
           "page",
         );
-        const help = page.getByRole("region", { name: "Help and the person behind Ntumie" });
-        const support = help.getByRole("link", { name: "Open Support", exact: true });
-        const maker = help.getByRole("link", { name: "namestarlit.com", exact: true });
-        await browserExpect(support).toHaveAttribute("href", "/support");
-        await browserExpect(maker).toHaveAttribute("href", "https://namestarlit.com");
-        await support.click();
-        await browserExpect(page).toHaveURL(`${origin}/support`);
-        await main.getByRole("link", { name: "About", exact: true }).click();
-        await browserExpect(page).toHaveURL(`${origin}/about`);
-        await browserExpect(page.getByRole("contentinfo")).toHaveCount(0);
+        // A note from its maker, signed, with the longer story beside it.
+        const note = page.getByRole("region", { name: "A note from me" });
+        await browserExpect(note.getByRole("img", { name: "Paul John's signature" })).toBeVisible();
+        await browserExpect(
+          note.getByRole("link", { name: "Paul John", exact: true }),
+        ).toHaveAttribute("href", "https://namestarlit.com");
+        await browserExpect(
+          note.getByRole("link", { name: /^How Ntumie was made/ }),
+        ).toHaveAttribute("href", "https://namestarlit.com/w/ntumie/");
+        // Help is in the footer.
+        await page
+          .getByRole("contentinfo")
+          .getByRole("link", { name: "Help", exact: true })
+          .click();
+        await browserExpect(page).toHaveURL(`${origin}/help`);
       } finally {
         await close();
       }

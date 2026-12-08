@@ -1,6 +1,7 @@
 import type { Collection } from "@ntumie/types";
 import type { Metadata } from "next";
 import { FormNotice } from "../components/form-notice";
+import { PublicFooter } from "../components/public-footer";
 import { RouteArt } from "../components/route-art";
 import { ShareOpen } from "../components/share-open";
 import { queryValue } from "../lib/http";
@@ -31,7 +32,7 @@ export default async function Page({
   const guides = await serverRead<Collection[]>("/api/v1/discover/guides?limit=3");
   const featured = guides.ok ? guides.data.slice(0, 3) : [];
   return (
-    <div className="brand-page" data-reader>
+    <div className="brand-page pub" data-reader>
       <ShareOpen shareId={queryValue(query.via)} kind="site" />
       <section className="brand-band" aria-labelledby="landing-title">
         <div className="brand-hero">
@@ -122,21 +123,6 @@ export default async function Page({
         </figure>
       </section>
 
-      <section className="brand-ideas" aria-label="What makes a collection">
-        <div>
-          <h3>One idea each</h3>
-          <p>A collection makes a point; every link is there for a reason.</p>
-        </div>
-        <div>
-          <h3>In the order that makes sense</h3>
-          <p>Sections turn a pile of links into a path someone can follow.</p>
-        </div>
-        <div>
-          <h3>One address that keeps improving</h3>
-          <p>Share it once. Readers always see the latest version.</p>
-        </div>
-      </section>
-
       {featured.length > 0 && (
         <section className="brand-guides" aria-labelledby="guides-title">
           <div className="brand-section-head">
@@ -162,6 +148,7 @@ export default async function Page({
           </ul>
         </section>
       )}
+      <PublicFooter />
     </div>
   );
 }
