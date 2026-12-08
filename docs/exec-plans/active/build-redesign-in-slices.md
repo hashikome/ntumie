@@ -82,6 +82,9 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   and offers a rehearsal endpoint on request. Carry into the slice: Replace authenticator says the old
   app stops once you continue (Zitadel holds one authenticator); "Last used" is kept by Ntumie from
   `credentialId`; `flow-expired` goes back to the email step; pass the visitor's real IP.
+  Auth sends the sign-in emails (confirm, reset, the admin's invitation) in Ntumie's look and words,
+  from Ntumie's address; the service answers "sent", never a code (Paul, 8 December 2026). Hub and
+  moderator invitations stay Ntumie's.
 - [ ] Slice 5 Running the service.
 - [ ] Slice 6 Hearing back.
 - [ ] Slice 7 Finding and moving.
