@@ -1,0 +1,198 @@
+# Build the locked redesign in slices
+
+This ExecPlan is a living document, maintained under `PLANS.md`. It is the **slice plan** for building
+the locked redesign: it sets the order of the slices and each slice's acceptance. The ground rules are in
+`prototypes/README.md` ("From the approved prototype to the product"). The design decisions it builds
+are in [implement-cobalt-redesign.md](implement-cobalt-redesign.md)'s Decision Log, which stays their
+record; that plan's M6b and M7 are replaced by this one.
+
+## Purpose / Big Picture
+
+The redesign was locked on 8 December 2026: the prototype `prototypes/ntumie-redesign/h-document/`
+(git-ignored, served at `http://localhost:8700/h-document/`) and the root `DESIGN.md` written from it.
+After this plan, ntumie.link is that design end to end. Readers read in the new reader, people keep
+collections and run hubs with managers and editors, sign in through the shared Hashikome identity, and
+the team runs the service from Manage.
+
+It ships as seven slices. Each is one journey that a real person can rely on: schema, API, screens and
+live acceptance together, released through the normal path and accepted live before the next starts.
+
+**Clean sweep** (Paul, 8 December 2026: "less than 2 users in production … no keeping one-time backward
+compatibilities with old code; if there is a better way that aligns with our design, do it that way").
+Each slice deletes what it replaces in the same change. No shims, aliases, legacy fixtures, parallel
+paths or flags for the old model. Data safety still holds: production data is never dropped and an
+applied migration never rewritten without Paul's go at the time.
+
+## The slices
+
+| # | Slice | Needs | Deletes (each on its own line in the slice's plan) |
+|---|---|---|---|
+| 1 | **Reading**: the frame, the reader, discussion, Share, a hub's page as visitors see it, Landing, About, Help, Privacy, Terms, and the ntumie. account with @ntumie and its guides | nothing | the `/share` page; person profiles and `/people/[id]`; the legacy token aliases |
+| 2 | **Keeping a collection**: three read settings (Public, Anyone with the link, People added), Start a collection signed in, Save a link, editing in place, Manage access, Export | 1 | `/c/[id]/edit`, `/sections`, `/reorder`, `/history`, `/actions`; publish/unpublish; the private allowance |
+| 3 | **Hubs**: several hubs per person with owners, managers and editors; Start a hub; the hub switcher; Your home; the hub's Manage (Overview, Collections, Comments, Access, People, Profile with Hide and Delete hub, Audit log); transfer | 2 | `/hub`; the four-tile hub mark; the one-hub rule (AGENTS.md, ADR-0001, 0017, 0018, 0069, 0014 replaced explicitly) |
+| 4 | **Sign-in on Zitadel**: sign in and create an account (passkey first, password, authenticator), Settings › Sign-in and security, the ntumie. account's invitation, deactivate and delete in auth | auth's sign-in model (open, below) | better-auth, email-code sign-in, Google, recovery codes and their tables |
+| 5 | **Running the service**: the team (one Admin, Managers, Moderators), Reports, Hubs, Holds, Accounts, the service's Audit log | 3, 4 | operator and admin grants; the hold-reason list; the operator lifecycle actions |
+| 6 | **Hearing back**: subscriptions, notifications as events with per-kind switches, What's new, Analytics with views and clicks | 3, 5 | notifications derived from invitations; Clear all |
+| 7 | **Finding and moving**: Discover and search, Import with Undo, Export, Download your data | 2, 3 | the import row pages |
+
+Order is by journey, smallest real one first. Reading needs no model change, so it starts at once and
+puts the frame under every later slice. Slices 2 and 3 don't wait for identity. Slice 4 waits for an
+answer from hashikome/auth.
+
+**Open (asked 8 December 2026):** the model for Ntumie's sign-in through auth. Ntumie's API needs the
+steps around Zitadel's checks: is the email confirmed, is a second factor required, which step comes
+next. `docs/design-docs/identity-sso.md` recommends a small sign-in service in hashikome/auth, not
+built yet. Paul is settling it with the workspace session, which will reply here. Slice 4 is planned
+in detail once it is settled.
+
+## Progress
+
+- [x] (2026-12-08) Design locked; `DESIGN.md` written and pushed (`1f8c6ba`).
+- [x] (2026-12-08) Gap map between the built app and the prototype (Artifacts below); slice order
+  proposed.
+- [ ] Slice 1 Reading (steps below). Implemented locally / published / deployed / accepted live.
+- [ ] Slice 2 Keeping a collection.
+- [ ] Slice 3 Hubs.
+- [ ] Slice 4 Sign-in on Zitadel (waits on auth's sign-in model).
+- [ ] Slice 5 Running the service.
+- [ ] Slice 6 Hearing back.
+- [ ] Slice 7 Finding and moving.
+
+## Surprises & Discoveries
+
+- The gap is in the model more than the screens: one hub per person (`Hub.ownerUserId @unique`,
+  `apps/api/prisma/schema.prisma:72`), better-auth sign-in, operator/admin grants, and a published
+  flag plus a link-sharing switch where the design has three read settings.
+- The prototype gave public collections `ntumie.link/<handle>/<name>` links. Paul kept `/c/<id>`
+  (below), and the prototype was corrected.
+
+## Decision Log
+
+- Decision: every collection's link stays `ntumie.link/c/<id>`; a link-only collection's adds its key.
+  Rationale: renaming a hub or a collection never breaks a shared link (ADR-0053, AGENTS.md's
+  durable-links invariant).
+  Date/Author: 2026-12-08 / Paul.
+- Decision: the slice order above; reading first, identity when auth's model is settled.
+  Rationale: smallest real journey first; nothing is built on better-auth only to be thrown away.
+  Date/Author: 2026-12-08 / Claude (proposed; Paul to confirm on review of this plan).
+- Decision: Report on a collection, hub or comment arrives with slice 5, never as a fake door.
+  Rationale: a report that goes nowhere misleads someone reporting harm; fake doors stay for
+  interest-only features (Communities, paid plans).
+  Date/Author: 2026-12-08 / Claude (proposed).
+
+## Outcomes & Retrospective
+
+None yet.
+
+## Context And Orientation
+
+- Web: Next.js App Router in `apps/web/src/app` (about 48 routes), components in
+  `apps/web/src/components`, tokens in `apps/web/src/app/globals.css` (`@theme`).
+- API: NestJS in `apps/api/src/modules` (avatars, collections, comments, exports, health, hubs, imports,
+  interest, operations, recovery, resources, search, sharing, users) and `apps/api/src/auth`
+  (better-auth). Schema `apps/api/prisma/schema.prisma`.
+- Design: root `DESIGN.md` (locked tokens, components); patterns in `docs/design-docs/ui-patterns.md`;
+  the prototype's files named per screen below; its journeys in
+  `prototypes/ntumie-redesign/checks/`.
+- First admin today: `BOOTSTRAP_ADMIN_EMAIL` prepares a service invitation on startup
+  (`apps/api/src/modules/operations/administration.service.ts:26-29`, `AdminBootstrap`). Slice 5
+  replaces it.
+
+## Plan Of Work
+
+### Slice 1: Reading
+
+Someone who is sent a collection reads it in the new reader, joins its discussion, shares it, opens the
+hub it belongs to, and finds answers in Help. Every page sits in the new frame. On deploy, the ntumie.
+account, its @ntumie hub and the five official guides exist.
+
+Steps, each ending with `bun run verify` and a commit on `slice-1`:
+
+1. **Tokens and the frame.** Replace `@theme` in `globals.css` with `DESIGN.md`'s canonical block. Add
+   frame, sheet, on-danger, band, on-band-muted, the badge size, xs/card/band radii. Remove
+   `--text-row`, `--radius-tag`, danger/success-soft, `--gutter`, `--row-inset` and
+   `on-primary-muted`, and change every use. Build the frame: the tinted page with the white sheet
+   (reversed in dark), the bar (wordmark, Help beside it on help pages, Save a link, the avatar menu),
+   one popup (`<dialog>`, a bottom sheet on phones), one toast, the field look and the focus ring
+   (`app-navigation.tsx`, `session-nav.tsx`, `account-menu.tsx`, `primary-links.tsx`,
+   `primitives.tsx`, `toast.tsx`, `layout.tsx`). Every route takes the frame now; their insides change
+   in their own slices.
+2. **The reader** (prototype `app.js`: reader, `readerIcons`): the toolbar with the mode menu (Compact,
+   Detailed), Save (the existing saved-collections API), Focus and Find (the tag filter); sections that
+   read straight through; the open item with its note and "Added by"; the side list with chevrons
+   (`collection-reader.tsx`, `reader-menu.tsx`, `reader-tree.tsx`, `resource-sections.tsx`,
+   `item-details.tsx`, `item-disclosure.tsx`, `focus-mode.tsx`, `section-spy.tsx`,
+   `resource-navigation.tsx`, `app/c/[id]/page.tsx`).
+3. **Discussion** (`comments.tsx` and its parts; `apps/api/src/modules/comments`): newest first,
+   sections and links as anchors, mark the answer, pin (a migration adds the pin), hide.
+4. **Share** as the one popup: the apps first (WhatsApp, X, LinkedIn, Email in the ink's colour), then
+   the link and the blue Copy; the phone's share sheet on phones (`share-screen.tsx`,
+   `share-action.tsx`, `share-link.tsx`). Delete `app/share/page.tsx` and its components.
+5. **A hub's page as visitors see it** (prototype `home.js`): its public collections and Share
+   (`public-hub.tsx`, `app/[handle]/page.tsx`, `app/h/[id]/page.tsx`). Subscribe stays the existing fake
+   door until slice 6. Delete person profiles: `person-profile.tsx`, `app/people/[id]`, the profile
+   branches of `[handle]`, `users/people.controller` and its tests.
+6. **Landing, About, Help, Privacy and Terms** (prototype `public.js`, `legal.js`). Help: topics, one
+   page per question in three columns (side list with chevrons, the answer, On this page), "Was this
+   helpful?", Next, and Contact support as a form. Its content lives in one typed module in the web app.
+   `/help/<topic>` replaces `/support`, which is deleted. Privacy and Terms are drafts with "to confirm"
+   marks until Paul's review.
+7. **The ntumie. account on deploy.** One idempotent startup step in the API creates the account
+   (name "ntumie.", username "ntumie", email admin@ntumie.link), its hub @ntumie and the five official
+   guides (getting-started, sharing, running-a-hub, account-and-sign-in, whats-new; content from the
+   prototype's `structure.js` `GUIDES`, linking to `ntumie.link/help/<topic>`). Reserve "ntumie" as a
+   username and handle. Nobody can report @ntumie or its guides. The invitation to set up its sign-in
+   is sent by slice 4; until then the account has no way in of its own.
+8. **Audit and finish.** For each screen, design-build against the prototype, then design-audit at
+   1440 and 390, light and dark; fix P0/P1 before the next screen, and tidy the lock's P2 drift on the
+   screens touched. Then run finish-work on `slice-1`, fast-forward `main`, and push with Paul's go.
+   Paul accepts it live.
+
+Slices 2-7 get the same level of detail when their predecessor is accepted, from the gap map below
+and the prototype.
+
+## Concrete Steps
+
+    git switch -c slice-1
+    bun install && bun run infra:up
+    cd apps/api && bunx prisma migrate dev --create-only --name <name>   # review the SQL
+    cd ../.. && bun run verify                                         # after every step; exit 0
+    bun run api:test:e2e && bun run test:browser
+
+## Validation And Acceptance (slice 1)
+
+- A signed-out visitor opens a public collection at `/c/<id>`: switches Compact and Detailed, filters
+  by a tag, opens Focus, reads the discussion and opens the hub; on a phone, Share opens the phone's
+  sheet; on a desktop, the popup with the apps first and Copy.
+- A signed-in reader saves the collection, comments, and the owner pins and marks an answer.
+- `/help` lists the topics; each question has its page with the side list, the answer and On this page;
+  Contact support sends.
+- A fresh database started twice has exactly one ntumie. account, one @ntumie hub and five guides.
+- No route, component, API or token listed under Deletes remains (`rg` finds none).
+- design-audit finds no P0 or P1 on any slice-1 screen at 1440 and 390, light and dark; contrast and
+  sizes as `DESIGN.md`.
+
+## Idempotence And Recovery
+
+Each step is a commit on `slice-1`; a half-done slice resumes from its last green commit. The startup
+step in 7 is idempotent by its unique username and handle. Migrations are create-only and reviewed. If
+a slice ever needs a fresh baseline that drops the deployed database, that is Paul's own step at the
+time: back up, reset, deploy, then bootstrap.
+
+## Artifacts And Notes
+
+Gap map (8 December 2026), summarised. **RESTYLE**: Landing, About. **RESHAPE**: the reader, discussion,
+Start a collection, sign-in, Save a link, editing, Manage access, Export, the hub page, Your home,
+Discover, hub search, Help, Settings, the hub's Collections/Analytics/Access/Audit log, Holds,
+Accounts, Team, Import, Share. **NEW**: Privacy, Terms, the hub switcher and Start a hub, Download your
+data, hub Overview/Comments/People, Reports, service Hubs, notifications as events, subscriptions, the
+ntumie. account. ADRs to replace explicitly in their slices: 0001, 0017, 0018, 0069, 0014 (slice 3);
+0004, 0035, 0039, 0040, 0044, 0046, 0065, 0033 (slice 4); 0013, 0009, 0023 (slice 5); 0028, 0025
+(slice 2); 0068 dropped.
+
+## Interfaces And Dependencies
+
+- The web talks only to Ntumie's API; clients never import Prisma or `apps/api` internals.
+- Durable links use IDs: `/c/<id>`, `/h/<id>`; `/<handle>` is a readable alias for a hub's page.
+- hashikome/auth (Zitadel) for slice 4 through the model being settled; nothing else outside the
+  repository.

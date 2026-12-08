@@ -12,6 +12,7 @@ Substantial work is recorded in versioned ExecPlans (format: `PLANS.md`).
 
 Active plans:
 
+- [build-redesign-in-slices.md](active/build-redesign-in-slices.md) — the slice plan: the locked redesign built in seven slices.
 - [implement-cobalt-redesign.md](active/implement-cobalt-redesign.md) — the cobalt redesign.
 - [evaluate-curation-and-paid-services.md](active/evaluate-curation-and-paid-services.md) — document curation and paid services.
 

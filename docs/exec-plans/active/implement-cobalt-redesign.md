@@ -526,7 +526,9 @@ communities (opt-in), and private-collection allowances (monetization).
   four P1s (the dark red button's label, dark placeholders, faint field edges, the tag's remove target),
   fixed and re-checked clean; its P2 drift (the type scale, off-token sizes, radii and spacing) is tidied
   in each slice as its screens are built. The root `DESIGN.md` is rewritten from the locked tokens, with
-  the avatars and timestamps rules carried over; the build now goes in MLP slices.
+  the timestamps rule carried over and the avatars rule rewritten for people (Gravatar, else a drawn
+  portrait) and hubs (their picture, else a generated square); the build now goes in MLP slices, ordered
+  by [build-redesign-in-slices.md](build-redesign-in-slices.md), which replaces this plan's M6b and M7.
 - Decision (owner, 7 December 2026): a role changes in place, never by a new invitation: Team's role menu
   for an admin, the same selection list as People's, between Moderator and Manager only, changed at once
   and logged (8 December); nobody is made an admin in Ntumie (not a supported operation). No button ends in "…". Start a collection's
