@@ -1,10 +1,12 @@
+import { webServerConfig } from "@ntumie/config/web-server";
 import type { Collection, CollectionOutline } from "@ntumie/types";
 import { Avatar } from "../../../../components/avatar";
 import { Icon } from "../../../../components/icon";
 import { ReaderSideList } from "../../../../components/reader-side-list";
-import { ShareAction } from "../../../../components/share-action";
+import { SharePopup } from "../../../../components/share-popup";
 import { collectionPath, permalink, queryValue } from "../../../../lib/http";
 import { readShared } from "../../../../lib/server-api";
+import { readSession } from "../../../../lib/session";
 import { isUuid } from "../../../../lib/validation";
 
 // A collection's part of the bar (prototype bar and docActions): its title, which opens the side
@@ -21,15 +23,18 @@ export default async function CollectionBar({
   if (!isUuid(id)) return null;
   const token = queryValue((await searchParams).s, 512);
   const path = collectionPath(id);
-  const [result, outlineResult] = await Promise.all([
+  const [result, outlineResult, session] = await Promise.all([
     readShared<Collection>(path, token),
     readShared<CollectionOutline>(`${path}/outline`, token),
+    readSession(),
   ]);
   if (!result.ok) return null;
   const collection = result.data;
   const people = collection.contributors?.people ?? [];
   const names = people.map((person) => person.username).join(", ");
   const shareable = collection.published || collection.capabilities?.canManage || Boolean(token);
+  // A collection read through its link shares that link; a private one only its address.
+  const linkOnly = !collection.published && collection.linkSharingEnabled;
   return (
     <div className="bar-page">
       {outlineResult.ok && (
@@ -110,11 +115,20 @@ export default async function CollectionBar({
         )}
       </div>
       {shareable && (
-        <ShareAction
-          target={{ kind: "collection", id, ...(!collection.published && token ? { token } : {}) }}
-          returnTo={permalink(id, token)}
-          className="btn quiet share-btn"
-          icon
+        <SharePopup
+          title={collection.title}
+          url={`${webServerConfig().publicOrigin}${permalink(id, linkOnly ? token : undefined)}`}
+          text={`${collection.title}, a collection on ntumie.`}
+          target={session ? { kind: "collection", id } : undefined}
+          token={linkOnly ? token : undefined}
+          apps={collection.published || Boolean(linkOnly && token)}
+          note={
+            collection.published
+              ? undefined
+              : linkOnly && token
+                ? "Anyone with this link can read it."
+                : "Only people with access can open this link."
+          }
         />
       )}
     </div>

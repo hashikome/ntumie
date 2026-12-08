@@ -1,6 +1,8 @@
+import { webServerConfig } from "@ntumie/config/web-server";
 import type { Metadata } from "next";
-import { ShareAction } from "../../components/share-action";
+import { SharePopup } from "../../components/share-popup";
 import { kitchenGarden, kitchenGardenItems } from "../../lib/kitchen-garden";
+import { readSession } from "../../lib/session";
 
 export const metadata: Metadata = {
   title: "About Ntumie",
@@ -24,7 +26,7 @@ const loose = [
   kitchenGardenItems[2],
 ];
 
-export default function Page() {
+export default async function Page() {
   return (
     <div className="brand-page" data-reader>
       <section className="brand-band" aria-labelledby="about-title">
@@ -40,9 +42,11 @@ export default function Page() {
               <a className="button band-solid" href="/start">
                 Start a collection
               </a>
-              <ShareAction
-                target={{ kind: "site" }}
-                returnTo="/about"
+              <SharePopup
+                title="Ntumie"
+                url={webServerConfig().publicOrigin}
+                text="Ntumie: put the links worth passing on around one idea, and share one address."
+                target={(await readSession()) ? { kind: "site" } : undefined}
                 label="Share Ntumie"
                 className="button band-ghost"
               />

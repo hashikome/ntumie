@@ -74,6 +74,12 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     the reading, `?attach=`, the one-line prompt, and the owner's box-less empty state. Not yet: quotes
     (the prototype's "Quote" from selected text) and Report (slice 5). Browser suite 113 of 115 (the two
     theme tests).
+  - [x] (2026-12-08) Step 4: Share as one popup (`share-popup.tsx`) on collections, hubs, profiles and
+    About: the apps (WhatsApp, X, LinkedIn, Email, their own marks in the ink's colour, real share links),
+    then the link with the blue Copy; on a phone, the phone's share sheet. Signed in, Copy still hands
+    out the tracked `via` link. Removed: `/share` and `share-screen.tsx`, `share-action.tsx`,
+    `share-link.tsx`, `sharePath`. The owner's access controls moved to `/c/<id>/access`, from a Manage
+    access icon in the owner's toolbar (slice 2 reshapes them into the prototype's Manage access).
 - [ ] Slice 2 Keeping a collection.
 - [ ] Slice 3 Hubs.
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace

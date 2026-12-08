@@ -169,6 +169,7 @@ export async function CollectionReader({
             id={id}
             view={view}
             canEdit={owner}
+            canManage={Boolean(collection.capabilities?.canManage)}
             saved={outline.saved}
             signedIn={Boolean(signedIn)}
           />

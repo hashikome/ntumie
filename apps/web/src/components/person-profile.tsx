@@ -12,8 +12,8 @@ import { FormNotice } from "./form-notice";
 import { HubMark } from "./hub-mark";
 import { Updated } from "./local-time";
 import { NativeForm } from "./native-form";
-import { ShareAction } from "./share-action";
 import { ShareOpen } from "./share-open";
+import { SharePopup } from "./share-popup";
 import { StartCollectionPrompt } from "./start-collection-prompt";
 
 export async function PersonProfile({
@@ -35,7 +35,6 @@ export async function PersonProfile({
   const apiPath: ApiPath = userId
     ? `/api/v1/people/${userId}`
     : `/api/v1/people/by-username/${encodeURIComponent(username ?? "")}`;
-  const returnTo = `${profilePath}${cursor ? `?${new URLSearchParams({ cursor })}` : ""}`;
   const [result, session] = await Promise.all([
     readShared<PersonProfileData>(withCursor(apiPath, cursor)),
     readSession(),
@@ -78,9 +77,11 @@ export async function PersonProfile({
               Settings
             </a>
           )}
-          <ShareAction
-            target={{ kind: "profile", id: person.userId }}
-            returnTo={returnTo}
+          <SharePopup
+            title={person.name || person.username}
+            url={`${webServerConfig().publicOrigin}/${person.username}`}
+            text={`${person.name || person.username} on Ntumie`}
+            target={session ? { kind: "profile", id: person.userId } : undefined}
             className="button band-ghost"
           />
         </div>

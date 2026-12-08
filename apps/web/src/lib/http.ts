@@ -309,21 +309,12 @@ export function safeReturn(value: unknown): string {
     const section = parsed.searchParams.get("section");
     return section && isUuid(section) ? `${parsed.pathname}?section=${section}` : parsed.pathname;
   }
-  if (parsed.pathname === "/share") {
-    const params = parsed.searchParams;
-    if (["kind", "id", "s", "returnTo"].some((key) => params.getAll(key).length > 1)) return "/";
-    const kind = params.get("kind");
-    const id = params.get("id");
-    if (!kind || !["site", "profile", "hub", "collection"].includes(kind)) return "/";
-    if (kind === "site" ? id !== null : !id || !isUuid(id)) return "/";
-    const query = new URLSearchParams({ kind });
-    if (id) query.set("id", id);
-    const token = params.get("s");
-    if (kind === "collection" && token && /^[A-Za-z0-9_-]{1,512}$/.test(token))
-      query.set("s", token);
-    const back = params.get("returnTo");
-    if (back) query.set("returnTo", safeDocumentReturn(back));
-    return `/share?${query}`;
+  if (/^\/c\/[a-f0-9-]{36}\/access$/.test(parsed.pathname)) {
+    // A link made after a sign-in comes back here to be shown once.
+    const token = parsed.searchParams.get("s");
+    return token && /^[A-Za-z0-9_-]{1,512}$/.test(token)
+      ? `${parsed.pathname}?s=${token}`
+      : parsed.pathname;
   }
   if (isDraftPath(parsed.pathname)) return parsed.pathname;
   if (parsed.pathname === "/settings") {

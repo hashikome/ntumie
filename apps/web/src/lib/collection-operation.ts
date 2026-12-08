@@ -12,7 +12,6 @@ import type { CollectionOperationState } from "../components/collection-operatio
 import { formPost } from "./form-server";
 import { type ApiPath, safeDocumentReturn, safeReturn } from "./http";
 import { keepPendingAction } from "./pending-action";
-import { sharePath } from "./sharing";
 import { isUuid } from "./validation";
 
 export async function collectionOperation(
@@ -90,10 +89,7 @@ export async function collectionOperation(
         ? "/manage/collections"
         : action === "publish" || action === "unpublish"
           ? `/c/${id}`
-          : sharePath(
-              { kind: "collection", id },
-              safeDocumentReturn(data.get("returnTo") ?? `/c/${id}`),
-            ),
+          : `/c/${id}/access`,
     );
     const labels: Record<string, string> = {
       publish: "publish this collection",
@@ -140,10 +136,7 @@ export async function collectionOperation(
       token: result.data.token,
     };
   if (action === "delete" || action === "transfer") redirect("/manage/collections?notice=done");
-  if (!["publish", "unpublish"].includes(action))
-    redirect(
-      `${sharePath({ kind: "collection", id }, safeDocumentReturn(data.get("returnTo") ?? `/c/${id}`))}&notice=done`,
-    );
+  if (!["publish", "unpublish"].includes(action)) redirect(`/c/${id}/access?notice=done`);
   redirect(
     `/c/${id}/actions?${new URLSearchParams({
       action,

@@ -10,12 +10,15 @@ export function ReaderToolbar({
   id,
   view,
   canEdit,
+  canManage,
   saved,
   signedIn,
 }: {
   id: string;
   view: ReaderView;
   canEdit: boolean;
+  /** The owner: Manage access at the toolbar's left end (prototype tb-actions). */
+  canManage: boolean;
   saved: boolean;
   signedIn: boolean;
 }) {
@@ -54,6 +57,18 @@ export function ReaderToolbar({
   const savedLabel = saved ? "Saved" : "Save";
   return (
     <div className="toolbar reader-strip">
+      {canManage && (
+        <span className="tb-actions">
+          <a
+            className="btn quiet icon"
+            href={`/c/${id}/access`}
+            aria-label="Manage access"
+            title="Manage access"
+          >
+            <Icon name="people" />
+          </a>
+        </span>
+      )}
       <div className="end">
         <button
           className="btn quiet sm mode-btn"

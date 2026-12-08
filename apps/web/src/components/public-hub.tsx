@@ -1,11 +1,13 @@
+import { webServerConfig } from "@ntumie/config/web-server";
 import type { HubContributor, HubPage } from "@ntumie/types";
 import { serverRead } from "../lib/server-api";
+import { readSession } from "../lib/session";
 import { Avatar } from "./avatar";
 import { FakeDoor } from "./fake-door";
 import { FormNotice } from "./form-notice";
 import { HubMark } from "./hub-mark";
 import { PaginatedList } from "./paginated-list";
-import { ShareAction } from "./share-action";
+import { SharePopup } from "./share-popup";
 
 export async function PublicHub({
   data,
@@ -48,11 +50,12 @@ export async function PublicHub({
             <FakeDoor feature="communities" returnTo={here} className="button band-ghost">
               Join a community
             </FakeDoor>
-            <ShareAction
-              target={{ kind: "hub", id: hub.id }}
-              returnTo={here}
+            <SharePopup
+              title={hub.name}
+              url={`${webServerConfig().publicOrigin}/@${hub.handle}`}
+              text={`${hub.name}, a hub on Ntumie`}
+              target={(await readSession()) ? { kind: "hub", id: hub.id } : undefined}
               className="button band-ghost share-compact"
-              icon
             />
           </>
         }

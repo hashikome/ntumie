@@ -1,5 +1,4 @@
 import type { ManagedCollectionAction } from "@ntumie/types";
-import { sharePath } from "./sharing";
 
 /** Destination for an API-authorized action. Each destination rechecks access. */
 export function collectionActionPath(
@@ -18,7 +17,8 @@ export function collectionActionPath(
     case "add_link":
       return `/capture?collection=${id}`;
     case "share":
-      return sharePath({ kind: "collection", id }, returnTo);
+      // Share is the collection's own popup, in its bar.
+      return base;
     case "hold":
     case "release":
       return `/manage/collections/${id}`;

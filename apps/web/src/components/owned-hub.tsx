@@ -10,7 +10,7 @@ import { Updated } from "./local-time";
 import { NativeForm } from "./native-form";
 import { PaginatedList } from "./paginated-list";
 import { ComingSoon, HubBand, withTab } from "./public-hub";
-import { ShareAction } from "./share-action";
+import { SharePopup } from "./share-popup";
 import { StartCollectionPrompt } from "./start-collection-prompt";
 
 type Tab = "collections" | "shared" | "saved" | "subscriptions" | "communities";
@@ -68,9 +68,11 @@ export async function OwnedHub({
             <a className="button band-ghost" href="/settings?section=hub">
               Hub settings
             </a>
-            <ShareAction
+            <SharePopup
+              title={profile.hubName ?? "Your hub"}
+              url={`${webServerConfig().publicOrigin}/@${profile.handle}`}
+              text={`${profile.hubName ?? "My hub"}, a hub on Ntumie`}
               target={{ kind: "hub", id: hubId }}
-              returnTo={here}
               className="button band-ghost"
             />
           </>

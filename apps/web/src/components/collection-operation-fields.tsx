@@ -1,9 +1,9 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useActionState } from "react";
+import { useActionState, useId } from "react";
 import { AppForm } from "./app-form";
-import { ShareLink } from "./share-link";
+import { SharePopup } from "./share-popup";
 export type CollectionOperationState = { error?: string; link?: string; token?: string };
 export function CollectionOperationFields({
   id,
@@ -26,6 +26,7 @@ export function CollectionOperationFields({
   ) => Promise<CollectionOperationState>;
 }) {
   const [state, submit, pending] = useActionState(submitAction, {} as CollectionOperationState);
+  const linkId = useId();
   return (
     <>
       <AppForm action={submit} className="action-form" aria-busy={pending}>
@@ -50,11 +51,25 @@ export function CollectionOperationFields({
       {state.link && (
         <>
           <p>Anyone with this link can read the collection. Save it now; it is shown only once.</p>
-          <ShareLink
+          <label className="sr-only" htmlFor={linkId}>
+            The collection's link
+          </label>
+          <input
+            id={linkId}
+            className="link-once"
+            value={state.link}
+            readOnly
+            onFocus={(event) => event.target.select()}
+          />
+          <SharePopup
             key={state.link}
+            title="This collection"
             url={state.link}
+            text="A collection on ntumie."
             target={{ kind: "collection", id }}
             token={state.token}
+            note="Anyone with this link can read it."
+            className="btn"
           />
         </>
       )}

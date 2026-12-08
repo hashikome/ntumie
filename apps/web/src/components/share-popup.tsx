@@ -1,0 +1,171 @@
+"use client";
+import type { CreatedShareEntry, ShareRequest, ShareTarget } from "@ntumie/types";
+import { type MouseEvent, useId, useRef, useState } from "react";
+import { submitForm } from "../lib/http";
+import { BrandMark } from "./brand-mark";
+import { Icon } from "./icon";
+import { Toast } from "./toast";
+
+const phone = () => matchMedia("(max-width: 47.99rem)").matches;
+
+// Share as one popup (prototype appsAndLink, shareTo): the apps first, each its own mark in the ink's
+// colour, then the link with the blue Copy, the main action. On a phone, the phone's own share sheet
+// opens instead. Signed in, Copy hands out a tracked link (`via`), so opens are counted. A popover and
+// plain links: it opens and the apps work without a script; Copy needs one (the link can be selected).
+export function SharePopup({
+  title,
+  url,
+  text,
+  target,
+  token,
+  apps: withApps = true,
+  note,
+  className = "btn quiet share-btn",
+  label = "Share",
+}: {
+  /** What is shared, named in the popup's heading. */
+  title: string;
+  /** The page's full address. */
+  url: string;
+  /** The words the apps start with. */
+  text: string;
+  /** Signed in: copying records a share entry and copies its tracked link. */
+  target?: ShareTarget;
+  /** A link-only collection's key, for the share entry. */
+  token?: string;
+  /** The apps (left out for a collection only people with access can open). */
+  apps?: boolean;
+  /** A line under the link (who can open it). */
+  note?: string;
+  className?: string;
+  label?: string;
+}) {
+  const id = useId().replace(/:/g, "");
+  const popover = `share-${id}`;
+  const operationId = useRef<string | null>(null);
+  const [link, setLink] = useState(url);
+  const [copied, setCopied] = useState(false);
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [copies, setCopies] = useState(0);
+  const open = (event: MouseEvent<HTMLButtonElement>) => {
+    if (!phone() || typeof navigator.share !== "function") return;
+    // The phone's own share sheet in place of the popup.
+    event.preventDefault();
+    navigator.share({ title, text, url }).catch(() => {});
+  };
+  const copy = async () => {
+    setBusy(true);
+    try {
+      let shared = link;
+      if (target && link === url) {
+        operationId.current ??= crypto.randomUUID();
+        const body = new URLSearchParams({
+          ...target,
+          operationId: operationId.current,
+        } satisfies ShareRequest);
+        if (token) body.set("token", token);
+        const result = await submitForm<CreatedShareEntry>("/forms/share-create", body);
+        if (result.ok) {
+          shared = result.data.resource.url;
+          setLink(shared);
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(shared);
+        setCopied(true);
+        setCopies((n) => n + 1);
+      } catch {
+        setStatus("Select the link and copy it.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+  const apps = [
+    {
+      name: "WhatsApp",
+      href: `https://wa.me/?${new URLSearchParams({ text: `${text} ${url}` })}`,
+      mark: <BrandMark name="whatsapp" />,
+    },
+    {
+      name: "X",
+      href: `https://x.com/intent/post?${new URLSearchParams({ text, url })}`,
+      mark: <BrandMark name="x" />,
+    },
+    {
+      name: "LinkedIn",
+      href: `https://www.linkedin.com/sharing/share-offsite/?${new URLSearchParams({ url })}`,
+      mark: <BrandMark name="linkedin" />,
+    },
+    {
+      name: "Email",
+      href: `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(`${text}\n${url}`)}`,
+      mark: <Icon name="email" />,
+    },
+  ];
+  return (
+    <>
+      <button className={className} type="button" popoverTarget={popover} onClick={open}>
+        <Icon name="share" />
+        <span className="share-label">{label}</span>
+      </button>
+      <div
+        id={popover}
+        className="share-pop card"
+        popover="auto"
+        role="dialog"
+        aria-labelledby={`${popover}-h`}
+      >
+        <div className="share-head">
+          <h2 id={`${popover}-h`}>Share “{title}”</h2>
+          <button
+            className="btn quiet icon"
+            type="button"
+            popoverTarget={popover}
+            popoverTargetAction="hide"
+            aria-label="Close"
+          >
+            <Icon name="x" />
+          </button>
+        </div>
+        {withApps && (
+          <div className="app-row">
+            {apps.map((app) => (
+              <a
+                key={app.name}
+                className="app-btn"
+                href={app.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Share on ${app.name}`}
+              >
+                <span className="app-ico">{app.mark}</span>
+                <span>{app.name}</span>
+              </a>
+            ))}
+          </div>
+        )}
+        <div className="link-box">
+          <label className="sr-only" htmlFor={`${popover}-url`}>
+            Link to “{title}”
+          </label>
+          <input
+            id={`${popover}-url`}
+            value={link}
+            readOnly
+            onFocus={(event) => event.target.select()}
+          />
+          <button className="btn primary" type="button" onClick={copy} disabled={busy}>
+            {copied ? "Copied" : "Copy"}
+          </button>
+        </div>
+        {note && <p className="share-note">{note}</p>}
+        <p className="sr-only" role="status">
+          {status}
+        </p>
+      </div>
+      {copies > 0 && <Toast key={copies} message="Link copied" />}
+    </>
+  );
+}

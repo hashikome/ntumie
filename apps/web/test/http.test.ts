@@ -205,36 +205,17 @@ it("keeps only recognized Settings sections in sign-in return paths", async () =
   expect(safeReturn("/manage/analytics?scope=service")).toBe("/manage/analytics");
 });
 
-it("preserves validated sharing tasks through sign-in without external returns", async () => {
+it("returns to the owner's access page through sign-in, with a new link's key only", async () => {
   const { safeReturn } = await import("../src/lib/http");
   const id = "019f0000-0000-7000-8000-000000000001";
-  for (const kind of ["site", "profile", "hub", "collection"]) {
-    const query = new URLSearchParams({ kind });
-    if (kind !== "site") query.set("id", id);
-    if (kind === "collection") query.set("s", "secret_123");
-    query.set("returnTo", `/c/${id}?item=${id}`);
-    const path = `/share?${query}`;
-    expect(safeReturn(path)).toBe(path);
-    expect(safeReturn(safeReturn(path))).toBe(path);
-    expect(safeReturn(`${path}&next=https://evil.test`)).toBe(path);
-  }
-  for (const path of [
-    "/share",
-    "/share?kind=wrong",
-    "/share?kind=collection",
-    "/share?kind=hub&id=invalid",
-    `/share?kind=site&id=${id}`,
-    `/share?kind=collection&id=${id}&id=${id}`,
-    "/share?kind=site&kind=hub",
-  ])
-    expect(safeReturn(path)).toBe("/");
-  const query = new URLSearchParams({
-    kind: "collection",
-    id,
-    s: "bad&token",
-    returnTo: "//evil.test",
-  });
-  expect(safeReturn(`/share?${query}`)).toBe(`/share?kind=collection&id=${id}&returnTo=%2F`);
+  const access = `/c/${id}/access`;
+  expect(safeReturn(access)).toBe(access);
+  expect(safeReturn(`${access}?s=secret_123&next=https://evil.test`)).toBe(
+    `${access}?s=secret_123`,
+  );
+  expect(safeReturn(`${access}?s=bad%26token`)).toBe(access);
+  // The share page is gone; its old addresses return home.
+  expect(safeReturn(`/share?kind=collection&id=${id}`)).toBe("/");
 });
 
 it("separates public backend callbacks from web destinations and private transport", () => {

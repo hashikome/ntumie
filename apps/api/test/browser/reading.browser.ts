@@ -5,7 +5,13 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import { type Browser, expect as browserExpect, chromium, type Page } from "@playwright/test";
+import {
+  type Browser,
+  expect as browserExpect,
+  chromium,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import request from "supertest";
 import { googleConnectionCookie, stageGoogleConnection } from "../../src/auth/google-connection";
 import { requestBudgetKey } from "../../src/common/middleware/request-budget";
@@ -2006,6 +2012,13 @@ async function browserSignIn(page: Page, email: string, returnTo = "/manage") {
     // Existing accounts may continue to MFA or account recovery before the destination.
     await browserExpect(page).not.toHaveURL(/\/sign-in\/code(?:\?|$)/);
   }
+}
+// Share is one popup: its button, then the apps, the link and the blue Copy.
+async function openShare(page: Page, within: Locator, name: string | RegExp = /^Share/) {
+  await within.getByRole("button", { name }).first().click();
+  const popup = page.locator(".share-pop:popover-open");
+  await browserExpect(popup).toBeVisible();
+  return popup;
 }
 async function operatorFixture(name: string) {
   const email = `${name}-${crypto.randomUUID()}@example.com`;
@@ -5909,16 +5922,10 @@ it("uses action dialogs and owner collection operations with native fallback", a
         await browserExpect(
           dialog.getByRole("link", { name: "History", exact: true }),
         ).toHaveAttribute("href", `/c/${id}/history`);
-        const shareHref = await dialog
-          .getByRole("link", { name: "Share", exact: true })
-          .getAttribute("href");
-        const shareUrl = new URL(shareHref ?? "", origin);
-        expect(shareUrl.pathname).toBe("/share");
-        expect(Object.fromEntries(shareUrl.searchParams)).toEqual({
-          kind: "collection",
-          id,
-          returnTo: `/manage/collections?q=${id}`,
-        });
+        // Share opens the collection, whose bar holds the Share popup.
+        await browserExpect(
+          dialog.getByRole("link", { name: "Share", exact: true }),
+        ).toHaveAttribute("href", `/c/${id}`);
         const publish = dialog.getByRole("link", { name: "Publish", exact: true });
         const destination = await publish.getAttribute("href");
         // Keep the current document in place: disappearance must come from
@@ -5936,63 +5943,35 @@ it("uses action dialogs and owner collection operations with native fallback", a
       await browserExpect(page.getByText("The action is complete.", { exact: true })).toBeVisible();
       expect((await prisma.collection.findUniqueOrThrow({ where: { id } })).published).toBe(true);
       await ready(page, `/c/${id}`);
-      await page.locator(".bar-page").getByRole("link", { name: "Share", exact: true }).click();
-      await browserExpect(page.getByLabel("Collection link", { exact: true })).toHaveValue(
-        `${origin}/c/${id}`,
-      );
-      const copyLink = page.getByRole("button", { name: "Copy link", exact: true });
-      await browserExpect(copyLink).toBeVisible();
-      await browserExpect(
-        page.getByRole("link", { name: "Back to collection", exact: true }),
-      ).toHaveAttribute("href", `/c/${id}`);
+      const popup = await openShare(page, page.locator(".bar-page"));
+      await browserExpect(popup.getByRole("textbox")).toHaveValue(`${origin}/c/${id}`);
+      await browserExpect(popup.getByRole("link", { name: "Share on WhatsApp" })).toBeVisible();
+      const copyLink = popup.getByRole("button", { name: "Copy", exact: true });
       if (js) {
         await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
         await copyLink.click();
+        await browserExpect(page.locator(".toast")).toContainText("Link copied");
         await browserExpect(
-          page.getByRole("status").filter({ hasText: "Link copied." }),
+          popup.getByRole("button", { name: "Copied", exact: true }),
         ).toBeVisible();
         const copied = new URL(await page.evaluate(() => navigator.clipboard.readText()));
         expect(copied.origin + copied.pathname).toBe(`${origin}/c/${id}`);
         expect(copied.searchParams.get("via")).toBeTruthy();
-        for (const width of [1280, 390]) {
-          await page.setViewportSize({ width, height: 900 });
-          const copy = page.getByRole("button", { name: "Copy link", exact: true });
-          await browserExpect(copy).toBeVisible();
-          await browserExpect(page.getByRole("link", { name: "Cancel", exact: true })).toHaveCount(
-            0,
-          );
-          expect(
-            await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-          ).toBe(true);
-          await page.screenshot({ path: `/tmp/collection-share-buttons-${width}.png` });
-        }
-        await page.setViewportSize({ width: 1280, height: 900 });
-      } else {
-        await browserExpect(copyLink).toBeDisabled();
-        await browserExpect(
-          page.getByText("Select the link above and copy it.", { exact: true }),
-        ).toBeVisible();
+        await page.keyboard.press("Escape");
+        await browserExpect(popup).toHaveCount(0);
       }
-      await page.getByRole("link", { name: "Back to collection", exact: true }).click();
-      await browserExpect(page).toHaveURL(`${origin}/c/${id}`);
+      for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true,
+        );
+        await page.screenshot({ path: `/tmp/collection-share-${js}-${width}.png` });
+      }
+      await page.setViewportSize({ width: 1280, height: 900 });
       await ready(page, `/manage/collections?q=${id}`);
       await chooseAction(page, "share", page.locator(".ops-table tbody tr"));
-      await browserExpect(page.locator("h1")).toHaveText("Share collection");
-      await page.screenshot({ path: `/tmp/collection-share-${js}.png` });
-      await page.reload();
-      await page.getByRole("link", { name: "Back to collections", exact: true }).click();
-      await browserExpect(page).toHaveURL(`${origin}/manage/collections?q=${id}`);
-      const direct = await freshPage(js);
-      try {
-        await ready(direct.page, `/share?kind=collection&id=${id}`);
-        await browserExpect(
-          direct.page.getByRole("link", { name: "Back to collection", exact: true }),
-        ).toHaveAttribute("href", `/c/${id}`);
-        await direct.page.getByRole("link", { name: "Back to collection", exact: true }).click();
-        await browserExpect(direct.page).toHaveURL(`${origin}/c/${id}`);
-      } finally {
-        await direct.close();
-      }
+      await browserExpect(page).toHaveURL(`${origin}/c/${id}`);
+      await ready(page, `/manage/collections?q=${id}`);
       if (js) {
         const trigger = page.getByRole("button", { name: "Actions for Collection action fixture" });
         await trigger.click();
@@ -6021,9 +6000,10 @@ it("uses action dialogs and owner collection operations with native fallback", a
       }
       await chooseAction(page, "unpublish", page.locator(".ops-table tbody tr"));
       await page.getByRole("button", { name: "Unpublish collection", exact: true }).click();
-      await ready(page, `/share?kind=collection&id=${id}`);
+      // The owner's access page makes the link.
+      await ready(page, `/c/${id}/access`);
       await page.getByRole("button", { name: "Create share link", exact: true }).click();
-      const link = page.getByLabel("Collection link", { exact: true }).last();
+      const link = page.getByLabel("The collection's link", { exact: true });
       await browserExpect(link).toHaveValue(new RegExp(`/c/${id}\\?s=`));
       expect(
         (await prisma.collection.findUniqueOrThrow({ where: { id } })).linkSharingEnabled,
@@ -6040,7 +6020,7 @@ it("uses action dialogs and owner collection operations with native fallback", a
   }
 }, 60000);
 
-it("shares profiles, hubs, collections and the site through one contextual page", async () => {
+it("shares profiles, hubs, collections and the site through one popup", async () => {
   const signed = await signInHubOwner(app.getHttpServer(), {
     email: `sharing-${crypto.randomUUID()}@example.com`,
     name: "Sharing fixture",
@@ -6080,57 +6060,45 @@ it("shares profiles, hubs, collections and the site through one contextual page"
         {
           from: `/${actor.username}`,
           kind: "profile",
-          path: `/people/${actor.id}`,
-          label: "Profile link",
-          heading: "Share profile",
-          back: "Back to profile",
+          url: `${origin}/${actor.username}`,
+          within: page.locator("main"),
           trigger: "Share",
         },
         {
           from: `/@${ownedHub.handle}?view=public`,
           kind: "hub",
-          path: `/h/${ownedHub.id}`,
-          label: "Hub link",
-          heading: "Share hub",
-          back: "Back to hub",
+          url: `${origin}/@${ownedHub.handle}`,
+          within: page.locator("main"),
           trigger: "Share",
         },
         {
           from: `/c/${publicId}`,
           kind: "collection",
-          path: `/c/${publicId}`,
-          label: "Collection link",
-          heading: "Share collection",
-          back: "Back to collection",
+          url: `${origin}/c/${publicId}`,
+          within: page.locator(".bar-page"),
           trigger: "Share",
         },
         {
           from: "/about",
           kind: "site",
-          path: "/",
-          label: "Site link",
-          heading: "Share Ntumie",
-          back: "Back to About Ntumie",
+          url: origin,
+          within: page.locator("main"),
           trigger: "Share Ntumie",
         },
       ];
       if (js) await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
       for (const item of cases) {
         await ready(page, item.from);
-        await page.getByRole("link", { name: item.trigger, exact: true }).click();
-        await browserExpect(page.locator("h1")).toHaveText(item.heading);
-        expect(new URL(page.url()).pathname).toBe("/share");
-        await browserExpect(page.getByLabel(item.label, { exact: true })).toHaveValue(
-          `${origin}${item.path}`,
-        );
-        const copy = page.getByRole("button", { name: "Copy link", exact: true });
-        await browserExpect(copy).toBeVisible();
+        // One popup on every page that shares: the apps, then the link with Copy; the page stays.
+        const popup = await openShare(page, item.within, item.trigger);
+        expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(item.from);
+        await browserExpect(popup.getByRole("textbox")).toHaveValue(item.url);
+        await browserExpect(popup.locator(".app-btn")).toHaveCount(4);
+        const copy = popup.getByRole("button", { name: "Copy", exact: true });
         if (js) {
           await copy.click();
-          expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-            `${origin}${item.path}`,
-          );
-        } else await browserExpect(copy).toBeDisabled();
+          expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(item.url);
+        }
         for (const width of [390, 1280]) {
           await page.setViewportSize({ width, height: 900 });
           expect(
@@ -6138,37 +6106,23 @@ it("shares profiles, hubs, collections and the site through one contextual page"
           ).toBe(true);
           await page.screenshot({ path: `/tmp/share-${item.kind}-${js}-${width}.png` });
         }
-        await page.getByRole("link", { name: item.back, exact: true }).click();
-        await browserExpect(page).toHaveURL(`${origin}${item.from}`);
+        await popup.getByRole("button", { name: "Close", exact: true }).click();
+        await browserExpect(popup).toHaveCount(0);
       }
-      await ready(page, `/share?kind=collection&id=${restrictedId}`);
-      await browserExpect(page.getByLabel("Collection link", { exact: true })).toHaveCount(0);
-      await browserExpect(page.locator("main")).not.toContainText("Restricted share fixture");
-      await ready(
-        page,
-        `/share?${new URLSearchParams({ kind: "collection", id: restrictedId, s: access })}`,
-      );
-      await browserExpect(page.getByLabel("Collection link", { exact: true })).toHaveValue(
+      // A link-only collection read through its link shares that link.
+      await ready(page, `/c/${restrictedId}?s=${encodeURIComponent(access)}`);
+      const linkOnly = await openShare(page, page.locator(".bar-page"));
+      await browserExpect(linkOnly.getByRole("textbox")).toHaveValue(
         `${origin}/c/${restrictedId}?s=${encodeURIComponent(access)}`,
       );
-      await ready(
-        page,
-        `/share?${new URLSearchParams({ kind: "collection", id: publicId, s: access, returnTo: "https://outside.invalid/", url: "https://outside.invalid/", name: "Untrusted title" })}`,
-      );
-      await browserExpect(page.getByLabel("Collection link", { exact: true })).toHaveValue(
-        `${origin}/c/${publicId}`,
-      );
-      await browserExpect(
-        page.getByRole("link", { name: "Back to home", exact: true }),
-      ).toHaveAttribute("href", "/");
-      await browserExpect(page.locator("main")).not.toContainText("Untrusted title");
-      await ready(page, `/people/${actor.id}`);
-      await browserExpect(page.locator("h1")).toHaveText("Sharing fixture");
-      const unavailable = await page.goto(`${origin}/share?kind=unsupported`);
-      expect(unavailable?.status()).toBe(404);
-      await browserExpect(page.getByRole("button", { name: "Copy link", exact: true })).toHaveCount(
-        0,
-      );
+      await browserExpect(linkOnly).toContainText("Anyone with this link can read it.");
+      // Without its link, it isn't there to share.
+      await ready(page, `/c/${restrictedId}`);
+      await browserExpect(page.locator(".share-btn")).toHaveCount(0);
+      await browserExpect(page.locator("main")).not.toContainText("Restricted share fixture");
+      // The share page is gone.
+      const gone = await page.goto(`${origin}/share?kind=collection&id=${publicId}`);
+      expect(gone?.status()).toBe(404);
     } finally {
       await close();
     }
@@ -6199,23 +6153,22 @@ it("records authenticated copy links and successful opens across all share targe
       await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
     }
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-    for (const [kind, id, label] of [
-      ["profile", actor.id, "Profile link"],
-      ["hub", actor.hub?.id, "Hub link"],
-      ["collection", collection.id, "Collection link"],
-      ["site", null, "Site link"],
-    ]) {
-      const query = new URLSearchParams({ kind: kind as string });
-      if (id) query.set("id", id);
+    for (const [kind, id, from, within, trigger] of [
+      ["profile", actor.id, `/${actor.username}`, "main", "Share"],
+      ["hub", actor.hub?.id, `/@${actor.hub?.handle}?view=public`, "main", "Share"],
+      ["collection", collection.id, `/c/${collection.id}`, ".bar-page", "Share"],
+      ["site", null, "/about", "main", "Share Ntumie"],
+    ] as const) {
       const before = await prisma.shareEntry.count({ where: { createdByUserId: actor.id } });
-      await ready(page, `/share?${query}`);
+      await ready(page, from);
+      // Opening Share records nothing; the first Copy makes the tracked link.
+      const popup = await openShare(page, page.locator(within), trigger);
       expect(await prisma.shareEntry.count({ where: { createdByUserId: actor.id } })).toBe(before);
-      await page.getByRole("button", { name: "Copy link", exact: true }).click();
-      await browserExpect(
-        page.getByRole("status").filter({ hasText: "Link copied." }),
-      ).toBeVisible();
+      const copy = popup.getByRole("button", { name: /^Cop/ });
+      await copy.click();
+      await browserExpect(page.locator(".toast")).toContainText("Link copied");
       const link = await page.evaluate(() => navigator.clipboard.readText());
-      await browserExpect(page.getByLabel(label as string, { exact: true })).toHaveValue(link);
+      await browserExpect(popup.getByRole("textbox")).toHaveValue(link);
       const shareId = new URL(link).searchParams.get("via");
       expect(shareId).toBeTruthy();
       const stored = await prisma.shareEntry.findUniqueOrThrow({
@@ -6226,7 +6179,7 @@ it("records authenticated copy links and successful opens across all share targe
       expect(stored.message).toBe(`Share ${kind}`);
       expect(stored.resourceId).toBe(id);
       expect(stored.openCount).toBe(0);
-      await page.getByRole("button", { name: "Copy link", exact: true }).click();
+      await copy.click();
       expect(await prisma.shareEntry.count({ where: { createdByUserId: actor.id } })).toBe(
         before + 1,
       );
@@ -6356,12 +6309,11 @@ it("shows sharing analytics to operators and admins and refreshes after copying 
     );
     const sharing = await page.context().newPage();
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-    await ready(sharing, "/share?kind=site");
-    await sharing.getByRole("button", { name: "Copy link", exact: true }).click();
-    await browserExpect(
-      sharing.getByRole("status").filter({ hasText: "Link copied." }),
-    ).toBeVisible();
-    const link = await sharing.getByLabel("Site link", { exact: true }).inputValue();
+    await ready(sharing, "/about");
+    const popup = await openShare(sharing, sharing.locator("main"), "Share Ntumie");
+    await popup.getByRole("button", { name: "Copy", exact: true }).click();
+    await browserExpect(sharing.locator(".toast")).toContainText("Link copied");
+    const link = await popup.getByRole("textbox").inputValue();
     const shareId = new URL(link).searchParams.get("via") as string;
     expect(shareId).toBeTruthy();
     expect((await prisma.shareEntry.findUniqueOrThrow({ where: { id: shareId } })).message).toBe(
@@ -6564,7 +6516,7 @@ it("preserves private sharing destinations and resumes access, link and transfer
         .send({ published: false, title: "Resume sharing" })
         .expect(201)
     ).body.data.id as string;
-    const path = `/share?${new URLSearchParams({ kind: "collection", id, returnTo: `/c/${id}` })}`;
+    const path = `/c/${id}/access`;
     const { page, close } = await freshPage(js);
     const verify = async () => {
       await page.getByLabel("Email", { exact: true }).fill(email);
@@ -6591,9 +6543,9 @@ it("preserves private sharing destinations and resumes access, link and transfer
       expect(destination).toBe(path);
       await signIn.click();
       await verify();
-      await browserExpect(page.locator("h1")).toHaveText("Share collection");
+      await browserExpect(page.locator("h1")).toHaveText("Manage access");
       await browserExpect(
-        page.getByRole("link", { name: "Back to collection", exact: true }),
+        page.getByRole("link", { name: "Resume sharing", exact: true }),
       ).toHaveAttribute("href", `/c/${id}`);
 
       await page.getByLabel("Email", { exact: true }).fill(receiverEmail);
@@ -6604,7 +6556,7 @@ it("preserves private sharing destinations and resumes access, link and transfer
         "grant access to this collection",
       );
       await verify();
-      await browserExpect(page.locator("h1")).toHaveText("Share collection");
+      await browserExpect(page.locator("h1")).toHaveText("Manage access");
       expect(
         await prisma.collectionShare.findFirst({
           where: { collectionId: id, userId: receiver.body.user.id },
@@ -6617,17 +6569,20 @@ it("preserves private sharing destinations and resumes access, link and transfer
         await page.getByRole("button", { name: label, exact: true }).click();
         await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
         await verify();
-        await browserExpect(page.locator("h1")).toHaveText("Share collection");
-        const link = new URL(
-          await page.getByLabel("Collection link", { exact: true }).inputValue(),
-        );
+        await browserExpect(page.locator("h1")).toHaveText("Manage access");
         if (label === "Turn off link access") {
-          expect(link.searchParams.get("s")).toBeNull();
+          // No link is shown once link access is off.
+          await browserExpect(
+            page.getByLabel("The collection's link", { exact: true }),
+          ).toHaveCount(0);
           await request(app.getHttpServer())
             .get(`/api/v1/collections/${id}`)
             .set("x-share-token", previousToken ?? "")
             .expect(404);
         } else {
+          const link = new URL(
+            await page.getByLabel("The collection's link", { exact: true }).inputValue(),
+          );
           const token = link.searchParams.get("s");
           expect(token).toBeTruthy();
           expect(token).not.toBe(previousToken);
@@ -6904,10 +6859,10 @@ it("tracks copies and opens of newly created and repeatedly rotated collection l
   const recipient = await freshPage();
   try {
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-    const path = `/share?kind=collection&id=${id}&returnTo=${encodeURIComponent(`/c/${id}`)}`;
+    const path = `/c/${id}/access`;
     await browserSignIn(page, email, path);
     let previousToken: string | null = null;
-    let previousUrl = "";
+    let previousIssued = "";
     for (let i = 0; i < 3; i++) {
       if (i === 1) await ready(page, path);
       await page
@@ -6916,17 +6871,20 @@ it("tracks copies and opens of newly created and repeatedly rotated collection l
           exact: true,
         })
         .click();
-      const field = page.getByLabel("Collection link", { exact: true }).last();
+      const field = page.getByLabel("The collection's link", { exact: true }).last();
       await browserExpect(field).toHaveValue(/\?s=/);
-      await browserExpect(field).not.toHaveValue(previousUrl);
+      // The field keeps the issued link (Copy tracks it in the popup), so wait for a new one.
+      await browserExpect(field).not.toHaveValue(previousIssued);
       const issued = new URL(await field.inputValue());
       expect(issued.searchParams.get("s")).toBeTruthy();
       expect(issued.searchParams.get("s")).not.toBe(previousToken);
       expect(issued.searchParams.has("via")).toBe(false);
-      const copy = page.getByRole("button", { name: "Copy link", exact: true }).last();
+      // Sharing the new link: the popup's Copy hands out its tracked form.
+      const popup = await openShare(page, page.locator("main"));
+      const copy = popup.getByRole("button", { name: /^Cop/ });
       await copy.click();
-      await browserExpect(field).toHaveValue(/via=/);
-      const tracked = await field.inputValue();
+      await browserExpect(popup.getByRole("textbox")).toHaveValue(/via=/);
+      const tracked = await popup.getByRole("textbox").inputValue();
       await browserExpect
         .poll(() => page.evaluate(() => navigator.clipboard.readText()))
         .toBe(tracked);
@@ -6948,7 +6906,8 @@ it("tracks copies and opens of newly created and repeatedly rotated collection l
         )
         .toBe(1);
       previousToken = issued.searchParams.get("s");
-      previousUrl = tracked;
+      previousIssued = issued.href;
+      await page.keyboard.press("Escape");
     }
   } finally {
     await close();
@@ -9533,6 +9492,8 @@ it("loads Settings sections on demand and preserves unvisited fields and failed 
     expect(await page.evaluate(() => performance.timeOrigin)).toBe(before);
     // Direct Hub entry saves safely without ever mounting the Profile fields.
     await ready(page, "/settings?section=hub");
+    // Autosave listens once the page is live; typing before that is not a save.
+    await page.waitForFunction(() => performance.getEntriesByName("app:document-ready").length > 0);
     await browserExpect(page.locator("#username")).toHaveCount(0);
     await page.getByLabel("Hub name", { exact: true }).fill("Direct hub entry");
     await browserExpect
