@@ -20,10 +20,12 @@ import { SearchModule } from "./modules/search/search.module";
 import { SharingModule } from "./modules/sharing/sharing.module";
 import { SupportModule } from "./modules/support/support.module";
 import { UsersModule } from "./modules/users/users.module";
+import { OfficialAccountStartup } from "./operations/official-account";
 
 @Module({
   providers: [
     RequestBudgetMaintenance,
+    OfficialAccountStartup,
     { provide: APP_INTERCEPTOR, useClass: AuthorityInterceptor },
   ],
   imports: [

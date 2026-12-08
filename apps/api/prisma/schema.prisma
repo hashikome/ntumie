@@ -24,7 +24,6 @@ model User {
   // Last explicit published/private choice for a new collection; null means
   // the published default (ADR-0067 plan, remembered visibility).
   newCollectionPublished Boolean?  @map("new_collection_published")
-  // Public profile opt-in: show the published collections this person saved.
   email                  String    @unique @db.VarChar(255)
   twoFactorEnabled       Boolean   @default(false) @map("two_factor_enabled")
   emailVerified          Boolean   @default(false) @map("email_verified")

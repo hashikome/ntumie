@@ -1,8 +1,9 @@
 // Addresses carry private things: a share link's token (`?s=`), an invitation's
 // one-time token (`#token=`), what someone searched (`?q=`), a link's title
 // (`/capture?title=`). Analytics keeps an address's path and only parameters
-// that say which view it was, never what someone typed or holds.
-const kept = new Set(["tab", "tag"]);
+// that say which view it was, never what someone typed or holds. Help's "Was this helpful?"
+// answers in the address (`?helpful=yes|no`), so it is kept too.
+const kept = new Set(["tab", "tag", "helpful"]);
 
 export function analyticsAddress(value: string): string {
   const absolute = /^https?:\/\//.test(value);

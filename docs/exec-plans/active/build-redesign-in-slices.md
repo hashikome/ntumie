@@ -100,13 +100,22 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     prototype's drafts (`lib/legal-docs.tsx`), each with its "to confirm" marks for Paul and a lawyer.
     (c) done: Help (`/help`, `/help/<topic>`, `/help/<question>`, `/help/search`, `/help/contact`) from
     the prototype's legal.js, its 27 answers in `lib/help-topics.tsx`; "Help" and Search Help in the bar
-    (`@bar/help`); "Was this helpful?" a GET form PostHog records from the address. Contact support sends
+    (`@bar/help`); "Was this helpful?" a GET form whose answer PostHog records from the address
+    (`helpful` is kept by the analytics filter; without script nothing is recorded). Contact support sends
     through the email outbox (`POST /api/v1/support`, budget 3 a minute) with the person as Reply-To;
     signed in, the account's address. `/support` and `/support/imports` deleted, every link moved to
     Help. Deploy note: production `EMAIL_SUPPORT_URL` becomes `https://ntumie.link/help/contact`.
     Not built: the search dropdown of answers as you type, and the `/` key (the field is a plain search).
     The answers describe the final product (a generated portrait with Shuffle, hub roles), as the
     boards do; the account center (auth, account.ntumie.link) will change the sign-in answers.
+  - [x] (2026-12-08) Step 7: the API's startup creates the ntumie. account, @ntumie and the five
+    guides in one transaction when the account's fixed ID is missing (`operations/official-account.ts`,
+    content in `official-guides.ts`), one replica at a time (an advisory lock); present, nothing is
+    touched; a username, email or handle someone else holds, or a reserved "ntumie" handle (reservations
+    outlive a deleted hub), is a logged skip (`official_account.ensured` with `conflict`), never a takeover. Fixed
+    IDs mark the official rows, for slice 5's "nobody can report it". "ntumie" is a reserved handle
+    and username. Links point at the web origin's `/help/<topic>`, their metadata written ready. Test
+    databases skip it (`NODE_ENV=test`); its e2e test runs it directly.
 - [ ] Slice 2 Keeping a collection.
 - [ ] Slice 3 Hubs.
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace
@@ -116,6 +125,14 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   and offers a rehearsal endpoint on request. Carry into the slice: Replace authenticator says the old
   app stops once you continue (Zitadel holds one authenticator); "Last used" is kept by Ntumie from
   `credentialId`; `flow-expired` goes back to the email step; pass the visitor's real IP.
+  Account center (Paul, 8 December, relayed by auth): sign-in changes, Confirm it's you and Leave live at
+  account.ntumie.link, which ships with Ntumie's Settings slice; the account center keeps the official
+  first and last name and the email, Ntumie keeps how the person is seen (display name, username,
+  photo, bio): Create your account's name is the display name, kept in Ntumie and never sent to the
+  service, and Settings › Account calls it "Display name";
+  Settings drops Deactivate, Restore and Cancel deletion and their endpoints; leaving first asks to
+  transfer or delete owned hubs, then opens Leave Ntumie; the account center links back to
+  `/settings/account`.
   Auth sends the sign-in emails (confirm, reset, the admin's invitation) in Ntumie's look and words,
   from Ntumie's address; the service answers "sent", never a code (Paul, 8 December 2026). Hub and
   moderator invitations stay Ntumie's.

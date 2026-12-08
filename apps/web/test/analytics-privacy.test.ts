@@ -16,6 +16,7 @@ test("an address keeps its path and view, never what someone typed or holds", ()
     "https://ntumie.link/discover?tag=soil&tab=hubs",
   );
   expect(analyticsAddress("/capture?title=My+link")).toBe("/capture");
+  expect(analyticsAddress("/help/reset?helpful=no&q=x")).toBe("/help/reset?helpful=no");
   expect(analyticsAddress("$pageview")).toBe("$pageview");
 });
 

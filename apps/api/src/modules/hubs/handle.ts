@@ -24,6 +24,8 @@ export const RESERVED_HANDLES = new Set([
   "invitations",
   "auth",
   "admin",
+  // Ntumie's own account and hub (the official guides).
+  "ntumie",
 ]);
 
 export function isReservedHandle(handle: string): boolean {
