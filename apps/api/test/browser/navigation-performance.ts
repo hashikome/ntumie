@@ -258,13 +258,13 @@ export async function benchmarkNavigation(input: {
         );
 
         await open("/capture");
-        await page.getByLabel("Account menu", { exact: true }).click();
+        await page.getByRole("button", { name: /^Your account/ }).click();
         await start();
         before = await page.evaluate(() => performance.timeOrigin);
         await click(
           page
             .getByRole("navigation", { name: "Account navigation" })
-            .getByRole("link", { name: "Settings", exact: true }),
+            .getByRole("link", { name: "Your account", exact: true }),
         );
         await result(
           "capture-to-settings",

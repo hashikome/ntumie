@@ -100,7 +100,7 @@ export async function diagnoseContext(context: BrowserContext, temporary: string
           .screenshot({
             path: join(destination, `page-${pageIndex++}.png`),
             timeout: 3000,
-            mask: [page.locator("input, textarea, code, .account-menu-identity")],
+            mask: [page.locator("input, textarea, code, .acct-me")],
           })
           .catch(() => undefined);
       }

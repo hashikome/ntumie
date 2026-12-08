@@ -1,18 +1,19 @@
 "use client";
 import { usePathname } from "next/navigation";
 import { isUuid } from "../lib/validation";
-import { PlusIcon } from "./icons";
+import { Icon } from "./icon";
 
-// The header's Save a link: on a collection, that collection is preselected.
+// The bar's +: Save a link. On a collection, that collection is preselected.
 export function SaveLinkButton() {
   const id = /^\/c\/([^/]+)/.exec(usePathname() ?? "")?.[1];
   return (
     <a
-      className="button primary nav-button nav-save"
+      className="btn primary icon new-btn"
       href={isUuid(id) ? `/capture?${new URLSearchParams({ collection: id })}` : "/capture"}
+      aria-label="Save a link"
+      title="Save a link"
     >
-      <PlusIcon />
-      <span className="nav-save-label">Save a link</span>
+      <Icon name="plus" />
     </a>
   );
 }

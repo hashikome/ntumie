@@ -486,7 +486,7 @@ describe("explore to resource: production browser journey", () => {
               await page.screenshot({ path: `/tmp/landing-${theme}-${width}.png`, fullPage: true });
           }
           const logo = await page.locator(".wordmark").boundingBox();
-          const nav = await page.locator(".primary-nav").boundingBox();
+          const nav = await page.locator(".bar-end").boundingBox();
           expect(logo && nav && nav.x > logo.x + logo.width + 100).toBeTruthy();
           if (js)
             await page.screenshot({ path: `/tmp/landing-${theme}-desktop.png`, fullPage: true });
@@ -503,6 +503,8 @@ describe("explore to resource: production browser journey", () => {
             document.documentElement.style.fontSize = "";
           });
         }
+        // On a narrow phone the signed-out bar keeps only About and Sign in.
+        await page.setViewportSize({ width: 1280, height: 900 });
         await page
           .getByRole("navigation", { name: "Main navigation" })
           .getByRole("link", { name: "Discover", exact: true })
@@ -644,7 +646,7 @@ describe("explore to resource: production browser journey", () => {
                 ? page.getByLabel("Menu: Discover, About, collections in this hub")
                 : page
                     .getByRole("navigation", { name: "Main navigation" })
-                    .getByRole("link", { name: "About", exact: true });
+                    .getByRole("link", { name: "Discover", exact: true });
             await support.focus();
             await page.keyboard.press("Shift+Tab");
             await page.keyboard.press("Tab");
@@ -726,13 +728,6 @@ describe("explore to resource: production browser journey", () => {
             // The boards have no footer: About lives in the header.
             await browserExpect(page.getByRole("contentinfo")).toHaveCount(0);
           }
-          // The header joins the band: both use the primary fill.
-          const colors = await page.evaluate(() => [
-            getComputedStyle(document.querySelector(".topbar") as Element).backgroundColor,
-            // The band paints through its border image; band-solid text uses the same fill.
-            getComputedStyle(document.querySelector(".button.band-solid") as Element).color,
-          ]);
-          expect(colors[0]).toBe(colors[1]);
         }
       } finally {
         await close();
@@ -761,7 +756,7 @@ describe("explore to resource: production browser journey", () => {
               const wordmark = page.locator(".wordmark");
               expect(
                 await wordmark.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize)),
-              ).toBe(width < 640 ? 24 : 28);
+              ).toBe(24);
               await browserExpect(
                 page.getByRole("button", { name: "Continue with Google" }),
               ).toHaveCount(0);
@@ -976,9 +971,9 @@ describe("explore to resource: production browser journey", () => {
       await page.unroute("**/forms/theme");
       await page
         .getByRole("navigation", { name: "Main navigation" })
-        .getByRole("link", { name: "About", exact: true })
+        .getByRole("link", { name: "Discover", exact: true })
         .click();
-      await browserExpect(page).toHaveURL(`${origin}/about`);
+      await browserExpect(page).toHaveURL(`${origin}/discover`);
       expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentId);
       expect(
         (await page.context().cookies(origin)).find((cookie) => cookie.name === "appearance")
@@ -986,7 +981,7 @@ describe("explore to resource: production browser journey", () => {
       ).toBe("dark");
       // A native form's cookie-bearing sign-out continuation now stays in-document.
       const currentDocument = await page.evaluate(() => performance.timeOrigin);
-      await page.getByLabel("Account menu", { exact: true }).click();
+      await page.getByRole("button", { name: /^Your account/ }).click();
       await page.getByRole("button", { name: "Sign out", exact: true }).click();
       await browserExpect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
       await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "system");
@@ -2457,7 +2452,7 @@ describe("management: production browser journey", () => {
           ).toBe(true);
         }
         await page.screenshot({ path: `/tmp/w3-operations-audit-${js}.png`, fullPage: true });
-        await page.getByLabel("Account menu", { exact: true }).click();
+        await page.getByRole("button", { name: /^Your account/ }).click();
         await page.getByRole("button", { name: "Sign out", exact: true }).click();
         await browserExpect(
           page
@@ -2564,9 +2559,10 @@ describe("management: production browser journey", () => {
       await browserExpect(page.locator("h1")).toHaveText("browser-recovery");
       await prisma.operatorGrant.delete({ where: { userId: op.id } });
       await page.reload();
-      await browserExpect(page.getByRole("navigation", { name: "Main navigation" })).toContainText(
-        "Manage",
-      );
+      await page.getByRole("button", { name: /^Your account/ }).click();
+      await browserExpect(
+        page.getByRole("navigation", { name: "Account navigation" }),
+      ).toContainText("Manage");
       await browserExpect(page.locator("main")).not.toContainText(op.email);
     } finally {
       await close();
@@ -3047,9 +3043,9 @@ describe("account shell and appearance", () => {
       await page.unroute("**/forms/profile-save");
       await browserExpect(page.locator(".profile-save-status.success")).toContainText("Saved");
       expect((await prisma.user.findUniqueOrThrow({ where: { email } })).name).toBe("Newer draft");
-      await page.getByLabel("Account menu", { exact: true }).click();
-      await browserExpect(page.locator(".account-menu-identity")).toContainText("Newer draft");
-      await page.getByLabel("Account menu", { exact: true }).click();
+      await page.getByRole("button", { name: /^Your account/ }).click();
+      await browserExpect(page.locator("#account-menu .acct-me")).toContainText("Newer draft");
+      await page.getByRole("button", { name: /^Your account/ }).click();
 
       let checking = () => {};
       const checkStarted = new Promise<void>((resolve) => {
@@ -3408,7 +3404,7 @@ describe("account shell and appearance", () => {
       try {
         await browserOwnerSettings(page, email);
         await browserExpect(page.locator("h1")).toHaveText("Settings");
-        await browserExpect(page.locator(".wordmark")).toHaveAttribute(
+        await browserExpect(page.locator(".bar .mark")).toHaveAttribute(
           "href",
           /^\/h\/[a-f0-9-]{36}$/,
         );
@@ -3416,20 +3412,20 @@ describe("account shell and appearance", () => {
         await browserExpect(page).toHaveURL(`${origin}/settings`);
         await browserExpect(page.locator("header .theme-picker")).toHaveCount(0);
         const wordmarkColor = await page
-          .locator(".wordmark")
+          .locator(".bar .mark")
           .evaluate((el) => getComputedStyle(el).color);
-        await page.locator(".wordmark").hover();
+        await page.locator(".bar .mark").hover();
         expect(
-          await page.locator(".wordmark").evaluate((el) => ({
+          await page.locator(".bar .mark").evaluate((el) => ({
             color: getComputedStyle(el).color,
             decoration: getComputedStyle(el).textDecorationLine,
           })),
         ).toEqual({ color: wordmarkColor, decoration: "none" });
-        const originalAvatar = await page.locator("header .avatar").getAttribute("src");
+        const originalAvatar = await page.locator(".me-btn .avatar").getAttribute("src");
         await browserExpect
           .poll(() =>
             page
-              .locator("header .avatar")
+              .locator(".me-btn .avatar")
               .evaluate((image) => (image as HTMLImageElement).naturalWidth),
           )
           .toBe(64);
@@ -3456,7 +3452,7 @@ describe("account shell and appearance", () => {
         expect(account.name).toBe("Mina Reader");
         expect(account.hub?.description).toBe("A small library of useful references.");
         expect(account.hub?.handle).toBe(handle);
-        await page.locator(".wordmark").click();
+        await page.locator(".bar .mark").click();
         // A hub with no collections yet: its home prompts the first one.
         await browserExpect(
           page.getByRole("heading", { name: "Start your first collection", level: 2 }),
@@ -3481,15 +3477,15 @@ describe("account shell and appearance", () => {
         }
         await browserExpect(page).toHaveTitle(`${account.hub?.name} · Ntumie`);
         await browserExpect(page).toHaveURL(`${origin}/h/${account.hub?.id}`);
-        await page.getByLabel("Account menu", { exact: true }).click();
+        await page.getByRole("button", { name: /^Your account/ }).click();
         await browserExpect(
           page
             .getByRole("navigation", { name: "Account navigation" })
-            .getByRole("link", { name: "Profile", exact: true }),
-        ).toHaveAttribute("href", `/${account.username}`);
+            .getByRole("link", { name: "Your hub", exact: true }),
+        ).toHaveAttribute("href", `/h/${account.hub?.id}`);
         await page
           .getByRole("navigation", { name: "Account navigation" })
-          .getByRole("link", { name: "Settings", exact: true })
+          .getByRole("link", { name: "Your account", exact: true })
           .click();
         await browserExpect(page.locator("h1")).toHaveText("Settings");
         await browserExpect(
@@ -3511,18 +3507,18 @@ describe("account shell and appearance", () => {
             .filter({ has: page.locator("legend", { hasText: /^Profile$/ }) }),
         ).toContainText(email);
         expect(originalAvatar).toBe(`${publicApiOrigin}/api/v1/users/${account.id}/avatar`);
-        await browserExpect(page.locator("header .avatar")).toHaveAttribute(
+        await browserExpect(page.locator(".me-btn .avatar")).toHaveAttribute(
           "src",
           `${publicApiOrigin}/api/v1/users/${account.id}/avatar`,
         );
-        await browserExpect(page.locator("summary img")).toHaveAttribute(
+        await browserExpect(page.locator(".me-btn img")).toHaveAttribute(
           "src",
           `${publicApiOrigin}/api/v1/users/${account.id}/avatar`,
         );
         await browserExpect
           .poll(() =>
             page
-              .locator("summary img")
+              .locator(".me-btn img")
               .evaluate((image) => (image as HTMLImageElement).naturalWidth),
           )
           .toBe(64);
@@ -3533,11 +3529,11 @@ describe("account shell and appearance", () => {
         expect(
           (await prisma.hub.findUniqueOrThrow({ where: { id: account.hub?.id } })).handle,
         ).toBe(handle);
-        await page.getByLabel("Account menu", { exact: true }).click();
+        await page.getByRole("button", { name: /^Your account/ }).click();
         await browserExpect(
           page.getByRole("navigation", { name: "Account navigation" }),
         ).toContainText("Manage");
-        await page.getByRole("link", { name: "Settings", exact: true }).click();
+        await page.getByRole("link", { name: "Your account", exact: true }).click();
         await browserExpect(page.locator("h1")).toHaveText("Settings");
         await browserExpect(page).toHaveTitle("Settings · Ntumie");
         await page.getByRole("link", { name: "On this device", exact: true }).click();
@@ -3569,7 +3565,7 @@ describe("account shell and appearance", () => {
             });
           }
         }
-        await page.getByLabel("Account menu", { exact: true }).click();
+        await page.getByRole("button", { name: /^Your account/ }).click();
         for (const width of [320, 768, 1280]) {
           await page.setViewportSize({ width, height: 900 });
           if (width === 320)
@@ -3577,15 +3573,15 @@ describe("account shell and appearance", () => {
           expect(
             await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
           ).toBe(true);
-          const menuBox = await page.locator(".account-menu-panel").boundingBox();
+          const menuBox = await page.locator("#account-menu > .card").boundingBox();
           expect(menuBox && menuBox.x >= 0 && menuBox.x + menuBox.width <= width).toBeTruthy();
         }
         await page.screenshot({ path: `/tmp/account-menu-dark-${js}.png`, fullPage: true });
         if (js) {
           await page.keyboard.press("Escape");
-          await browserExpect(page.getByLabel("Account menu", { exact: true })).toBeFocused();
-          await browserExpect(page.locator(".account-menu")).not.toHaveAttribute("open", "");
-        } else await page.getByLabel("Account menu", { exact: true }).click();
+          await browserExpect(page.getByRole("button", { name: /^Your account/ })).toBeFocused();
+          await browserExpect(page.locator("#account-menu")).toBeHidden();
+        } else await page.getByRole("button", { name: /^Your account/ }).click();
         await ready(page, "/hub");
         await browserExpect(page.locator("header .theme-picker")).toHaveCount(0);
         await ready(page, "/settings?section=device");
@@ -3616,7 +3612,7 @@ describe("account shell and appearance", () => {
         await ready(page, "/settings");
         await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "light");
         await page.screenshot({ path: `/tmp/profile-light-${js}.png`, fullPage: true });
-        await page.getByLabel("Account menu", { exact: true }).click();
+        await page.getByRole("button", { name: /^Your account/ }).click();
         await page
           .getByRole("navigation", { name: "Account navigation" })
           .getByRole("link", { name: "Notifications", exact: true })
@@ -3634,7 +3630,7 @@ describe("account shell and appearance", () => {
           },
         });
         await ready(page, "/settings");
-        await page.getByLabel("Account menu", { exact: true }).click();
+        await page.getByRole("button", { name: /^Your account/ }).click();
         await page.getByRole("link", { name: "Notifications, 1 new", exact: true }).click();
         const item = page.locator("details.notification");
         await browserExpect(item.locator("summary")).toContainText(
@@ -3656,13 +3652,13 @@ describe("account shell and appearance", () => {
             )
             .not.toBeNull();
           await page.reload();
-          await page.getByLabel("Account menu", { exact: true }).click();
+          await page.getByRole("button", { name: /^Your account/ }).click();
           await browserExpect(
             page
               .getByRole("navigation", { name: "Account navigation" })
               .getByRole("link", { name: "Notifications", exact: true }),
           ).toBeVisible();
-          await page.getByLabel("Account menu", { exact: true }).click();
+          await page.getByRole("button", { name: /^Your account/ }).click();
           await browserExpect(page.locator(".notification.unread")).toHaveCount(0);
         }
         await page.getByRole("button", { name: "Clear all", exact: true }).click();
@@ -3670,7 +3666,7 @@ describe("account shell and appearance", () => {
         await browserExpect(page.locator("main")).toContainText("You're all caught up");
         const removedInvitation = await page.request.get(`${origin}/invitations/${invitation.id}`);
         expect(removedInvitation.status()).toBe(404);
-        await page.getByLabel("Account menu", { exact: true }).click();
+        await page.getByRole("button", { name: /^Your account/ }).click();
         await page.getByRole("button", { name: "Sign out", exact: true }).click();
         await browserExpect(
           page
@@ -3939,7 +3935,7 @@ it("[critical] saves a first private link through email, preserves retries, then
           "couldn't confirm the save",
         );
         await browserExpect(page.getByLabel("First link", { exact: true })).toHaveValue(url);
-        await browserExpect(page.getByLabel("Account menu", { exact: true })).toBeVisible();
+        await browserExpect(page.getByRole("button", { name: /^Your account/ })).toBeVisible();
         const verified = await prisma.user.findUniqueOrThrow({
           where: { email },
           include: { hub: true },
@@ -4058,7 +4054,7 @@ it("[critical] saves a first private link through email, preserves retries, then
         );
       }
       await page.screenshot({ path: `/tmp/first-link-saved-${js}.png`, fullPage: true });
-      await page.locator(".wordmark").click();
+      await page.locator(".bar .mark").click();
       await browserExpect(page.getByRole("link", { name: /^My collections/ })).toBeVisible();
       await browserExpect(page.locator(".collection-item")).toContainText(
         "A useful little library",
@@ -4091,7 +4087,7 @@ it("[critical] saves a first private link through email, preserves retries, then
         expect(responses[1].status).toBe(303);
         expect(responses[0].headers.get("location")).toBe(responses[1].headers.get("location"));
         expect(await prisma.collection.count({ where: { hubId: account.hub.id } })).toBe(2);
-        await page.getByLabel("Account menu", { exact: true }).click();
+        await page.getByRole("button", { name: /^Your account/ }).click();
         await page.getByRole("button", { name: "Sign out", exact: true }).click();
         await browserExpect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
         // Returning signed out, Start creates another collection once confirmed.
@@ -5057,12 +5053,7 @@ it("edits a hubless person's username and profile without creating a hub", async
       if (!js) await page.getByRole("button", { name: "Save changes", exact: true }).click();
       await browserExpect(page.locator(".profile-save-status.success")).toContainText("Saved");
       await page.screenshot({ path: `/tmp/people-settings-hubless-${js}.png`, fullPage: true });
-      await page.getByLabel("Account menu", { exact: true }).click();
-      await page
-        .getByRole("navigation", { name: "Account navigation" })
-        .getByRole("link", { name: "Profile", exact: true })
-        .click();
-      await browserExpect(page).toHaveURL(`${origin}/${username}`);
+      await ready(page, `/${username}`);
       await browserExpect(page.locator("h1")).toHaveText("Rowan Reader");
       // Own profile, nothing yet: the prompt replaces the empty list; a bio is set,
       // so no bio hint.
@@ -5078,11 +5069,7 @@ it("edits a hubless person's username and profile without creating a hub", async
           .evaluate((element) => getComputedStyle(element).whiteSpace),
       ).toBe("pre-wrap");
       await page.screenshot({ path: `/tmp/people-profile-hubless-${js}.png`, fullPage: true });
-      await page.getByLabel("Account menu", { exact: true }).click();
-      await page
-        .getByRole("navigation", { name: "Account navigation" })
-        .getByRole("link", { name: "Hub", exact: true })
-        .click();
+      await ready(page, "/hub");
       // ADR-0069: no hub to create; /hub leads to the profile's Start a collection prompt.
       await browserExpect(page).toHaveURL(`${origin}/${username}`);
       await browserExpect(
@@ -5131,17 +5118,16 @@ it("edits a hubless person's username and profile without creating a hub", async
       await browserExpect(
         page.getByRole("button", { name: "Create hub", exact: true }),
       ).toHaveCount(0);
-      await page.getByLabel("Account menu", { exact: true }).click();
+      await page.getByRole("button", { name: /^Your account/ }).click();
       const accountNav = page.getByRole("navigation", { name: "Account navigation", exact: true });
       await browserExpect(accountNav.getByRole("link")).toHaveText([
-        "Profile",
-        "Hub",
+        "Your hub",
         "Notifications",
-        "Settings",
+        "Your account",
         "Manage",
       ]);
       await page.screenshot({ path: `/tmp/profile-hub-menu-${js}.png`, fullPage: true });
-      await accountNav.getByRole("link", { name: "Hub", exact: true }).click();
+      await accountNav.getByRole("link", { name: "Your hub", exact: true }).click();
       await browserExpect(page).toHaveURL(`${origin}/h/${hub.id}`);
     } finally {
       await close();
@@ -7854,7 +7840,7 @@ it("shows public Gravatar pictures and links Settings to Support with native fal
       const help = page.getByRole("link", { name: "How do I update my profile picture?" });
       await browserExpect(help).toHaveAttribute("href", "/support#profile-picture");
       await browserExpect(page.locator("main .avatar")).toHaveCount(0);
-      await loaded("header .avatar", 1);
+      await loaded(".me-btn .avatar", 1);
       if (js)
         for (const width of [390, 768, 1280, 1440]) {
           await page.setViewportSize({ width, height: 900 });
@@ -7906,7 +7892,7 @@ it("shows public Gravatar pictures and links Settings to Support with native fal
         }
       gravatarImages.delete(email);
       await ready(page, "/settings");
-      await loaded("header .avatar", 64);
+      await loaded(".me-btn .avatar", 64);
       await browserExpect(page.locator("main .avatar")).toHaveCount(0);
       await browserExpect(help).toBeVisible();
       await page.setViewportSize({ width: 390, height: 900 });
@@ -8244,7 +8230,7 @@ it("sets up an authenticator and uses recovery without JavaScript", async () => 
     await browserExpect(
       page.getByText("Your authenticator is enabled.", { exact: false }),
     ).toBeVisible();
-    await page.locator("header details summary").click();
+    await page.getByRole("button", { name: /^Your account/ }).click();
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await browserSignIn(page, email, "/settings/security");
     await browserExpect(
@@ -8340,7 +8326,7 @@ for (const registration of [false, true]) {
         await browserExpect(
           page.getByRole("heading", { name: "Settings", exact: true }),
         ).toBeVisible();
-        await page.locator(".account-menu summary").click();
+        await page.getByRole("button", { name: /^Your account/ }).click();
         await page.getByRole("button", { name: "Sign out", exact: true }).click();
       }
       const googleCount = () =>
@@ -8435,7 +8421,7 @@ for (const registration of [false, true]) {
         ),
       ).toBe(false);
       if (registration) expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
-      await page.locator(".account-menu summary").click();
+      await page.getByRole("button", { name: /^Your account/ }).click();
       await page.getByRole("button", { name: "Sign out", exact: true }).click();
       await ready(page, "/sign-in?returnTo=/notifications");
       await page.getByRole("button", { name: "Continue with Google", exact: true }).click();
@@ -8476,7 +8462,7 @@ for (const registration of [false, true]) {
           cookie.name.includes("google_connection"),
         ),
       ).toBe(false);
-      await page.locator(".account-menu summary").click();
+      await page.getByRole("button", { name: /^Your account/ }).click();
       await page.getByRole("button", { name: "Sign out", exact: true }).click();
       await ready(page, "/sign-in?returnTo=/notifications");
       await page.getByRole("button", { name: "Continue with Google", exact: true }).click();

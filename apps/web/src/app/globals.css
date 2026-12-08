@@ -105,13 +105,309 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 }
+
+/* ---------- The frame (DESIGN.md, Layout) ----------
+   In light, the tinted page (frame) holds the white sheet; in dark, the darkest tone holds a sheet a
+   step lighter. One control shape: 2.5rem tall, 2.75rem on touch screens and phones. */
+:root {
+  --frame: var(--color-frame);
+  --sheet: var(--color-sheet);
+  --bar-h: 4rem;
+  --ctl: 2.5rem;
+}
+@media (pointer: coarse), (max-width: 47.99rem) {
+  :root {
+    --ctl: 2.75rem;
+  }
+}
+svg.i {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: var(--ctl);
+  padding: 0 1.125rem;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-pill);
+  background: var(--sheet);
+  color: var(--color-ink);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: none;
+}
+.btn:hover {
+  border-color: var(--color-border);
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.btn.primary {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.btn.primary:hover {
+  background: var(--color-primary-hover);
+  color: var(--color-on-primary);
+}
+.btn.primary:active {
+  background: var(--color-primary-pressed);
+}
+.btn.quiet {
+  border-color: transparent;
+  background: transparent;
+}
+.btn.quiet:hover {
+  background: color-mix(in oklch, var(--color-ink) 6%, transparent);
+}
+.btn.icon {
+  width: var(--ctl);
+  height: var(--ctl);
+  padding: 0;
+  border-radius: 50%;
+}
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  min-height: var(--bar-h);
+  padding: 0 2.5rem;
+  background: var(--frame);
+}
+.bar-brand,
+.bar-end {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.bar .mark {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 0 0.25rem;
+  border-radius: var(--radius-control);
+}
+.bar .mark:hover {
+  text-decoration: none;
+}
+.bar .mark img {
+  display: block;
+  width: 28px;
+  height: 28px;
+}
+.wordmark,
+.wordmark:hover {
+  color: var(--color-ink);
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  text-decoration: none;
+}
+.wordmark span {
+  color: var(--color-primary);
+}
+.bar .btn[aria-current="page"] {
+  background: color-mix(in oklch, var(--color-primary) 14%, transparent);
+  color: var(--color-link);
+}
+.bar-discover {
+  gap: 0.375rem;
+  padding-inline: 0.875rem;
+}
+.bar-text {
+  padding-inline: 0.875rem;
+}
+.bar-start {
+  margin-left: 0.5rem;
+}
+.new-btn svg.i {
+  width: 1.25rem;
+  height: 1.25rem;
+  stroke-width: 2.25;
+}
+.me-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--ctl);
+  height: var(--ctl);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.me-btn .avatar {
+  width: calc(var(--ctl) - 4px);
+  height: calc(var(--ctl) - 4px);
+  border-radius: 50%;
+}
+.me-btn:hover .avatar {
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--color-ink) 10%, transparent);
+}
+.me-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 2px solid var(--frame);
+  border-radius: 50%;
+  background: var(--color-primary);
+}
+.account[popover] {
+  position: fixed;
+  inset: var(--bar-h) 1rem auto auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-ink);
+  overflow: visible;
+}
+.account > .card {
+  width: min(22rem, calc(100vw - 2rem));
+  padding: 0.75rem 0.75rem 1rem;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-dialog);
+  background: var(--sheet);
+  box-shadow: var(--shadow-elevation);
+}
+.acct-head {
+  display: flex;
+  justify-content: flex-end;
+}
+.acct-me {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0 0.5rem 1rem;
+}
+.acct-me .avatar {
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+}
+.acct-me b {
+  display: block;
+  font-size: var(--text-title);
+  line-height: var(--text-title--line-height);
+}
+.acct-me small {
+  display: block;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+  overflow-wrap: anywhere;
+}
+.acct-list {
+  display: grid;
+  gap: 0.125rem;
+}
+.acct-list form {
+  margin: 0;
+}
+.acct-row {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.75rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-ink);
+  text-align: left;
+  text-decoration: none;
+  font-weight: 500;
+  cursor: pointer;
+}
+.acct-row:hover {
+  background: color-mix(in oklch, var(--color-ink) 6%, transparent);
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.acct-row svg.i {
+  color: var(--color-muted);
+}
+.acct-count {
+  margin-left: auto;
+  min-width: 1.375rem;
+  padding: 0 0.375rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: var(--text-meta);
+  font-weight: 650;
+  line-height: 1.375rem;
+  text-align: center;
+}
+.acct-sep {
+  margin: 0.375rem 0.5rem;
+  border: 0;
+  border-top: 1px solid var(--color-divider);
+}
+.acct-list > .acct-sep:first-child {
+  display: none;
+}
+.acct-legal {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.75rem 0.75rem 0;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
+.acct-legal a {
+  color: var(--color-muted);
+}
+@media (max-width: 63.99rem) {
+  .bar {
+    padding-inline: 1.5rem;
+  }
+}
+@media (max-width: 47.99rem) {
+  .bar {
+    padding-inline: 1rem;
+  }
+  .bar-discover .lbl {
+    display: none;
+  }
+  .bar-discover {
+    width: var(--ctl);
+    padding: 0;
+    border-radius: 50%;
+  }
+}
+@media (max-width: 32.49rem) {
+  .bar-start,
+  .bar-end:has(.bar-text) .bar-discover {
+    display: none;
+  }
+}
 body {
   margin: 0;
   min-height: 100dvh;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(min-content, 1fr);
-  background: var(--color-canvas);
+  background: var(--frame);
   color: var(--color-ink);
   font-family: var(--font-sans);
   font-size: var(--text-ui);
@@ -197,77 +493,6 @@ time {
   margin-inline: auto;
   padding-inline: var(--gutter);
 }
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  background: var(--color-canvas);
-  border-bottom: 1px solid var(--color-divider);
-}
-/* Every board draws the header full width with 24 px gutters (16 px on phones):
-   the logo sits 24 px outside the 48 px page gutter. Capped like the band pages
-   so that relation holds on very wide screens. */
-.topbar > nav.shell {
-  width: min(100%, 100rem);
-  padding-inline: 1.5rem;
-}
-.topbar > nav {
-  min-height: 4rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 1.5rem;
-}
-.wordmark {
-  color: var(--color-ink);
-  font-weight: 700;
-  font-size: 1.5rem;
-  line-height: 1.25;
-  letter-spacing: -0.035em;
-  text-decoration: none;
-  padding-block: 0.625rem;
-}
-.wordmark:hover,
-.wordmark:active,
-.wordmark:visited,
-.wordmark:focus-visible {
-  color: var(--color-ink);
-  text-decoration: none;
-}
-.primary-nav {
-  display: flex;
-  margin-inline-start: auto;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
-}
-.primary-nav > a:not(.button),
-.session-nav > .nav-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control);
-  color: var(--color-ink);
-  font-weight: 500;
-  font-size: 1.0625rem;
-}
-.primary-nav > a[aria-current="page"] {
-  text-decoration: underline;
-  text-decoration-thickness: 3px;
-  text-underline-offset: 0.5rem;
-}
-.primary-nav > a:not(.button):hover,
-.session-nav > .nav-link:hover {
-  color: var(--color-ink);
-  text-decoration: underline;
-}
-.nav-button.button {
-  padding-inline: 0.875rem;
-  white-space: nowrap;
-}
-.nav-save {
-  gap: 0.375rem;
-}
 main {
   min-width: 0;
   min-height: 0;
@@ -277,11 +502,6 @@ main {
 /* The skip-link target takes focus without drawing a ring around the page. */
 main:focus-visible {
   outline: none;
-}
-@media (min-width: 640px) {
-  .wordmark {
-    font-size: 1.75rem;
-  }
 }
 .support-page h2 {
   margin-top: 2rem;
@@ -852,19 +1072,6 @@ html[data-revalidating="true"] .navigation-recovery {
   left: max(var(--gutter), calc((100% - var(--shell)) / 2 + var(--gutter)));
   width: min(calc(100% - 2 * var(--gutter)), 48rem);
 }
-
-.session-nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1.25rem;
-}
-.session-nav form {
-  margin: 0;
-}
-html[data-revalidating="true"] .session-nav {
-  visibility: hidden;
-}
 .avatar {
   object-fit: cover;
   display: inline-flex;
@@ -885,112 +1092,6 @@ html[data-revalidating="true"] .session-nav {
 }
 .person-picture {
   margin-bottom: 1rem;
-}
-.account-menu {
-  position: relative;
-}
-.account-menu > summary {
-  list-style: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  padding: 0.25rem;
-  border-radius: 50%;
-  min-height: var(--control);
-  min-width: var(--control);
-}
-.account-menu > summary::-webkit-details-marker {
-  display: none;
-}
-.account-menu > summary:hover .avatar,
-.account-menu[open] > summary .avatar {
-  box-shadow:
-    0 0 0 2px var(--color-canvas),
-    0 0 0 4px var(--color-divider);
-}
-.account-menu > summary:focus-visible {
-  border-radius: 50%;
-}
-.account-menu-panel {
-  position: absolute;
-  z-index: 20;
-  inset-inline-end: 0;
-  top: calc(100% + 0.375rem);
-  width: min(17rem, calc(100vw - 2.5rem));
-  background: var(--color-canvas);
-  border: 1px solid var(--color-divider);
-  border-radius: var(--radius-panel);
-  padding: 0.375rem;
-  box-shadow: var(--elevation);
-}
-.account-menu-identity {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  padding: 0.625rem 0.75rem 0.75rem;
-  border-bottom: 1px solid var(--color-divider);
-  overflow-wrap: anywhere;
-}
-.account-menu-identity strong {
-  font-weight: 600;
-}
-.account-menu-identity span {
-  color: var(--color-muted);
-  font-size: var(--text-meta);
-}
-.account-menu-panel nav {
-  display: flex;
-  flex-direction: column;
-  padding-block: 0.375rem;
-}
-.account-menu-panel a,
-.account-menu-panel button {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-height: var(--control);
-  padding: 0.5rem 0.75rem;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--color-ink);
-  font-size: 0.9375rem;
-  text-decoration: none;
-  text-align: start;
-  cursor: pointer;
-}
-.account-menu-panel a:hover,
-.account-menu-panel button:hover {
-  background: var(--color-surface);
-  color: var(--color-ink);
-  text-decoration: none;
-}
-.account-menu-panel form {
-  padding-top: 0.375rem;
-  border-top: 1px solid var(--color-divider);
-}
-.notifications-link {
-  display: inline-flex;
-  gap: 0.5rem;
-  align-items: center;
-  min-height: var(--control);
-  font-size: var(--text-meta);
-}
-.account-menu-panel .notifications-link {
-  justify-content: space-between;
-  font-size: 0.9375rem;
-}
-.notification-count {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
-  border-radius: 1rem;
-  min-width: 1.375rem;
-  padding: 0 0.375rem;
-  font-size: 0.75rem;
-  line-height: 1.375rem;
-  text-align: center;
-  font-weight: 650;
 }
 
 .toast-region {
@@ -1990,12 +2091,6 @@ main .comment-about select {
   .reader-sidebar {
     display: none;
   }
-  body:has(.reader-page) .primary-nav > a:not(.button) {
-    display: none;
-  }
-  body:has(.reader-page) .topbar > nav.shell {
-    padding-left: 3.75rem;
-  }
   .reader-menu {
     display: block;
   }
@@ -2128,37 +2223,6 @@ main .comment-about select {
     flex: 1;
   }
 }
-
-/* The header joins the cobalt band on brand pages only. */
-body:is(:has(.brand-page), :has(.auth-stage), :has(.topbar.signed-out):has(.band-page)) .topbar {
-  background: var(--color-primary);
-  border-bottom-color: transparent;
-}
-body:is(:has(.brand-page), :has(.auth-stage), :has(.topbar.signed-out):has(.band-page))
-  .topbar
-  :is(.wordmark, .primary-nav > a:not(.button), .session-nav > .nav-link),
-body:is(:has(.brand-page), :has(.auth-stage), :has(.topbar.signed-out):has(.band-page))
-  .topbar
-  .wordmark:is(:hover, :active, :visited, :focus-visible) {
-  color: var(--color-on-primary);
-}
-body:is(:has(.brand-page), :has(.auth-stage), :has(.topbar.signed-out):has(.band-page))
-  .topbar
-  .button.primary {
-  background: var(--color-on-primary);
-  border-color: var(--color-on-primary);
-  color: var(--color-primary);
-}
-body:is(:has(.brand-page), :has(.auth-stage), :has(.topbar.signed-out):has(.band-page))
-  .topbar
-  .button.primary:hover {
-  background: var(--color-on-band-muted);
-  border-color: var(--color-on-band-muted);
-  color: var(--color-primary);
-}
-body:is(:has(.brand-page), :has(.auth-stage), :has(.topbar.signed-out):has(.band-page))
-  .topbar
-  :focus-visible,
 .brand-band :focus-visible {
   outline-color: var(--color-on-primary);
 }
@@ -4289,9 +4353,6 @@ main .ops-filters select {
   body:has(.reader-page) {
     --reader-header: 3.5rem;
   }
-  .topbar > nav.shell {
-    padding-inline: 1rem 0.75rem;
-  }
   main {
     padding-block: 1.75rem 2.5rem;
   }
@@ -4306,27 +4367,6 @@ main .ops-filters select {
   /* As specific as the separator rule, so the dot really goes. */
   .row-meta > :not(:last-child):not(:has(+ .tags))::after {
     content: none;
-  }
-  .topbar > nav {
-    min-height: 3.5rem;
-    gap: 0.5rem;
-  }
-  .nav-save {
-    padding-inline: 0.625rem;
-  }
-  .nav-start {
-    display: none;
-  }
-  .nav-save-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .primary-nav {
-    gap: 0.25rem 0.75rem;
   }
   .settings-field,
   .account-facts > div {
@@ -5774,7 +5814,6 @@ main .import-page .import-start input[type="file"]::file-selector-button:hover {
   margin-top: 0.75rem;
 }
 @media (min-width: 1024px) {
-  body:has(.manage-workspace) .topbar > .shell,
   main.shell:has(.manage-workspace) {
     width: min(100%, 88rem);
   }
@@ -6011,12 +6050,6 @@ main .import-page .import-start input[type="file"]::file-selector-button:hover {
   .add-description {
     min-height: 2.75rem;
   }
-}
-
-/* Sign-in screens keep the header to Discover and About; Start keeps Sign in. */
-body:has(.auth-stage) .session-nav .nav-start,
-body:has(.auth-stage):not(:has(.start-collection, .start-steps)) .session-nav .nav-link {
-  display: none;
 }
 .auth-column .security-passkey > .button {
   width: 100%;

@@ -5,11 +5,10 @@ import type { ReactNode } from "react";
 import { Analytics } from "../components/analytics";
 import { ApiOriginProvider } from "../components/api-origin";
 import { AppNavigation } from "../components/app-navigation";
+import { Bar } from "../components/bar";
 import { FocusMode } from "../components/focus-mode";
-import { PrimaryLinks } from "../components/primary-links";
 import { ResourceNavigationProvider } from "../components/resource-navigation";
 import { RouteCodePreload } from "../components/route-code-preload";
-import { SessionNav } from "../components/session-nav";
 import { TimeZoneProvider } from "../components/time-zone";
 import { readResourceNewTab } from "../lib/device-preferences";
 import { routeChunksUrl } from "../lib/route-chunks-server";
@@ -66,22 +65,7 @@ export default async function Layout({
               <a className="skip-link" href="#main">
                 Skip to content
               </a>
-              <header className={session ? "topbar" : "topbar signed-out"}>
-                <nav aria-label="Main navigation" className="shell">
-                  <a
-                    className="wordmark"
-                    href={
-                      session && profile ? (profile.hubId ? `/h/${profile.hubId}` : "/hub") : "/"
-                    }
-                  >
-                    ntumie.
-                  </a>
-                  <div className="primary-nav">
-                    <PrimaryLinks />
-                    <SessionNav session={session} />
-                  </div>
-                </nav>
-              </header>
+              <Bar session={session} />
               {/* biome-ignore lint/a11y/noNoninteractiveTabindex: Main is the keyboard skip-link target. */}
               <main id="main" aria-label="Main content" tabIndex={0} className="shell">
                 <FocusMode />

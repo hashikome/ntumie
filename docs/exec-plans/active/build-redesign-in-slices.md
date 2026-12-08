@@ -53,6 +53,11 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
 - [x] (2026-12-08) Gap map between the built app and the prototype (Artifacts below); slice order
   proposed.
 - [ ] Slice 1 Reading (steps below). Implemented locally / published / deployed / accepted live.
+  - [x] (2026-12-08) Step 1a: the locked tokens (`36a055d`).
+  - [x] (2026-12-08) Step 1b: the frame's bar and account menu; browser suite 115 of 117 pass. The
+    other two (signed-out pages follow the device; a new account's Appearance shows System) fail on
+    the previous code too: they predate the light-first decision's code and are fixed with the
+    appearance settings in slice 1's audit step.
 - [ ] Slice 2 Keeping a collection.
 - [ ] Slice 3 Hubs.
 - [ ] Slice 4 Sign-in on Zitadel (waits on auth's sign-in model).
@@ -114,11 +119,12 @@ Steps, each ending with `bun run verify` and a commit on `slice-1`:
    frame, sheet, on-danger, band, on-band-muted, the badge size, xs/card/band radii. Remove
    `--text-body`, `--radius-tag`, danger/success-soft and `on-primary-muted` (renamed on-band-muted),
    and change every use; the layout variables `--gutter` and `--row-inset` go with the old frame. Build the frame: the tinted page with the white sheet
-   (reversed in dark), the bar (wordmark, Help beside it on help pages, Save a link, the avatar menu),
-   one popup (`<dialog>`, a bottom sheet on phones), one toast, the field look and the focus ring
-   (`app-navigation.tsx`, `session-nav.tsx`, `account-menu.tsx`, `primary-links.tsx`,
-   `primitives.tsx`, `toast.tsx`, `layout.tsx`). Every route takes the frame now; their insides change
-   in their own slices.
+   (reversed in dark), the bar (wordmark signed out, the icon signed in; Discover, About, Sign in and
+   Start a collection, or Discover, the + and your picture), the account menu as a popover (it opens
+   without a script), and one icon set (`bar.tsx`, `account-menu.tsx`, `icon.tsx`, `layout.tsx`;
+   `session-nav.tsx` and `primary-links.tsx` deleted). Every route takes the frame now; their insides
+   change in their own steps and slices. Help beside the logo comes with Help (step 6); the one popup
+   and the toast with Share (step 4), where they are first used.
 2. **The reader** (prototype `app.js`: reader, `readerIcons`): the toolbar with the mode menu (Compact,
    Detailed), Save (the existing saved-collections API), Focus and Find (the tag filter); sections that
    read straight through; the open item with its note and "Added by"; the side list with chevrons
