@@ -76,6 +76,8 @@ export async function enqueueRenderedEmail(
     rendered: RenderedEmail;
     expiresAt: Date;
     replyTo?: string;
+    /** Mail to our own support inbox: a complaint or bounce there never silences Contact support. */
+    unsuppressible?: boolean;
   },
 ) {
   const challengeKey = emailKey(input.secret, "challenge", input.identifier);
@@ -88,7 +90,8 @@ export async function enqueueRenderedEmail(
     where: { challengeKey, state: "pending" },
     data: { state: "cancelled", payload: null },
   });
-  const suppressed = await tx.emailSuppression.findUnique({ where: { recipientKey } });
+  const suppressed =
+    !input.unsuppressible && (await tx.emailSuppression.findUnique({ where: { recipientKey } }));
   return tx.emailOutbox.create({
     data: {
       challengeKey,

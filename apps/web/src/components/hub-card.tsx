@@ -1,8 +1,7 @@
 import type { HubCard as HubCardData } from "@ntumie/types";
+import { plural } from "../lib/words";
 import { FakeDoor } from "./fake-door";
 import { HubMark } from "./hub-mark";
-
-const plural = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`;
 
 export function HubCard({ hub, returnTo }: { hub: HubCardData; returnTo: string }) {
   const ownerName = hub.ownerName?.trim();

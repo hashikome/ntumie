@@ -12,6 +12,7 @@ export function ReaderToolbar({
   canEdit,
   canManage,
   saved,
+  savable,
   signedIn,
 }: {
   id: string;
@@ -20,6 +21,8 @@ export function ReaderToolbar({
   /** The owner: Manage access at the toolbar's left end (prototype tb-actions). */
   canManage: boolean;
   saved: boolean;
+  /** Only a public collection can be saved, and only when whether it's saved could be read. */
+  savable: boolean;
   signedIn: boolean;
 }) {
   const here = readerHref(id, view);
@@ -101,7 +104,7 @@ export function ReaderToolbar({
           </nav>
         </div>
         <span className="sep" aria-hidden="true" />
-        {signedIn ? (
+        {!savable ? null : signedIn ? (
           <AppForm action="/forms/collection-save" method="post">
             <input type="hidden" name="id" value={id} />
             <input type="hidden" name="saved" value={String(saved)} />

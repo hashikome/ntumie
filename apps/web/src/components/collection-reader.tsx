@@ -6,8 +6,8 @@ import type {
   SessionView,
 } from "@ntumie/types";
 import { Suspense } from "react";
-import { type ApiPath, collectionPath, permalink, queryValue, withCursor } from "../lib/http";
-import { readerView } from "../lib/reader-view";
+import { type ApiPath, collectionPath, queryValue, withCursor } from "../lib/http";
+import { readerHref, readerView } from "../lib/reader-view";
 import { readShared, serverRead } from "../lib/server-api";
 import { readSession } from "../lib/session";
 import { CollectionFeedback } from "./collection-feedback";
@@ -49,11 +49,12 @@ export function startCollectionReads(
 }
 
 // The reader reads the whole collection, so its sections read straight through and its tags and
-// Find narrow all of it, not one page. Pages of 100, at most 50 of them.
+// Find narrow all of it, not one page. Pages of 100, at most 50 of them; a longer one says so.
+const maxReaderPages = 50;
 async function readWhole(path: ApiPath, token?: string) {
   const items: Resource[] = [];
   let cursor: string | undefined;
-  for (let page = 0; page < 50; page++) {
+  for (let page = 0; page < maxReaderPages; page++) {
     const result = await serverRead<Resource[]>(
       `${path}?${new URLSearchParams({ limit: "100", ...(cursor ? { cursor } : {}) })}` as ApiPath,
       token,
@@ -63,7 +64,7 @@ async function readWhole(path: ApiPath, token?: string) {
     cursor = result.meta?.nextCursor ?? undefined;
     if (!cursor) break;
   }
-  return { ok: true as const, data: items };
+  return { ok: true as const, data: items, partial: Boolean(cursor) };
 }
 
 // The reader (prototype render, the chosen D contents): the side list at the left, the sheet with
@@ -89,16 +90,21 @@ export async function CollectionReader({
   // A discussion ready within a moment renders in place, so readers without
   // JavaScript get it in the first response; only a slow one streams behind
   // its loading state (streamed content needs JavaScript to appear).
+  let wait: ReturnType<typeof setTimeout> | undefined;
   const [items, outlineResult, signedIn, ready] = await Promise.all([
     reads.items,
     reads.outline,
     session,
     Promise.race([
       Promise.all([discussion, session]),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 400)),
+      new Promise<null>((resolve) => {
+        wait = setTimeout(() => resolve(null), 400);
+      }),
     ]),
   ]);
-  const returnTo = permalink(id, token);
+  clearTimeout(wait);
+  // Discussion actions come back to the same view: its tags, Find, Compact and Focus kept.
+  const returnTo = readerHref(id, view);
   if (!items.ok) return <CollectionFeedback error={items} returnTo={returnTo} />;
   const outline: CollectionOutline = outlineResult.ok
     ? outlineResult.data
@@ -129,7 +135,7 @@ export async function CollectionReader({
           ],
     ),
   ];
-  const owner = Boolean(collection.capabilities?.canEdit);
+  const canEdit = Boolean(collection.capabilities?.canEdit);
   const discussionProps: DiscussionProps = {
     collectionId: id,
     returnTo,
@@ -146,7 +152,12 @@ export async function CollectionReader({
     <div className={`doc-reader${view.focus ? " is-focus" : ""}`} data-reader>
       <SectionSpy />
       <TitleRefresh
-        untitled={items.data.some((item) => item.kind === "external_link" && !item.title)}
+        untitled={items.data.some(
+          (item) =>
+            item.kind === "external_link" &&
+            !item.title &&
+            Date.now() - Date.parse(item.createdAt) < 60_000,
+        )}
       />
       {!view.focus && (
         <nav className="rail side-menu card" aria-labelledby="rail-h">
@@ -164,13 +175,23 @@ export async function CollectionReader({
             </span>
           </p>
         )}
+        {items.partial && (
+          <p className="held-note" role="status">
+            <Icon name="list" />
+            <span>
+              This collection is long: the first {(maxReaderPages * 100).toLocaleString("en")} links
+              are shown here.
+            </span>
+          </p>
+        )}
         <div className="sheet-top">
           <ReaderToolbar
             id={id}
             view={view}
-            canEdit={owner}
+            canEdit={canEdit}
             canManage={Boolean(collection.capabilities?.canManage)}
             saved={outline.saved}
+            savable={collection.published && outlineResult.ok}
             signedIn={Boolean(signedIn)}
           />
         </div>

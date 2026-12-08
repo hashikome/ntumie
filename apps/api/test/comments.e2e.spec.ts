@@ -160,6 +160,37 @@ describe("collection comments", () => {
     expect((await threads(id, owner)).comments.some((c) => c.pinned)).toBe(false);
   });
 
+  it("pages every question around the pin, keeps one pin under racing pins, and pins only an open discussion", async () => {
+    const id = await collection(true);
+    const ask = async (body: string) =>
+      (await post(id, reader, { body }).expect(201)).body.data as CommentView;
+    const oldest = await ask("Oldest");
+    const middle = await ask("Middle");
+    const newest = await ask("Newest");
+    await act(oldest.id, "pin", owner).expect(200);
+    // One to a page: the pin rides with the first page, and no question is skipped after it.
+    const seen: string[] = [];
+    let cursor: string | null = "";
+    while (cursor !== null) {
+      const res = await auth(
+        request(server()).get(
+          `/api/v1/collections/${id}/comments?limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+        ),
+        stranger,
+      ).expect(200);
+      seen.push(...(res.body.data as CommentThreads).comments.map((c) => c.id));
+      cursor = res.body.meta?.nextCursor ?? null;
+    }
+    expect(seen).toEqual([oldest.id, newest.id, middle.id]);
+    // Two pins at once: no error, and one question pinned.
+    const both = await Promise.all([act(middle.id, "pin", owner), act(newest.id, "pin", owner)]);
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    expect((await threads(id, owner)).comments.filter((c) => c.pinned)).toHaveLength(1);
+    // With comments off, nothing is pinned.
+    await prisma.collection.update({ where: { id }, data: { commentsEnabled: false } });
+    await act(oldest.id, "pin", owner).expect(403);
+  });
+
   it("follows the collection's own access for private collections, direct shares and share links", async () => {
     const id = await collection(false);
     await threads(id, stranger, undefined, 404);

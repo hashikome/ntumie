@@ -62,7 +62,7 @@ import { securityForm } from "../../../lib/security-forms";
 import { serverRead } from "../../../lib/server-api";
 import { readOwnProfile, readSession } from "../../../lib/session";
 import { resendTiming } from "../../../lib/sign-in-flow";
-import { maxSupportMessage, supportSentCookie } from "../../../lib/support";
+import { looksLikeEmail, maxSupportMessage, supportSentCookie } from "../../../lib/support";
 import { appearanceCookie } from "../../../lib/theme";
 import { dayBoundary } from "../../../lib/time";
 import { captureUrl, isDraftPath, isUuid, parseTags, publicHref } from "../../../lib/validation";
@@ -309,7 +309,7 @@ async function supportContactForm(request: Request, form: URLSearchParams): Prom
   const message = (form.get("message") ?? "").trim().slice(0, maxSupportMessage);
   const back = (error: string) => redirectResponse(`/help/contact?error=${error}`);
   if (!session && !email) return back("email-missing");
-  if (!session && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return back("email-invalid");
+  if (!session && !looksLikeEmail(email)) return back("email-invalid");
   if (!message) return back("message");
   const result = await formPost(request, "/api/v1/support", {
     ...(session ? {} : { email }),
@@ -317,7 +317,11 @@ async function supportContactForm(request: Request, form: URLSearchParams): Prom
   });
   if (!result.ok)
     return back(
-      result.status === 429 ? "limited" : result.status === 400 ? "email-invalid" : "unavailable",
+      result.status === 429
+        ? "limited"
+        : result.status === 400 && !session
+          ? "email-invalid"
+          : "unavailable",
     );
   return redirectResponse(
     "/help/contact?sent=1",

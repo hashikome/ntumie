@@ -4239,6 +4239,9 @@ describe("collection discussion", () => {
         await page.getByLabel("Add to the discussion").fill(`Where do I start? (${js})`);
         await page.getByRole("button", { name: "Post", exact: true }).click();
         await browserExpect(page.locator(".toast")).toContainText("Comment posted");
+        // Posted, the box starts over: no text and no pointed-at section or link.
+        await browserExpect(page.getByLabel("Add to the discussion")).toHaveValue("");
+        await browserExpect(page.locator("#comment-composer .refs .ref")).toHaveCount(0);
         const question = discussion.locator("li", { hasText: `Where do I start? (${js})` }).first();
         await browserExpect(question.locator(".msg").first()).toBeVisible();
 
@@ -4369,6 +4372,50 @@ describe("collection discussion", () => {
       } finally {
         await close();
       }
+    }
+  }, 60000);
+});
+
+describe("the reader's bar and Save", () => {
+  it("offers Save only on public collections and leaves a collection's bar behind on the home page", async () => {
+    const { page, close } = await freshPage(true);
+    try {
+      // An account of its own: earlier journeys end the shared owner's sessions.
+      const signed = await signInHubOwner(app.getHttpServer(), {
+        email: `saver-${crypto.randomUUID()}@example.com`,
+        name: "Saver",
+      });
+      const token = signed.headers["set-auth-token"] as string;
+      const session = (signed.headers["set-cookie"] as unknown as string[])
+        .map((entry) => entry.split(";")[0])
+        .find((entry) => entry.startsWith("better-auth.session_token="));
+      if (!session) throw new Error("Expected a session cookie");
+      const [name, ...value] = session.split("=");
+      await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
+      const make = async (title: string, published: boolean) =>
+        (
+          await request(app.getHttpServer())
+            .post("/api/v1/collections")
+            .auth(token, { type: "bearer" })
+            .send({ title, published })
+            .expect(201)
+        ).body.data.id as string;
+      // A private collection, even its owner's, has nothing to save.
+      await ready(page, `/c/${await make("Kept to myself", false)}`);
+      await browserExpect(page.locator(".reader-strip .keep-ic")).toHaveCount(0);
+      const published = await make("Saved from the reader", true);
+      await ready(page, `/c/${published}`);
+      await browserExpect(page.locator(".reader-strip .keep-ic")).toHaveCount(1);
+      await browserExpect(page.locator(".bar .bar-page")).toHaveCount(1);
+      // Signed out, the wordmark goes home: a client navigation keeps none of the collection's bar.
+      await page.context().clearCookies();
+      await ready(page, `/c/${published}`);
+      await browserExpect(page.locator(".bar .bar-page")).toHaveCount(1);
+      await page.locator(".bar .wordmark").click();
+      await page.waitForURL(`${origin}/`);
+      await browserExpect(page.locator(".bar .bar-page")).toHaveCount(0);
+    } finally {
+      await close();
     }
   }, 60000);
 });

@@ -14,14 +14,6 @@ const failures: Record<string, string> = {
   unavailable: "We couldn't send your message just now. Try again in a few minutes.",
 };
 
-const decoded = (value?: string) => {
-  try {
-    return value ? decodeURIComponent(value) : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
 // Contact support: one message to the people who run Ntumie, in one step, no subject. Signed in,
 // the reply goes to the account's address; signed out, the address to reply to comes first.
 export default async function Page({
@@ -31,9 +23,9 @@ export default async function Page({
 }) {
   const query = await searchParams;
   const session = await readSession();
-  // Sent: where the reply goes rides in a short-lived cookie, never in the address.
+  // Sent: where the reply goes rides in a short-lived cookie, never in the address (Next decodes it).
   const sentTo = queryValue(query.sent)
-    ? (session?.email ?? decoded((await cookies()).get(supportSentCookie)?.value))
+    ? (session?.email ?? (await cookies()).get(supportSentCookie)?.value)
     : undefined;
   const error = queryValue(query.error);
   return (

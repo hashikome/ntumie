@@ -79,8 +79,6 @@ export function groupBySection(items: Resource[]): ReaderGroup[] {
   return groups;
 }
 
-export const plural = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`;
-
 export function siteOf(item: Resource) {
   if (item.siteName) return item.siteName;
   try {

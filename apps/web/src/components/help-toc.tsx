@@ -16,6 +16,7 @@ export function HelpToc({ sections }: { sections: Array<{ id: string; title: str
         here = sections.at(-1)?.id;
       setCurrent(here);
     };
+    follow();
     addEventListener("scroll", follow, { passive: true });
     return () => removeEventListener("scroll", follow);
   }, [sections]);

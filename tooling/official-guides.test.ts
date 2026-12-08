@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { officialGuides } from "./official-guides";
+import { officialGuides } from "../apps/api/src/operations/official-guides";
 
-// Every guide's link opens a Help answer that exists.
+// Every official guide's link (the API's startup content) opens a Help answer the web has written.
 test("each official guide links to a written Help answer", () => {
-  const help = readFileSync(join(__dirname, "../../../web/src/lib/help-topics.tsx"), "utf8");
+  const help = readFileSync(join(import.meta.dir, "../apps/web/src/lib/help-topics.tsx"), "utf8");
   const answers = new Set([...help.matchAll(/^ {4}id: "([a-z-]+)",$/gm)].map((m) => m[1]));
   expect(answers.size).toBeGreaterThan(20);
   const topics = officialGuides.flatMap((g) =>

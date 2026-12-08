@@ -7,6 +7,9 @@ const kept = new Set(["tab", "tag", "helpful"]);
 
 export function analyticsAddress(value: string): string {
   const absolute = /^https?:\/\//.test(value);
+  // Any other address (`mailto:` with a share link in its body, `tel:`) keeps only what comes
+  // before its query or fragment.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(value) && !absolute) return value.split(/[?#]/)[0];
   if (!absolute && !value.startsWith("/")) return value;
   let url: URL;
   try {

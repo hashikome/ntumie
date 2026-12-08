@@ -1,7 +1,8 @@
 import { webServerConfig } from "@ntumie/config/web-server";
 
 // The public pages' footer (prototype pub-foot): one lean line, the company, then Privacy, Terms, Help
-// and Send feedback (owner, 7 December 2026). Signed in, the account menu holds these instead.
+// and Send feedback. Landing and About always end with it; Privacy, Terms and Help only signed out,
+// when the account menu doesn't hold these.
 export function PublicFooter() {
   const email = webServerConfig().supportEmail;
   return (
@@ -13,7 +14,7 @@ export function PublicFooter() {
           <a href="/terms">Terms</a>
           <a href="/help">Help</a>
           {email && (
-            <a href={`mailto:${email}?${new URLSearchParams({ subject: "Feedback on Ntumie" })}`}>
+            <a href={`mailto:${email}?subject=${encodeURIComponent("Feedback on Ntumie")}`}>
               Send feedback
             </a>
           )}

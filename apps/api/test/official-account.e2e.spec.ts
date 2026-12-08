@@ -41,6 +41,16 @@ describe("the ntumie. account on deploy", () => {
     expect(await ensureOfficialAccount(prisma, origin)).toBe("conflict");
     expect(await prisma.user.count({ where: { id: officialIds.user } })).toBe(0);
     await prisma.user.delete({ where: { id: holder.id } });
+    // Usernames compare without hyphens: "ntu-mie" holds it as well.
+    const hyphenated = await prisma.user.create({
+      data: {
+        name: "Hyphen",
+        username: "ntu-mie",
+        email: `hyphen-${crypto.randomUUID()}@example.com`,
+      },
+    });
+    expect(await ensureOfficialAccount(prisma, origin)).toBe("conflict");
+    await prisma.user.delete({ where: { id: hyphenated.id } });
     // A handle reserved by a hub that's gone (even an earlier official one) isn't taken back.
     const reservation = await prisma.hubHandleReservation.create({
       data: { handle: "ntumie", hubId: crypto.randomUUID() },

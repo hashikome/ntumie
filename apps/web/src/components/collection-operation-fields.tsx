@@ -7,6 +7,7 @@ import { SharePopup } from "./share-popup";
 export type CollectionOperationState = { error?: string; link?: string; token?: string };
 export function CollectionOperationFields({
   id,
+  title,
   action,
   label,
   children,
@@ -15,6 +16,8 @@ export function CollectionOperationFields({
   submitAction,
 }: {
   id: string;
+  /** The collection's title, for Share's heading and its email subject. */
+  title: string;
   action: string;
   label: string;
   children?: ReactNode;
@@ -63,9 +66,9 @@ export function CollectionOperationFields({
           />
           <SharePopup
             key={state.link}
-            title="This collection"
+            title={title}
             url={state.link}
-            text="A collection on ntumie."
+            text={`${title}, a collection on ntumie.`}
             target={{ kind: "collection", id }}
             token={state.token}
             note="Anyone with this link can read it."

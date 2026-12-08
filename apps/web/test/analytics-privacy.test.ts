@@ -17,6 +17,12 @@ test("an address keeps its path and view, never what someone typed or holds", ()
   );
   expect(analyticsAddress("/capture?title=My+link")).toBe("/capture");
   expect(analyticsAddress("/help/reset?helpful=no&q=x")).toBe("/help/reset?helpful=no");
+  // Share's Email button carries the collection's link, token and all, in its body.
+  expect(
+    analyticsAddress(
+      "mailto:?subject=Private&body=https%3A%2F%2Fntumie.link%2Fc%2Fabc%3Fs%3Dsecret",
+    ),
+  ).toBe("mailto:");
   expect(analyticsAddress("$pageview")).toBe("$pageview");
 });
 

@@ -6,10 +6,11 @@ import { serverRead } from "../lib/server-api";
 import { FakeDoor } from "./fake-door";
 import { Feedback } from "./feedback";
 import { FormNotice } from "./form-notice";
+import { HubMark } from "./hub-mark";
 import { Updated } from "./local-time";
 import { NativeForm } from "./native-form";
 import { PaginatedList } from "./paginated-list";
-import { ComingSoon, HubBand, withTab } from "./public-hub";
+import { withTab } from "./public-hub";
 import { SharePopup } from "./share-popup";
 import { StartCollectionPrompt } from "./start-collection-prompt";
 
@@ -239,5 +240,63 @@ function SavedRows({ items, returnTo }: { items: SavedCollection[]; returnTo: st
         </li>
       ))}
     </ul>
+  );
+}
+
+// A tab whose feature is on the way: what it will hold, in its place.
+function ComingSoon({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="coming-soon" aria-labelledby="coming-soon-title">
+      <h2 id="coming-soon-title">{title}</h2>
+      <p>{children}</p>
+    </section>
+  );
+}
+
+// The hub's band: mark, name, "@handle by Owner", description and actions.
+function HubBand({
+  hub,
+  actions,
+  stats,
+}: {
+  hub: {
+    id: string;
+    name: string;
+    handle: string | null;
+    description: string | null;
+    owner: { username: string } | null;
+    ownerName: string | null;
+  };
+  actions: React.ReactNode;
+  /** Saves across its published collections, when there are any. */
+  stats?: number;
+}) {
+  const ownerName = hub.ownerName?.trim();
+  return (
+    <section className="brand-band page-band hub-band" aria-labelledby="hub-title">
+      <div className="band-identity">
+        <HubMark hubId={hub.id} size={64} />
+        <div>
+          <h1 id="hub-title">{hub.name}</h1>
+          {/* The handle is the hub's; "by Name" only when the owner shows it. */}
+          <p className="band-handle">
+            {hub.handle && <span className="person-handle">@{hub.handle}</span>}
+            {ownerName && hub.owner && (
+              <>
+                {" by "}
+                <span className="person-name">{ownerName}</span>
+              </>
+            )}
+          </p>
+        </div>
+      </div>
+      {hub.description && <p className="band-lead">{hub.description}</p>}
+      {stats !== undefined && (
+        <p className="band-stats">
+          <b>{stats.toLocaleString("en")}</b> collection {stats === 1 ? "save" : "saves"}
+        </p>
+      )}
+      <div className="band-actions">{actions}</div>
+    </section>
   );
 }

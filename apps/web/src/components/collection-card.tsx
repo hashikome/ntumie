@@ -1,10 +1,9 @@
 import { type Collection, searchMarkEnd, searchMarkStart } from "@ntumie/types";
 import { permalink } from "../lib/http";
+import { plural } from "../lib/words";
 import { Avatar } from "./avatar";
 import { HubMark } from "./hub-mark";
 import { Updated } from "./local-time";
-
-const plural = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`;
 
 // "4 sections · 8 resources · 24 saves", leaving out what a listing did not count
 // and saves while there are none.

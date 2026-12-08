@@ -2,11 +2,10 @@
 import type { SessionView } from "@ntumie/types";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { plural } from "../lib/words";
 import { AppForm } from "./app-form";
 import { Avatar } from "./avatar";
 import { Icon } from "./icon";
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 // Your picture in the bar opens the account menu (the locked prototype's openAccount): who you are,
 // your hub, Notifications, Your account, Manage, Sign out, then Privacy, Terms and Help.

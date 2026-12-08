@@ -1,4 +1,4 @@
-// Ntumie's Privacy notice and Terms of service (the locked prototype's legal.js), drafts until Paul's
+// Ntumie's Privacy notice and Terms of service (the locked prototype's legal.js), drafts until the owner's
 // review: a lawyer checks them under Tanzanian law, and what is marked "to confirm" needs a decision.
 import type { ReactNode } from "react";
 

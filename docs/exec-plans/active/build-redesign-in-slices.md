@@ -150,6 +150,24 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
 
 ## Decision Log
 
+- Decision: the redesign ships as a complete version, never as a stand-in. Each slice ends with
+  finish-work and a local fast-forward of `main`; `main` is pushed (which deploys) only when the
+  slices so far make a version where every screen, Help answer and official guide matches what the
+  product does. Nothing temporary bridges a gap a later slice closes: Help keeps the designed answers,
+  and each one becomes true when its slice lands. Help and the guides describe sign-in (slice 4),
+  the read settings, Manage access and Export (2), hubs and their Manage (3), Report (5) and Import's
+  place in Manage (3, 7), so the first complete version is the seven slices together.
+  Rationale: "we can't afford putting fixtures now then remove them later."
+  Date/Author: 2026-12-08 / Paul
+
+- Decision: each slice is built whole, then finish-work runs on it in full (code and security review,
+  simplify, design audit and design build of its screens, docs, CHANGELOG, handbook, lessons,
+  cleanup) before the next slice starts. design-audit and design-build may also run on a screen while
+  it is built.
+  Rationale: issues are fixed early, in small batches; one found after later slices built on it costs
+  more.
+  Date/Author: 2026-12-08 / Paul
+
 - Decision: every collection's link stays `ntumie.link/c/<id>`; a link-only collection's adds its key.
   Rationale: renaming a hub or a collection never breaks a shared link (ADR-0053, AGENTS.md's
   durable-links invariant).
@@ -258,10 +276,8 @@ Steps, each ending with `bun run verify` and a commit on `slice-1`:
    prototype's `structure.js` `GUIDES`, linking to `ntumie.link/help/<topic>`). Reserve "ntumie" as a
    username and handle. Nobody can report @ntumie or its guides. The invitation to set up its sign-in
    is sent by slice 4; until then the account has no way in of its own.
-8. **Audit and finish.** For each screen, design-build against the prototype, then design-audit at
-   1440 and 390, light and dark; fix P0/P1 before the next screen, and tidy the lock's P2 drift on the
-   screens touched. Then run finish-work on `slice-1`, fast-forward `main`, and push with Paul's go.
-   Paul accepts it live.
+8. **Finish.** Run finish-work on `slice-1` in full and fast-forward `main` locally; no push until the
+   version is complete (Decision Log). Paul accepts the complete version live.
 
 Slices 2-7 get the same level of detail when their predecessor is accepted, from the gap map below
 and the prototype.

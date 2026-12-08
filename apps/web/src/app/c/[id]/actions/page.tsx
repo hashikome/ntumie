@@ -124,6 +124,7 @@ export default async function Page({
         <CollectionOperationForm
           returnTo={returnTo}
           id={id}
+          title={c.title}
           action={action}
           label={
             action === "delete"

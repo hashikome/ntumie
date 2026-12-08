@@ -8,7 +8,7 @@ import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
 import { emailConfig } from "../src/email/config";
-import { unseal } from "../src/email/outbox";
+import { emailKey, unseal } from "../src/email/outbox";
 import { signInWithCode } from "./fixtures/sign-in";
 
 // Contracts added for the cobalt redesign (M2): link notes, section-tied
@@ -397,12 +397,35 @@ describe("cobalt redesign contracts", () => {
         .send({ email: "a@example.com", message: "Fourth" })
         .expect(429);
       await prisma.requestBudget.deleteMany();
+      // A complaint or bounce at our own inbox never silences Contact support.
+      const config = emailConfig();
+      await prisma.emailSuppression.upsert({
+        where: {
+          recipientKey: emailKey(config.suppressionSecret, "recipient", "support@example.com"),
+        },
+        create: {
+          recipientKey: emailKey(config.suppressionSecret, "recipient", "support@example.com"),
+          reason: "complained",
+        },
+        update: {},
+      });
+      await request(server())
+        .post("/api/v1/support")
+        .send({ email: "after@example.com", message: "Still there?" })
+        .expect(202);
+      expect((await sent()).replyTo).toBe("after@example.com");
+      await prisma.emailSuppression.deleteMany({
+        where: {
+          recipientKey: emailKey(config.suppressionSecret, "recipient", "support@example.com"),
+        },
+      });
       await request(server()).post("/api/v1/support").send({ message: "No address" }).expect(400);
       await request(server())
         .post("/api/v1/support")
         .send({ email: "a@example.com", message: "x".repeat(2001) })
         .expect(400);
       delete process.env.SUPPORT_EMAIL;
+      await prisma.requestBudget.deleteMany();
       await request(server())
         .post("/api/v1/support")
         .send({ email: "a@example.com", message: "Anyone there?" })

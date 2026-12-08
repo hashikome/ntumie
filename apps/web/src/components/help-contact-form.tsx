@@ -1,6 +1,6 @@
 "use client";
 import { type FormEvent, useState } from "react";
-import { maxSupportMessage } from "../lib/support";
+import { looksLikeEmail, maxSupportMessage } from "../lib/support";
 
 type Field = "email" | "message";
 const messages: Record<string, [Field, string]> = {
@@ -22,7 +22,7 @@ export function HelpContactForm({ signedIn, error }: { signedIn: boolean; error?
     const found =
       !signedIn && !email
         ? messages["email-missing"]
-        : !signedIn && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email ?? "")
+        : !signedIn && !looksLikeEmail(email ?? "")
           ? messages["email-invalid"]
           : !message
             ? messages.message

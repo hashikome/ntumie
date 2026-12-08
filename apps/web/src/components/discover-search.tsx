@@ -1,12 +1,12 @@
 import { type DiscoverSearchResult, maxSearchLength, type PopularTag } from "@ntumie/types";
 import { type ApiPath, queryValue } from "../lib/http";
 import { serverRead } from "../lib/server-api";
+import { plural } from "../lib/words";
 import { Feedback } from "./feedback";
 import { FormNotice } from "./form-notice";
 import { HubCard } from "./hub-card";
 import { SearchResults } from "./search-results";
 
-const plural = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`;
 const address = (params: Record<string, string | undefined>) => {
   const query = new URLSearchParams(
     Object.entries(params).filter((entry): entry is [string, string] => Boolean(entry[1])),

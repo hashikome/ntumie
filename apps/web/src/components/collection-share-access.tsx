@@ -19,6 +19,7 @@ export async function CollectionShareAccess({ id, returnTo }: { id: string; retu
               {s.email ? ` (${s.email})` : ""} ·{" "}
               {s.role === "contributor" ? "Contributor" : "Viewer"}
               <CollectionOperationForm
+                title={c.title}
                 returnTo={returnTo}
                 id={id}
                 action="revoke"
@@ -32,7 +33,13 @@ export async function CollectionShareAccess({ id, returnTo }: { id: string; retu
         <p>Access details are unavailable. Reload to try again.</p>
       )}
       {!c.restriction && (
-        <CollectionOperationForm returnTo={returnTo} id={id} action="grant" label="Grant access">
+        <CollectionOperationForm
+          returnTo={returnTo}
+          id={id}
+          title={c.title}
+          action="grant"
+          label="Grant access"
+        >
           <label>
             Email
             <input type="email" name="email" required maxLength={255} />
@@ -52,6 +59,7 @@ export async function CollectionShareAccess({ id, returnTo }: { id: string; retu
           <p>Link access is on. Replacing the link stops the previous link from working.</p>
           {!c.restriction && (
             <CollectionOperationForm
+              title={c.title}
               returnTo={returnTo}
               id={id}
               action="rotate_link"
@@ -59,6 +67,7 @@ export async function CollectionShareAccess({ id, returnTo }: { id: string; retu
             />
           )}
           <CollectionOperationForm
+            title={c.title}
             returnTo={returnTo}
             id={id}
             action="disable_link"
@@ -69,6 +78,7 @@ export async function CollectionShareAccess({ id, returnTo }: { id: string; retu
         <>
           <p>Allow anyone with the generated link to read this collection.</p>
           <CollectionOperationForm
+            title={c.title}
             returnTo={returnTo}
             id={id}
             action="enable_link"

@@ -50,9 +50,14 @@ export function SharePopup({
   const [copies, setCopies] = useState(0);
   const open = (event: MouseEvent<HTMLButtonElement>) => {
     if (!phone() || typeof navigator.share !== "function") return;
-    // The phone's own share sheet in place of the popup.
+    // The phone's own share sheet in place of the popup; if the browser refuses it (not the person
+    // closing it), the popup opens instead.
     event.preventDefault();
-    navigator.share({ title, text, url }).catch(() => {});
+    const button = event.currentTarget;
+    navigator.share({ title, text, url }).catch((error: unknown) => {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      button.ownerDocument.getElementById(popover)?.showPopover();
+    });
   };
   const copy = async () => {
     setBusy(true);
@@ -76,7 +81,10 @@ export function SharePopup({
         setCopied(true);
         setCopies((n) => n + 1);
       } catch {
+        // The browser refused the clipboard: the link is selected to copy by hand.
         setStatus("Select the link and copy it.");
+        const field = document.getElementById(`${popover}-url`);
+        if (field instanceof HTMLInputElement) field.select();
       }
     } finally {
       setBusy(false);
@@ -161,7 +169,7 @@ export function SharePopup({
           </button>
         </div>
         {note && <p className="share-note">{note}</p>}
-        <p className="sr-only" role="status">
+        <p className="share-note" role="status">
           {status}
         </p>
       </div>

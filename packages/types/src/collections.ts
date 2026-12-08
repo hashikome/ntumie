@@ -165,12 +165,10 @@ export interface DiscoverOverview {
 }
 
 /**
- * The reader's map: the hub (when the viewer may see it), its collections in
- * a stable order with their sections, and the collection after this one.
- * Visitors get published collections plus the one they are reading; owners
- * get every collection; a hub that is not public is left out entirely.
+ * The reader's map: the hub (when the viewer may see it) and its collections the reader can see,
+ * the open one's sections, and whether the reader saved it. Visitors get published collections plus
+ * the one they are reading; owners get every collection; a hub that is not public is left out.
  */
-/** The reader's map: the hub's collections the reader can see, the open one's sections, and whether the reader saved it. */
 export interface CollectionOutline {
   hub: { id: string; handle: string; name: string } | null;
   collections: Array<{ id: string; title: string; current: boolean; published: boolean }>;

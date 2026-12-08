@@ -421,7 +421,8 @@ export function Comments({
 }) {
   const ctx: Context = {
     collectionId,
-    returnTo,
+    // Actions and "More replies" stay in the Answered filter when it's on.
+    returnTo: answeredOnly ? withParams(returnTo, { answered: "1" }) : returnTo,
     canComment: Boolean(threads?.canComment),
     canPin: Boolean(threads?.canPin),
     editing,
@@ -462,7 +463,13 @@ export function Comments({
         ) : !threads.enabled ? (
           <p className="disc-note">Comments are turned off for this collection.</p>
         ) : threads.canComment ? (
-          <DiscussionComposer collectionId={collectionId} returnTo={returnTo} refs={refs} />
+          // A new comment changes the total: the box starts empty, its chips cleared.
+          <DiscussionComposer
+            key={threads.total}
+            collectionId={collectionId}
+            returnTo={returnTo}
+            refs={refs}
+          />
         ) : signedIn ? (
           <p className="disc-note">
             Only people added to this collection can comment, and not while it's under review.

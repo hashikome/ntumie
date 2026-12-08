@@ -5,12 +5,12 @@ import {
   groupBySection,
   isLink,
   matcher,
-  plural,
   type ReaderView,
   readerHref,
   siteOf,
   tagCounts,
 } from "../lib/reader-view";
+import { plural } from "../lib/words";
 import { Icon } from "./icon";
 import { Updated } from "./local-time";
 import { ResourceLink } from "./resource-navigation";
@@ -101,6 +101,7 @@ export function ReaderDocument({
               <input type="hidden" name="tag" value={tag} key={tag} />
             ))}
             {view.focus && <input type="hidden" name="focus" value="1" />}
+            {view.allTags && <input type="hidden" name="tags" value="all" />}
             <input type="hidden" name="find" value="1" />
             <div className="finder-q">
               <Icon name="search" />

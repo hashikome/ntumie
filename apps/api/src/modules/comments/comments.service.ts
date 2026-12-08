@@ -98,7 +98,8 @@ export class CommentsService {
       FROM collection_comments c
       WHERE c.collection_id = ${collectionId}::uuid AND c.state IN (${Prisma.join(states)})
     `;
-    // The pinned question comes first on the first page; later pages hold every other question.
+    // The pinned question (at most one) comes first on the first page, beside its page of the
+    // others, in one read; the cursor runs over the others alone, so no page skips a question.
     const top = await this.prisma.collectionComment.findMany({
       where: {
         collectionId,
@@ -119,11 +120,14 @@ export class CommentsService {
         { createdAt: "desc" },
         { id: "desc" },
       ],
-      take: limit + 1,
+      take: limit + (cursor ? 1 : 2),
     });
-    const page = top.slice(0, limit);
-    const last = page.at(-1);
-    const nextCursor = top.length > limit && last ? timeIdCursor(last) : null;
+    const pinnedQuestion = cursor ? undefined : top.find((row) => row.pinnedAt);
+    const rest = top.filter((row) => !row.pinnedAt);
+    const others = rest.slice(0, limit);
+    const page = pinnedQuestion ? [pinnedQuestion, ...others] : others;
+    const last = others.at(-1);
+    const nextCursor = rest.length > limit && last ? timeIdCursor(last) : null;
     if (
       Boolean(query.replyTo) !== Boolean(query.replyCursor) ||
       (query.replyTo && !page.some((row) => row.id === query.replyTo))
@@ -529,7 +533,11 @@ export class CommentsService {
     if (!access.canRead) throw appError("not_found");
     if (!access.isOwner) throw new ForbiddenException("Forbidden");
     if (row.parentId || row.state !== "visible") throw appError("bad_request");
+    if (!collection.commentsEnabled) throw appError("comments_disabled");
+    if (await this.policy.holdReason(collection)) throw appError("collection_held");
     const updated = await this.prisma.$transaction(async (tx) => {
+      // One pin at a time per collection: two at once would both see nothing to replace.
+      await tx.$executeRaw`SELECT 1 FROM collections WHERE id = ${row.collectionId}::uuid FOR UPDATE`;
       if (pinned)
         await tx.collectionComment.updateMany({
           where: { collectionId: row.collectionId, pinnedAt: { not: null }, id: { not: id } },
