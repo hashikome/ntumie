@@ -113,6 +113,16 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   Rationale: the bar lives in the layout; the slot renders on the server and works without JavaScript.
   Date/Author: 2026-12-08 / Claude.
 
+- Decision: the sign-in service's contract is approved (workspace `plans/shared-identity/tasks/sign-in-service.md`,
+  ff6648b, revised 03ebe7b: Ntumie's API passes its authorize parameters to the service, which talks to
+  Zitadel; the browser never visits auth). Start a collection proves every address with a code first,
+  then a known address signs in; leaving Ntumie (`account/leave`) removes Ntumie's access, and the
+  person is deleted from sign-in only when no other product still uses the account.
+  Rationale: no screen tells which addresses have an account; an account shared across products isn't
+  deleted by one of them.
+  Date/Author: 2026-12-08 / Paul (the contract's approval relayed by the workspace session; both
+  decisions given in this session too).
+
 ## Outcomes & Retrospective
 
 None yet.
