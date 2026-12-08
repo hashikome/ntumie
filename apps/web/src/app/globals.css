@@ -7219,3 +7219,63 @@ main.shell:has(> .brand-page.pub) {
     align-items: flex-start;
   }
 }
+
+/* ---------- Privacy and Terms (prototype legal.js) ---------- */
+.lg {
+  padding: 0.5rem 0 0;
+}
+.lg-doc {
+  max-width: 68ch;
+  margin: 0 auto;
+  font-size: var(--text-brand-body);
+  line-height: var(--text-brand-body--line-height);
+}
+.lg-doc h1 {
+  margin: 0 0 0.5rem;
+  font-size: var(--text-page);
+  line-height: var(--text-page--line-height);
+  letter-spacing: var(--text-page--letter-spacing);
+}
+.lg-doc h2 {
+  margin: 2rem 0 0.5rem;
+  font-size: var(--text-section);
+  line-height: var(--text-section--line-height);
+}
+.lg-doc p,
+.lg-doc ul {
+  margin: 0 0 0.75rem;
+}
+.lg-doc ul {
+  display: grid;
+  gap: 0.375rem;
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+.lg-doc a {
+  color: var(--color-link);
+}
+.lg-meta {
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
+.lg-draft {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-panel);
+  background: var(--sheet);
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+}
+.lg-draft b {
+  color: var(--color-ink);
+}
+.lg-tbc {
+  padding: 0 0.25rem;
+  border-radius: var(--radius-xs);
+  background: var(--color-notice);
+  color: var(--color-notice-ink);
+}
+.lg .pub-foot {
+  margin-top: 4rem;
+}

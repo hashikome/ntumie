@@ -818,6 +818,39 @@ describe("explore to resource: production browser journey", () => {
     }
   }, 60000);
 
+  it("shows the Privacy notice and Terms as drafts, linked to each other and from the footer", async () => {
+    for (const js of [true, false]) {
+      const { page, close } = await freshPage(js);
+      try {
+        for (const [path, title, other] of [
+          ["/privacy", "Privacy notice", "Terms of service"],
+          ["/terms", "Terms of service", "Privacy notice"],
+        ] as const) {
+          await ready(page, path);
+          await browserExpect(page.locator("h1")).toHaveText(title);
+          await browserExpect(page).toHaveTitle(`${title} · Ntumie`);
+          // A draft until the owner's review: what needs a decision is marked.
+          await browserExpect(page.locator(".lg-draft")).toContainText("Draft.");
+          expect(await page.locator(".lg-tbc").count()).toBeGreaterThan(5);
+          await browserExpect(
+            page.locator(".lg-meta").getByRole("link", { name: other }),
+          ).toHaveAttribute("href", path === "/privacy" ? "/terms" : "/privacy");
+          await browserExpect(
+            page.getByRole("contentinfo").getByRole("link", { name: "Privacy", exact: true }),
+          ).toHaveAttribute("href", "/privacy");
+          for (const width of [390, 1280]) {
+            await page.setViewportSize({ width, height: 900 });
+            expect(
+              await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+            ).toBe(true);
+          }
+        }
+      } finally {
+        await close();
+      }
+    }
+  }, 30000);
+
   it("keeps readiness available for monitoring without a client status page", async () => {
     const api = await request(app.getHttpServer()).get("/api/v1/status").expect(200);
     expect(api.body.data.status).toBe("ready");

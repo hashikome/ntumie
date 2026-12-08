@@ -96,7 +96,9 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   - [ ] Step 6, in three parts. (a) done: Landing and About as the prototype draws them (the hero a blue
     card on the frame; About's "A note from me", signed, with the longer story; "One idea each", "How a
     collection comes together", "Need a hand?" and "Who makes it" removed) and the one-line public
-    footer (the company, Privacy, Terms, Help, Send feedback). (b) Privacy and Terms; (c) Help.
+    footer (the company, Privacy, Terms, Help, Send feedback). (b) done: `/privacy` and `/terms` from the
+    prototype's drafts (`lib/legal-docs.tsx`), each with its "to confirm" marks for Paul and a lawyer.
+    (c) Help.
 - [ ] Slice 2 Keeping a collection.
 - [ ] Slice 3 Hubs.
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace
