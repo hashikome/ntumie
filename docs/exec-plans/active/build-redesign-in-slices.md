@@ -65,9 +65,23 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     the `?item=` address, and the outline's `next`. The edit page keeps the old item rows until
     slice 2 replaces it. Browser suite 113 of 115; the two theme tests above still fail. Until step 3,
     a comment is attached to a link only through `?compose=comment&attach=<id>`.
+  - [x] (2026-12-08) Step 3: the discussion. The comment box is always open; "#" points a question to
+    a section and a link (a select without a script); the owner pins one question (migration
+    `20261208160000_comment_pin`: `pinned_at` on the comment, one per collection); the answer sits under
+    its question, other replies fold behind "N replies"; a ⋮ menu holds Pin, Edit, Delete (with a
+    confirmation) and Hide; the question's author marks its answer too; names link to the author's
+    hub. Below 75rem the discussion is a sheet from the bar. Removed: the "About" select that followed
+    the reading, `?attach=`, the one-line prompt, and the owner's box-less empty state. Not yet: quotes
+    (the prototype's "Quote" from selected text) and Report (slice 5). Browser suite 113 of 115 (the two
+    theme tests).
 - [ ] Slice 2 Keeping a collection.
 - [ ] Slice 3 Hubs.
-- [ ] Slice 4 Sign-in on Zitadel (waits on auth's sign-in model).
+- [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace
+  `plans/shared-identity/tasks/sign-in-service.md`, with 07cb2ac, 11f6340 and 7de69be: an invited existing
+  account gets the role only when it signs in with the emailed `invite`); auth has built the service
+  and offers a rehearsal endpoint on request. Carry into the slice: Replace authenticator says the old
+  app stops once you continue (Zitadel holds one authenticator); "Last used" is kept by Ntumie from
+  `credentialId`; `flow-expired` goes back to the email step; pass the visitor's real IP.
 - [ ] Slice 5 Running the service.
 - [ ] Slice 6 Hearing back.
 - [ ] Slice 7 Finding and moving.

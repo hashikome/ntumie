@@ -92,6 +92,20 @@ export class CommentsController {
     return this.comments.setAccepted(id, user, false).then(apiOk);
   }
 
+  @Post(":id/pin") @HttpCode(200) pin(
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.comments.setPinned(id, user, true).then(apiOk);
+  }
+
+  @Post(":id/unpin") @HttpCode(200) unpin(
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.comments.setPinned(id, user, false).then(apiOk);
+  }
+
   @Patch(":id") update(
     @Param("id", new ParseUUIDPipe()) id: string,
     @CurrentUser() user: AuthUser,

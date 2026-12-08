@@ -76,6 +76,7 @@ const messages: Record<string, string> = {
   "comment-saved": "Comment updated.",
   "comment-deleted": "Comment deleted.",
   "comment-answer": "Marked as the answer.",
+  "comment-pinned": "Pinned to the top.",
   "comment-empty": "Write something before posting (up to 2,000 characters).",
   "comment-unavailable": "We couldn't update that comment. Reload the page and try again.",
   "comments-off": "Comments are turned off for this collection.",
@@ -102,6 +103,7 @@ const toasts = new Set([
   "comment-saved",
   "comment-deleted",
   "comment-answer",
+  "comment-pinned",
 ]);
 const info = new Set(["invitation-accepted", "declined", "signin", "comments-off"]);
 const errors = new Set([

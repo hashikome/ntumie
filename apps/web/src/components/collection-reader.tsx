@@ -11,7 +11,8 @@ import { readerView } from "../lib/reader-view";
 import { readShared, serverRead } from "../lib/server-api";
 import { readSession } from "../lib/session";
 import { CollectionFeedback } from "./collection-feedback";
-import { Comments, type DiscussionSection } from "./comments";
+import { Comments } from "./comments";
+import type { ComposerRef } from "./discussion-composer";
 import { FormNotice } from "./form-notice";
 import { Icon } from "./icon";
 import { ReaderDocument } from "./reader-document";
@@ -109,10 +110,25 @@ export async function CollectionReader({
         sections: [],
         saved: false,
       };
-  const sections = outline.sections;
   const notice = queryValue(query.notice);
   const discussionNotice = notice?.startsWith("comment") || notice === "comments-off";
-  const attached = attachedItem(queryValue(query.attach), items.data);
+  // What "#" can point to: the sections, then the links, in the collection's order.
+  const refs: ComposerRef[] = [
+    ...outline.sections.map((section) => ({
+      value: `section:${section.id}`,
+      title: section.title,
+    })),
+    ...items.data.flatMap((item) =>
+      item.kind === "heading"
+        ? []
+        : [
+            {
+              value: `item:${item.id}`,
+              title: item.linkedCollection?.title ?? item.title ?? item.url ?? "A link",
+            },
+          ],
+    ),
+  ];
   const owner = Boolean(collection.capabilities?.canEdit);
   const discussionProps: DiscussionProps = {
     collectionId: id,
@@ -120,10 +136,11 @@ export async function CollectionReader({
     notice: discussionNotice ? notice : undefined,
     commentCursor,
     composerOpen: queryValue(query.compose) === "comment",
-    sections,
-    attached,
+    refs,
     answeredOnly,
-    owner,
+    editing: queryValue(query.edit),
+    replyTo,
+    ownerName: collection.hub?.owner?.username,
   };
   return (
     <div className={`doc-reader${view.focus ? " is-focus" : ""}`} data-reader>
@@ -171,7 +188,8 @@ export async function CollectionReader({
         </article>
       </div>
       {!view.focus && (
-        <aside className="pane card" aria-label="Discussion">
+        // Beside the sheet on desktop; below 75rem a sheet of its own, opened from the bar.
+        <aside id="discussion" className="pane card" aria-label="Discussion" popover="auto">
           {ready ? (
             <DiscussionView comments={ready[0]} signedIn={Boolean(ready[1])} {...discussionProps} />
           ) : (
@@ -206,28 +224,17 @@ export async function CollectionReader({
   );
 }
 
-// The link a reader chose to discuss, with the section it sits in.
-function attachedItem(id: string | undefined, items: Resource[]) {
-  if (!id) return undefined;
-  let section: string | undefined;
-  for (const entry of items) {
-    if (entry.kind === "heading") section = entry.id;
-    else if (entry.id === id)
-      return { id, title: entry.title ?? entry.url ?? "This link", sectionId: section };
-  }
-  return undefined;
-}
-
 type DiscussionProps = {
   collectionId: string;
   returnTo: string;
   notice?: string;
   commentCursor?: string;
   composerOpen: boolean;
-  sections: DiscussionSection[];
-  attached?: { id: string; title: string; sectionId?: string };
+  refs: ComposerRef[];
   answeredOnly: boolean;
-  owner: boolean;
+  editing?: string;
+  replyTo?: string;
+  ownerName?: string;
 };
 
 async function CollectionDiscussion({
@@ -250,10 +257,11 @@ function DiscussionView({
   notice,
   commentCursor,
   composerOpen,
-  sections,
-  attached,
+  refs,
   answeredOnly,
-  owner,
+  editing,
+  replyTo,
+  ownerName,
 }: DiscussionProps & {
   comments: Awaited<ReturnType<typeof serverRead<CommentThreads>>>;
   signedIn: boolean;
@@ -275,10 +283,11 @@ function DiscussionView({
       olderHref={olderHref}
       commentCursor={commentCursor}
       composerOpen={composerOpen}
-      sections={sections}
-      attached={attached}
+      refs={refs}
       answeredOnly={answeredOnly}
-      owner={owner}
+      editing={editing}
+      replyTo={replyTo}
+      ownerName={ownerName}
     />
   );
 }

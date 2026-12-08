@@ -43,6 +43,7 @@ export class CommentsService {
     const held = Boolean(await this.policy.holdReason(collection));
     return {
       moderator: access.canWriteContent,
+      owner: Boolean(viewer) && access.isOwner,
       held,
       canComment: Boolean(viewer) && collection.commentsEnabled && !held,
     };
@@ -76,7 +77,7 @@ export class CommentsService {
     },
   ): Promise<{ data: CommentThreads; nextCursor: string | null }> {
     const collection = await this.collection(collectionId);
-    const { moderator, canComment } = await this.viewerAccess(collection, viewer, token);
+    const { moderator, owner, canComment } = await this.viewerAccess(collection, viewer, token);
     const limit = query.limit ?? 20;
     const cursor = query.cursor ? readTimeIdCursor(query.cursor) : null;
     if (query.cursor && !cursor) throw appError("invalid_cursor");
@@ -97,6 +98,7 @@ export class CommentsService {
       FROM collection_comments c
       WHERE c.collection_id = ${collectionId}::uuid AND c.state IN (${Prisma.join(states)})
     `;
+    // The pinned question comes first on the first page; later pages hold every other question.
     const top = await this.prisma.collectionComment.findMany({
       where: {
         collectionId,
@@ -104,6 +106,7 @@ export class CommentsService {
         ...(query.answered ? hasAnswer : {}),
         ...(cursor
           ? {
+              pinnedAt: null,
               OR: [
                 { createdAt: { lt: cursor.createdAt } },
                 { createdAt: cursor.createdAt, id: { lt: cursor.id } },
@@ -111,7 +114,11 @@ export class CommentsService {
             }
           : {}),
       },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      orderBy: [
+        ...(cursor ? [] : [{ pinnedAt: { sort: "desc", nulls: "last" } } as const]),
+        { createdAt: "desc" },
+        { id: "desc" },
+      ],
       take: limit + 1,
     });
     const page = top.slice(0, limit);
@@ -151,7 +158,14 @@ export class CommentsService {
       ];
     });
     return {
-      data: { comments, enabled: collection.commentsEnabled, canComment, total, answered },
+      data: {
+        comments,
+        enabled: collection.commentsEnabled,
+        canComment,
+        canPin: owner && canComment,
+        total,
+        answered,
+      },
       nextCursor,
     };
   }
@@ -235,12 +249,18 @@ export class CommentsService {
       body: readable ? row.body : null,
       state: row.state as CommentView["state"],
       accepted: row.accepted,
+      pinned: Boolean(row.pinnedAt),
       author: row.authorUserId ? (authors.get(row.authorUserId) ?? null) : null,
       version: Number(row.version),
       createdAt: row.createdAt.toISOString(),
       editedAt: row.editedAt?.toISOString() ?? null,
       canEdit: row.state === "visible" && Boolean(viewer) && row.authorUserId === viewer?.userId,
       canModerate: moderator,
+      // A question's author marks its answer, as do those who keep the collection.
+      canMarkAnswer:
+        !row.parentId &&
+        row.state !== "deleted" &&
+        (moderator || (Boolean(viewer) && row.authorUserId === viewer?.userId)),
       replies,
       repliesNextCursor: null,
     };
@@ -287,17 +307,15 @@ export class CommentsService {
   private async authors(collection: Collection, rows: CollectionComment[]) {
     const ids = [...new Set(rows.flatMap((row) => (row.authorUserId ? [row.authorUserId] : [])))];
     if (!ids.length) return new Map<string, CommentAuthor>();
-    const [users, hub, contributors] = await Promise.all([
+    const [users, hubs, contributors] = await Promise.all([
       this.prisma.user.findMany({
         where: { id: { in: ids }, accountState: "active" },
-        select: {
-          id: true,
-          username: true,
-        },
+        select: { id: true, username: true },
       }),
-      this.prisma.hub.findUnique({
-        where: { id: collection.hubId },
-        select: { ownerUserId: true },
+      // The collection's hub (its owner is the Owner) and each author's own hub, in one read.
+      this.prisma.hub.findMany({
+        where: { OR: [{ id: collection.hubId }, { ownerUserId: { in: ids } }] },
+        select: { id: true, ownerUserId: true },
       }),
       this.prisma.collectionShare.findMany({
         where: {
@@ -310,12 +328,15 @@ export class CommentsService {
       }),
     ]);
     const contributorIds = new Set(contributors.map((share) => share.userId));
+    const hub = hubs.find((row) => row.id === collection.hubId);
+    const hubOf = new Map(hubs.map((row) => [row.ownerUserId, row.id]));
     return new Map(
       users.map((person): [string, CommentAuthor] => [
         person.id,
         {
           userId: person.id,
           username: person.username,
+          hubId: hubOf.get(person.id) ?? null,
           role:
             hub?.ownerUserId === person.id
               ? "owner"
@@ -427,7 +448,13 @@ export class CommentsService {
     if (replies)
       await this.prisma.collectionComment.update({
         where: { id },
-        data: { state: "deleted", body: "[deleted]", accepted: false, version: { increment: 1 } },
+        data: {
+          state: "deleted",
+          body: "[deleted]",
+          accepted: false,
+          pinnedAt: null,
+          version: { increment: 1 },
+        },
       });
     else await this.prisma.collectionComment.delete({ where: { id } });
     return { id, deleted: true };
@@ -444,6 +471,7 @@ export class CommentsService {
             state: "hidden",
             hiddenByUserId: user.userId,
             accepted: false,
+            pinnedAt: null,
             version: { increment: 1 },
           }
         : { state: "visible", hiddenByUserId: null, version: { increment: 1 } },
@@ -452,11 +480,16 @@ export class CommentsService {
     return this.single(updated, collection, user, true);
   }
 
-  // One accepted answer per question; marking another replaces it.
+  // One accepted answer per question; marking another replaces it. The question's author marks it,
+  // as do those who keep the collection.
   async setAccepted(id: string, user: AuthUser, accepted: boolean) {
     const row = await this.comment(id);
-    const collection = await this.requireModerator(row, user);
+    const collection = await this.collection(row.collectionId);
+    const access = await this.policy.resolve(collection, user);
+    if (!access.canRead) throw appError("not_found");
     if (!row.parentId || row.state !== "visible") throw appError("bad_request");
+    if (!access.canWriteContent && (await this.comment(row.parentId)).authorUserId !== user.userId)
+      throw new ForbiddenException("Forbidden");
     const updated = await this.prisma.$transaction(async (tx) => {
       if (accepted)
         await tx.collectionComment.updateMany({
@@ -476,7 +509,29 @@ export class CommentsService {
       );
       return saved;
     });
-    return this.single(updated, collection, user, true);
+    return this.single(updated, collection, user, access.canWriteContent);
+  }
+
+  // The collection's owner pins one visible question to the top; pinning another replaces it.
+  async setPinned(id: string, user: AuthUser, pinned: boolean) {
+    const row = await this.comment(id);
+    const collection = await this.collection(row.collectionId);
+    const access = await this.policy.resolve(collection, user);
+    if (!access.canRead) throw appError("not_found");
+    if (!access.isOwner) throw new ForbiddenException("Forbidden");
+    if (row.parentId || row.state !== "visible") throw appError("bad_request");
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (pinned)
+        await tx.collectionComment.updateMany({
+          where: { collectionId: row.collectionId, pinnedAt: { not: null }, id: { not: id } },
+          data: { pinnedAt: null },
+        });
+      return tx.collectionComment.update({
+        where: { id },
+        data: { pinnedAt: pinned ? new Date() : null },
+      });
+    });
+    return this.single(updated, collection, user, access.canWriteContent);
   }
 
   // Moderation is part of the collection's activity (ADR-0015); the comment's

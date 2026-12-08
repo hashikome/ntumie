@@ -439,6 +439,9 @@ model CollectionComment {
   state          String    @default("visible") @db.VarChar(16)
   accepted       Boolean   @default(false)
   hiddenByUserId String?   @map("hidden_by_user_id") @db.Uuid
+  // The one question the collection's owner pinned (a partial unique index and a CHECK in the
+  // migration: one per collection, a visible question only).
+  pinnedAt       DateTime? @map("pinned_at") @db.Timestamptz(6)
   version        BigInt    @default(1)
   editedAt       DateTime? @map("edited_at") @db.Timestamptz(6)
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)

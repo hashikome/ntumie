@@ -2,8 +2,7 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 
-// Follows the section being read: marks its link in the side list (the rail and the drawer), and
-// points the discussion's "About" at it until the reader chooses something else.
+// Follows the section being read: marks its link in the side list (the rail and the drawer).
 export function SectionSpy() {
   const pathname = usePathname();
   const search = useSearchParams().toString();
@@ -16,12 +15,6 @@ export function SectionSpy() {
       for (const link of document.querySelectorAll<HTMLAnchorElement>("a[data-section-link]")) {
         if (link.dataset.sectionLink === id) link.setAttribute("aria-current", "location");
         else link.removeAttribute("aria-current");
-      }
-      for (const select of document.querySelectorAll<HTMLSelectElement>(
-        "select[data-follows-section]",
-      )) {
-        if (select.dataset.touched || !id) continue;
-        if ([...select.options].some((option) => option.value === id)) select.value = id;
       }
     };
     const visible = new Map<string, number>();
@@ -41,21 +34,14 @@ export function SectionSpy() {
     );
     for (const section of document.querySelectorAll<HTMLElement>("[data-reader-section]"))
       observer.observe(section);
-    const touched = (event: Event) => {
-      const target = event.target;
-      if (target instanceof HTMLSelectElement && target.dataset.followsSection !== undefined)
-        target.dataset.touched = "true";
-    };
     // A section chosen in the drawer closes it, so the reader lands on the section.
     const chose = (event: MouseEvent) => {
       const link = (event.target as Element | null)?.closest?.("a[data-section-link]");
       link?.closest<HTMLElement>("[popover]")?.hidePopover();
     };
-    document.addEventListener("change", touched);
     document.addEventListener("click", chose);
     return () => {
       observer.disconnect();
-      document.removeEventListener("change", touched);
       document.removeEventListener("click", chose);
     };
   }, [pathname, search]);

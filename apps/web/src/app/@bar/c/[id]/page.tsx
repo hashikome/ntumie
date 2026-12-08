@@ -64,14 +64,24 @@ export default async function CollectionBar({
         </>
       )}
       <div className="doc-acts">
+        {/* Desktop: the discussion is beside the sheet; below 75rem it opens as a sheet. */}
         <a
-          className="btn quiet icon disc-btn"
+          className="btn quiet icon disc-btn disc-wide"
           href="#comments"
           aria-label="Discussion"
           title="Discussion"
         >
           <Icon name="comment" />
         </a>
+        <button
+          className="btn quiet icon disc-btn disc-narrow"
+          type="button"
+          popoverTarget="discussion"
+          aria-label="Discussion"
+          title="Discussion"
+        >
+          <Icon name="comment" />
+        </button>
         {people.length > 0 && (
           <>
             <button

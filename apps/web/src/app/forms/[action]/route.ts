@@ -134,6 +134,8 @@ const commentLabels: Record<string, string> = {
   "comment-show": "show that comment",
   "comment-accept": "mark that answer",
   "comment-unaccept": "unmark that answer",
+  "comment-pin": "pin that comment",
+  "comment-unpin": "unpin that comment",
 };
 const operationLabels: Record<OperationCommand["action"], string> = {
   "account.suspend": "suspend this account",
@@ -467,13 +469,14 @@ async function commentForm(
         body,
         ...(isUuid(parentId)
           ? { parentId }
-          : {
-              // A question may be about a section and carry an attached item.
-              ...(isUuid(form.get("sectionId"))
-                ? { sectionId: form.get("sectionId") as string }
-                : {}),
-              ...(isUuid(form.get("itemId")) ? { itemId: form.get("itemId") as string } : {}),
-            }),
+          : // A question may point to a section and to a link ("section:<id>", "item:<id>").
+            Object.fromEntries(
+              form
+                .getAll("ref")
+                .map((ref) => ref.split(":"))
+                .filter(([kind, ref]) => (kind === "section" || kind === "item") && isUuid(ref))
+                .map(([kind, ref]) => [kind === "section" ? "sectionId" : "itemId", ref]),
+            )),
       } satisfies CreateCommentRequest,
       "comment-posted",
     ],
@@ -488,6 +491,8 @@ async function commentForm(
     "comment-show": [`/api/v1/comments/${id}/show`, "POST", {}, "done"],
     "comment-accept": [`/api/v1/comments/${id}/accept`, "POST", {}, "comment-answer"],
     "comment-unaccept": [`/api/v1/comments/${id}/unaccept`, "POST", {}, "done"],
+    "comment-pin": [`/api/v1/comments/${id}/pin`, "POST", {}, "comment-pinned"],
+    "comment-unpin": [`/api/v1/comments/${id}/unpin`, "POST", {}, "done"],
   };
   const verb = verbs[action];
   if (!verb) return back("comment-unavailable");

@@ -96,8 +96,12 @@ describe("collection comments", () => {
     // Replies are one level deep.
     await post(id, reader, { body: "nested", parentId: helper.id }).expect(400);
 
-    // Only owners/editors mark answers; one per question, shown first.
-    await act(helper.id, "accept", reader).expect(403);
+    // The question's author marks its answer, as do owners and editors; nobody else. One per
+    // question, shown first.
+    expect((await threads(id, reader)).comments[0].canMarkAnswer).toBe(true);
+    expect((await threads(id, stranger)).comments[0].canMarkAnswer).toBe(false);
+    await act(helper.id, "accept", stranger).expect(403);
+    await act(helper.id, "accept", reader).expect(200);
     await act(helper.id, "accept", editor).expect(200);
     await act(answer.id, "accept", owner).expect(200);
     const after = await threads(id, reader);
@@ -105,6 +109,48 @@ describe("collection comments", () => {
     expect(replies[0].id).toBe(answer.id);
     expect(replies.filter((r) => r.accepted).map((r) => r.id)).toEqual([answer.id]);
     await act(question.id, "accept", owner).expect(400);
+  });
+
+  it("lets the owner pin one question to the top; hiding or deleting it unpins it", async () => {
+    const id = await collection(true);
+    await auth(request(server()).post(`/api/v1/collections/${id}/shares`), owner)
+      .send({ email: editor.email, role: "contributor" })
+      .expect(201);
+    const ask = async (who: Person, body: string) =>
+      (await post(id, who, { body }).expect(201)).body.data as CommentView;
+    const first = await ask(reader, "First question");
+    const second = await ask(stranger, "Second question");
+    const third = await ask(reader, "Third question");
+    expect((await threads(id, owner)).canPin).toBe(true);
+    expect((await threads(id, editor)).canPin).toBe(false);
+    // Only the owner pins, and only a question.
+    await act(first.id, "pin", editor).expect(403);
+    await act(first.id, "pin", reader).expect(403);
+    const reply = (await post(id, owner, { body: "A reply", parentId: second.id }).expect(201)).body
+      .data as CommentView;
+    await act(reply.id, "pin", owner).expect(400);
+    // The pinned question comes first, once, for everyone; pinning another replaces it.
+    await act(first.id, "pin", owner).expect(200);
+    const order = async () => (await threads(id, stranger)).comments.map((c) => [c.id, c.pinned]);
+    expect(await order()).toEqual([
+      [first.id, true],
+      [third.id, false],
+      [second.id, false],
+    ]);
+    await act(second.id, "pin", owner).expect(200);
+    expect((await order())[0]).toEqual([second.id, true]);
+    expect((await order()).filter(([, pinned]) => pinned)).toHaveLength(1);
+    // Hiding it unpins it; a hidden question can't be pinned.
+    await act(second.id, "hide", editor).expect(200);
+    expect((await threads(id, owner)).comments.some((c) => c.pinned)).toBe(false);
+    await act(second.id, "pin", owner).expect(400);
+    // Deleting it unpins it, and unpin takes it off the top.
+    await act(third.id, "pin", owner).expect(200);
+    await act(third.id, "unpin", owner).expect(200);
+    expect((await threads(id, owner)).comments.some((c) => c.pinned)).toBe(false);
+    await act(third.id, "pin", owner).expect(200);
+    await auth(request(server()).delete(`/api/v1/comments/${third.id}`), reader).expect(200);
+    expect((await threads(id, owner)).comments.some((c) => c.pinned)).toBe(false);
   });
 
   it("follows the collection's own access for private collections, direct shares and share links", async () => {

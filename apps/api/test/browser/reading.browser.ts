@@ -590,16 +590,16 @@ describe("explore to resource: production browser journey", () => {
           ).toBeVisible();
           await page.getByRole("link", { name: "Clear", exact: true }).tap();
           await browserExpect(page.locator(".filter-n")).toHaveCount(0);
-          const compose = page.locator(".comment-compose > summary");
-          await compose.tap();
-          await browserExpect(
-            page.getByRole("textbox", { name: "Add to the discussion" }),
-          ).toBeVisible();
+          // On a phone the discussion is a sheet from the bar's Discussion.
+          await page.locator(".bar .disc-narrow").tap();
+          const box = page.getByLabel("Add to the discussion");
+          await browserExpect(box).toBeVisible();
+          await box.fill("A thought");
           for (const selector of [
             ".comment-filter a",
-            ".comment-actions .text-button",
+            ".thread .linkish",
             ".doc-reader .toolbar .btn",
-            ".comment-buttons .button",
+            ".composer .btn",
           ]) {
             const sizes = await page.locator(selector).evaluateAll((elements) =>
               elements
@@ -615,10 +615,12 @@ describe("explore to resource: production browser journey", () => {
               expect(size.height).toBeGreaterThanOrEqual(44);
             }
           }
-          await page
-            .getByRole("button", { name: "Cancel", exact: true })
-            .or(page.locator(".comment-buttons").getByRole("link", { name: "Cancel", exact: true }))
-            .tap();
+          if (js)
+            await page
+              .locator(".composer")
+              .getByRole("button", { name: "Cancel", exact: true })
+              .tap();
+          await page.getByRole("button", { name: "Close the discussion" }).tap();
           for (const width of [320, 390, 768, 1280, 1440]) {
             await page.setViewportSize({ width, height: 900 });
             await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
@@ -4205,21 +4207,22 @@ describe("collection discussion", () => {
         if (js) await browserExpect(page.getByLabel("Add to the discussion")).toBeFocused();
         await browserExpect(page.getByLabel("Add to the discussion")).toHaveAttribute(
           "placeholder",
-          "Ask a question or add what you know",
+          "Ask a question or add what you know.",
         );
-        await browserExpect(discussion.locator(".comments-heading a")).toHaveCount(0);
+        await browserExpect(discussion.locator(".comment-filter")).toHaveCount(0);
         await page.getByLabel("Add to the discussion").fill(`Where do I start? (${js})`);
         await page.getByRole("button", { name: "Post", exact: true }).click();
         await browserExpect(page.locator(".toast")).toContainText("Comment posted");
         const question = discussion.locator("li", { hasText: `Where do I start? (${js})` }).first();
-        await browserExpect(question.locator(".comment").first()).toBeVisible();
+        await browserExpect(question.locator(".msg").first()).toBeVisible();
 
         await question.locator("summary", { hasText: "Reply" }).first().click();
-        if (js) await browserExpect(question.getByLabel("Your reply")).toBeFocused();
-        await question.getByLabel("Your reply").fill("Start with the first section.");
+        if (js) await browserExpect(question.getByLabel(/^Reply to /)).toBeFocused();
+        await question.getByLabel(/^Reply to /).fill("Start with the first section.");
         await question.getByRole("button", { name: "Reply", exact: true }).click();
         await browserExpect(page.locator(".toast")).toContainText("Comment posted");
-        await browserExpect(discussion.locator(".comment-replies")).toContainText(
+        // The new reply is linked to, so its folded replies open.
+        await browserExpect(discussion.locator(".replies")).toContainText(
           "Start with the first section.",
         );
 
@@ -4228,8 +4231,6 @@ describe("collection discussion", () => {
           where: { user: { email: discussant } },
           data: { expiresAt: new Date(0) },
         });
-        if (!(await page.getByLabel("Add to the discussion").isVisible()))
-          await discussion.locator(".comment-compose > summary").click();
         await page.getByLabel("Add to the discussion").fill(`After a break (${js})`);
         await page.getByRole("button", { name: "Post", exact: true }).click();
         await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
@@ -4259,8 +4260,6 @@ describe("collection discussion", () => {
           where: { user: { email: discussant } },
           data: { expiresAt: new Date(0) },
         });
-        if (!(await page.getByLabel("Add to the discussion").isVisible()))
-          await discussion.locator(".comment-compose > summary").click();
         await page.getByLabel("Add to the discussion").fill(`Not theirs (${js})`);
         await page.getByRole("button", { name: "Post", exact: true }).click();
         await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
@@ -4279,29 +4278,17 @@ describe("collection discussion", () => {
           await prisma.collectionComment.count({ where: { body: `Not theirs (${js})` } }),
         ).toBe(0);
 
+        // The comment box is always open; Cancel appears with a draft and clears it.
         await page.setViewportSize({ width: 1280, height: 700 });
         const composer = page.getByLabel("Add to the discussion");
-        const prompt = discussion.locator(".comment-compose > summary");
-        await browserExpect(composer).toBeHidden();
-        await prompt.click();
-        if (js) await browserExpect(composer).toBeFocused();
-        await composer.fill("Draft retained while browsing");
-        // The open box replaces the one-line prompt (board); Cancel closes it
-        // and keeps the draft.
-        await browserExpect(prompt).toBeHidden();
+        await browserExpect(composer).toBeVisible();
+        await composer.fill("Draft while browsing");
         if (js) {
           await discussion.getByRole("button", { name: "Cancel", exact: true }).click();
-          await browserExpect(composer).toBeHidden();
-          // A window-switch modifier must not turn pointer focus into a ring.
-          await page.keyboard.press("Alt");
-          await prompt.focus();
-          expect(await prompt.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
-          // Keyboard navigation restores the visible indicator.
-          await page.keyboard.press("Tab");
-          await prompt.focus();
-          expect(await prompt.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
-          await prompt.click();
-          await browserExpect(composer).toHaveValue("Draft retained while browsing");
+          await browserExpect(composer).toHaveValue("");
+          await browserExpect(
+            discussion.getByRole("button", { name: "Cancel", exact: true }),
+          ).toHaveCount(0);
         }
         await composer.fill("");
 
@@ -4319,18 +4306,19 @@ describe("collection discussion", () => {
           .send({ body: `From the contributor (${js})` })
           .expect(201);
         await page.reload();
-        // "username Contributor 5d": the age sits with the author (board).
-        const mine = discussion.locator(".comment", { hasText: `From the contributor (${js})` });
-        await browserExpect(mine.locator(".comment-head .comment-role")).toHaveText("Contributor");
-        await browserExpect(mine.locator(".comment-head")).not.toContainText("Curator");
-        await browserExpect(mine.locator(".comment-head .comment-time")).toHaveText(
-          /^(now|\d+s|\d+m)$/,
-        );
+        // "username Owner 5m": the role and the age sit with the author (prototype).
+        const mine = discussion.locator(".msg", { hasText: `From the contributor (${js})` });
+        await browserExpect(mine.locator(".who-role")).toHaveText("Owner");
+        await browserExpect(mine.locator(".who")).not.toContainText("Curator");
+        await browserExpect(mine.locator(".who-time")).toHaveText(/^(now|\d+s|\d+m)$/);
         if (js) await mine.screenshot({ path: "/tmp/comment-contributor.png" });
-        await browserExpect(discussion.locator(".comment.accepted")).toContainText(
+        // The answer sits right under its question, marked.
+        await browserExpect(discussion.locator(".is-ans")).toContainText(
           "Start with the first section.",
         );
-        await browserExpect(discussion.locator(".comment-answer")).toHaveText("Answer");
+        await browserExpect(discussion.locator(".is-ans .answer-tag")).toContainText(
+          "Marked as the answer",
+        );
         for (const width of [390, 1280]) {
           await page.setViewportSize({ width, height: 900 });
           expect(
@@ -4469,16 +4457,15 @@ it("continues replies on an older question page with the share token and answer 
         "Older busy question",
       );
       const cursor = new URL(page.url()).searchParams.get("cc");
-      await browserExpect(page.locator(".comment-replies .comment")).toHaveCount(100);
-      await browserExpect(page.locator(".comment-replies .comment").first()).toContainText(
-        "Pinned late answer",
-      );
+      const thread = page.locator(`#comment-${question.id}`);
+      // The answer first, under its question; the other 99 folded behind "99 more replies".
+      await browserExpect(thread.locator(".reply-msg")).toHaveCount(100);
+      await browserExpect(thread.locator(".reply-msg").first()).toContainText("Pinned late answer");
+      await thread.locator(".replies > summary").click();
       await page.getByRole("link", { name: "More replies", exact: true }).click();
-      await browserExpect(page.locator(".comment-replies .comment")).toHaveCount(6);
-      await browserExpect(page.locator(".comment-replies .comment").first()).toContainText(
-        "Pinned late answer",
-      );
-      await browserExpect(page.locator(".comment-replies")).toContainText("Continuation reply 103");
+      await browserExpect(thread.locator(".reply-msg")).toHaveCount(6);
+      await browserExpect(thread.locator(".reply-msg").first()).toContainText("Pinned late answer");
+      await browserExpect(thread.locator(".replies")).toContainText("Continuation reply 103");
       expect(new URL(page.url()).searchParams.get("s")).toBe(token);
       expect(new URL(page.url()).searchParams.get("cc")).toBe(cursor);
       await browserExpect(
@@ -4490,7 +4477,7 @@ it("continues replies on an older question page with the share token and answer 
   }
 }, 30000);
 
-it("discusses an item from the reader: attached item, its section, the Answered filter and hub search", async () => {
+it("points a question to a section and a link, filters Answered and searches the hub", async () => {
   await prisma.requestBudget.deleteMany();
   const email = `discuss-item-${crypto.randomUUID()}@example.com`;
   const signed = await signInHubOwner(app.getHttpServer(), { email, name: "Item talker" });
@@ -4522,29 +4509,43 @@ it("discusses an item from the reader: attached item, its section, the Answered 
     try {
       await page.setViewportSize({ width: 1440, height: 900 });
       await browserSignIn(page, email);
-      // The link reads in place, its anchor ready for the discussion (step 3 links to it).
+      // "#" points a question to a section and a link (one of each); without a script, a select
+      // offers the same choice.
       await ready(page, `/c/${id}`);
-      await browserExpect(page.locator(`#item-${link.id}`)).toBeVisible();
-      await ready(page, `/c/${id}?compose=comment&attach=${link.id}#comment-composer`);
       const composer = page.getByLabel("Add to the discussion");
       await browserExpect(composer).toBeVisible();
-      await browserExpect(page.locator(".comment-attached")).toBeVisible();
-      await browserExpect(page.getByLabel("What this comment is about")).toHaveValue(
-        heading.body.data.id,
-      );
-      await composer.fill(`Which part first? (${js})`);
+      if (js) {
+        await composer.pressSequentially("#Gett");
+        await page.getByRole("option", { name: /Getting started/ }).click();
+        await composer.pressSequentially("#fixture");
+        await page.keyboard.press("Enter");
+        await browserExpect(page.locator("#comment-composer .refs .ref")).toHaveCount(2);
+        await composer.pressSequentially(`Which part first? (${js})`);
+      } else {
+        await page
+          .locator('#comment-composer select[name="ref"]')
+          .selectOption(`section:${heading.body.data.id}`);
+        await composer.fill(`Which part first? (${js})`);
+      }
       await page.getByRole("button", { name: "Post", exact: true }).click();
       await browserExpect(page.locator(".toast")).toContainText("Comment posted");
       const posted = await prisma.collectionComment.findFirstOrThrow({
         where: { body: `Which part first? (${js})` },
       });
-      expect(posted).toMatchObject({ sectionId: heading.body.data.id, itemId: link.id });
+      expect(posted).toMatchObject({
+        sectionId: heading.body.data.id,
+        itemId: js ? link.id : null,
+      });
+      // Each one is an anchor to its place in the document.
       const comment = page.locator(`#comment-${posted.id}`);
-      await browserExpect(comment.locator(".comment-scope")).toHaveText("On Getting started");
+      const section = comment.getByRole("link", { name: "Getting started" });
+      await browserExpect(section).toHaveAttribute("href", `#section-${heading.body.data.id}`);
+      if (js)
+        await browserExpect(comment.locator(`.refs a[href="#item-${link.id}"]`)).toBeVisible();
       // Answered shows only questions with an answer.
       const filter = page.getByRole("navigation", { name: "Show", exact: true });
       await filter.getByRole("link", { name: /^Answered/ }).click();
-      await browserExpect(page.locator(".comments-empty")).toHaveText("No answered questions yet.");
+      await browserExpect(page.locator(".comments-empty")).toHaveText("Nothing has an answer yet.");
       await browserExpect(filter.getByRole("link", { name: /^Answered/ })).toHaveAttribute(
         "aria-current",
         "true",
@@ -4940,10 +4941,9 @@ it("starts a collection signed in and lands in its reader", async () => {
     expect(collection.published).toBe(true);
     await browserExpect(page.locator(".doc-reader .byline")).toContainText("1 link");
     await browserExpect(page.locator(".comments-empty")).toContainText(
-      "Once people read your collection",
+      "No one has said anything yet.",
     );
-    // The owner's empty discussion is only its explanation (board).
-    await browserExpect(page.locator(".comment-compose")).toHaveCount(0);
+    await browserExpect(page.getByLabel("Add to the discussion")).toBeVisible();
     await page.screenshot({ path: "/tmp/start-landed.png", fullPage: true });
   } finally {
     await close();
@@ -5291,13 +5291,10 @@ it("sizes discussion by its own content within the reader frame", async () => {
       const panel = page.locator(".doc-reader .pane");
       const height = () => panel.evaluate((el) => el.getBoundingClientRect().height);
       const empty = await height();
-      expect(empty).toBeLessThan(250);
+      expect(empty).toBeLessThan(360);
       await page.screenshot({ path: `/tmp/discussion-empty-${js}.png` });
-      // The owner's empty discussion has no box (board); asking opens it.
-      await browserExpect(page.locator(".comment-compose")).toHaveCount(0);
-      await ready(page, `/c/${id}?compose=comment`);
+      // The comment box is always there, the owner's too (prototype).
       await browserExpect(page.getByLabel("Add to the discussion")).toBeVisible();
-      expect(await height()).toBeGreaterThan(empty);
 
       await prisma.resource.deleteMany({ where: { collectionId: id, position: { gt: 0 } } });
       await prisma.collectionComment.createMany({
@@ -9451,7 +9448,7 @@ it("streams usable collection links while discussion is pending or fails", async
       await page.keyboard.press("Escape");
       expect(await page.evaluate(() => performance.timeOrigin)).toBe(before);
       release();
-      await browserExpect(page.locator("#comments .comments-body")).toBeVisible();
+      await browserExpect(page.locator("#comments .pane-head")).toBeVisible();
       await browserExpect(page.getByText("Loading discussion…", { exact: true })).toHaveCount(0);
       if (fail)
         await browserExpect(page.locator("#comments")).toContainText(

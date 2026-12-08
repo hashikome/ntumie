@@ -1,17 +1,21 @@
-import { type CommentThreads, type CommentView, maxCommentLength } from "@ntumie/types";
+import {
+  type CommentScopeRef,
+  type CommentThreads,
+  type CommentView,
+  maxCommentLength,
+} from "@ntumie/types";
 import type { ReactNode } from "react";
 import { AppForm } from "./app-form";
 import { Avatar } from "./avatar";
-import { CommentCounter } from "./comment-counter";
 import { CommentFocus } from "./comment-focus";
-import { ComposerCancel } from "./composer-cancel";
+import { type ComposerRef, DiscussionComposer } from "./discussion-composer";
 import { FormNotice } from "./form-notice";
+import { Icon } from "./icon";
 import { ShortTime } from "./local-time";
-import { Person } from "./primitives";
 
-// The discussion beside a collection. Everything is a native form posting to
-// /forms/comment-*, so it works without JavaScript; the API decides every
-// permission and the forms return here with a notice and an anchor.
+// The discussion beside a collection (prototype discussion, threadHtml, msgHtml). Every action is a
+// native form posting to /forms/comment-*, so it works without JavaScript; the API decides every
+// permission, and the forms return here with a notice and an anchor.
 function ActionForm({
   action,
   id,
@@ -34,178 +38,350 @@ function ActionForm({
   );
 }
 
-function Composer({
-  collectionId,
-  parentId,
-  returnTo,
-  label,
-  placeholder,
-}: {
+type Context = {
   collectionId: string;
-  parentId?: string;
   returnTo: string;
-  label: string;
-  placeholder: string;
+  canComment: boolean;
+  canPin: boolean;
+  editing?: string;
+  /** The question whose replies are being paged through (`?rt=`); they stay open. */
+  replyTo?: string;
+};
+
+const withParams = (base: string, params: Record<string, string>) =>
+  `${base}${base.includes("?") ? "&" : "?"}${new URLSearchParams(params)}`;
+
+// A section or link a question points to: an anchor to it in the document.
+function Ref({ kind, scope }: { kind: "section" | "item"; scope: CommentScopeRef }) {
+  return (
+    <a className="ref" href={`#${kind}-${scope.id}`}>
+      <Icon name={kind === "section" ? "hash" : "link"} />
+      <span>{scope.title ?? (kind === "section" ? "A section" : "A link")}</span>
+    </a>
+  );
+}
+
+// A comment's actions behind its ⋮ (a popover, so it opens without a script): Pin for the owner's
+// questions; Edit and Delete for its author; Hide or Show for those who keep the collection.
+function CommentMenu({
+  comment,
+  question,
+  ctx,
+}: {
+  comment: CommentView;
+  question: boolean;
+  ctx: Context;
 }) {
-  const field = `comment-body-${parentId ?? "new"}`;
+  if (comment.state === "deleted") return null;
+  const pin = question && ctx.canPin && comment.state === "visible";
+  const moderate = comment.canModerate && !comment.canEdit;
+  if (!pin && !comment.canEdit && !moderate) return null;
+  const menu = `comment-menu-${comment.id}`;
+  const confirm = `comment-delete-${comment.id}`;
+  const name = comment.author?.username ?? "this person";
+  return (
+    <>
+      <button
+        className="btn quiet icon msg-more"
+        type="button"
+        popoverTarget={menu}
+        aria-label={`Actions for ${name}'s comment`}
+        title="More"
+      >
+        <Icon name="more" />
+      </button>
+      <div id={menu} className="pop card row-menu comment-menu" popover="auto">
+        {pin && (
+          <ActionForm
+            action={comment.pinned ? "comment-unpin" : "comment-pin"}
+            id={comment.id}
+            returnTo={ctx.returnTo}
+          >
+            <button type="submit" className="menu-item">
+              <Icon name="pin" />
+              {comment.pinned ? "Unpin" : "Pin"}
+            </button>
+          </ActionForm>
+        )}
+        {comment.canEdit && (
+          <a
+            className="menu-item"
+            href={`${withParams(ctx.returnTo, { edit: comment.id })}#comment-${comment.id}`}
+          >
+            <Icon name="pencil" />
+            Edit
+          </a>
+        )}
+        {comment.canEdit && (
+          <button className="menu-item" type="button" popoverTarget={confirm}>
+            <Icon name="trash" />
+            Delete
+          </button>
+        )}
+        {moderate && (
+          <ActionForm
+            action={comment.state === "hidden" ? "comment-show" : "comment-hide"}
+            id={comment.id}
+            returnTo={ctx.returnTo}
+          >
+            <button type="submit" className="menu-item">
+              <Icon name="eye" />
+              {comment.state === "hidden" ? "Show to readers" : "Hide from readers"}
+            </button>
+          </ActionForm>
+        )}
+      </div>
+      {comment.canEdit && (
+        <div
+          id={confirm}
+          className="confirm-pop card"
+          popover="auto"
+          role="alertdialog"
+          aria-labelledby={`${confirm}-h`}
+        >
+          <h3 id={`${confirm}-h`}>Delete this comment?</h3>
+          <p>It's removed for everyone. Replies stay, under “This comment was deleted.”</p>
+          <ActionForm action="comment-delete" id={comment.id} returnTo={ctx.returnTo}>
+            <div className="confirm-acts">
+              <button
+                className="btn quiet"
+                type="button"
+                popoverTarget={confirm}
+                popoverTargetAction="hide"
+              >
+                Cancel
+              </button>
+              <button className="btn danger" type="submit">
+                Delete
+              </button>
+            </div>
+          </ActionForm>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Message({
+  comment,
+  question,
+  ctx,
+}: {
+  comment: CommentView;
+  question: boolean;
+  ctx: Context;
+}) {
+  const author = comment.author;
+  const role = author?.role === "owner" ? "Owner" : author?.role ? "Contributor" : null;
+  const head = (
+    <div className="who">
+      {author && <Avatar userId={author.userId} />}
+      {author ? (
+        author.hubId ? (
+          <a className="who-name" href={`/h/${author.hubId}`}>
+            {author.username}
+          </a>
+        ) : (
+          <b>{author.username}</b>
+        )
+      ) : (
+        <b>Former member</b>
+      )}
+      {role && <span className="who-role">{role}</span>}
+      <span className="who-time">
+        <ShortTime at={comment.createdAt} />
+        {comment.editedAt && comment.state !== "deleted" && " · edited"}
+      </span>
+      <CommentMenu comment={comment} question={question} ctx={ctx} />
+    </div>
+  );
+  const refs =
+    question && (comment.section || comment.item) ? (
+      <div className="refs">
+        {comment.section && <Ref kind="section" scope={comment.section} />}
+        {comment.item && <Ref kind="item" scope={comment.item} />}
+      </div>
+    ) : null;
+  if (comment.state === "deleted" || comment.body === null)
+    return (
+      <div className="msg gone">
+        {head}
+        {refs}
+        <p className="msg-gone">
+          {comment.state === "deleted"
+            ? "This comment was deleted."
+            : "Hidden by those who keep this collection."}
+        </p>
+      </div>
+    );
+  if (ctx.editing === comment.id && comment.canEdit)
+    return (
+      <div className="msg">
+        {head}
+        <ActionForm
+          action="comment-edit"
+          id={comment.id}
+          returnTo={ctx.returnTo}
+          className="reply msg-edit"
+        >
+          <input type="hidden" name="version" value={comment.version} />
+          <label htmlFor={`comment-edit-${comment.id}`} className="sr-only">
+            Edit your comment
+          </label>
+          <textarea
+            id={`comment-edit-${comment.id}`}
+            name="body"
+            required
+            maxLength={maxCommentLength}
+            rows={3}
+            defaultValue={comment.body}
+          />
+          <div className="acts">
+            <a className="btn sm quiet" href={`${ctx.returnTo}#comment-${comment.id}`}>
+              Cancel
+            </a>
+            <button type="submit" className="btn sm primary">
+              Save
+            </button>
+          </div>
+        </ActionForm>
+      </div>
+    );
+  return (
+    <div className="msg">
+      {head}
+      {refs}
+      <p className="msg-body">{comment.body}</p>
+      {comment.state === "hidden" && (
+        <p className="msg-note">Hidden from readers. Only contributors see it.</p>
+      )}
+    </div>
+  );
+}
+
+// "Mark as the answer" under a reply, for the question's author and those who keep the collection.
+function MarkAnswer({
+  reply,
+  question,
+  ctx,
+}: {
+  reply: CommentView;
+  question: CommentView;
+  ctx: Context;
+}) {
+  if (!question.canMarkAnswer || reply.state !== "visible") return null;
   return (
     <ActionForm
-      action="comment-post"
-      id={collectionId}
-      returnTo={returnTo}
-      className="comment-form"
+      action={reply.accepted ? "comment-unaccept" : "comment-accept"}
+      id={reply.id}
+      returnTo={ctx.returnTo}
+      className="mark-form"
     >
-      {parentId && <input type="hidden" name="parentId" value={parentId} />}
-      <label htmlFor={field} className="sr-only">
-        {label}
-      </label>
-      <textarea
-        id={field}
-        name="body"
-        required
-        maxLength={maxCommentLength}
-        rows={parentId ? 2 : 3}
-        placeholder={placeholder}
-      />
-      <button type="submit" className="button primary">
-        {parentId ? "Reply" : "Post"}
+      <button type="submit" className="linkish">
+        {reply.accepted ? "Unmark" : "Mark as the answer"}
       </button>
     </ActionForm>
   );
 }
 
-export type DiscussionSection = { id: string; title: string };
-
-function Comment({
-  comment,
-  collectionId,
-  returnTo,
-  canReply,
+function Thread({
+  question,
+  ctx,
+  ownerName,
+  commentCursor,
 }: {
-  comment: CommentView;
-  collectionId: string;
-  returnTo: string;
-  canReply: boolean;
+  question: CommentView;
+  ctx: Context;
+  ownerName?: string;
+  commentCursor?: string;
 }) {
-  const scope = comment.section ?? comment.item;
-  // Readers only need to know the reply comes from someone who maintains the
-  // collection; owner and editors are all contributors to them.
-  const role = comment.author?.role ? "Contributor" : null;
-  const live = comment.state === "visible";
+  const answer = question.replies.find((reply) => reply.accepted);
+  const rest = question.replies.filter((reply) => reply !== answer);
+  const name = question.author?.username ?? "this comment";
+  const replying = ctx.canComment && question.state !== "deleted";
   return (
-    <article
-      className={`comment${comment.accepted ? " accepted" : ""}${live ? "" : " muted"}`}
-      id={`comment-${comment.id}`}
-    >
-      <header className="comment-head">
-        {comment.author && <Avatar userId={comment.author.userId} />}
-        {comment.author ? (
-          <Person person={comment.author} />
-        ) : (
-          <span className="comment-author">Former member</span>
-        )}
-        {role && <span className="comment-role">{role}</span>}
-        {comment.accepted && <span className="comment-answer">Answer</span>}
-        {/* The comment's age sits with its author ("5d"). */}
-        <span className="comment-time">
-          <ShortTime at={comment.createdAt} />
-          {comment.editedAt && " · edited"}
-        </span>
-      </header>
-      {!comment.parentId && scope?.title && (
-        <p className="comment-scope">
-          On{" "}
-          <a href={comment.section ? `#section-${comment.section.id}` : `#item-${scope.id}`}>
-            {scope.title}
-          </a>
+    <li className={`thread${question.pinned ? " pinned" : ""}`} id={`comment-${question.id}`}>
+      {question.pinned && (
+        <p className="pin-tag">
+          <Icon name="pin" />
+          Pinned by {ownerName ?? "the owner"}
         </p>
       )}
-      {comment.body !== null && comment.state !== "deleted" ? (
-        <p className="comment-body">{comment.body}</p>
-      ) : (
-        <p className="comment-body comment-gone">
-          {comment.state === "deleted" ? "This comment was deleted." : "Hidden by a contributor."}
-        </p>
+      <Message comment={question} question ctx={ctx} />
+      {answer && (
+        <div className="reply-msg is-ans" id={`comment-${answer.id}`}>
+          <Message comment={answer} question={false} ctx={ctx} />
+          <p className="answer-tag">
+            <Icon name="check" />
+            Marked as the answer
+            {question.canMarkAnswer && (
+              <>
+                {" · "}
+                <MarkAnswer reply={answer} question={question} ctx={ctx} />
+              </>
+            )}
+          </p>
+        </div>
       )}
-      {comment.state === "hidden" && comment.body !== null && (
-        <p className="comment-note">Hidden from readers. Only contributors see it.</p>
-      )}
-      <div className="comment-actions">
-        {canReply && !comment.parentId && comment.state !== "deleted" && (
-          <details className="comment-more">
-            <summary className="text-button">Reply</summary>
-            <Composer
-              collectionId={collectionId}
-              parentId={comment.id}
-              returnTo={returnTo}
-              label="Your reply"
-              placeholder={`Reply to ${comment.author?.username ?? "this comment"}`}
-            />
-          </details>
-        )}
-        {comment.canEdit && (
-          <details className="comment-more">
-            <summary className="text-button">Edit</summary>
-            <ActionForm
-              action="comment-edit"
-              id={comment.id}
-              returnTo={returnTo}
-              className="comment-form"
+      {rest.length > 0 && (
+        <details
+          className="replies"
+          open={ctx.replyTo === question.id || rest.some((reply) => reply.id === ctx.editing)}
+        >
+          <summary className="linkish">
+            {rest.length} {answer ? "more " : ""}
+            {rest.length === 1 ? "reply" : "replies"}
+          </summary>
+          {rest.map((reply) => (
+            <div className="reply-msg" id={`comment-${reply.id}`} key={reply.id}>
+              <Message comment={reply} question={false} ctx={ctx} />
+              <MarkAnswer reply={reply} question={question} ctx={ctx} />
+            </div>
+          ))}
+          {question.repliesNextCursor && (
+            <a
+              className="linkish"
+              href={`${withParams(ctx.returnTo, {
+                ...(commentCursor ? { cc: commentCursor } : {}),
+                rt: question.id,
+                rc: question.repliesNextCursor,
+              })}#comment-${question.id}`}
             >
-              <input type="hidden" name="version" value={comment.version} />
-              <label htmlFor={`comment-edit-${comment.id}`} className="sr-only">
-                Edit comment
-              </label>
-              <textarea
-                id={`comment-edit-${comment.id}`}
-                name="body"
-                required
-                maxLength={maxCommentLength}
-                rows={3}
-                defaultValue={comment.body ?? ""}
-              />
-              <button type="submit" className="button primary">
-                Save
-              </button>
-            </ActionForm>
-          </details>
-        )}
-        {comment.canEdit && (
-          <details className="comment-more">
-            <summary className="text-button">Delete</summary>
-            <ActionForm action="comment-delete" id={comment.id} returnTo={returnTo}>
-              <p className="comment-confirm">Delete this comment?</p>
-              <button type="submit" className="button danger">
-                Delete comment
-              </button>
-            </ActionForm>
-          </details>
-        )}
-        {comment.canModerate && comment.parentId && live && (
+              More replies
+            </a>
+          )}
+        </details>
+      )}
+      {replying && (
+        <details className="reply-box">
+          <summary className="linkish">Reply</summary>
           <ActionForm
-            action={comment.accepted ? "comment-unaccept" : "comment-accept"}
-            id={comment.id}
-            returnTo={returnTo}
+            action="comment-post"
+            id={ctx.collectionId}
+            returnTo={ctx.returnTo}
+            className="reply"
           >
-            <button type="submit" className="text-button">
-              {comment.accepted ? "Unmark answer" : "Mark as answer"}
-            </button>
+            <input type="hidden" name="parentId" value={question.id} />
+            <label htmlFor={`reply-${question.id}`} className="sr-only">
+              Reply to {name}
+            </label>
+            <textarea
+              id={`reply-${question.id}`}
+              name="body"
+              required
+              maxLength={maxCommentLength}
+              rows={2}
+              placeholder={`Reply to ${name}`}
+            />
+            <div className="acts">
+              <button type="submit" className="btn sm primary">
+                Reply
+              </button>
+            </div>
           </ActionForm>
-        )}
-        {/* Moderation is for others' comments; authors delete their own. */}
-        {comment.canModerate && !comment.canEdit && comment.state !== "deleted" && (
-          <ActionForm
-            action={comment.state === "hidden" ? "comment-show" : "comment-hide"}
-            id={comment.id}
-            returnTo={returnTo}
-          >
-            <button type="submit" className="text-button">
-              {comment.state === "hidden" ? "Show" : "Hide"}
-            </button>
-          </ActionForm>
-        )}
-      </div>
-    </article>
+        </details>
+      )}
+    </li>
   );
 }
 
@@ -218,10 +394,11 @@ export function Comments({
   olderHref,
   commentCursor,
   composerOpen = false,
-  sections = [],
-  attached,
+  refs = [],
   answeredOnly = false,
-  owner = false,
+  editing,
+  replyTo,
+  ownerName,
 }: {
   collectionId: string;
   threads: CommentThreads | null;
@@ -230,238 +407,104 @@ export function Comments({
   notice?: string;
   olderHref?: string;
   commentCursor?: string;
+  /** Opened from a sign-in return or "Ask": the composer takes focus. */
   composerOpen?: boolean;
-  /** The collection's sections, for "About". */
-  sections?: DiscussionSection[];
-  /** An item attached from its Discuss action, with the section it sits in. */
-  attached?: { id: string; title: string; sectionId?: string };
+  /** The collection's sections and links, for "#" in the composer. */
+  refs?: ComposerRef[];
   answeredOnly?: boolean;
-  /** The collection's editor sees an empty discussion described for them. */
-  owner?: boolean;
+  /** The comment being edited (`?edit=`). */
+  editing?: string;
+  /** The question whose replies are being paged through. */
+  replyTo?: string;
+  /** Who pins: the collection's owner, named on the pinned question. */
+  ownerName?: string;
 }) {
-  const join = returnTo.includes("?") ? "&" : "?";
+  const ctx: Context = {
+    collectionId,
+    returnTo,
+    canComment: Boolean(threads?.canComment),
+    canPin: Boolean(threads?.canPin),
+    editing,
+    replyTo,
+  };
   return (
     <section className="comments" id="comments" aria-labelledby="comments-title">
-      <CommentFocus />
-      <header className="comments-heading">
-        <h2 id="comments-title">Discussion</h2>
-        {threads && threads.total > 0 && (
-          <nav className="comment-filter" aria-label="Show">
-            <a href={`${returnTo}#comments`} aria-current={answeredOnly ? undefined : "true"}>
-              All <span>{threads.total}</span>
-            </a>
-            <a
-              href={`${returnTo}${join}answered=1#comments`}
-              aria-current={answeredOnly ? "true" : undefined}
-            >
-              Answered <span>{threads.answered}</span>
-            </a>
-          </nav>
-        )}
-      </header>
-      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: The desktop discussion scrolls independently and needs keyboard focus for scrolling. */}
-      <section className="comments-body" aria-label="Discussion comments" tabIndex={0}>
+      <CommentFocus open={composerOpen} />
+      <div className="disc-top">
+        <div className="pane-head">
+          <h2 id="comments-title">Discussion</h2>
+          {threads && threads.total > 0 && (
+            <nav className="seg comment-filter" aria-label="Show">
+              <a href={`${returnTo}#comments`} aria-current={answeredOnly ? undefined : "true"}>
+                All <span>{threads.total}</span>
+              </a>
+              <a
+                href={`${withParams(returnTo, { answered: "1" })}#comments`}
+                aria-current={answeredOnly ? "true" : undefined}
+              >
+                Answered <span>{threads.answered}</span>
+              </a>
+            </nav>
+          )}
+          <button
+            className="btn quiet icon disc-close"
+            type="button"
+            popoverTarget="discussion"
+            popoverTargetAction="hide"
+            aria-label="Close the discussion"
+          >
+            <Icon name="x" />
+          </button>
+        </div>
         {notice && <FormNotice code={notice} />}
         {!threads ? (
-          <p className="comments-state">The discussion couldn't load. Reload to try again.</p>
+          <p className="disc-note">The discussion couldn't load. Reload to try again.</p>
         ) : !threads.enabled ? (
-          <p className="comments-state">Comments are turned off for this collection.</p>
-        ) : threads.canComment &&
-          // The owner's empty discussion is only its explanation (board);
-          // Discuss on a link still opens the box.
-          !(owner && threads.total === 0 && !composerOpen && !attached) ? (
-          <details className="comment-compose" id="comment-composer" open={composerOpen}>
-            <summary>
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M4 5h16v11H9l-5 4z" />
-              </svg>
-              Ask a question or add what you know
-            </summary>
-            <QuestionComposer
-              collectionId={collectionId}
-              returnTo={returnTo}
-              sections={sections}
-              attached={attached}
-            />
-          </details>
-        ) : threads.canComment ? null : signedIn ? (
-          <p className="comments-state">
-            Comments are paused while this collection is under review.
+          <p className="disc-note">Comments are turned off for this collection.</p>
+        ) : threads.canComment ? (
+          <DiscussionComposer collectionId={collectionId} returnTo={returnTo} refs={refs} />
+        ) : signedIn ? (
+          <p className="disc-note">
+            Only people added to this collection can comment, and not while it's under review.
           </p>
         ) : (
-          <p className="comments-state">
+          <p className="disc-note">
             <a
-              href={`/sign-in?returnTo=${encodeURIComponent(`${returnTo}${returnTo.includes("?") ? "&" : "?"}compose=comment#comment-composer`)}`}
+              href={`/sign-in?${new URLSearchParams({ returnTo: `${withParams(returnTo, { compose: "comment" })}#comment-composer` })}`}
             >
               Sign in to join the discussion
             </a>
           </p>
         )}
+      </div>
+      {/* The pane around it scrolls on desktop; on phones and tablets the sheet does. */}
+      <div className="comments-body">
         {threads && threads.comments.length > 0 && (
-          <ol className="comment-list">
-            {threads.comments.map((comment) => (
-              <li key={comment.id}>
-                <Comment
-                  comment={comment}
-                  collectionId={collectionId}
-                  returnTo={returnTo}
-                  canReply={threads.canComment}
-                />
-                {comment.replies.length > 0 && (
-                  <ol className="comment-replies">
-                    {comment.replies.map((reply) => (
-                      <li key={reply.id}>
-                        <Comment
-                          comment={reply}
-                          collectionId={collectionId}
-                          returnTo={returnTo}
-                          canReply={false}
-                        />
-                      </li>
-                    ))}
-                  </ol>
-                )}
-                {comment.repliesNextCursor && (
-                  <a
-                    className="button comments-older"
-                    href={`${returnTo}${returnTo.includes("?") ? "&" : "?"}${new URLSearchParams({ ...(commentCursor ? { cc: commentCursor } : {}), rt: comment.id, rc: comment.repliesNextCursor })}#comment-${comment.id}`}
-                  >
-                    More replies
-                  </a>
-                )}
-              </li>
+          <ol className="threads">
+            {threads.comments.map((question) => (
+              <Thread
+                key={question.id}
+                question={question}
+                ctx={ctx}
+                ownerName={ownerName}
+                commentCursor={commentCursor}
+              />
             ))}
           </ol>
         )}
         {threads?.enabled && threads.comments.length === 0 && (
           <p className="comments-empty">
             {answeredOnly
-              ? "No answered questions yet."
-              : owner
-                ? "No questions yet. Once people read your collection, they can ask and add what they know here."
-                : "No comments yet. Questions about these links are welcome."}
+              ? "Nothing has an answer yet."
+              : "No one has said anything yet. Ask a question or add what you know."}
           </p>
         )}
         {olderHref && (
-          <a className="button comments-older" href={olderHref}>
+          <a className="btn comments-older" href={olderHref}>
             Older comments
           </a>
         )}
-      </section>
+      </div>
     </section>
-  );
-}
-
-// A new question: about the whole guide or a section (following the section in
-// view until chosen), optionally with the item it came from attached.
-function QuestionComposer({
-  collectionId,
-  returnTo,
-  sections,
-  attached,
-}: {
-  collectionId: string;
-  returnTo: string;
-  sections: DiscussionSection[];
-  attached?: { id: string; title: string; sectionId?: string };
-}) {
-  const field = "comment-body-new";
-  const join = returnTo.includes("?") ? "&" : "?";
-  return (
-    <ActionForm
-      action="comment-post"
-      id={collectionId}
-      returnTo={returnTo}
-      className="comment-form"
-    >
-      {attached && (
-        <div className="comment-attached">
-          <input type="hidden" name="itemId" value={attached.id} />
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
-          </svg>
-          <b>{attached.title}</b>
-          <a href={`${returnTo}${join}compose=comment#comment-composer`}>
-            <span className="sr-only">Remove the attached item</span>
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <path d="M6 6l12 12M18 6 6 18" />
-            </svg>
-          </a>
-        </div>
-      )}
-      <label htmlFor={field} className="sr-only">
-        Add to the discussion
-      </label>
-      <textarea
-        id={field}
-        name="body"
-        required
-        maxLength={maxCommentLength}
-        rows={4}
-        placeholder={
-          attached
-            ? "What would you like to ask or add about this link?"
-            : "Ask a question or add what you know"
-        }
-      />
-      <div className="comment-bar">
-        {sections.length > 0 && (
-          <label className="comment-about">
-            About
-            {/* Keyed by the attached item: Discuss on another link reuses this
-                form, and a mounted select ignores a new defaultValue. */}
-            <select
-              key={attached?.id ?? "guide"}
-              name="sectionId"
-              aria-label="What this comment is about"
-              defaultValue={attached?.sectionId ?? ""}
-              data-follows-section={attached ? undefined : ""}
-            >
-              <option value="">The whole guide</option>
-              {sections.map((section) => (
-                <option key={section.id} value={section.id}>
-                  {section.title}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <CommentCounter fieldId={field} />
-      </div>
-      <div className="comment-buttons">
-        <ComposerCancel href={`${returnTo}#comments`} />
-        <button type="submit" className="button primary">
-          Post
-        </button>
-      </div>
-    </ActionForm>
   );
 }
