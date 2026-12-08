@@ -80,10 +80,22 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     out the tracked `via` link. Removed: `/share` and `share-screen.tsx`, `share-action.tsx`,
     `share-link.tsx`, `sharePath`. The owner's access controls moved to `/c/<id>/access`, from a Manage
     access icon in the owner's toolbar (slice 2 reshapes them into the prototype's Manage access).
+  - [x] (2026-12-08) Step 5: a hub's page as visitors see it (`public-hub.tsx`): the banner card
+    (picture, name, @handle, description, collection saves and count, Subscribe as the fake door, Share),
+    then its public collections as rows (links, saves, updated) with "Find in <hub>" (the hub's search).
+    Removed: person profiles (`person-profile.tsx`, `/people/[id]`, `/<username>`, `PeopleController`
+    and `people.e2e.spec.ts`, `PersonProfile`, `Contribution`, `publicSaved`, `publicContributions`), the
+    "show what I saved" setting in the API and forms, every link to a profile (names are plain text), the
+    hub's Contributors, Communities and Partners tabs and the contributors API, and new "profile" shares.
+    Not yet: sorting a hub's collections by name (the API has no sort; slice 3), the generated hub
+    pictures (slice 3), the subscriber count (slice 6).
+    Waiting on Paul: dropping `users.show_saved_collections` and the old "profile" share records.
+    A person without a hub now goes from `/hub` to Start a collection. Browser suite 113 of 115.
 - [ ] Slice 2 Keeping a collection.
 - [ ] Slice 3 Hubs.
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace
-  `plans/shared-identity/tasks/sign-in-service.md`, with 07cb2ac, 11f6340 and 7de69be: an invited existing
+  `plans/shared-identity/tasks/sign-in-service.md`, with 07cb2ac, 11f6340, 7de69be, 30fff23 (Ntumie's API joins `auth-signin-ntumie`) and 8d25c44 (auth emails codes and links;
+  pages `/sign-in/new-password?token=`, `/invitations/accept?token=`, `/sign-in?invite=`): an invited existing
   account gets the role only when it signs in with the emailed `invite`); auth has built the service
   and offers a rehearsal endpoint on request. Carry into the slice: Replace authenticator says the old
   app stops once you continue (Zitadel holds one authenticator); "Last used" is kept by Ntumie from

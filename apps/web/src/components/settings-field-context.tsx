@@ -37,7 +37,7 @@ export type SettingsFieldState = {
   edit: () => void;
   /** Re-read fields a lazily loaded section brings, keeping any notice shown. */
   adopt: () => void;
-  openPublicView: (event: MouseEvent<HTMLAnchorElement>, target: "profile" | "hub") => void;
+  openPublicView: (event: MouseEvent<HTMLAnchorElement>, target: "hub") => void;
 };
 export const SettingsFieldContext = createContext<SettingsFieldState | null>(null);
 export function useSettingsFields() {

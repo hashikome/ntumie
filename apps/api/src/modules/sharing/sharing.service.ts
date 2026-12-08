@@ -19,7 +19,6 @@ import { PrismaService } from "../../database/prisma.service";
 import { Prisma, type ShareEntry as StoredShareEntry } from "../../generated/prisma/client";
 import { CollectionsService } from "../collections/collections.service";
 import { OperationsService, type OperatorRequest } from "../operations/operations.service";
-import { UsersService } from "../users/users.service";
 import {
   payloadHash as hashPayload,
   readAttribution,
@@ -41,7 +40,6 @@ export class SharingService {
     private readonly prisma: PrismaService,
     private readonly operations: OperationsService,
     private readonly collections: CollectionsService,
-    private readonly users: UsersService,
   ) {}
 
   async create(
@@ -415,13 +413,6 @@ export class SharingService {
     let canManageAccess = false;
     let resourceId: string | null = null;
     switch (query.kind) {
-      case "profile": {
-        const person = await this.users.getPublicPerson({ id });
-        name = person.name.trim() || person.username;
-        resourceId = person.id;
-        path = `/people/${person.id}`;
-        break;
-      }
       case "hub": {
         const { hub } = await this.collections.getHubPage(id, { limit: 1 });
         name = hub.name;

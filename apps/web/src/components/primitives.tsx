@@ -52,12 +52,12 @@ function Tags({
   ) : null;
 }
 
-// People link to their own profile; hubs keep their separate @handle identity.
+// A person by their username; there are no person profile pages (a hub is a person's public face).
 export function Person({ person }: { person: PersonRef }) {
   return (
-    <a className="person" href={`/${encodeURIComponent(person.username)}`}>
+    <span className="person">
       <span className="person-handle">{person.username}</span>
-    </a>
+    </span>
   );
 }
 export function ResourceRow({
@@ -148,7 +148,6 @@ export function ResourceRow({
           </div>
         </summary>
         <ItemDetails
-          preview={preview}
           item={item}
           permalink={
             itemBase === null

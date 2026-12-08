@@ -258,20 +258,6 @@ async function shareForm(
   });
 }
 
-// Show or hide the collections you saved on your public profile.
-async function profileShowSavedForm(request: Request, form: URLSearchParams): Promise<Response> {
-  const back = new URL(safeDocumentReturn(form.get("returnTo")), "http://local.invalid");
-  const result = await formPost(
-    request,
-    "/api/v1/profile",
-    { showSavedCollections: form.get("show") === "true" },
-    false,
-    "PATCH",
-  );
-  if (!result.ok) back.searchParams.set("notice", noticeFor(result));
-  return redirectResponse(back.pathname + back.search);
-}
-
 // Remove a saved collection (the owner's Saved tab).
 async function collectionUnsaveForm(request: Request, form: URLSearchParams): Promise<Response> {
   const id = form.get("id");
@@ -1005,7 +991,6 @@ const formHandlers: Record<string, FormHandler> = {
   "account-confirm": accountCodeForm,
   "share-create": shareForm,
   "share-open": shareForm,
-  "profile-show-saved": profileShowSavedForm,
   "collection-save": collectionSaveForm,
   "collection-unsave": collectionUnsaveForm,
   interest: interestForm,

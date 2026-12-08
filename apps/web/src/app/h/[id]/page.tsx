@@ -60,7 +60,6 @@ export default async function Page({
         data={result.data}
         nextCursor={result.meta?.nextCursor}
         preview={queryValue(query.view) === "public"}
-        tab={queryValue(query.tab)}
         notice={queryValue(query.notice)}
       />
     </>

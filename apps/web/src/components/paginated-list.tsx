@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { browserRead } from "../lib/browser-api";
 import { type ApiPath, type Failure, withCursor } from "../lib/http";
 import { refreshInApp } from "../lib/navigation";
-import { CollectionCard, OwnedCollectionRow } from "./collection-card";
+import { CollectionCard, HubCollectionRow, OwnedCollectionRow } from "./collection-card";
 import { Retry } from "./feedback";
 import { ResourceSections } from "./resource-sections";
 
@@ -24,8 +24,8 @@ type Props = {
   | {
       kind: "collections";
       initial: Collection[];
-      /** Cards (Discover, a hub to visitors) or the owner's rows. */
-      layout: "cards" | "rows";
+      /** Cards (Discover), a hub's rows to visitors, or the owner's rows. */
+      layout: "cards" | "hub" | "rows";
       /** Cards name each collection's hub except on that hub's own page. */
       showHub?: boolean;
     }
@@ -187,10 +187,20 @@ export function PaginatedList(props: Props) {
           canEdit={props.canEdit}
         />
       ) : (
-        <ul className={props.layout === "cards" ? "collection-cards" : "collection-rows"}>
+        <ul
+          className={
+            props.layout === "cards"
+              ? "collection-cards"
+              : props.layout === "hub"
+                ? "hlist"
+                : "collection-rows"
+          }
+        >
           {(items as Collection[]).map((item) =>
             props.layout === "cards" ? (
               <CollectionCard key={item.id} item={item} showHub={props.showHub} />
+            ) : props.layout === "hub" ? (
+              <HubCollectionRow key={item.id} item={item} />
             ) : (
               <OwnedCollectionRow key={item.id} item={item} />
             ),

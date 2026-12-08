@@ -452,18 +452,6 @@ describe("Hub handles (e2e)", () => {
         });
         expect(result.body.data.collections[0].hub.ownerName).toBeUndefined();
       }
-      const person = await request(app.getHttpServer())
-        .get(`/api/v1/people/by-username/${username}`)
-        .expect(200);
-      expect(person.body.data.person.name).toBe("Owner Attribution");
-      expect(person.body.data.hub).toEqual(
-        enabled ? { id: hubId, handle, name: "Independent Hub" } : null,
-      );
-      expect(
-        person.body.data.collections.some(
-          (item: { id: string }) => item.id === created.body.data.id,
-        ),
-      ).toBe(true);
       const discover = await request(app.getHttpServer())
         .get("/api/v1/discover?limit=100")
         .expect(200);

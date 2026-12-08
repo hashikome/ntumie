@@ -3,11 +3,9 @@ import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/commo
 import type {
   CollectionOutline,
   CollectionShareView,
-  Contribution,
   CursorMeta,
   DiscoverOverview,
   HubCard,
-  HubContributor,
   HubPage,
   HubPerson,
   OperationReason,
@@ -477,23 +475,6 @@ export class CollectionsService {
     );
   }
 
-  // What a person saved, as their public profile shows it when they opt in:
-  // only collections anyone can read now. Dormant saves never show publicly.
-  async publicSaved(userId: string, limit: number) {
-    const saves = await this.prisma.collectionSave.findMany({
-      where: {
-        userId,
-        collection: { published: true, ...availableCollections() },
-      },
-      select: { collectionId: true },
-      orderBy: { savedAt: "desc" },
-    });
-    return {
-      items: await this.listingsInOrder(saves.slice(0, limit).map((s) => s.collectionId)),
-      total: saves.length,
-    };
-  }
-
   async discover(query: CursorQueryDto, tag?: string) {
     return this.listPublishedCollections(query, {
       ...(tag ? { tags: { some: { tag: { name: tag.trim().toLowerCase() } } } } : {}),
@@ -577,79 +558,6 @@ export class CollectionsService {
         },
       ];
     });
-  }
-
-  // Everyone who changed the hub's published collections, most recent first,
-  // with what they did (the hub's Contributors tab). Same visibility as the
-  // hub page: public only with a published collection, else its owner only.
-  async hubContributors(hubId: string, viewer: AuthUser | null): Promise<HubContributor[]> {
-    const hub = await this.prisma.hub.findFirst({
-      where: { id: hubId, owner: { accountState: "active" } },
-      select: { id: true, ownerUserId: true, publishedCollectionCount: true },
-    });
-    if (!hub || (!hub.publishedCollectionCount && viewer?.userId !== hub.ownerUserId))
-      throw new NotFoundException("Hub not found");
-    const collections = await this.prisma.collection.findMany({
-      where: { hubId, published: true, ...availableCollections() },
-      select: { id: true, title: true },
-    });
-    if (!collections.length) return [];
-    const titles = new Map(collections.map((c) => [c.id, c.title]));
-    const groups = await this.prisma.auditLog.groupBy({
-      by: ["actorUserId", "collectionId", "action"],
-      where: {
-        collectionId: { in: [...titles.keys()] },
-        category: "content",
-        action: { in: [...contentActions] },
-      },
-      _count: { _all: true },
-      _max: { createdAt: true },
-    });
-    const people = await this.prisma.user.findMany({
-      where: {
-        id: { in: [...new Set(groups.flatMap((g) => (g.actorUserId ? [g.actorUserId] : [])))] },
-        accountState: "active",
-      },
-      select: { id: true, username: true, name: true },
-    });
-    const summaries = people.map((person) => {
-      const mine = groups.filter((g) => g.actorUserId === person.id);
-      const total = (actions: string[]) => {
-        const matching = mine.filter((g) => actions.includes(g.action));
-        return {
-          count: matching.reduce((sum, g) => sum + g._count._all, 0),
-          collections: [...new Set(matching.map((g) => g.collectionId))],
-        };
-      };
-      const created = total(["collection.created"]);
-      const links = total(["item.link_added", "item.reference_added", "items.imported"]);
-      const sections = total(["item.section_added"]);
-      const edited = total([...contentActions]);
-      const [kind, chosen] = created.count
-        ? (["created", created] as const)
-        : links.count
-          ? (["links", links] as const)
-          : sections.count
-            ? (["sections", sections] as const)
-            : (["edited", edited] as const);
-      const at = Math.max(...mine.map((g) => g._max.createdAt?.getTime() ?? 0));
-      return {
-        person: { userId: person.id, username: person.username, name: person.name.trim() || null },
-        owner: person.id === hub.ownerUserId,
-        kind,
-        count: kind === "created" ? chosen.collections.length : chosen.count,
-        collections: chosen.collections.length,
-        collectionTitle:
-          chosen.collections.length === 1
-            ? (titles.get(chosen.collections[0] ?? "") ?? null)
-            : null,
-        at: new Date(at).toISOString(),
-      } satisfies HubContributor;
-    });
-    // The owner first, then the most recent.
-    return summaries.sort(
-      (a, b) => Number(b.owner) - Number(a.owner) || Date.parse(b.at) - Date.parse(a.at),
-    );
   }
 
   // Tags most used across published collections active in the last 90 days
@@ -776,21 +684,12 @@ export class CollectionsService {
         },
       }));
     if (!hub || !visible) throw new NotFoundException("Hub not found");
-    const [collections, publishedCollectionCount, saves, contributors] = await Promise.all([
+    const [collections, publishedCollectionCount, saves] = await Promise.all([
       this.listPublishedCollections(query, { hubId: hub.id }),
       this.prisma.collection.count({
         where: { hubId: hub.id, published: true, ...availableCollections() },
       }),
       this.hubSaves([hub.id]),
-      this.prisma.$queryRaw<Array<{ total: number }>>`
-        SELECT COUNT(DISTINCT a.actor_user_id)::int AS total
-        FROM audit_logs a
-        JOIN collections c ON c.id = a.collection_id AND c.published AND c.hub_id = ${hub.id}::uuid
-        JOIN users u ON u.id = a.actor_user_id AND u.account_state = 'active'
-        LEFT JOIN collection_holds hold ON hold.collection_id = c.id AND hold.active
-        WHERE a.category = 'content' AND hold.collection_id IS NULL
-          AND a.action IN (${Prisma.join([...contentActions])})
-      `,
     ]);
     // ADR-0069: a hub is public only while it has a published collection; until
     // then only its owner can open it, and everyone else gets not found.
@@ -808,7 +707,6 @@ export class CollectionsService {
         description: hub.description,
         publishedCollectionCount,
         collectionSaves: saves.get(hub.id) ?? 0,
-        contributorCount: contributors[0]?.total ?? 0,
         createdAt: hub.createdAt.toISOString(),
         updatedAt: hub.updatedAt.toISOString(),
       },
@@ -885,48 +783,6 @@ export class CollectionsService {
     return new Map(
       [...byCollection].map(([id, list]) => [id, { people: list.slice(0, 5), total: list.length }]),
     );
-  }
-
-  // What one person did in each collection, for their public profile: created
-  // it, or else the links or sections they added, or else edits; with when.
-  private async contributionsOf(collectionIds: string[], userId: string) {
-    const groups = await this.prisma.auditLog.groupBy({
-      by: ["collectionId", "action"],
-      where: {
-        collectionId: { in: collectionIds },
-        actorUserId: userId,
-        category: "content",
-        action: { in: [...contentActions] },
-      },
-      _count: { _all: true },
-      _max: { createdAt: true },
-    });
-    const summary = new Map<string, Contribution>();
-    for (const id of collectionIds) {
-      const mine = groups.filter((group) => group.collectionId === id);
-      if (!mine.length) continue;
-      const count = (...actions: string[]) =>
-        mine
-          .filter((group) => actions.includes(group.action))
-          .reduce((total, group) => total + group._count._all, 0);
-      const at = mine
-        .map((group) => group._max.createdAt?.getTime() ?? 0)
-        .reduce((latest, time) => Math.max(latest, time), 0);
-      const links = count("item.link_added", "item.reference_added", "items.imported");
-      const sections = count("item.section_added");
-      summary.set(id, {
-        kind: count("collection.created")
-          ? "created"
-          : links
-            ? "links"
-            : sections
-              ? "sections"
-              : "edited",
-        count: links || sections,
-        at: new Date(at).toISOString(),
-      });
-    }
-    return summary;
   }
 
   async getById(id: string, viewer: AuthUser | null, shareToken?: string) {
@@ -1227,86 +1083,6 @@ export class CollectionsService {
     );
     const ordered = groups.flatMap((group) => people.get(group.actorUserId ?? "") ?? []);
     return { people: ordered.slice(0, 5), total: ordered.length };
-  }
-
-  async publicContributions(userId: string, query: CursorQueryDto) {
-    const limit = query.limit ?? 20;
-    const cursor = query.cursor
-      ? decodeCursor<{ u: string; id: string; person: string }>(query.cursor)
-      : null;
-    if (
-      query.cursor &&
-      (!cursor ||
-        cursor.person !== userId ||
-        typeof cursor.id !== "string" ||
-        !isUUID(cursor.id) ||
-        typeof cursor.u !== "string" ||
-        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(cursor.u) ||
-        Number.isNaN(Date.parse(cursor.u)) ||
-        new Date(cursor.u).toISOString() !== `${cursor.u.slice(0, 23)}Z`)
-    )
-      throw appError("invalid_cursor");
-    // Keep the SQL timestamp intact: Date would truncate the cursor to milliseconds.
-    const rows = await this.prisma.$queryRaw<Array<{ id: string; updatedAt: string }>>(Prisma.sql`
-      SELECT c.id,
-        to_char(c.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "updatedAt"
-      FROM collections c
-      JOIN hubs h ON h.id = c.hub_id JOIN users u ON u.id = h.owner_user_id
-      WHERE c.published AND u.account_state = 'active'
-        AND NOT EXISTS (SELECT 1 FROM collection_holds ch WHERE ch.collection_id = c.id AND ch.active)
-        AND EXISTS (SELECT 1 FROM audit_logs a WHERE a.category = 'content' AND a.collection_id = c.id
-          AND a.actor_user_id = ${userId}::uuid AND a.action IN (${Prisma.join([...contentActions])}))
-        ${cursor ? Prisma.sql`AND (c.updated_at, c.id) < (${cursor.u}::timestamptz, ${cursor.id}::uuid)` : Prisma.empty}
-      ORDER BY c.updated_at DESC, c.id DESC LIMIT ${limit + 1}
-    `);
-    const page = rows.slice(0, limit);
-    const [{ total }] = await this.prisma.$queryRaw<Array<{ total: number }>>(Prisma.sql`
-      SELECT COUNT(*)::int AS total
-      FROM collections c
-      JOIN hubs h ON h.id = c.hub_id JOIN users u ON u.id = h.owner_user_id
-      WHERE c.published AND u.account_state = 'active'
-        AND NOT EXISTS (SELECT 1 FROM collection_holds ch WHERE ch.collection_id = c.id AND ch.active)
-        AND EXISTS (SELECT 1 FROM audit_logs a WHERE a.category = 'content' AND a.collection_id = c.id
-          AND a.actor_user_id = ${userId}::uuid AND a.action IN (${Prisma.join([...contentActions])}))
-    `);
-    const found = await this.prisma.collection.findMany({
-      where: { id: { in: page.map((row) => row.id) }, published: true, ...availableCollections() },
-      include: { ...collectionTags, hub: { select: { id: true, handle: true, name: true } } },
-    });
-    const byId = new Map(found.map((row) => [row.id, row]));
-    const contributions = await this.contributionsOf(
-      found.map((row) => row.id),
-      userId,
-    );
-    const last = page.at(-1);
-    return {
-      items: page.flatMap((row) => {
-        const item = byId.get(row.id);
-        return item
-          ? [
-              {
-                ...this.toPublicCollection(item),
-                hub: item.hub,
-                ...(contributions.has(item.id)
-                  ? { contribution: contributions.get(item.id) as Contribution }
-                  : {}),
-              },
-            ]
-          : [];
-      }),
-      total,
-      meta: {
-        limit,
-        nextCursor:
-          rows.length > limit && last
-            ? encodeCursor({
-                person: userId,
-                id: last.id,
-                u: last.updatedAt,
-              })
-            : null,
-      },
-    };
   }
 
   private async createInHub(user: AuthUser, hubId: string, dto: CreateCollectionDto) {

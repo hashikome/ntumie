@@ -92,7 +92,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
       .get(endpoint("collection", privateId))
       .set("x-share-token", "a".repeat(513))
       .expect(400);
-    for (const kind of ["profile", "hub", "collection"])
+    for (const kind of ["hub", "collection"])
       expect((await api().get(endpoint(kind, randomUUID())).expect(404)).body.error.code).toBe(
         "not_found",
       );
@@ -101,7 +101,6 @@ describe("canonical sharing descriptors (HTTP)", () => {
   it("returns minimal stable descriptors using configured origin, never host headers", async () => {
     const cases = [
       { kind: "site", path: "/", name: "Ntumie", id: null },
-      { kind: "profile", path: `/people/${owner.id}`, name: "A sharer", id: owner.id },
       {
         kind: "hub",
         path: `/h/${hubId}`,
@@ -137,10 +136,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
         hubName: "Renamed hub",
       })
       .expect(200);
-    for (const [kind, id, path, name] of [
-      ["profile", owner.id, `/people/${owner.id}`, "Renamed person"],
-      ["hub", hubId, `/h/${hubId}`, "Renamed hub"],
-    ]) {
+    for (const [kind, id, path, name] of [["hub", hubId, `/h/${hubId}`, "Renamed hub"]]) {
       const data = (await api().get(endpoint(kind, id)).expect(200)).body.data;
       expect(data.path).toBe(path);
       expect(data.name).toBe(name);
@@ -185,13 +181,13 @@ describe("canonical sharing descriptors (HTTP)", () => {
     await api().get(response.headers.location).expect(401);
     const blank = (
       await post({
-        kind: "profile",
-        id: owner.id,
+        kind: "hub",
+        id: hubId,
         message: "   ",
         context: { destination: "   " },
       }).expect(201)
     ).body.data;
-    expect(blank.message).toBe("Share profile");
+    expect(blank.message).toBe("Share hub");
     expect(blank.context).toEqual({});
     expect(
       (await post({ kind: "site", message: "a".repeat(1000) }).expect(201)).body.data.message,
@@ -635,7 +631,6 @@ describe("canonical sharing descriptors (HTTP)", () => {
       .expect(404);
     for (const [kind, id] of [
       ["site", undefined],
-      ["profile", owner.id],
       ["hub", hubId],
       ["collection", publicId],
     ]) {
@@ -697,7 +692,6 @@ describe("canonical sharing descriptors (HTTP)", () => {
     expect(held.capabilities.canManageAccess).toBe(true);
     await db.user.update({ where: { id: owner.id }, data: { accountState: "inactive" } });
     for (const [kind, id] of [
-      ["profile", owner.id],
       ["hub", hubId],
       ["collection", privateId],
     ])

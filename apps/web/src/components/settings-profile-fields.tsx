@@ -3,18 +3,8 @@ import { LocalTime } from "./local-time";
 import { handleMessages, useSettingsFields } from "./settings-field-context";
 import { SettingsTimezone } from "./settings-timezone";
 export default function SettingsProfileFields() {
-  const {
-    profile,
-    saved,
-    draft,
-    section,
-    enhanced,
-    usernameState,
-    suggestion,
-    form,
-    edit,
-    openPublicView,
-  } = useSettingsFields();
+  const { profile, draft, section, enhanced, usernameState, suggestion, form, edit } =
+    useSettingsFields();
   return (
     <fieldset className="account-field-group" hidden={section !== "profile"}>
       <legend>Profile</legend>
@@ -57,13 +47,7 @@ export default function SettingsProfileFields() {
           />
           <p className="field-help" id="username-help">
             3–20 characters. Saved in lowercase. Hyphens do not make a username available. Dots are
-            not allowed.{" "}
-            <a
-              href={`/${encodeURIComponent(saved.username)}`}
-              onClick={(event) => openPublicView(event, "profile")}
-            >
-              View your public profile
-            </a>
+            not allowed.
           </p>
           <p
             id="username-status"

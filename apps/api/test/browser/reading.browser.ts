@@ -992,15 +992,12 @@ describe("explore to resource: production browser journey", () => {
         await ready(page, `/@${handle}?view=public&s=discovery-must-ignore-this`);
         await browserExpect(page.locator("h1")).toHaveText(publicHubName);
         await browserExpect(page).toHaveTitle(`${publicHubName} · Ntumie`);
-        await browserExpect(page.locator(".band-handle")).toHaveText(`@${handle} by Reader`);
-        await browserExpect(
-          page
-            .getByRole("navigation", { name: "Hub", exact: true })
-            .getByRole("link", { name: /^Collections/ }),
-        ).toHaveText("Collections 25");
-        await browserExpect(page.locator(".hub-band time")).toHaveCount(0);
-        await browserExpect(page.locator(".hub-band")).not.toContainText("Created");
-        await browserExpect(page.locator(".hub-band")).not.toContainText("Updated");
+        // The banner names the hub by its handle only (prototype), never its owner.
+        await browserExpect(page.locator(".banner-by")).toHaveText(`@${handle}`);
+        await browserExpect(page.locator(".banner-stats")).toContainText("25 collections");
+        await browserExpect(page.locator(".banner time")).toHaveCount(0);
+        await browserExpect(page.locator(".banner")).not.toContainText("Created");
+        await browserExpect(page.locator(".banner")).not.toContainText("Updated");
         if (!session)
           await page.screenshot({ path: "/tmp/public-hub-metadata-mobile.png", fullPage: true });
         await browserExpect(
@@ -1083,11 +1080,7 @@ describe("explore to resource: production browser journey", () => {
       const more = page.getByRole("link", { name: "Show more collections", exact: true });
       await browserExpect(more).toHaveAttribute("href", /view=public/);
       await more.click();
-      await browserExpect(
-        page
-          .getByRole("navigation", { name: "Hub", exact: true })
-          .getByRole("link", { name: /^Collections/ }),
-      ).toBeVisible();
+      await browserExpect(page.locator(".banner")).toBeVisible();
       await browserExpect(page.locator("body")).not.toContainText("Private title");
     } finally {
       await close();
@@ -1105,7 +1098,7 @@ describe("explore to resource: production browser journey", () => {
         for (const path of [`/h/${hubId}`, `/@${handle}`]) {
           await ready(page, path);
           await browserExpect(page.locator("h1")).toHaveText(publicHubName);
-          await browserExpect(page.locator(".band-handle")).toHaveText(`@${handle}`);
+          await browserExpect(page.locator(".banner-by")).toHaveText(`@${handle}`);
           await browserExpect(page.locator("body")).not.toContainText(user.email);
         }
       }
@@ -2911,7 +2904,7 @@ describe("account shell and appearance", () => {
     }
   }, 30000);
 
-  it("renders public profile and hub connections with and without JavaScript", async () => {
+  it("keeps the owner's name off the hub's public page, with and without JavaScript", async () => {
     for (const js of [true, false]) {
       await prisma.requestBudget.deleteMany();
       const email = `attribution-browser-${crypto.randomUUID()}@example.com`;
@@ -2952,14 +2945,11 @@ describe("account shell and appearance", () => {
         for (const path of [`/h/${hub.id}`, `/@${hub.handle}`, `/h/${hub.id}?view=public`]) {
           await ready(page, path);
           await browserExpect(page.locator("h1")).toHaveText("Independent Hub");
-          await browserExpect(page.locator(".band-handle")).not.toContainText("Named Owner");
+          await browserExpect(page.locator("main")).not.toContainText("Named Owner");
         }
-        await ready(page, `/${user.username}`);
-        await browserExpect(page.locator("h1")).toHaveText("Named Owner");
-        await browserExpect(page.locator(".band-handle")).toHaveText(user.username);
-        await browserExpect(
-          page.getByRole("button", { name: "Create hub", exact: true }),
-        ).toHaveCount(0);
+        // There are no person profile pages.
+        const profile = await page.goto(`${origin}/${user.username}`);
+        expect(profile?.status()).toBe(404);
         await ready(page, "/settings?section=hub");
         await toggle.check();
         if (js)
@@ -2977,19 +2967,10 @@ describe("account shell and appearance", () => {
             await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
           ).toBe(true);
         }
+        // Visitors see the hub by its handle only (prototype), whichever way the switch is set.
         await ready(page, `/h/${hub.id}?view=public`);
-        await browserExpect(page.locator(".band-handle")).toHaveText(
-          `@${hub.handle} by Named Owner`,
-        );
-        await browserExpect(page.locator(".band-handle a")).toHaveAttribute(
-          "href",
-          `/${user.username}`,
-        );
-        await ready(page, `/${user.username}`);
-        await browserExpect(page.locator(".band-handle")).toHaveText(
-          `${user.username} of Independent Hub`,
-        );
-        await browserExpect(page.locator(".band-handle a")).toHaveAttribute("href", `/h/${hub.id}`);
+        await browserExpect(page.locator(".banner-by")).toHaveText(`@${hub.handle}`);
+        await browserExpect(page.locator("main")).not.toContainText("Named Owner");
       } finally {
         await close();
       }
@@ -3066,7 +3047,7 @@ describe("account shell and appearance", () => {
     }
   }, 30000);
 
-  it("keeps draft handles unsaved when opening public hub and profile views", async () => {
+  it("keeps draft handles unsaved when opening the public hub view", async () => {
     await prisma.requestBudget.deleteMany();
     const email = `handle-navigation-${crypto.randomUUID()}@example.com`;
     const { page, close } = await freshPage();
@@ -3079,16 +3060,13 @@ describe("account shell and appearance", () => {
       const hub = user.hub;
       if (!hub) throw new Error("Expected personal hub");
       const draftHandle = `draft-${crypto.randomUUID().slice(0, 8)}`;
-      for (const target of ["hub", "profile"] as const) {
+      for (const target of ["hub"] as const) {
         await ready(page, "/settings?section=hub");
         await page.getByLabel("Handle", { exact: true }).fill(draftHandle);
         await browserExpect(page.locator("#handle-status")).toHaveText("Available");
         await page.getByLabel("Hub name", { exact: true }).fill(`Saved ${target} name`);
-        if (target === "profile") await settingsSection(page, "Profile");
         await page.getByRole("link", { name: `View your public ${target}`, exact: true }).click();
-        await browserExpect(page).toHaveURL(
-          target === "hub" ? `${origin}/h/${hub.id}?view=public` : `${origin}/${user.username}`,
-        );
+        await browserExpect(page).toHaveURL(`${origin}/h/${hub.id}?view=public`);
         const updated = await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } });
         expect(updated.name).toBe(`Saved ${target} name`);
         expect(updated.handle).toBe(hub.handle);
@@ -3141,15 +3119,14 @@ describe("account shell and appearance", () => {
       await page.getByRole("link", { name: "View your public hub", exact: true }).click();
       await browserExpect(page).toHaveURL(`${origin}/h/${hub.id}?view=public`);
       await browserExpect(page.locator("h1")).toHaveText("The Reference Shelf");
-      await browserExpect(page.locator(".hub-band .band-lead")).toHaveText(
+      await browserExpect(page.locator(".banner-about")).toHaveText(
         "Resources for curious readers.",
       );
       await browserExpect(page).toHaveTitle("The Reference Shelf · Ntumie");
+      // The owner's own hub (slice 3 reshapes it) shows the same name and description.
       await ready(page, `/@${hub.handle}`);
       await browserExpect(page.locator("h1")).toHaveText("The Reference Shelf");
-      await browserExpect(page.locator(".hub-band .band-lead")).toHaveText(
-        "Resources for curious readers.",
-      );
+      await browserExpect(page.locator("main")).toContainText("Resources for curious readers.");
       await ready(page, "/settings");
       await page.getByLabel("Full name", { exact: true }).fill("Changed Account Owner");
       await browserExpect(page.locator(".profile-save-status.success")).toContainText("Saved");
@@ -3171,15 +3148,6 @@ describe("account shell and appearance", () => {
           .locator("#handle-help")
           .getByRole("link", { name: "View your public hub", exact: true }),
       ).toHaveAttribute("href", `/h/${hub.id}?view=public`);
-      await settingsSection(page, "Profile");
-      const username = `updated-${crypto.randomUUID().slice(0, 8)}`;
-      await page.getByLabel("Username", { exact: true }).fill(username);
-      await page
-        .locator("#username-help")
-        .getByRole("link", { name: "View your public profile", exact: true })
-        .click();
-      await browserExpect(page).toHaveURL(`${origin}/${username}`);
-      await browserExpect(page.locator("h1")).toHaveText("Changed Account Owner");
       await ready(page, "/settings");
       await page.screenshot({ path: "/tmp/profile-quick-link-desktop.png", fullPage: true });
       await settingsSection(page, "Hub");
@@ -4722,7 +4690,7 @@ describe("activity and attribution", () => {
   }, 60000);
 });
 
-it("ships the designed Discover, hub and profile in full, with fake doors that record interest", async () => {
+it("ships the designed Discover and hub page, with fake doors that record interest", async () => {
   await prisma.requestBudget.deleteMany();
   const email = `fake-doors-${crypto.randomUUID()}@example.com`;
   const signed = await signInHubOwner(app.getHttpServer(), { email, name: "Door Keeper" });
@@ -4762,26 +4730,16 @@ it("ships the designed Discover, hub and profile in full, with fake doors that r
       await ready(page, "/discover?tab=hubs");
       const hubCard = page.locator(".hub-card", { hasText: "@" }).first();
       await browserExpect(hubCard.getByRole("button", { name: "Subscribe" })).toBeVisible();
-      // The hub: Subscribe is a fake door; Contributors is real; Partners says it is coming.
+      // The hub's page: Subscribe is a fake door until subscriptions arrive.
       await ready(page, `/h/${hubId}`);
       const subscribers = await prisma.featureInterest.count({
         where: { feature: "subscriptions" },
       });
-      await page.locator(".band-actions").getByRole("button", { name: "Subscribe" }).click();
+      await page.locator(".banner-acts").getByRole("button", { name: "Subscribe" }).click();
       await browserExpect(page.locator(".toast")).toContainText("Subscriptions are on the way");
       expect(await prisma.featureInterest.count({ where: { feature: "subscriptions" } })).toBe(
         subscribers + 1,
       );
-      const hubTabs = page.getByRole("navigation", { name: "Hub", exact: true });
-      await hubTabs.getByRole("link", { name: /^Contributors/ }).click();
-      await browserExpect(page.locator(".people-rows")).toContainText(
-        "Owner · Created 1 collection",
-      );
-      await hubTabs.getByRole("button", { name: "Partners", exact: true }).click();
-      await browserExpect(
-        page.getByRole("heading", { name: "Partner hubs are on the way" }),
-      ).toBeVisible();
-      await browserExpect(page).toHaveURL(new RegExp(`/h/${hubId}\\?tab=partners$`));
       for (const width of [320, 390, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -4793,7 +4751,7 @@ it("ships the designed Discover, hub and profile in full, with fake doors that r
       await close();
     }
   }
-  // The owner: Saved tab, and showing saves on the profile by choice.
+  // The owner: the Saved tab of their own hub.
   const { page, close } = await freshPage();
   try {
     await prisma.collectionSave.create({ data: { collectionId: sourceId, userId: person.id } });
@@ -4804,23 +4762,12 @@ it("ships the designed Discover, hub and profile in full, with fake doors that r
       "page",
     );
     await browserExpect(page.locator(".collection-item")).toHaveCount(1);
-    await ready(page, `/${person.username}`);
-    const toggle = page.getByRole("switch", { name: "Saved collections" });
-    await browserExpect(toggle).toHaveAttribute("aria-checked", "false");
-    await toggle.click();
-    await browserExpect(page.getByRole("switch", { name: "Saved collections" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    await browserExpect(page.getByRole("link", { name: /^Saved 1/ })).toBeVisible();
-    await page.getByRole("switch", { name: "Communities" }).click();
-    await browserExpect(page.locator(".toast")).toContainText("Communities are on the way");
   } finally {
     await close();
   }
 }, 90000);
 
-it("edits a hubless person's username and profile without creating a hub", async () => {
+it("edits a hubless person's username and details without creating a hub", async () => {
   for (const js of [true]) {
     await prisma.requestBudget.deleteMany();
     const email = `hubless-browser-${crypto.randomUUID()}@example.com`;
@@ -4852,71 +4799,26 @@ it("edits a hubless person's username and profile without creating a hub", async
       if (!js) await page.getByRole("button", { name: "Save changes", exact: true }).click();
       await browserExpect(page.locator(".profile-save-status.success")).toContainText("Saved");
       await page.screenshot({ path: `/tmp/people-settings-hubless-${js}.png`, fullPage: true });
-      await ready(page, `/${username}`);
-      await browserExpect(page.locator("h1")).toHaveText("Rowan Reader");
-      // Own profile, nothing yet: the prompt replaces the empty list; a bio is set,
-      // so no bio hint.
-      await browserExpect(
-        page.getByRole("heading", { name: "Start your first collection", exact: true }),
-      ).toBeVisible();
-      await browserExpect(page.getByRole("heading", { name: "Say who you are" })).toHaveCount(0);
-      await browserExpect(page.locator(".person-bio")).toHaveText(bio);
-      await browserExpect(page.locator(".person-bio useful")).toHaveCount(0);
-      expect(
-        await page
-          .locator(".person-bio")
-          .evaluate((element) => getComputedStyle(element).whiteSpace),
-      ).toBe("pre-wrap");
-      await page.screenshot({ path: `/tmp/people-profile-hubless-${js}.png`, fullPage: true });
+      // There is no profile page; the saved username and bio stay in Settings.
+      expect((await page.goto(`${origin}/${username}`))?.status()).toBe(404);
+      const saved = await prisma.user.findUniqueOrThrow({ where: { id: person.id } });
+      expect(saved).toMatchObject({ username, name: "Rowan Reader", bio });
+      // ADR-0069: no hub to create; /hub leads to Start a collection, whose first collection brings it.
       await ready(page, "/hub");
-      // ADR-0069: no hub to create; /hub leads to the profile's Start a collection prompt.
-      await browserExpect(page).toHaveURL(`${origin}/${username}`);
-      await browserExpect(
-        page.getByRole("heading", { name: "Start your first collection", exact: true }),
-      ).toBeVisible();
-      await browserExpect(page.getByRole("button", { name: "Create hub" })).toHaveCount(0);
-      // Type into a settled page: the client redirect from /hub may still be
-      // committing its render and would replace a field filled during it.
-      await ready(page, `/${username}`);
-      await page.getByLabel("What is it about?", { exact: true }).fill("Reading lists");
-      await page.getByRole("button", { name: "Start a collection", exact: true }).click();
-      await browserExpect(page).toHaveURL(/\/start\?title=Reading\+lists/);
-      await browserExpect(page.getByLabel("What is it about?")).toHaveValue("Reading lists");
-      await page.screenshot({ path: `/tmp/optional-hub-entry-${js}.png`, fullPage: true });
+      await browserExpect(page).toHaveURL(`${origin}/start`);
+      await browserExpect(page.getByLabel("What is it about?")).toBeVisible();
       expect(await prisma.hub.count({ where: { ownerUserId: person.id } })).toBe(0);
       await ready(page, "/settings");
       await browserExpect(
         page.getByRole("switch", { name: "Show owner", exact: true }),
       ).toHaveCount(0);
       await browserExpect(page.getByLabel("Bio", { exact: true })).toHaveValue(bio);
-      await page.getByLabel("Bio", { exact: true }).fill("");
-      if (!js) await page.getByRole("button", { name: "Save changes", exact: true }).click();
-      await browserExpect(page.locator(".profile-save-status.success")).toContainText("Saved");
-      await ready(page, `/${username}`);
-      await browserExpect(page.locator(".person-bio")).toHaveCount(0);
-      await browserExpect(page.locator("h1")).toHaveText("Rowan Reader");
-      await browserExpect(page.locator(".band-handle")).toHaveText(username);
-      const bounds = await page.evaluate(() => ({
-        width: document.documentElement.clientWidth,
-        scroll: document.documentElement.scrollWidth,
-      }));
-      expect(bounds.scroll).toBeLessThanOrEqual(bounds.width);
-      await browserExpect(
-        page.locator("main").getByRole("link", { name: "Edit profile", exact: true }),
-      ).toHaveCount(0);
       // A hub whose collections are all gone stays, hidden (ADR-0069).
       const hub = await prisma.hub.create({
         data: { ownerUserId: person.id, handle: username, name: "Rowan's reading" },
       });
       expect(await prisma.collection.count({ where: { hubId: hub.id } })).toBe(0);
-      await ready(page, `/${username}`);
-      // ADR-0069: an empty hub is hidden, so the profile shows no hub byline yet.
-      await browserExpect(
-        page.locator("main").getByRole("link", { name: new RegExp(hub.name) }),
-      ).toHaveCount(0);
-      await browserExpect(
-        page.getByRole("button", { name: "Create hub", exact: true }),
-      ).toHaveCount(0);
+      await ready(page, "/settings");
       await page.getByRole("button", { name: /^Your account/ }).click();
       const accountNav = page.getByRole("navigation", { name: "Account navigation", exact: true });
       await browserExpect(accountNav.getByRole("link")).toHaveText([
@@ -5674,11 +5576,9 @@ it("normalizes hub and service audit identities with full ID copying and stable 
           .locator("+ dd time"),
       ).toHaveAttribute("datetime", currentUser.lastLoginAt?.toISOString() ?? "missing-login");
       await browserExpect(page.locator("details.action-menu")).toHaveCount(0);
-      await browserExpect(
-        page
-          .locator(".account-profile-heading")
-          .getByRole("link", { name: user.username, exact: true }),
-      ).toHaveAttribute("href", `/${encodeURIComponent(user.username)}`);
+      // The username is plain text: there are no person profile pages.
+      await browserExpect(page.locator(".account-profile-heading")).toContainText(user.username);
+      await browserExpect(page.locator(".account-profile-heading a")).toHaveCount(0);
       await browserExpect(
         page.locator(".account-details").getByRole("link", { name: hub.name, exact: true }),
       ).toHaveAttribute("href", `/h/${hub.id}`);
@@ -6020,7 +5920,7 @@ it("uses action dialogs and owner collection operations with native fallback", a
   }
 }, 60000);
 
-it("shares profiles, hubs, collections and the site through one popup", async () => {
+it("shares hubs, collections and the site through one popup", async () => {
   const signed = await signInHubOwner(app.getHttpServer(), {
     email: `sharing-${crypto.randomUUID()}@example.com`,
     name: "Sharing fixture",
@@ -6057,13 +5957,6 @@ it("shares profiles, hubs, collections and the site through one popup", async ()
     const { page, close } = await freshPage(js);
     try {
       const cases = [
-        {
-          from: `/${actor.username}`,
-          kind: "profile",
-          url: `${origin}/${actor.username}`,
-          within: page.locator("main"),
-          trigger: "Share",
-        },
         {
           from: `/@${ownedHub.handle}?view=public`,
           kind: "hub",
@@ -6154,7 +6047,6 @@ it("records authenticated copy links and successful opens across all share targe
     }
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     for (const [kind, id, from, within, trigger] of [
-      ["profile", actor.id, `/${actor.username}`, "main", "Share"],
       ["hub", actor.hub?.id, `/@${actor.hub?.handle}?view=public`, "main", "Share"],
       ["collection", collection.id, `/c/${collection.id}`, ".bar-page", "Share"],
       ["site", null, "/about", "main", "Share Ntumie"],
@@ -7338,28 +7230,18 @@ it("shows public Gravatar pictures and links Settings to Support with native fal
         externalImages.push(request.url());
     });
     try {
-      await ready(page, `/people/${id}`);
-      await browserExpect(page.locator("h1")).toHaveText(name);
-      await loaded(".person-picture .avatar", 1);
+      // The picture shows where the person appears: the collection's people in the bar.
+      await ready(page, `/c/${collection.body.data.id}`);
+      await loaded(".bar .people .avatar", 1);
       expect(await page.content()).not.toContain(email);
       expect(await page.content()).not.toContain("gravatar.com/avatar/");
       if (js)
-        for (const width of [390, 768, 1280, 1440]) {
+        for (const width of [390, 1280]) {
           await page.setViewportSize({ width, height: 900 });
-          for (const colorScheme of ["light", "dark"] as const) {
-            await page.emulateMedia({ colorScheme });
-            expect(
-              await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-            ).toBe(true);
-            await page.screenshot({
-              path: `/tmp/gravatar-profile-${width}-${colorScheme}.png`,
-              fullPage: true,
-              animations: "disabled",
-            });
-          }
+          expect(
+            await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+          ).toBe(true);
         }
-      await ready(page, `/c/${collection.body.data.id}`);
-      await loaded(".bar .people .avatar", 1);
       await browserSignIn(page, email, "/settings");
       const help = page.getByRole("link", { name: "How do I update my profile picture?" });
       await browserExpect(help).toHaveAttribute("href", "/support#profile-picture");
@@ -7425,8 +7307,9 @@ it("shows public Gravatar pictures and links Settings to Support with native fal
         fullPage: true,
         animations: "disabled",
       });
-      await ready(page, `/people/${id}`);
-      await loaded(".person-picture .avatar", 64);
+      // The fallback is a drawn portrait, in the collection's bar too.
+      await ready(page, `/c/${collection.body.data.id}`);
+      await loaded(".bar .people .avatar", 64);
       expect(externalImages).toEqual([]);
     } finally {
       gravatarImages.delete(email);

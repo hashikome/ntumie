@@ -145,7 +145,7 @@ export function ProfileEditor({ profile, theme }: { profile: Profile; theme: The
   const [savingPart, setSavingPart] = useState<"profile" | "handle" | null>(null);
   const saving = savingPart !== null;
   const busy = useRef(false);
-  const navigateAfterSave = useRef<"profile" | "hub" | null>(null);
+  const navigateAfterSave = useRef<"hub" | null>(null);
   const [feedback, setFeedback] = useState<{
     message: string;
     success: boolean;
@@ -196,7 +196,7 @@ export function ProfileEditor({ profile, theme }: { profile: Profile; theme: The
     setFeedback(undefined);
   };
 
-  function openPublicView(event: MouseEvent<HTMLAnchorElement>, target: "profile" | "hub") {
+  function openPublicView(event: MouseEvent<HTMLAnchorElement>, target: "hub") {
     if (
       !enhanced ||
       (!dirty && !saving) ||
@@ -290,12 +290,8 @@ export function ProfileEditor({ profile, theme }: { profile: Profile; theme: The
             ? "Your profile has been saved."
             : "Your earlier changes were saved. You still have unsaved changes.",
         });
-        if (unchanged && navigateAfterSave.current) {
-          navigateInApp(
-            navigateAfterSave.current === "hub" && result.data.hubId
-              ? `/h/${encodeURIComponent(result.data.hubId)}?view=public`
-              : `/${encodeURIComponent(result.data.username)}`,
-          );
+        if (unchanged && navigateAfterSave.current && result.data.hubId) {
+          navigateInApp(`/h/${encodeURIComponent(result.data.hubId)}?view=public`);
           navigateAfterSave.current = null;
         }
         window.dispatchEvent(

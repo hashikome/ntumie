@@ -1,125 +1,98 @@
 import { webServerConfig } from "@ntumie/config/web-server";
-import type { HubContributor, HubPage } from "@ntumie/types";
-import { serverRead } from "../lib/server-api";
+import type { HubPage } from "@ntumie/types";
 import { readSession } from "../lib/session";
-import { Avatar } from "./avatar";
 import { FakeDoor } from "./fake-door";
 import { FormNotice } from "./form-notice";
 import { HubMark } from "./hub-mark";
+import { Icon } from "./icon";
 import { PaginatedList } from "./paginated-list";
 import { SharePopup } from "./share-popup";
 
+// A hub's page as visitors see it (prototype visitorView): its banner (picture, name, @handle,
+// description, saves and collections, Subscribe and Share), then its public collections. Find searches
+// the hub. Subscribe records interest until subscriptions arrive (slice 6).
 export async function PublicHub({
   data,
   nextCursor,
   preview = false,
   returnTo,
-  tab,
   notice,
 }: {
   data: HubPage;
   nextCursor?: string | null;
   preview?: boolean;
   returnTo?: string;
-  tab?: string;
   notice?: string;
 }) {
   const { hub, collections } = data;
   const here = withTab(returnTo ?? `/h/${hub.id}${preview ? "?view=public" : ""}`);
-  const current = ["contributors", "communities", "partners"].includes(tab ?? "")
-    ? (tab as string)
-    : "collections";
-  // The list is read only on its own tab; the count comes with the hub.
-  const contributors =
-    current === "contributors"
-      ? await serverRead<HubContributor[]>(
-          `/api/v1/hubs/${encodeURIComponent(hub.id)}/contributors`,
-        )
-      : null;
+  const count = hub.publishedCollectionCount;
   return (
-    <div className="band-page public-hub" data-reader>
+    <div className="hub-visit">
       <FormNotice code={notice} />
-      <HubBand
-        hub={hub}
-        stats={hub.collectionSaves > 0 ? hub.collectionSaves : undefined}
-        actions={
-          <>
-            <FakeDoor feature="subscriptions" returnTo={here} className="button band-solid">
-              Subscribe
-            </FakeDoor>
-            <FakeDoor feature="communities" returnTo={here} className="button band-ghost">
-              Join a community
-            </FakeDoor>
-            <SharePopup
-              title={hub.name}
-              url={`${webServerConfig().publicOrigin}/@${hub.handle}`}
-              text={`${hub.name}, a hub on Ntumie`}
-              target={(await readSession()) ? { kind: "hub", id: hub.id } : undefined}
-              className="button band-ghost share-compact"
-            />
-          </>
-        }
-      />
-      <div className="band-body">
-        <nav className="page-tabs" aria-label="Hub">
-          <a href={withTab(here)} aria-current={current === "collections" ? "page" : undefined}>
-            Collections <span>{hub.publishedCollectionCount}</span>
-          </a>
-          <FakeDoor
-            feature="communities"
-            returnTo={withTab(here, "communities")}
-            notice={false}
-            className="tab-button"
-            current={current === "communities"}
-          >
-            Communities
+      <section className="banner card" aria-labelledby="hub-title">
+        <div className="banner-id">
+          <HubMark hubId={hub.id} size={60} />
+          <div>
+            <h1 id="hub-title">{hub.name}</h1>
+            {hub.handle && <p className="banner-by">@{hub.handle}</p>}
+          </div>
+        </div>
+        {hub.description && <p className="banner-about">{hub.description}</p>}
+        <p className="banner-stats">
+          <span>
+            <b>{hub.collectionSaves.toLocaleString("en")}</b> collection{" "}
+            {hub.collectionSaves === 1 ? "save" : "saves"}
+          </span>
+          <span>
+            <b>{count}</b> {count === 1 ? "collection" : "collections"}
+          </span>
+        </p>
+        <div className="banner-acts">
+          <FakeDoor feature="subscriptions" returnTo={here} className="btn primary">
+            Subscribe
           </FakeDoor>
-          <a
-            href={withTab(here, "contributors")}
-            aria-current={current === "contributors" ? "page" : undefined}
-          >
-            Contributors <span>{hub.contributorCount}</span>
-          </a>
-          <FakeDoor
-            feature="partners"
-            returnTo={withTab(here, "partners")}
-            notice={false}
-            className="tab-button"
-            current={current === "partners"}
-          >
-            Partners
-          </FakeDoor>
-        </nav>
-        {current === "contributors" ? (
-          contributors?.ok ? (
-            <HubContributors people={contributors.data} />
-          ) : (
-            <p className="empty" role="status">
-              Contributors couldn't load. <a href={withTab(here, "contributors")}>Try again</a>.
-            </p>
-          )
-        ) : current === "communities" ? (
-          <ComingSoon title="Communities are on the way">
-            Communities this hub runs will be listed here: people who join read the collections
-            published for them. Thanks for looking; it tells us people want this.
-          </ComingSoon>
-        ) : current === "partners" ? (
-          <ComingSoon title="Partner hubs are on the way">
-            Hubs this one makes collections with will be listed here, credited both ways. Thanks for
-            looking; it tells us people want this.
-          </ComingSoon>
-        ) : (
+          <SharePopup
+            title={hub.name}
+            url={`${webServerConfig().publicOrigin}/@${hub.handle}`}
+            text={`${hub.name}, a hub on Ntumie`}
+            target={(await readSession()) ? { kind: "hub", id: hub.id } : undefined}
+            className="btn"
+          />
+        </div>
+      </section>
+      <h2 className="home-list-h">Collections</h2>
+      {count === 0 ? (
+        <div className="home-empty-card card">
+          <p>No public collections yet.</p>
+        </div>
+      ) : (
+        <>
+          <search className="home-tools">
+            <form action={`/h/${hub.id}/search`} method="get" className="home-q">
+              <Icon name="search" />
+              <label className="sr-only" htmlFor="hub-find">
+                Find in {hub.name}
+              </label>
+              <input
+                id="hub-find"
+                name="q"
+                type="search"
+                placeholder={`Find in ${hub.name}`}
+                autoComplete="off"
+              />
+            </form>
+          </search>
           <PaginatedList
             kind="collections"
-            layout="cards"
-            showHub={false}
+            layout="hub"
             path={`/api/v1/hubs/${encodeURIComponent(hub.id)}`}
             initial={collections}
             nextCursor={nextCursor}
             publicHub={{ handle: hub.handle, preview }}
           />
-        )}
-      </div>
+        </>
+      )}
     </div>
   );
 }
@@ -141,42 +114,6 @@ export function ComingSoon({ title, children }: { title: string; children: React
       <h2 id="coming-soon-title">{title}</h2>
       <p>{children}</p>
     </section>
-  );
-}
-
-const plural = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`;
-
-function contribution(person: HubContributor) {
-  const where = person.collectionTitle
-    ? ` ${person.kind === "links" || person.kind === "sections" ? "to" : "in"} ${person.collectionTitle}`
-    : person.collections > 1
-      ? ` across ${person.collections} collections`
-      : "";
-  if (person.kind === "created") return `Created ${plural(person.count, "collection")}`;
-  if (person.kind === "links") return `Added ${plural(person.count, "link")}${where}`;
-  if (person.kind === "sections") return `Added ${plural(person.count, "section")}${where}`;
-  return `Edited${where}`;
-}
-
-function HubContributors({ people }: { people: HubContributor[] }) {
-  if (!people.length) return <p className="empty">No contributions to show yet.</p>;
-  return (
-    <ul className="people-rows">
-      {people.map((person) => (
-        <li key={person.person.userId}>
-          <Avatar userId={person.person.userId} />
-          <div>
-            <a href={`/${encodeURIComponent(person.person.username)}`}>
-              {person.person.name ?? person.person.username}
-            </a>
-            <span>
-              {person.person.username}
-              {person.owner ? " · Owner" : ""} · {contribution(person)}
-            </span>
-          </div>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -211,9 +148,7 @@ export function HubBand({
             {ownerName && hub.owner && (
               <>
                 {" by "}
-                <a className="person-name" href={`/${encodeURIComponent(hub.owner.username)}`}>
-                  {ownerName}
-                </a>
+                <span className="person-name">{ownerName}</span>
               </>
             )}
           </p>

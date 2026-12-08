@@ -22,21 +22,8 @@ export function shareReturn(value: unknown, fallback: string) {
             ? "Back to collection"
             : path === "/hub" || path.startsWith("/h/") || /^\/@[^/]+$/.test(path)
               ? "Back to hub"
-              : path.startsWith("/people/") ||
-                  (/^\/[a-z0-9-]+$/.test(path) &&
-                    ![
-                      "/discover",
-                      "/settings",
-                      "/manage",
-                      "/support",
-                      "/notifications",
-                      "/capture",
-                      "/confirm",
-                      "/sign-in",
-                    ].includes(path))
-                ? "Back to profile"
-                : path === "/discover"
-                  ? "Back to Discover"
-                  : "Back";
+              : path === "/discover"
+                ? "Back to Discover"
+                : "Back";
   return { href, label };
 }

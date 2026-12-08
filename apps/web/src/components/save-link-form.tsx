@@ -64,7 +64,7 @@ export async function SaveLinkForm({
     : profile.ok
       ? profile.data.hubId
         ? `/h/${profile.data.hubId}`
-        : `/${profile.data.username}`
+        : "/discover"
       : "/";
   return (
     <SaveLinkFrame dialog={dialog} cancel={cancel}>

@@ -37,7 +37,7 @@ export default async function Page({
     <section className="reader ops-page account-profile">
       <header className="account-profile-heading">
         <h1>{a.name || "Account details"}</h1>
-        <a href={`/${encodeURIComponent(a.username)}`}>{a.username}</a>
+        <p>{a.username}</p>
       </header>
       <FormNotice code={queryValue(query.notice)} />
       <TimeZoneFallbackNote />

@@ -20,26 +20,7 @@ export interface HubSummary {
 /** A public hub as Discover lists it. */
 export type HubCard = Omit<HubSummary, "createdAt" | "updatedAt">;
 
-/**
- * Someone who changed the hub's published collections, and what they did:
- * created `count` collections, or else added `count` links or sections, or
- * else edited. `collections` is how many collections that covers; with one,
- * `collectionTitle` names it.
- */
-export interface HubContributor {
-  person: import("./envelope.js").PersonRef & { name: string | null };
-  owner: boolean;
-  kind: "created" | "links" | "sections" | "edited";
-  count: number;
-  collections: number;
-  collectionTitle: string | null;
-  at: IsoTimestamp;
-}
-
 export interface HubPage {
-  hub: HubSummary & {
-    /** People who changed its published collections (the Contributors tab). */
-    contributorCount: number;
-  };
+  hub: HubSummary;
   collections: Collection[];
 }

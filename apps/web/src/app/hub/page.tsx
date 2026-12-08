@@ -11,9 +11,8 @@ export default async function Page({
 }) {
   const profile = await operatorRead<Profile>("/api/v1/profile", "/hub");
   if (!profile.ok) return <Feedback error={profile} resetPath="/hub" />;
-  // A hub comes with the first collection (ADR-0069); until then the person's
-  // own profile carries the Start a collection prompt.
-  if (!profile.data.hubId) redirect(`/${encodeURIComponent(profile.data.username)}`);
+  // A hub comes with the first collection (ADR-0069); until then, start one.
+  if (!profile.data.hubId) redirect("/start");
   const cursor = queryValue((await searchParams).cursor);
   redirect(`/h/${profile.data.hubId}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);
 }

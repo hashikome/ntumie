@@ -22,30 +22,6 @@ export class UsersService {
     private readonly hubs: HubsService,
   ) {}
 
-  async getPublicPerson(identity: { id: string } | { username: string }) {
-    const person = await this.prisma.user.findFirst({
-      where: { ...identity, accountState: "active" },
-      select: {
-        id: true,
-        username: true,
-        name: true,
-        bio: true,
-        showSavedCollections: true,
-        hub: {
-          select: {
-            id: true,
-            name: true,
-            handle: true,
-            showOwner: true,
-            publishedCollectionCount: true,
-          },
-        },
-      },
-    });
-    if (!person) throw appError("not_found");
-    return person;
-  }
-
   async getMe(actor: AuthUser) {
     const user = await this.prisma.user.findUnique({ where: { id: actor.userId } });
     if (!user) {
@@ -83,7 +59,6 @@ export class UsersService {
       username?: string;
       bio?: string | null;
       timeZone?: string | null;
-      showSavedCollections?: boolean;
     } = {};
     if (dto.timeZone !== undefined) {
       if (dto.timeZone === null) data.timeZone = null;
@@ -112,8 +87,6 @@ export class UsersService {
     }
 
     if (dto.bio !== undefined) data.bio = dto.bio.trim() || null;
-    if (dto.showSavedCollections !== undefined)
-      data.showSavedCollections = dto.showSavedCollections;
 
     if (dto.showOwner !== undefined) await this.hubs.updateShowOwner(user.id, dto.showOwner);
 
@@ -155,7 +128,6 @@ export class UsersService {
       hubId: hub?.id ?? null,
       hubName: hub?.name ?? null,
       hubCollectionCount: hub?.collectionCount ?? null,
-      showSavedCollections: user.showSavedCollections,
       email: user.email,
       hubDescription: hub?.description ?? null,
       image: user.image,

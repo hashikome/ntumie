@@ -29,10 +29,8 @@ describe("edge cache eligibility", () => {
       "/discover",
       `/c/${id}`,
       `/h/${id}`,
-      `/people/${id}`,
       "/@my-hub",
       "/%40my-hub",
-      "/someone",
       `/c/${id}?item=${id}&cursor=x`,
     ])
       expect(edgeCacheable("GET", path, {})).toBe(true);

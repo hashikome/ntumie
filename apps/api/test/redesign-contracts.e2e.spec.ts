@@ -166,8 +166,6 @@ describe("cobalt redesign contracts", () => {
     await request(server()).get(`/api/v1/hubs/${hub.id}`).expect(404);
     await auth(request(server()).get(`/api/v1/hubs/${hub.id}`), reader).expect(404);
     await auth(request(server()).get(`/api/v1/hubs/${hub.id}`), who).expect(200);
-    const hidden = (await request(server()).get(`/api/v1/people/${who.id}`).expect(200)).body.data;
-    expect(hidden.hub).toBeNull();
 
     await prisma.collection.update({ where: { id }, data: { published: true } });
     expect(await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).toMatchObject({
@@ -175,8 +173,6 @@ describe("cobalt redesign contracts", () => {
       publishedCollectionCount: 1,
     });
     await request(server()).get(`/api/v1/hubs/${hub.id}`).expect(200);
-    const shown = (await request(server()).get(`/api/v1/people/${who.id}`).expect(200)).body.data;
-    expect(shown.hub?.id).toBe(hub.id);
 
     // Removing the last collection hides the hub but keeps it for the next one.
     await prisma.collection.delete({ where: { id } });
@@ -270,7 +266,7 @@ describe("cobalt redesign contracts", () => {
     await request(server()).get("/api/v1/discover/guides?limit=13").expect(400);
   });
 
-  it("says what each person did on profiles and who else shapes the owner's rows", async () => {
+  it("says who else shapes the owner's rows", async () => {
     const curator = await person("profile-owner");
     const helper = await person("profile-helper");
     const created = await capture(curator, {
@@ -283,14 +279,6 @@ describe("cobalt redesign contracts", () => {
       .expect(201);
     for (let added = 0; added < 3; added++)
       await capture(helper, { destination: id, link: { url: link() } }).expect(201);
-
-    const profile = async (who: Person) =>
-      (await request(server()).get(`/api/v1/people/${who.id}`).expect(200)).body.data;
-    const helped = await profile(helper);
-    expect(helped.contributionCount).toBe(1);
-    expect(helped.collections[0]).toMatchObject({ id, contribution: { kind: "links", count: 3 } });
-    const made = await profile(curator);
-    expect(made.collections[0].contribution).toMatchObject({ kind: "created" });
 
     const hubId =
       created.body.data.hubId ??
@@ -351,15 +339,6 @@ describe("cobalt redesign contracts", () => {
     const page = (await request(server()).get(`/api/v1/hubs/${hubId}`).expect(200)).body.data;
     expect(page.hub.collectionSaves).toBe(2);
 
-    const contributors = (
-      await request(server()).get(`/api/v1/hubs/${hubId}/contributors`).expect(200)
-    ).body.data;
-    expect(contributors[0]).toMatchObject({
-      person: { userId: curator.id },
-      owner: true,
-      kind: "created",
-      count: 2,
-    });
     await request(server()).get("/api/v1/discover/hubs?order=loudest").expect(400);
   });
 
@@ -374,29 +353,6 @@ describe("cobalt redesign contracts", () => {
         where: { feature: "subscriptions", userId: reader.id },
       }),
     ).toBeGreaterThan(0);
-  });
-
-  it("shows saved collections on a profile only by choice and only readable ones", async () => {
-    const saver = await person("public-saver");
-    const created = await capture(owner, {
-      collectionTitle: "Worth saving",
-      link: { url: link() },
-    }).expect(201);
-    const id = created.body.data.collectionId as string;
-    await auth(request(server()).post(`/api/v1/collections/${id}/save`), saver).expect((r) =>
-      expect([200, 201]).toContain(r.status),
-    );
-    const profile = async () =>
-      (await request(server()).get(`/api/v1/people/${saver.id}`).expect(200)).body.data;
-    expect(await profile()).toMatchObject({ saved: null, savedCount: null });
-    await auth(request(server()).patch("/api/v1/profile"), saver)
-      .send({ showSavedCollections: true })
-      .expect(200);
-    const shown = await profile();
-    expect(shown.savedCount).toBe(1);
-    expect(shown.saved[0]).toMatchObject({ id, title: "Worth saving" });
-    await prisma.collection.update({ where: { id }, data: { published: false } });
-    expect(await profile()).toMatchObject({ saved: [], savedCount: 0 });
   });
 
   it("maps a collection for its reader without revealing what the reader cannot open", async () => {

@@ -126,3 +126,25 @@ export function OwnedCollectionRow({ item }: { item: Collection }) {
     </li>
   );
 }
+
+// A hub's page to visitors (prototype visitorView): one row per public collection, its title (the
+// link) and description, then its links, saves and when it was updated.
+export function HubCollectionRow({ item }: { item: Collection }) {
+  return (
+    <li className="hrow collection-item">
+      <div className="hrow-main">
+        <a className="hrow-t" href={permalink(item.id)}>
+          {item.title}
+        </a>
+        {item.description && <p className="hrow-d">{item.description}</p>}
+      </div>
+      <div className="hrow-cols">
+        <span className="hcell">{plural(item.resourceCount ?? 0, "link")}</span>
+        <span className="hcell">{plural(item.saveCount ?? 0, "save")}</span>
+        <span className="hcell muted">
+          <Updated at={item.updatedAt} />
+        </span>
+      </div>
+    </li>
+  );
+}

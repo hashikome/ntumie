@@ -78,9 +78,7 @@ export function peopleRows(items: HubPerson[]): ManageRow[] {
     content: (
       <tr key={person.userId}>
         <td data-label="Username">
-          <a className="ops-primary" href={`/${encodeURIComponent(person.username)}`}>
-            {person.username}
-          </a>
+          <span className="ops-primary">{person.username}</span>
         </td>
         <td data-label="Collections">{person.collectionCount}</td>
       </tr>

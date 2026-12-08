@@ -13,8 +13,8 @@ import {
 import { CursorQueryDto } from "../../common/dto/cursor-query.dto";
 
 export class ShareTargetDto {
-  @ApiProperty({ enum: ["site", "profile", "hub", "collection"] })
-  @IsIn(["site", "profile", "hub", "collection"])
+  @ApiProperty({ enum: ["site", "hub", "collection"] })
+  @IsIn(["site", "hub", "collection"])
   kind!: ShareKind;
 
   @ApiPropertyOptional({

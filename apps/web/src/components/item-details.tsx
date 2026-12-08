@@ -10,11 +10,9 @@ import type { ResourcePresentation } from "./resource-presentation";
 export function ItemDetails({
   item,
   permalink,
-  preview = false,
 }: {
   item: ResourcePresentation;
   permalink?: string;
-  preview?: boolean;
 }) {
   return (
     <div className="item-context">
@@ -38,14 +36,7 @@ export function ItemDetails({
           Added{" "}
           {item.addedBy && (
             <>
-              by{" "}
-              {preview ? (
-                <b>{item.addedBy.username}</b>
-              ) : (
-                <a className="person" href={`/${encodeURIComponent(item.addedBy.username)}`}>
-                  {item.addedBy.username}
-                </a>
-              )}{" "}
+              by <b>{item.addedBy.username}</b>{" "}
             </>
           )}
           {item.createdAt &&
