@@ -88,6 +88,13 @@ describe("collection comments", () => {
       )
     ).body.data as CommentView;
     expect(answer.author?.role).toBe("owner");
+    // The owner's name links to their hub while it is public and shows its owner; never otherwise.
+    expect(answer.author?.hubId).toEqual(expect.any(String));
+    const hub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: owner.id } });
+    await prisma.hub.update({ where: { id: hub.id }, data: { showOwner: false } });
+    const hidden = (await threads(id, reader)).comments[0].replies.find((r) => r.id === answer.id);
+    expect(hidden?.author).toMatchObject({ hubId: null, role: "contributor" });
+    await prisma.hub.update({ where: { id: hub.id }, data: { showOwner: true } });
     const editorReply = (
       await post(id, editor, { body: "Agreed.", parentId: question.id }).expect(201)
     ).body.data as CommentView;
