@@ -7,6 +7,8 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
+import { emailConfig } from "../src/email/config";
+import { unseal } from "../src/email/outbox";
 import { signInWithCode } from "./fixtures/sign-in";
 
 // Contracts added for the cobalt redesign (M2): link notes, section-tied
@@ -353,6 +355,62 @@ describe("cobalt redesign contracts", () => {
         where: { feature: "subscriptions", userId: reader.id },
       }),
     ).toBeGreaterThan(0);
+  });
+
+  it("sends a support message to the inbox with the writer as Reply-To, signed in or not", async () => {
+    const before = process.env.SUPPORT_EMAIL;
+    process.env.SUPPORT_EMAIL = "support@example.com";
+    try {
+      const sent = async () =>
+        unseal(
+          (
+            await prisma.emailOutbox.findFirstOrThrow({
+              where: { state: "pending", payload: { not: null } },
+              orderBy: { createdAt: "desc" },
+            })
+          ).payload as string,
+          emailConfig().secret,
+        );
+      await request(server())
+        .post("/api/v1/support")
+        .send({ email: "Visitor@Example.com", message: "  The import stopped halfway.  " })
+        .expect(202);
+      const anonymous = await sent();
+      expect(anonymous.to).toBe("support@example.com");
+      expect(anonymous.replyTo).toBe("visitor@example.com");
+      expect(anonymous.text).toContain("visitor@example.com (not signed in)");
+      expect(anonymous.text).toContain("The import stopped halfway.");
+      // Signed in, the account's own email answers, whatever the form says.
+      await auth(request(server()).post("/api/v1/support"), reader)
+        .send({ email: "someone-else@example.com", message: "Hello" })
+        .expect(202);
+      const member = await sent();
+      expect(member.replyTo).toBe(reader.email.toLowerCase());
+      expect(member.text).toContain("(signed in as");
+      // Three messages a minute from one source; the budget is cleared to test validation.
+      await request(server())
+        .post("/api/v1/support")
+        .send({ email: "a@example.com", message: "Third" })
+        .expect(202);
+      await request(server())
+        .post("/api/v1/support")
+        .send({ email: "a@example.com", message: "Fourth" })
+        .expect(429);
+      await prisma.requestBudget.deleteMany();
+      await request(server()).post("/api/v1/support").send({ message: "No address" }).expect(400);
+      await request(server())
+        .post("/api/v1/support")
+        .send({ email: "a@example.com", message: "x".repeat(2001) })
+        .expect(400);
+      delete process.env.SUPPORT_EMAIL;
+      await request(server())
+        .post("/api/v1/support")
+        .send({ email: "a@example.com", message: "Anyone there?" })
+        .expect(503);
+    } finally {
+      if (before === undefined) delete process.env.SUPPORT_EMAIL;
+      else process.env.SUPPORT_EMAIL = before;
+    }
   });
 
   it("maps a collection for its reader without revealing what the reader cannot open", async () => {

@@ -4373,22 +4373,77 @@ describe("collection discussion", () => {
   }, 60000);
 });
 
-describe("support page", () => {
-  it("lists the configured support address that every email footer points to, without JavaScript too", async () => {
+describe("help", () => {
+  it("answers from Help's front page, a topic, a question and a search, without JavaScript too", async () => {
     for (const js of [true, false]) {
       const { page, close } = await freshPage(js);
       try {
-        await ready(page, "/support");
-        await browserExpect(page.locator("h1")).toHaveText("Support");
+        await ready(page, "/help");
+        await browserExpect(page).toHaveTitle("Help · Ntumie");
+        await browserExpect(page.getByRole("heading", { name: "Popular questions" })).toBeVisible();
+        await browserExpect(page.locator(".bar .bar-sect")).toHaveAttribute("href", "/help");
+        await page.getByRole("link", { name: "See all" }).first().click();
+        await browserExpect(page.locator("h1")).toHaveText("Signing in");
+        await page.locator(".sp-rows a", { hasText: "I forgot my password" }).click();
+        await browserExpect(page).toHaveURL(`${origin}/help/reset`);
+        await browserExpect(page.locator("h1")).toHaveText("I forgot my password");
         await browserExpect(
-          page.getByRole("link", { name: "support@example.com", exact: true }),
-        ).toHaveAttribute("href", "mailto:support@example.com");
-        await browserExpect(page).toHaveTitle("Support · Ntumie");
+          page.getByRole("navigation", { name: "Help" }).locator('[aria-current="page"]'),
+        ).toHaveText("I forgot my password");
+        await browserExpect(
+          page.getByRole("complementary", { name: "On this page" }).getByRole("link"),
+        ).toHaveText(["Your new password"]);
+        await page.getByRole("button", { name: "No", exact: true }).click();
+        await browserExpect(page.locator(".sp-thanks")).toContainText("Thanks for telling us.");
+        await browserExpect(
+          page.getByRole("link", { name: "Tell us what was missing" }),
+        ).toHaveAttribute("href", "/help/contact");
+        await browserExpect(page.getByRole("button", { name: "No", exact: true })).toHaveAttribute(
+          "aria-pressed",
+          "true",
+        );
+        await page.getByRole("searchbox", { name: "Search Help" }).fill("passkey");
+        await page.getByRole("searchbox", { name: "Search Help" }).press("Enter");
+        await browserExpect(page).toHaveURL(`${origin}/help/search?q=passkey`);
+        await browserExpect(page.locator("h1")).toContainText("for “passkey”");
+        await browserExpect(page.locator(".sp-rows a").first()).toContainText("passkey");
+        await ready(page, "/help/search?q=zzqx");
+        await browserExpect(page.locator("h1")).toHaveText("Nothing in Help matches “zzqx”");
+        // The old support page is gone; Help replaced it.
+        expect((await page.goto(`${origin}/support`))?.status()).toBe(404);
       } finally {
         await close();
       }
     }
-  });
+  }, 60000);
+
+  it("sends a message to support signed out, saying where the reply goes, without JavaScript too", async () => {
+    for (const js of [true, false]) {
+      await prisma.requestBudget.deleteMany();
+      const { page, close } = await freshPage(js);
+      try {
+        await ready(page, "/help/contact");
+        await browserExpect(page).toHaveTitle("Contact support · Ntumie");
+        if (js) {
+          await page.getByRole("button", { name: "Send", exact: true }).click();
+          await browserExpect(page.locator("#sp-email-err")).toHaveText(
+            "Enter your email, so we can reply.",
+          );
+          await browserExpect(page.getByLabel("Your email")).toBeFocused();
+        }
+        await page.getByLabel("Your email").fill("Locked-Out@Example.com");
+        await page.getByLabel("How can we help?").fill("I lost my phone and my passkey.");
+        await page.getByRole("button", { name: "Send", exact: true }).click();
+        await browserExpect(page.locator("h1")).toHaveText("Your message is on its way");
+        await browserExpect(page.locator("main")).toContainText(
+          "We'll reply to locked-out@example.com.",
+        );
+        expect(page.url()).not.toContain("example.com");
+      } finally {
+        await close();
+      }
+    }
+  }, 60000);
 });
 
 it("preserves a throttled resend journey beyond the normal resend interval", async () => {
@@ -7234,7 +7289,7 @@ it("rejects an account confirmation replaced by another tab", async () => {
   }
 }, 30000);
 
-it("shows public Gravatar pictures and links Settings to Support with native fallback", async () => {
+it("shows public Gravatar pictures and links Settings to Help with native fallback", async () => {
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGOQS5n2HwAD1AIY4wETJQAAAABJRU5ErkJggg==",
     "base64",
@@ -7289,7 +7344,7 @@ it("shows public Gravatar pictures and links Settings to Support with native fal
         }
       await browserSignIn(page, email, "/settings");
       const help = page.getByRole("link", { name: "How do I update my profile picture?" });
-      await browserExpect(help).toHaveAttribute("href", "/support#profile-picture");
+      await browserExpect(help).toHaveAttribute("href", "/help/profile-picture");
       await browserExpect(page.locator("main .avatar")).toHaveCount(0);
       await loaded(".me-btn .avatar", 1);
       if (js)
@@ -7316,13 +7371,12 @@ it("shows public Gravatar pictures and links Settings to Support with native fal
           }
         }
       await help.click();
-      await browserExpect(page).toHaveURL(`${origin}/support#profile-picture`);
+      await browserExpect(page).toHaveURL(`${origin}/help/profile-picture`);
       await browserExpect(
-        page.getByRole("heading", { name: "How do I update my profile picture?" }),
+        page.getByRole("heading", { name: "How do I change my picture?" }),
       ).toBeVisible();
-      await browserExpect(page.locator("main")).toContainText("same email address");
-      await browserExpect(page.locator("main")).toContainText("Gravatar is optional");
-      await browserExpect(page.locator("main")).toContainText("up to an hour");
+      await browserExpect(page.locator("main")).toContainText("add and verify the same email");
+      await browserExpect(page.locator("main")).toContainText("Without a Gravatar");
       await browserExpect(
         page.getByRole("link", { name: "Gravatar", exact: true }),
       ).toHaveAttribute("href", "https://gravatar.com/");

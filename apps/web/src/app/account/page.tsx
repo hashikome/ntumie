@@ -181,7 +181,7 @@ export default async function Page({
           ) : (
             <p>
               <a href="/sign-in?returnTo=%2Faccount">Sign in</a> before starting this action. For
-              operator restrictions, <a href="/support">contact support</a>.
+              operator restrictions, <a href="/help/contact">contact support</a>.
             </p>
           )}
           <p>

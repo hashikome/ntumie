@@ -88,7 +88,7 @@ export default async function Page({
           </p>
         )}
         <p>
-          <a href="/support#passkeys">How do I use a passkey?</a>
+          <a href="/help/passkeys">How do I use a passkey?</a>
         </p>
       </section>
       <section className="security-section" aria-labelledby="totp-heading">
@@ -157,7 +157,7 @@ export default async function Page({
           </>
         )}
         <p>
-          <a href="/support#authenticator">How do I use an authenticator app?</a>
+          <a href="/help/authenticator">How do I use an authenticator app?</a>
         </p>
       </section>
       {saved?.backupCodes && (
@@ -224,7 +224,7 @@ export default async function Page({
         </section>
       )}
       <p>
-        <a href="/support#account-recovery">How do I recover access?</a>
+        <a href="/help/recovery">How do I recover access?</a>
       </p>
     </section>
   );

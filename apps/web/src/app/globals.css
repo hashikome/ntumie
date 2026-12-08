@@ -7279,3 +7279,454 @@ main.shell:has(> .brand-page.pub) {
 .lg .pub-foot {
   margin-top: 4rem;
 }
+
+/* ---------- Help (prototype legal.js help, on Discover's frame) ---------- */
+main.shell:has(> .sp) {
+  width: 100%;
+  padding: 0;
+}
+.sp-crumb a,
+.sp-next a {
+  text-decoration: underline;
+}
+.discover.sp {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.5rem 4rem;
+}
+.sp + .pub-foot .pub-foot-in {
+  width: min(100%, var(--shell));
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+.d-sec {
+  margin-bottom: 2.25rem;
+}
+.d-sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+.d-sec-head h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.d-more {
+  color: var(--color-link);
+  font-weight: 600;
+  text-decoration: none;
+}
+.d-more:hover {
+  text-decoration: underline;
+}
+.sp .sp-h1 {
+  margin: 0 0 1rem;
+  font-size: var(--text-section);
+  line-height: var(--text-section--line-height);
+}
+.sp .lg-doc ul.sp-rows,
+ul.sp-rows {
+  display: block;
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+}
+.sp-rows li + li {
+  border-top: 1px solid var(--color-divider);
+}
+.sp-rows a {
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.75rem 1rem;
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.sp-rows a:hover {
+  text-decoration: none;
+}
+.sp-rows a:hover .sp-t {
+  color: var(--color-link);
+}
+.sp-t {
+  font-weight: 600;
+}
+.sp-gist {
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+}
+.sp-need {
+  margin: 1.5rem 0 0;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
+.sp-need a {
+  color: var(--color-link);
+  font-weight: 600;
+}
+.sp .sp-doc {
+  max-width: 40rem;
+  margin: 0;
+}
+.sp .sp-doc h1 {
+  margin: 0.25rem 0 1rem;
+  font-size: var(--text-page);
+  line-height: var(--text-page--line-height);
+  letter-spacing: var(--text-page--letter-spacing);
+}
+.sp-doc h2 {
+  margin: 2rem 0 0.5rem;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  scroll-margin-top: calc(var(--bar-h) + 1rem);
+}
+.sp-grid {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr) 13rem;
+  gap: 2.5rem;
+  align-items: start;
+}
+.sp-nav,
+.sp-toc {
+  position: sticky;
+  top: calc(var(--bar-h) + 1rem);
+}
+.sp-crumb {
+  margin: 0 0 0.5rem;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
+.sp-crumb a {
+  color: var(--color-link);
+}
+.sp-group {
+  margin: 0 0 0.5rem;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+  font-weight: 650;
+}
+.sp-toc a {
+  display: block;
+  padding: 0.375rem 0.75rem;
+  border-left: 2px solid var(--color-divider);
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+  text-decoration: none;
+}
+.sp-toc a:hover {
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.sp-toc a[aria-current] {
+  border-left-color: var(--color-link);
+  color: var(--color-link);
+  font-weight: 600;
+}
+.sp-helpful {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 2.5rem 0 0;
+  padding: 1rem 0;
+  border-top: 1px solid var(--color-divider);
+}
+.sp .lg-doc .sp-helpful p {
+  margin: 0;
+}
+.sp-helpful-form {
+  display: flex;
+  gap: 0.75rem;
+}
+.sp .lg-doc .sp-helpful .btn {
+  color: var(--color-ink);
+}
+/* The chosen answer: the selected tint, as Discover in the bar. */
+.sp .lg-doc .sp-helpful .btn[aria-pressed="true"] {
+  border-color: transparent;
+  background: color-mix(in oklch, var(--color-primary) 14%, transparent);
+  color: var(--color-link);
+}
+.sp-thanks {
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
+.sp-next {
+  margin: 1rem 0 0;
+}
+.sp-lead {
+  color: var(--color-muted);
+}
+.sp-fail {
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-panel);
+  background: var(--color-notice);
+  color: var(--color-notice-ink);
+}
+
+/* Help's side list: chevron sections, quieter than the answer; the question you're on in blue. */
+.sp-nav {
+  display: grid;
+  gap: 0.125rem;
+  align-self: start;
+}
+.sp-nav summary,
+.sp-nav > a {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  border-radius: var(--radius-pill);
+  color: var(--color-ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+.sp-nav summary {
+  cursor: pointer;
+  list-style: none;
+}
+.sp-nav summary::-webkit-details-marker {
+  display: none;
+}
+.sp-nav summary .i,
+.sp-nav > a .i {
+  flex: none;
+  color: var(--color-muted);
+}
+.sp-nav summary .i:last-child {
+  margin-left: auto;
+  transition: rotate 150ms ease-out;
+}
+.sp-nav details[open] summary .i:last-child {
+  rotate: 90deg;
+}
+.sp-nav summary:hover,
+.sp-nav > a:hover {
+  background: color-mix(in oklch, var(--color-ink) 6%, transparent);
+  text-decoration: none;
+}
+.sp-nav summary.here {
+  font-weight: 650;
+}
+.sp-nav > a[aria-current="page"] {
+  background: color-mix(in oklch, var(--color-primary) 14%, transparent);
+  color: var(--color-link);
+  font-weight: 650;
+}
+.sp-nav > a[aria-current="page"] .i {
+  color: var(--color-link);
+}
+.sp-nav .nav-sub {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0.125rem 0 0.375rem 1.375rem;
+  padding-left: 0.625rem;
+  border-left: 1px solid var(--color-divider);
+}
+.sp-nav .nav-sub a {
+  display: flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius-pill);
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  text-decoration: none;
+}
+.sp-nav .nav-sub a:hover {
+  background: color-mix(in oklch, var(--color-ink) 6%, transparent);
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.sp-nav .nav-sub a[aria-current="page"] {
+  color: var(--color-link);
+  font-weight: 600;
+}
+
+/* Contact support's form. */
+.sp-form {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+.sp-form .au-lbl {
+  margin-top: 0.5rem;
+  font-weight: 600;
+}
+main .sp-form .au-in {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--text-row);
+}
+main .sp-form textarea.au-in {
+  resize: vertical;
+}
+main .sp-form .au-in[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+main .sp-form .au-in:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+.sp .lg-doc .sp-hint {
+  margin: 0 0 0.25rem;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+}
+.sp .lg-doc .set-err {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--text-meta);
+}
+.sp .lg-doc .sp-form p:last-child {
+  margin-top: 0.5rem;
+}
+
+/* Help in the bar: "Help" beside the logo, Search Help in the middle, as Discover's search. */
+.bar-help {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 1rem;
+  min-width: 0;
+}
+.bar-sect {
+  padding: 0 0.25rem;
+  font-size: 1.375rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.bar-help .bar-search {
+  flex: 0 1 40rem;
+  min-width: 0;
+  margin-inline: auto;
+}
+.help-q {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--ctl);
+  padding: 0 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-field);
+  background: var(--sheet);
+  color: var(--color-muted);
+}
+.help-q:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+.bar .help-q input[type="search"] {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  color: var(--color-ink);
+  font: inherit;
+}
+.help-q input::placeholder {
+  color: var(--color-muted);
+}
+
+@media (max-width: 68.74rem) {
+  .sp-grid {
+    grid-template-columns: 14rem minmax(0, 1fr);
+  }
+  .sp-toc {
+    display: none;
+  }
+}
+@media (max-width: 63.99rem) {
+  .bar:has(.bar-help) .bar-discover {
+    width: var(--ctl);
+    padding: 0;
+  }
+  .bar:has(.bar-help) .bar-discover .lbl {
+    display: none;
+  }
+}
+@media (max-width: 49.99rem) {
+  .sp-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+  .sp-nav {
+    position: static;
+  }
+}
+/* On a phone, the side list is a strip of the questions under the bar, as the prototype's. */
+@media (max-width: 47.99rem) {
+  .discover.sp {
+    padding: 1rem 1rem 3rem;
+  }
+  .sp-nav {
+    display: flex;
+    gap: 1.25rem;
+    margin: 0 -1rem;
+    padding: 0 1rem;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--color-divider);
+    scrollbar-width: none;
+  }
+  .sp-nav details,
+  .sp-nav .nav-sub {
+    display: contents;
+  }
+  .sp-nav details::details-content {
+    display: contents;
+    content-visibility: visible;
+  }
+  .sp-nav summary {
+    display: none;
+  }
+  .sp-nav > a,
+  .sp-nav .nav-sub a {
+    flex: none;
+    min-height: 2.75rem;
+    padding: 0 0.125rem;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: none;
+    color: var(--color-muted);
+    font-size: inherit;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .sp-nav > a .i {
+    display: none;
+  }
+  .sp-nav > a[aria-current="page"],
+  .sp-nav .nav-sub a[aria-current="page"] {
+    border-bottom-color: var(--color-link);
+    background: none;
+    color: var(--color-link);
+  }
+  .bar-sect {
+    display: none;
+  }
+  .bar:has(.bar-help) {
+    gap: 0 0.25rem;
+    padding-inline: 0.75rem;
+  }
+  .bar:has(.bar-help) .bar-text {
+    padding-inline: 0.5rem;
+  }
+  .bar:has(.bar-help) .bar-start,
+  .bar:has(.bar-help) .bar-text[href="/about"] {
+    display: none;
+  }
+}

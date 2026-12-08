@@ -41,7 +41,7 @@ export class ResendProvider implements EmailProvider {
       },
       body: JSON.stringify({
         from: this.from,
-        reply_to: this.replyTo,
+        reply_to: payload.replyTo ?? this.replyTo,
         to: [payload.to],
         subject: payload.subject,
         html: payload.html,

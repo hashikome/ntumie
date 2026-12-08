@@ -14,31 +14,6 @@ import type { EdgeCacheScope } from "./edge-cache-scope";
 export const PUBLIC_EDGE_POLICY = "public, max-age=0, s-maxage=60, stale-while-revalidate=60";
 export const EDGE_BYPASS_COOKIES = ["better-auth", "appearance", "resource_same_tab"] as const;
 
-// Top-level static paths; any other username-shaped segment is a person profile.
-// A unit test keeps this in step with apps/web/src/app.
-const RESERVED_TOP_LEVEL = new Set([
-  "about",
-  "account",
-  "api",
-  "capture",
-  "confirm",
-  "discover",
-  "forms",
-  "healthz",
-  "hub",
-  "invitations",
-  "manage",
-  "notifications",
-  "people",
-  "settings",
-  "share",
-  "sign-in",
-  "sign-up",
-  "start",
-  "status",
-  "support",
-]);
-
 // Cloudflare's own bot/load-balancing cookies never affect rendering.
 const edgeCookie = /^(?:__cf_bm|cf_clearance|_cfuvid|__cflb|__cfruid|__cfseq-[\w-]+)$/;
 // Share tokens (s), owner previews (view), router payloads (_rsc) and anything
@@ -49,16 +24,9 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function publicPagePath(pathname: string): boolean {
   if (pathname === "/" || pathname === "/about" || pathname === "/discover") return true;
   const parts = pathname.split("/");
-  if (parts.length === 3 && ["c", "h", "people"].includes(parts[1])) return uuid.test(parts[2]);
-  if (parts.length !== 2) return false;
-  const segment = parts[1];
-  if (/^(?:@|%40)[a-z0-9-]{3,60}$/.test(segment)) return true;
-  return (
-    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(segment) &&
-    segment.length >= 3 &&
-    segment.length <= 20 &&
-    !RESERVED_TOP_LEVEL.has(segment)
-  );
+  if (parts.length === 3 && ["c", "h"].includes(parts[1])) return uuid.test(parts[2]);
+  // A hub's handle address; every other top-level path is the app's own.
+  return parts.length === 2 && /^(?:@|%40)[a-z0-9-]{3,60}$/.test(parts[1]);
 }
 
 export function edgeCacheable(

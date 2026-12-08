@@ -59,10 +59,12 @@ export function requestBudget(
             ? "file"
             : path === "/api/v1/link-preview"
               ? "lookup"
-              : ["GET", "HEAD", "OPTIONS"].includes(request.method)
-                ? "read"
-                : "write";
-    const limit = { auth: 30, file: 10, lookup: 30, read: 300, write: 60 }[scope];
+              : path === "/api/v1/support" && request.method === "POST"
+                ? "support"
+                : ["GET", "HEAD", "OPTIONS"].includes(request.method)
+                  ? "read"
+                  : "write";
+    const limit = { auth: 30, file: 10, lookup: 30, read: 300, support: 3, write: 60 }[scope];
     const key = requestBudgetKey(
       scope,
       (scope === "read" || scope === "lookup"

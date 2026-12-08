@@ -458,6 +458,19 @@ describe("durable email delivery", () => {
     ]);
     // Replies reach the support inbox (workspace templates/email.md, "Sender and replies").
     expect(JSON.parse(String(seen?.body)).reply_to).toBe("support@example.com");
+    // A support message's Reply-To is the person who wrote it.
+    await provider.send(
+      "opaque-key-2",
+      {
+        to: "support@example.com",
+        replyTo: "writer@example.com",
+        subject: "S",
+        html: "h",
+        text: "t",
+      },
+      "opaque-delivery-reference",
+    );
+    expect(JSON.parse(String(seen?.body)).reply_to).toBe("writer@example.com");
     expect(Object.keys(JSON.parse(String(seen?.body))).sort()).toEqual([
       "from",
       "html",

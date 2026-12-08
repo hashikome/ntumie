@@ -74,7 +74,7 @@ export default async function Page({
           </button>
         </NativeForm>
         <p className="auth-foot">
-          New here? Confirming creates your account. <a href="/support#privacy">Privacy</a>
+          New here? Confirming creates your account. <a href="/privacy">Privacy</a>
         </p>
       </section>
     );

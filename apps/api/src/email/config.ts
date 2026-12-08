@@ -12,7 +12,7 @@ export function emailConfig(
   const replyTo = env.SUPPORT_EMAIL?.trim() || undefined;
   if (replyTo !== undefined && !/^[^\s@<>]+@[^\s@<>]+$/.test(replyTo))
     throw new Error("SUPPORT_EMAIL must be an email address");
-  const supportUrl = env.EMAIL_SUPPORT_URL ?? "https://example.com/support";
+  const supportUrl = env.EMAIL_SUPPORT_URL ?? "https://example.com/help/contact";
   const prefix = env.QUEUE_NAMESPACE ?? "local-email";
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(prefix)) throw new Error("Invalid QUEUE_NAMESPACE");
   if (!/^https:\/\//.test(supportUrl)) throw new Error("EMAIL_SUPPORT_URL requires HTTPS");

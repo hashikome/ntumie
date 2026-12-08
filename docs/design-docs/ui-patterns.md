@@ -42,6 +42,7 @@ the same change, with his words and the date, and says so; a pattern is updated,
 | Deleting a hub | Manage › Hub › Profile (`#amina-manage/hub`) | Owner only, red, at the page's foot; the popup names what goes and asks for the handle typed and a recent sign-in; 30 days out of sight, restorable; deleting a hub's last collection is Delete both (owner, 8 December 2026) |
 | Switching hubs | The picture's menu | "Your hubs" with role and a check; Start a new hub |
 | Public pages | Landing, About, Help, Privacy, Terms | Wordmark signed out (icon signed in); the one-line footer at the window's foot |
+| A page of answers | Help's question (`/help/<question>`, `#visitor-help/recovery`) | Three columns: the side list (chevron topics, the one you're in open, the page you're on in blue), the answer under a crumb, On this page following the reading; "Was this helpful?" then "Next:"; a phone gets one strip of the side list, opened on the current page (owner, 8 December 2026) |
 | Sign-in pages | Sign in (`#visitor-signin`) | One centred card, the faint wordmark at the foot, "Signing in as … Change" ("Creating an account as …", "… is on its way. Change"), small print below a rule; links in the link colour, never underlined (owner, 7 December 2026) |
 
 ## Lists, rows and cards

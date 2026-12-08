@@ -117,7 +117,7 @@ export default function SettingsProfileFields() {
         </div>
       </dl>
       <p className="field-help">
-        <a href="/support#profile-picture">How do I update my profile picture?</a>
+        <a href="/help/profile-picture">How do I update my profile picture?</a>
       </p>
     </fieldset>
   );

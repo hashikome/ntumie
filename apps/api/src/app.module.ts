@@ -18,6 +18,7 @@ import { RecoveryModule } from "./modules/recovery/recovery.controller";
 import { ResourcesModule } from "./modules/resources/resources.module";
 import { SearchModule } from "./modules/search/search.module";
 import { SharingModule } from "./modules/sharing/sharing.module";
+import { SupportModule } from "./modules/support/support.module";
 import { UsersModule } from "./modules/users/users.module";
 
 @Module({
@@ -40,6 +41,7 @@ import { UsersModule } from "./modules/users/users.module";
     CommentsModule,
     ImportsModule,
     InterestModule,
+    SupportModule,
     ExportsModule,
     HealthModule,
   ],

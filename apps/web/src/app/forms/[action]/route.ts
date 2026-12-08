@@ -62,6 +62,7 @@ import { securityForm } from "../../../lib/security-forms";
 import { serverRead } from "../../../lib/server-api";
 import { readOwnProfile, readSession } from "../../../lib/session";
 import { resendTiming } from "../../../lib/sign-in-flow";
+import { maxSupportMessage, supportSentCookie } from "../../../lib/support";
 import { appearanceCookie } from "../../../lib/theme";
 import { dayBoundary } from "../../../lib/time";
 import { captureUrl, isDraftPath, isUuid, parseTags, publicHref } from "../../../lib/validation";
@@ -298,6 +299,30 @@ async function interestForm(request: Request, form: URLSearchParams): Promise<Re
     if (form.get("notice") === "1") target.searchParams.set("notice", `soon-${feature}`);
   }
   return redirectResponse(target.pathname + target.search);
+}
+
+// Contact support: the message goes to the support inbox; signed in, the account's address is the
+// one to reply to. Sent, the page says where the reply goes (from a short-lived cookie, never the address).
+async function supportContactForm(request: Request, form: URLSearchParams): Promise<Response> {
+  const session = Boolean(await readSession());
+  const email = (form.get("email") ?? "").trim().slice(0, 254);
+  const message = (form.get("message") ?? "").trim().slice(0, maxSupportMessage);
+  const back = (error: string) => redirectResponse(`/help/contact?error=${error}`);
+  if (!session && !email) return back("email-missing");
+  if (!session && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return back("email-invalid");
+  if (!message) return back("message");
+  const result = await formPost(request, "/api/v1/support", {
+    ...(session ? {} : { email }),
+    message,
+  });
+  if (!result.ok)
+    return back(
+      result.status === 429 ? "limited" : result.status === 400 ? "email-invalid" : "unavailable",
+    );
+  return redirectResponse(
+    "/help/contact?sent=1",
+    session ? [] : [serverCookie(supportSentCookie, encodeURIComponent(email.toLowerCase()), 600)],
+  );
 }
 
 // Start a collection: a name, one first link (with an optional note) and who
@@ -994,6 +1019,7 @@ const formHandlers: Record<string, FormHandler> = {
   "collection-save": collectionSaveForm,
   "collection-unsave": collectionUnsaveForm,
   interest: interestForm,
+  "support-contact": supportContactForm,
   "start-collection": startCollectionForm,
   "capture-save": captureSaveForm,
   "notifications-seen": notificationsForm,

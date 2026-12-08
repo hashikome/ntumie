@@ -14,7 +14,7 @@ import { markEdgeUncacheable, runEdgeCacheScope } from "../server/edge-cache-sco
 const id = "0199c3f2-7b1a-7c3d-8e4f-0123456789ab";
 
 describe("edge cache eligibility", () => {
-  it("never treats a top-level static route as a public profile", () => {
+  it("caches no top-level route but About and Discover", () => {
     const routes = readdirSync(join(import.meta.dir, "../src/app"), { withFileTypes: true })
       .filter((entry) => entry.isDirectory() && !/^[[(@]/.test(entry.name))
       .map((entry) => entry.name);
@@ -49,6 +49,8 @@ describe("edge cache eligibility", () => {
       "//evil.example/",
       "/@x",
       "/Someone",
+      "/someone",
+      "/help",
     ])
       expect(edgeCacheable("GET", path, {})).toBe(false);
     expect(edgeCacheable("POST", "/", {})).toBe(false);

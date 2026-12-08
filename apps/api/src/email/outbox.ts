@@ -11,6 +11,8 @@ import type { Prisma } from "../generated/prisma/client";
 export type EmailKind = "sign-in" | "current-email" | "new-email";
 export interface DeliveryPayload extends RenderedEmail {
   to: string;
+  /** Overrides the support inbox as Reply-To: a support message answers the person who wrote. */
+  replyTo?: string;
 }
 export function emailKey(secret: string, purpose: string, value: string) {
   return createHmac("sha256", secret).update(`email:v1:${purpose}\0${value}`).digest("hex");
@@ -73,6 +75,7 @@ export async function enqueueRenderedEmail(
     identifier: string;
     rendered: RenderedEmail;
     expiresAt: Date;
+    replyTo?: string;
   },
 ) {
   const challengeKey = emailKey(input.secret, "challenge", input.identifier);
@@ -92,7 +95,9 @@ export async function enqueueRenderedEmail(
       recipientKey,
       expiresAt: input.expiresAt,
       state: suppressed ? "suppressed" : "pending",
-      payload: suppressed ? null : seal({ to: input.to, ...input.rendered }, input.secret),
+      payload: suppressed
+        ? null
+        : seal({ to: input.to, replyTo: input.replyTo, ...input.rendered }, input.secret),
     },
   });
 }

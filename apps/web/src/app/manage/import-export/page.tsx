@@ -101,7 +101,7 @@ export default async function Page({
             </button>
           </NativeForm>
           <p className="meta">
-            <a href="/support/imports">File formats and import guide</a>
+            <a href="/help/imports">File formats and import guide</a>
           </p>
         </section>
       ) : (

@@ -83,7 +83,7 @@ export default async function Page({
             </button>
           </NativeForm>
         ) : (
-          <a href="/support#account-recovery">Help with account recovery</a>
+          <a href="/help/recovery">Help with account recovery</a>
         )}
       </div>
     </section>
