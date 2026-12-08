@@ -58,7 +58,7 @@ the same change, with his words and the date, and says so; a pattern is updated,
 
 | Piece | Reference | Notes |
 | --- | --- | --- |
-| Any action that asks | The shared popup (`popup`) | No title band: the question is the heading, a small × in the top-right corner, one short sentence of consequence, fields, then Cancel and the verb at the bottom right. A popup with no question (Share, Save a link) takes its title as the heading, so the × sits beside a title, never over a field |
+| Any action that asks | The shared popup (`popup`) | No title band: the question is the heading, a small × in the top-right corner, one short sentence of consequence, fields, then Cancel and the verb at the bottom right. A popup with no question (Share, Save a link) takes its title as the heading, so the × sits beside a title, never over a field (a rule for every product: the workspace's brand/design-taste.md) |
 | Invite | Team's Invite a moderator | Email only; an address already in or invited is said so |
 | Resend and Revoke | Team's | Both ask first |
 | A destructive action in a row | Remove, Revoke (Manage › People, Team, Manage access, Manage › Access) | Red quiet text in the row (danger), and it asks first with a red confirm |

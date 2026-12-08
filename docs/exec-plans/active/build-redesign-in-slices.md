@@ -151,6 +151,10 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   `setup/passkey/begin`'s publicKey (residentKey required, rp.name "Ntumie") to
   `navigator.credentials.create` as given, base64url-decoding `challenge`, `user.id` and
   `excludeCredentials[].id`, and sends the credential back as JSON with base64url fields.
+  Revised (175454d): a sign-in through Ntumie is no proof for the account center, which asks "Confirm
+  it's you" itself (a passkey bound to account.ntumie.link, else password, authenticator code and an
+  emailed code Ntumie never sees); each product's passkeys are its own (Ntumie's stay on ntumie.link).
+  Nothing changes in what Ntumie calls.
   Auth sends the sign-in emails (confirm, reset, the admin's invitation) in Ntumie's look and words,
   from Ntumie's address; the service answers "sent", never a code (Paul, 8 December 2026). Hub and
   moderator invitations stay Ntumie's.
@@ -167,6 +171,14 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   (below), and the prototype was corrected.
 
 ## Decision Log
+
+- Decision: what the locked prototype doesn't have is retired, not kept: the profile's bio (the
+  prototype's profile is name, username and timezone), the hub's "Show owner" setting (a comment's
+  author links to their hub whenever it's public, as the prototype's `whoName` does), and the
+  `?item=` item links (editing in place replaces the edit page that writes them). Their columns,
+  fields, API and tests go in slice 2, with a migration Paul approved here.
+  Rationale: "if they are not in the new design then we retire them."
+  Date/Author: 2026-12-08 / Paul
 
 - Decision: one shape per kind of control, wherever it sits: every button a rounded rectangle at
   `radius-control`; pills only for tags, chips and segmented filters; cards, popups and sheets keep
@@ -307,6 +319,41 @@ Steps, each ending with `bun run verify` and a commit on `slice-1`:
 
 Slices 2-7 get the same level of detail when their predecessor is accepted, from the gap map below
 and the prototype.
+
+### Slice 2: Keeping a collection
+
+Someone who keeps a collection starts it, saves links into it from anywhere, edits it in place in the
+reader, decides who can read it, shares it with people, and exports it. Built on `slice-2`; each step
+ends with `bun run verify`, the browser tests and a commit; finish-work closes the slice before slice 3.
+
+0. **Gap map.** Before building, compare each piece with the locked prototype
+   (`prototypes/ntumie-redesign/h-document/`: app.js's editing, share and access popups, save.js, the
+   Export popup) and today's code, and refine the steps below with what each control does by role.
+1. **Three read settings.** Public, Anyone with the link, People added: one setting per collection,
+   chosen when it starts and changed from Share (the prototype's `READ`), on the API's own field over
+   today's `published` + `linkSharingEnabled`; Reset link from Share. ADR-0028 and ADR-0025 replaced
+   explicitly.
+2. **Start a collection signed in** and **Save a link** (the bar's +; save.js): link, collection,
+   section, note or tags, Save; a new collection from the same dialog.
+3. **Editing in place.** The reader's Editing mode: sections, links, notes, tags, order, delete; the
+   keeper's toolbar (Manage access, delete, export, analytics).
+4. **Manage access.** Invite by email as Reader or Contributor with a message; the people list with
+   role changes and remove; the read setting and Reset link; at `/c/<id>/access` and as the popup.
+5. **Export one collection.** PDF, Word or Markdown, as the prototype's Export popup.
+6. **Finish.** finish-work in full; fast-forward `main` locally; no push (complete version rule).
+
+Removed in slice 2, each in the step that replaces it:
+- `/c/[id]/edit` and its components
+- `/c/[id]/sections`
+- `/c/[id]/reorder`
+- `/c/[id]/history`
+- `/c/[id]/actions` (its operations move to the popups)
+- publish and unpublish (the read settings replace them), with their API commands
+- the private collection allowance (`private-allowance`), its API, config and tests
+- the `?item=` item links (`primitives.tsx`, `item-disclosure.tsx`, the edge cache's `item`)
+- the profile's bio: its field, `users.bio` (migration), API and tests
+- the hub's "Show owner": its setting, `hubs.show_owner` (migration), API and tests; a comment's
+  author links to their hub whenever it's public
 
 ## Concrete Steps
 
