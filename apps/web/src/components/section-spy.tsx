@@ -1,22 +1,21 @@
 "use client";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 
-// Follows the section being read: marks its links in the hub tree and the
-// phone chips, and points the discussion's "About" at it until the reader
-// chooses something else. Sections load with pagination, so new ones are
-// picked up as they appear.
+// Follows the section being read: marks its link in the side list (the rail and the drawer), and
+// points the discussion's "About" at it until the reader chooses something else.
 export function SectionSpy() {
+  const pathname = usePathname();
+  const search = useSearchParams().toString();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: watch the sections again after the page changes.
   useEffect(() => {
     let current: string | null = null;
     const mark = (id: string | null) => {
       if (id === current) return;
       current = id;
       for (const link of document.querySelectorAll<HTMLAnchorElement>("a[data-section-link]")) {
-        if (link.dataset.sectionLink === id) {
-          link.setAttribute("aria-current", "location");
-          if (link.closest(".section-chips"))
-            link.scrollIntoView({ block: "nearest", inline: "nearest" });
-        } else link.removeAttribute("aria-current");
+        if (link.dataset.sectionLink === id) link.setAttribute("aria-current", "location");
+        else link.removeAttribute("aria-current");
       }
       for (const select of document.querySelectorAll<HTMLSelectElement>(
         "select[data-follows-section]",
@@ -40,25 +39,25 @@ export function SectionSpy() {
       },
       { rootMargin: "-15% 0px -60% 0px" },
     );
-    const watch = () => {
-      for (const section of document.querySelectorAll<HTMLElement>("[data-reader-section]"))
-        observer.observe(section);
-    };
-    watch();
-    const added = new MutationObserver(watch);
-    const list = document.querySelector(".reader-content");
-    if (list) added.observe(list, { childList: true, subtree: true });
+    for (const section of document.querySelectorAll<HTMLElement>("[data-reader-section]"))
+      observer.observe(section);
     const touched = (event: Event) => {
       const target = event.target;
       if (target instanceof HTMLSelectElement && target.dataset.followsSection !== undefined)
         target.dataset.touched = "true";
     };
+    // A section chosen in the drawer closes it, so the reader lands on the section.
+    const chose = (event: MouseEvent) => {
+      const link = (event.target as Element | null)?.closest?.("a[data-section-link]");
+      link?.closest<HTMLElement>("[popover]")?.hidePopover();
+    };
     document.addEventListener("change", touched);
+    document.addEventListener("click", chose);
     return () => {
       observer.disconnect();
-      added.disconnect();
       document.removeEventListener("change", touched);
+      document.removeEventListener("click", chose);
     };
-  }, []);
+  }, [pathname, search]);
   return null;
 }

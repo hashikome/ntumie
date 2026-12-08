@@ -956,34 +956,37 @@ export class CollectionsService {
               ? availableCollections(viewer?.userId)
               : { OR: [{ id }, { published: true, ...availableCollections() }] }),
           },
-          select: { id: true, title: true },
+          select: { id: true, title: true, published: true },
           orderBy: [{ createdAt: "asc" }, { id: "asc" }],
           take: 100,
         })
-      : [{ id: collection.id, title: collection.title }];
+      : [{ id: collection.id, title: collection.title, published: collection.published }];
     if (!siblings.some((row) => row.id === id))
-      siblings.push({ id: collection.id, title: collection.title });
-    const headings = await this.prisma.resource.findMany({
-      where: {
-        collectionId: { in: siblings.map((row) => row.id) },
-        kind: ResourceKind.HEADING,
-      },
-      select: { id: true, collectionId: true, titleOverride: true },
-      orderBy: { position: "asc" },
-    });
-    const at = siblings.findIndex((row) => row.id === id);
-    const next = visible ? siblings[at + 1] : undefined;
+      siblings.push({
+        id: collection.id,
+        title: collection.title,
+        published: collection.published,
+      });
+    const [headings, saved] = await Promise.all([
+      this.prisma.resource.findMany({
+        where: { collectionId: id, kind: ResourceKind.HEADING },
+        select: { id: true, titleOverride: true },
+        orderBy: { position: "asc" },
+      }),
+      viewer
+        ? this.prisma.collectionSave.count({ where: { collectionId: id, userId: viewer.userId } })
+        : 0,
+    ]);
     return {
       hub: visible && hub ? { id: hub.id, handle: hub.handle, name: hub.name } : null,
       collections: siblings.map((row) => ({
         id: row.id,
         title: row.title,
         current: row.id === id,
-        sections: headings
-          .filter((heading) => heading.collectionId === row.id)
-          .map((heading) => ({ id: heading.id, title: heading.titleOverride ?? "" })),
+        published: row.published,
       })),
-      next: next ? { id: next.id, title: next.title } : null,
+      sections: headings.map((heading) => ({ id: heading.id, title: heading.titleOverride ?? "" })),
+      saved: saved > 0,
     };
   }
 

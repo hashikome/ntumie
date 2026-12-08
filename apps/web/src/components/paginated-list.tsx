@@ -15,16 +15,11 @@ type Props = {
   token?: string;
   itemBase?: string;
   section?: Resource;
-  selectedItem?: Resource;
   collectionId?: string;
   canEdit?: boolean;
   publicHub?: { handle: string; preview?: boolean };
   /** The page's own query (a tab or tag) that its no-JavaScript links keep. */
   pageParams?: Record<string, string>;
-  /** The reader's address for an item's "Discuss". */
-  discussBase?: string;
-  /** Set for people who can edit: items offer "Add a note". */
-  noteCollection?: string;
 } & (
   | {
       kind: "collections";
@@ -190,9 +185,6 @@ export function PaginatedList(props: Props) {
           itemBase={props.itemBase}
           collectionId={props.collectionId}
           canEdit={props.canEdit}
-          selectedItem={props.selectedItem}
-          discussBase={props.discussBase}
-          noteCollection={props.noteCollection}
         />
       ) : (
         <ul className={props.layout === "cards" ? "collection-cards" : "collection-rows"}>

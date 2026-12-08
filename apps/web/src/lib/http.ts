@@ -289,9 +289,13 @@ export function safeReturn(value: unknown): string {
     const shareId = parsed.searchParams.get("via");
     if (shareId && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(shareId))
       query.set("via", shareId);
-    const itemId = parsed.searchParams.get("item");
-    if (itemId && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(itemId))
-      query.set("item", itemId);
+    // The reader's view (lib/reader-view.ts): its mode, tags, words found, all tags and Focus.
+    for (const key of ["view", "q", "find", "tags", "focus"]) {
+      const value = parsed.searchParams.get(key);
+      if (value && value.length <= 200) query.set(key, value);
+    }
+    for (const tag of parsed.searchParams.getAll("tag").slice(0, 10))
+      if (tag.length <= 64) query.append("tag", tag);
     for (const key of SHARE_ATTRIBUTION_KEYS) {
       const value = parsed.searchParams.get(key);
       if (value && value.length <= 256) query.set(key, value);

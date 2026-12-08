@@ -10,7 +10,6 @@ import type {
   SendSignInCodeRequest,
   UpdateCommentRequest,
   UpdateProfileRequest,
-  UpdateResourceRequest,
   VerifySignInCodeRequest,
 } from "@ntumie/types";
 import {
@@ -282,6 +281,25 @@ async function collectionUnsaveForm(request: Request, form: URLSearchParams): Pr
   return redirectResponse(back.pathname + back.search);
 }
 
+// Save or unsave a collection from its reader (the bookmark in its toolbar).
+async function collectionSaveForm(request: Request, form: URLSearchParams): Promise<Response> {
+  const id = form.get("id");
+  const back = new URL(safeReturn(form.get("returnTo")), "http://local.invalid");
+  if (!isUuid(id)) return redirectResponse(back.pathname + back.search);
+  const remove = form.get("saved") === "true";
+  const result = await formPost(
+    request,
+    `/api/v1/collections/${id}/save`,
+    {},
+    false,
+    remove ? "DELETE" : "POST",
+  );
+  if (!result.ok && result.status === 401)
+    return redirectResponse(`/sign-in?returnTo=${encodeURIComponent(back.pathname + back.search)}`);
+  if (!result.ok) back.searchParams.set("notice", noticeFor(result));
+  return redirectResponse(back.pathname + back.search);
+}
+
 // Fake doors: record the use of a designed feature that is on the way, then
 // return; `notice` asks the page to say so (a tab says it in its panel).
 async function interestForm(request: Request, form: URLSearchParams): Promise<Response> {
@@ -292,31 +310,6 @@ async function interestForm(request: Request, form: URLSearchParams): Promise<Re
     if (form.get("notice") === "1") target.searchParams.set("notice", `soon-${feature}`);
   }
   return redirectResponse(target.pathname + target.search);
-}
-
-// "Add a note" on a link, from where it is read.
-async function itemNoteForm(request: Request, form: URLSearchParams): Promise<Response> {
-  const collectionId = form.get("collectionId") ?? "";
-  const itemId = form.get("itemId") ?? "";
-  const version = Number(form.get("version"));
-  if (!isUuid(collectionId) || !isUuid(itemId) || !Number.isInteger(version))
-    return redirectResponse("/hub?notice=invalid");
-  const back = (notice: string) =>
-    redirectResponse(`/c/${collectionId}?${new URLSearchParams({ item: itemId, notice })}`);
-  const note = (form.get("note") ?? "").trim();
-  if (!note || note.length > maxNoteLength) return back("note-invalid");
-  const result = await formPost(
-    request,
-    `/api/v1/collections/${collectionId}/resources/${itemId}`,
-    { note, version } satisfies UpdateResourceRequest,
-    false,
-    "PATCH",
-  );
-  if (result.status === 401)
-    return redirectResponse(`/sign-in?returnTo=${encodeURIComponent(`/c/${collectionId}`)}`);
-  return back(
-    result.ok ? "note-saved" : result.code === "version_conflict" ? "note-conflict" : "unavailable",
-  );
 }
 
 // Start a collection: a name, one first link (with an optional note) and who
@@ -1008,9 +1001,9 @@ const formHandlers: Record<string, FormHandler> = {
   "share-create": shareForm,
   "share-open": shareForm,
   "profile-show-saved": profileShowSavedForm,
+  "collection-save": collectionSaveForm,
   "collection-unsave": collectionUnsaveForm,
   interest: interestForm,
-  "item-note": itemNoteForm,
   "start-collection": startCollectionForm,
   "capture-save": captureSaveForm,
   "notifications-seen": notificationsForm,

@@ -49,7 +49,7 @@ export function HubSearchResults({ result }: { result: HubSearchResult }) {
           <ul>
             {links.map((link) => (
               <li key={link.id}>
-                <a href={`/c/${link.collectionId}?item=${link.id}`}>
+                <a href={`/c/${link.collectionId}#item-${link.id}`}>
                   <Marked text={link.title} />
                   <small>{link.collectionTitle}</small>
                 </a>

@@ -34,9 +34,11 @@ export const metadata: Metadata = {
 export default async function Layout({
   children,
   modal,
+  bar,
 }: {
   children: ReactNode;
   modal: ReactNode;
+  bar: ReactNode;
 }) {
   const [session, profile, savedTheme, resourceNewTab] = await Promise.all([
     readSession(),
@@ -65,7 +67,7 @@ export default async function Layout({
               <a className="skip-link" href="#main">
                 Skip to content
               </a>
-              <Bar session={session} />
+              <Bar session={session} page={bar} />
               {/* biome-ignore lint/a11y/noNoninteractiveTabindex: Main is the keyboard skip-link target. */}
               <main id="main" aria-label="Main content" tabIndex={0} className="shell">
                 <FocusMode />

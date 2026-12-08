@@ -1,6 +1,7 @@
 "use client";
 import type { SessionView } from "@ntumie/types";
 import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
 import { AccountMenu } from "./account-menu";
 import { Icon } from "./icon";
 import { SaveLinkButton } from "./save-link-button";
@@ -10,8 +11,9 @@ const offersStart = (path: string) =>
   path === "/" || path === "/about" || path.startsWith("/start");
 
 // The bar on every page (DESIGN.md, Layout): the wordmark signed out, the icon signed in; then
-// Discover, About, Sign in and Start a collection, or Discover, Save a link and your picture.
-export function Bar({ session }: { session: SessionView | null }) {
+// what the page adds (a collection's title, Discussion, its people and Share: the @bar slot);
+// then Discover, About, Sign in and Start a collection, or Discover, Save a link and your picture.
+export function Bar({ session, page }: { session: SessionView | null; page?: ReactNode }) {
   const path = usePathname() ?? "/";
   const current = (href: string) => (path === href ? "page" : undefined);
   const home = session ? (session.hubId ? `/h/${session.hubId}` : "/hub") : "/";
@@ -29,6 +31,7 @@ export function Bar({ session }: { session: SessionView | null }) {
           </a>
         )}
       </div>
+      {page}
       <nav className="bar-end" aria-label="Main navigation">
         <a
           className="btn quiet bar-discover"

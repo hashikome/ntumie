@@ -28,12 +28,21 @@ export function useResourceNavigation() {
   return useContext(ResourceNavigation);
 }
 
-export function ResourceLink({ href, children }: { href: string; children: string }) {
+export function ResourceLink({
+  href,
+  children,
+  className,
+}: {
+  href: string;
+  children: string;
+  className?: string;
+}) {
   const { newTab, publicOrigin } = useResourceNavigation();
   const opensNewTab =
     newTab && !!publicOrigin && new URL(href, publicOrigin).origin !== new URL(publicOrigin).origin;
   return (
     <a
+      className={className}
       href={href}
       target={opensNewTab ? "_blank" : undefined}
       rel="noopener noreferrer"

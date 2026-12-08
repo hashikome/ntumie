@@ -58,6 +58,13 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     other two (signed-out pages follow the device; a new account's Appearance shows System) fail on
     the previous code too: they predate the light-first decision's code and are fixed with the
     appearance settings in slice 1's audit step.
+  - [x] (2026-12-08) Step 2: the reader. Removed: the band, the hub tree and phone menu
+    (`reader-tree.tsx`, `reader-menu.tsx`), section chips, Next in the hub, "Made with Ntumie", the new
+    collection's first-steps panels (`collection-start.tsx`, `copy-link.tsx`), "+ Add a description",
+    the reader's openable items with Copy link, Discuss, Add a note and Added by (`/forms/item-note`),
+    the `?item=` address, and the outline's `next`. The edit page keeps the old item rows until
+    slice 2 replaces it. Browser suite 113 of 115; the two theme tests above still fail. Until step 3,
+    a comment is attached to a link only through `?compose=comment&attach=<id>`.
 - [ ] Slice 2 Keeping a collection.
 - [ ] Slice 3 Hubs.
 - [ ] Slice 4 Sign-in on Zitadel (waits on auth's sign-in model).
@@ -86,6 +93,25 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   Rationale: a report that goes nowhere misleads someone reporting harm; fake doors stay for
   interest-only features (Communities, paid plans).
   Date/Author: 2026-12-08 / Claude (proposed).
+
+- Decision: the reader's items don't open. Each link reads straight through: title, site and tags,
+  the page's description in Detailed, then the note. "Added by", Copy link and Discuss leave the
+  reader; links and sections are anchors (`#item-<id>`, `#section-<id>`) for the discussion (step 3)
+  and hub search.
+  Rationale: the locked prototype's reader (D, "plain list, structured") has no open state; this plan's
+  first wording of step 2 came from the old code.
+  Date/Author: 2026-12-08 / Claude (per the locked prototype).
+- Decision: the reader's view lives in its address (`view=compact`, `tag`, `q`, `find`, `tags=all`,
+  `focus=1`), drawn on the server, so the mode menu, tags, Find, Save and Focus work without
+  JavaScript; menus are popovers. The reader reads the whole collection (pages of 100), so sections,
+  tag counts and Find cover all of it.
+  Rationale: the browser suite runs with JavaScript off; a 20-item page made the filter wrong.
+  Date/Author: 2026-12-08 / Claude.
+- Decision: a page adds its part of the bar through the `@bar` parallel route (a collection: the
+  drawer's chevron, Discussion, its people, Share), reading through `readShared` so the bar costs no
+  extra request.
+  Rationale: the bar lives in the layout; the slot renders on the server and works without JavaScript.
+  Date/Author: 2026-12-08 / Claude.
 
 ## Outcomes & Retrospective
 
@@ -125,12 +151,12 @@ Steps, each ending with `bun run verify` and a commit on `slice-1`:
    `session-nav.tsx` and `primary-links.tsx` deleted). Every route takes the frame now; their insides
    change in their own steps and slices. Help beside the logo comes with Help (step 6); the one popup
    and the toast with Share (step 4), where they are first used.
-2. **The reader** (prototype `app.js`: reader, `readerIcons`): the toolbar with the mode menu (Compact,
-   Detailed), Save (the existing saved-collections API), Focus and Find (the tag filter); sections that
-   read straight through; the open item with its note and "Added by"; the side list with chevrons
-   (`collection-reader.tsx`, `reader-menu.tsx`, `reader-tree.tsx`, `resource-sections.tsx`,
-   `item-details.tsx`, `item-disclosure.tsx`, `focus-mode.tsx`, `section-spy.tsx`,
-   `resource-navigation.tsx`, `app/c/[id]/page.tsx`).
+2. **The reader** (prototype `app.js`: `dDoc`, `readerIcons`, `collMenuItems`): the toolbar with the
+   mode menu (Compact, Detailed; Editing for those who can edit), Save (the saved-collections API) and
+   Focus; Find and the tag filter; sections that read straight through, each link with its note; the
+   side list (rail on desktop, drawer from the bar below 75rem); the collection's part of the bar
+   (`collection-reader.tsx`, `reader-document.tsx`, `reader-toolbar.tsx`, `reader-side-list.tsx`,
+   `section-spy.tsx`, `app/@bar`, `app/c/[id]/page.tsx`, the outline API).
 3. **Discussion** (`comments.tsx` and its parts; `apps/api/src/modules/comments`): newest first,
    sections and links as anchors, mark the answer, pin (a migration adds the pin), hide.
 4. **Share** as the one popup: the apps first (WhatsApp, X, LinkedIn, Email in the ink's colour), then

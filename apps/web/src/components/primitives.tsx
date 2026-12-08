@@ -5,7 +5,7 @@ import { ItemDisclosure } from "./item-disclosure";
 import { ResourceLink } from "./resource-navigation";
 import type { ResourcePresentation } from "./resource-presentation";
 
-export function Tags({
+function Tags({
   tags,
   limit = tags.length,
   expandable = false,
@@ -66,17 +66,12 @@ export function ResourceRow({
   expanded = false,
   onExpandedChange,
   preview = false,
-  discussBase,
-  noteCollection,
 }: {
   item: ResourcePresentation;
   itemBase?: string | null;
   expanded?: boolean;
   preview?: boolean;
   onExpandedChange?: (open: boolean) => void;
-  discussBase?: string;
-  /** Set for people who can edit: the item offers "Add a note". */
-  noteCollection?: string;
 }) {
   const ResourceTitle = preview ? "h4" : "h3";
   // The demo links back to its own selectable example, never a fictional record.
@@ -155,8 +150,6 @@ export function ResourceRow({
         <ItemDetails
           preview={preview}
           item={item}
-          discussHref={discussHref(discussBase, item.id)}
-          noteCollection={noteCollection}
           permalink={
             itemBase === null
               ? undefined
@@ -166,14 +159,6 @@ export function ResourceRow({
       </ItemDisclosure>
     </li>
   );
-}
-// "Discuss" opens the reader's comment box with this item attached.
-function discussHref(base: string | undefined, itemId: string) {
-  if (!base) return undefined;
-  const url = new URL(base, "http://local.invalid");
-  url.searchParams.set("compose", "comment");
-  url.searchParams.set("attach", itemId);
-  return `${url.pathname}${url.search}#comment-composer`;
 }
 function CollectionIcon() {
   return (

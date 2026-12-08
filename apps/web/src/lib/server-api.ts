@@ -23,11 +23,13 @@ export async function serverRead<T>(path: ApiPath, shareToken?: string) {
   return serverGet<T>(path, { headers: outgoing, timeout: 8000 }, incoming);
 }
 
-// Page metadata and the page body run in one request; share their identical
-// cookie-scoped read instead of asking the API twice. Never use with a share token.
-const sharedRead = cache((path: ApiPath) => serverRead<unknown>(path));
-export function readShared<T>(path: ApiPath) {
-  return sharedRead(path) as Promise<Result<T>>;
+// Page metadata, the bar and the page body run in one request; share their identical
+// cookie-scoped read (with the same share token, if any) instead of asking the API twice.
+const sharedRead = cache((path: ApiPath, shareToken?: string) =>
+  serverRead<unknown>(path, shareToken),
+);
+export function readShared<T>(path: ApiPath, shareToken?: string) {
+  return sharedRead(path, shareToken) as Promise<Result<T>>;
 }
 
 // A POST preview keeps the emailed token out of request URLs. It is read-only

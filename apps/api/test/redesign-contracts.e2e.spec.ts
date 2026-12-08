@@ -436,20 +436,26 @@ describe("cobalt redesign contracts", () => {
         ).expect(200)
       ).body.data;
 
-    // A visitor: published collections in a stable order, sections, next.
+    // A visitor: published collections in a stable order, the open one's sections, not saved.
     const visitor = await outline(firstId);
     expect(visitor.hub).toMatchObject({ name: expect.any(String) });
     expect(visitor.collections.map((c: { id: string }) => c.id)).toEqual([firstId, secondId]);
-    expect(visitor.collections[0]).toMatchObject({
-      current: true,
-      sections: [{ title: "Getting started" }],
-    });
-    expect(visitor.next).toEqual({ id: secondId, title: "Second guide" });
-    expect((await outline(secondId)).next).toBeNull();
+    expect(visitor.collections[0]).toMatchObject({ current: true, published: true });
+    expect(visitor.sections).toEqual([{ id: expect.any(String), title: "Getting started" }]);
+    expect(visitor.saved).toBe(false);
+    expect((await outline(secondId)).sections).toEqual([]);
 
-    // The owner also sees the private collection.
+    // The owner also sees the private collection, marked as not published.
     const own = await outline(firstId, curator);
     expect(own.collections.map((c: { id: string }) => c.id)).toEqual([firstId, secondId, hiddenId]);
+    expect(own.collections[2]).toMatchObject({ published: false });
+
+    // Saving it shows in the reader's outline.
+    const reader = await person("outline-reader");
+    await auth(request(server()).post(`/api/v1/collections/${firstId}/save`), reader).expect((r) =>
+      expect([200, 201]).toContain(r.status),
+    );
+    expect((await outline(firstId, reader)).saved).toBe(true);
 
     // A private collection read through its share link shows itself, never the
     // owner's other private work.
@@ -473,7 +479,7 @@ describe("cobalt redesign contracts", () => {
         (r) => expect([200, 201]).toContain(r.status),
       );
     const lonely = await outline(hiddenId, undefined, sharing.body.data.token);
-    expect(lonely).toMatchObject({ hub: null, next: null });
+    expect(lonely).toMatchObject({ hub: null });
     expect(lonely.collections.map((c: { id: string }) => c.id)).toEqual([hiddenId]);
 
     // The collection read carries its counts.

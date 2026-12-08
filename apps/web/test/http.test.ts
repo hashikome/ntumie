@@ -20,13 +20,13 @@ describe("web HTTP boundary", () => {
     expect(safeReturn(`${base}?section=${id}&unexpected=value`)).toBe(`${base}?section=${id}`);
     expect(safeReturn(`${base}?section=bad-id`)).toBe(base);
   });
-  it("preserves item destinations through sign-in without accepting arbitrary item values", () => {
+  it("keeps the reader's view through sign-in and drops what it doesn't know", () => {
     const id = "019a0000-0000-7000-8000-000000000001";
-    for (const base of [`/c/${id}`]) {
-      const destination = `${base}?s=token&item=${id}`;
-      expect(safeReturn(destination)).toBe(destination);
-      expect(safeReturn(`${base}?item=bad-id`)).toBe(base);
-    }
+    const base = `/c/${id}`;
+    const destination = `${base}?s=token&view=compact&q=soil&focus=1&tag=planning&tag=soil`;
+    expect(safeReturn(destination)).toBe(destination);
+    expect(safeReturn(`${base}?item=${id}&unexpected=value`)).toBe(base);
+    expect(safeReturn(`${base}?q=${"x".repeat(201)}`)).toBe(base);
   });
   it("submits native form enhancements with bounded same-origin requests and safe errors", async () => {
     const body = new URLSearchParams({ displayName: "Draft" });

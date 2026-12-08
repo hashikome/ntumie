@@ -574,29 +574,22 @@ describe("explore to resource: production browser journey", () => {
           await browserExpect(
             page.getByRole("heading", { level: 2, name: "Understanding the building blocks" }),
           ).toBeVisible();
-          await browserExpect(page.getByRole("heading", { level: 3 })).toContainText(
-            "https://fixture-links.dev/reader-polish",
-          );
-          const toggle = page.locator(".tag-overflow summary");
-          await toggle.tap();
+          // A link reads straight through: its title links out, then its site and tags.
           await browserExpect(
-            page.getByRole("list", { name: "All collection tags", exact: true }).locator("li"),
-          ).toHaveCount(12);
-          const moreTags = page.getByRole("list", { name: "All collection tags", exact: true });
-          const tagsBounds = await moreTags.boundingBox();
-          const toggleBounds = await toggle.boundingBox();
-          if (!tagsBounds || !toggleBounds) throw new Error("Expanded tags are missing");
-          expect(toggleBounds.y).toBeGreaterThanOrEqual(tagsBounds.y + tagsBounds.height);
-          await toggle.focus();
-          await page.keyboard.press("Enter");
-          await browserExpect(
-            page.getByRole("list", { name: "All collection tags", exact: true }),
-          ).not.toBeVisible();
-          await page.keyboard.press("Enter");
-          await browserExpect(
-            page.getByRole("list", { name: "All collection tags", exact: true }),
+            page.getByRole("link", { name: /^https:\/\/fixture-links\.dev\/reader-polish/ }),
           ).toBeVisible();
-          await page.keyboard.press("Enter");
+          // The head shows the three most used tags; "+9 tags" shows them all, without a script too.
+          const head = page.locator(".meta-row .tags");
+          await browserExpect(head.locator(".tag")).toHaveCount(3);
+          await page.getByRole("link", { name: "+9 tags", exact: true }).tap();
+          await browserExpect(head.locator(".tag")).toHaveCount(12);
+          // A tag narrows the collection and says so; Clear brings it all back.
+          await head.getByRole("link", { name: "Show links tagged topic-3" }).tap();
+          await browserExpect(
+            page.getByRole("status").filter({ hasText: "Showing 1 link tagged topic-3" }),
+          ).toBeVisible();
+          await page.getByRole("link", { name: "Clear", exact: true }).tap();
+          await browserExpect(page.locator(".filter-n")).toHaveCount(0);
           const compose = page.locator(".comment-compose > summary");
           await compose.tap();
           await browserExpect(
@@ -605,7 +598,7 @@ describe("explore to resource: production browser journey", () => {
           for (const selector of [
             ".comment-filter a",
             ".comment-actions .text-button",
-            ".reader-band .tags-more",
+            ".doc-reader .toolbar .btn",
             ".comment-buttons .button",
           ]) {
             const sizes = await page.locator(selector).evaluateAll((elements) =>
@@ -628,31 +621,19 @@ describe("explore to resource: production browser journey", () => {
             .tap();
           for (const width of [320, 390, 768, 1280, 1440]) {
             await page.setViewportSize({ width, height: 900 });
-            if (width >= 768) {
-              await toggle.click();
-              const tagRows = await moreTags
-                .locator("li")
-                .evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().top));
-              expect(tagRows[3]).toBe(tagRows[0]);
-              await toggle.click();
-            }
             await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
             expect(
               await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
             ).toBe(true);
-            // Up to 820 px the reader's header keeps a menu (board), which holds About.
-            const support =
-              width <= 820
-                ? page.getByLabel("Menu: Discover, About, collections in this hub")
-                : page
-                    .getByRole("navigation", { name: "Main navigation" })
-                    .getByRole("link", { name: "Discover", exact: true });
-            await support.focus();
+            const discover = page
+              .getByRole("navigation", { name: "Main navigation" })
+              .getByRole("link", { name: "Discover", exact: true });
+            await discover.focus();
             await page.keyboard.press("Shift+Tab");
             await page.keyboard.press("Tab");
-            await browserExpect(support).toBeFocused();
-            await browserExpect(support).toHaveCSS("outline-style", "solid");
-            await browserExpect(support).toBeInViewport();
+            await browserExpect(discover).toBeFocused();
+            await browserExpect(discover).toHaveCSS("outline-style", "solid");
+            await browserExpect(discover).toBeInViewport();
           }
         } finally {
           await close();
@@ -860,7 +841,7 @@ describe("explore to resource: production browser journey", () => {
       });
       delayedDocument = { path: `/c/${targetId}`, started, released };
       await page
-        .locator(".reader-content")
+        .locator(".doc-reader .body")
         .getByRole("link", { name: "A useful collection", exact: true })
         .click();
       await waiting;
@@ -876,7 +857,7 @@ describe("explore to resource: production browser journey", () => {
       unpublished = true;
       await page.goBack();
       await browserExpect(page.locator("h1")).toHaveText("This collection isn't available.");
-      await browserExpect(page.locator(".resource-row")).toHaveCount(0);
+      await browserExpect(page.locator(".doc-reader .res")).toHaveCount(0);
       expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentId);
     } finally {
       delayedDocument = undefined;
@@ -984,7 +965,7 @@ describe("explore to resource: production browser journey", () => {
       await page.getByRole("button", { name: /^Your account/ }).click();
       await page.getByRole("button", { name: "Sign out", exact: true }).click();
       await browserExpect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
-      await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "system");
+      await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "light");
       expect(await page.evaluate(() => performance.timeOrigin)).toBe(currentDocument);
     } finally {
       await close();
@@ -1152,7 +1133,7 @@ describe("explore to resource: production browser journey", () => {
         await browserExpect(page).toHaveURL(new RegExp(`/c/${sourceId}(\\?|$)`));
         await browserExpect(page.locator("h1")).toHaveText(longTitle);
         await page.reload();
-        await browserExpect(page.locator(".resource-row")).toHaveCount(20);
+        await browserExpect(page.locator(".doc-reader .res")).toHaveCount(22);
         if (js) {
           await page.emulateMedia({ reducedMotion: "reduce" });
           await page.evaluate(() => {
@@ -1165,20 +1146,14 @@ describe("explore to resource: production browser journey", () => {
             document.documentElement.style.fontSize = "";
           });
         }
-        await page.getByRole("link", { name: "More resources", exact: true }).click();
-        await browserExpect(page.locator(".resource-row")).toHaveCount(js ? 22 : 2);
-        await ready(page, `/c/${sourceId}`);
         await page
-          .locator(".reader-content")
+          .locator(".doc-reader .body")
           .getByRole("link", { name: "A useful collection", exact: true })
           .click();
         await browserExpect(page).toHaveURL(new RegExp(`/c/${targetId}(\\?|$)`));
         await browserExpect(page.locator("h1")).toHaveText("A useful collection");
-        await page
-          .locator(".reader-sidebar .tree-home, .reader-band .reader-crumb")
-          .filter({ visible: true })
-          .first()
-          .click();
+        // The byline names the hub; it opens the hub's page.
+        await page.locator(".doc-reader .byline .hub-link").click();
         await page.locator("main").getByRole("link", { name: longTitle }).first().click();
         const popupPromise = page.waitForEvent("popup");
         await page
@@ -1261,9 +1236,10 @@ describe("explore to resource: production browser journey", () => {
       await browserExpect(page.locator("h1")).toHaveText("This list has changed.");
       await page.getByRole("link", { name: "Reload collections", exact: true }).click();
       expect(new URL(page.url()).pathname).toBe(`/@${handle}`);
+      // The reader reads the whole collection; an old page cursor in its address is ignored.
       await ready(page, `/c/${sourceId}?cursor=invalid`);
-      await page.getByRole("link", { name: "Reload collection", exact: true }).click();
-      await browserExpect(page).toHaveURL(new RegExp(`/c/${sourceId}(\\?|$)`));
+      await browserExpect(page.locator("h1")).toHaveText(longTitle);
+      await browserExpect(page.locator(".doc-reader .res")).toHaveCount(22);
     } finally {
       await close();
     }
@@ -1298,7 +1274,7 @@ describe("explore to resource: production browser journey", () => {
       await ready(page, `/c/${sourceId}`);
       await browserExpect(page.locator("h1")).toHaveText("Renamed reading guide");
       // The reader names the hub (sidebar), linked by its stable ID.
-      await browserExpect(page.locator(".reader-sidebar .tree-home")).toHaveAttribute(
+      await browserExpect(page.locator(".doc-reader .byline .hub-link")).toHaveAttribute(
         "href",
         `/h/${hubId}`,
       );
@@ -1345,7 +1321,7 @@ describe("explore to resource: production browser journey", () => {
       await ready(page, `/c/${sourceId}`);
       await browserExpect(page.locator("h1")).toHaveText(longTitle);
       // The reader does not depend on the hub page read; its outline names the hub.
-      await browserExpect(page.locator(".reader-content .resource-row").first()).toBeVisible();
+      await browserExpect(page.locator(".doc-reader .res").first()).toBeVisible();
       hubMode = "timeout";
       await ready(page, `/@${handle}`);
       await browserExpect(page.locator("h1")).toHaveText("We couldn't load this page.");
@@ -1362,29 +1338,24 @@ describe("explore to resource: production browser journey", () => {
     const { page, close } = await freshPage();
     try {
       await ready(page, `/c/${sourceId}`);
-      await page
-        .locator(".reader-sidebar .tree-home, .reader-band .reader-crumb")
-        .filter({ visible: true })
-        .first()
-        .click();
+      await page.locator(".doc-reader .byline .hub-link").click();
+      await browserExpect(page).toHaveURL(new RegExp(`/h/${hubId}`));
       await change(sourceId, "unpublish");
       await page.goBack();
       await browserExpect(page.locator("h1")).toHaveText("This collection isn't available.");
       await ready(page, `/c/${sourceId}?s=${linkToken}`);
       await browserExpect(page.locator("h1")).toHaveText(longTitle);
-      await browserExpect(
-        page
-          .locator(".reader-sidebar .tree-home, .reader-band .reader-crumb")
-          .filter({ visible: true })
-          .first(),
-      ).toHaveAttribute("href", `/h/${hubId}`);
+      await browserExpect(page.locator(".doc-reader .byline .hub-link")).toHaveAttribute(
+        "href",
+        `/h/${hubId}`,
+      );
       expect(
         hubReads
           .filter((read) => !read.path.includes("/collections/"))
           .every((read) => !read.token && !read.path.includes("s=")),
       ).toBe(true);
       await page
-        .locator(".reader-content")
+        .locator(".doc-reader .body")
         .getByRole("link", { name: "A useful collection", exact: true })
         .click();
       await browserExpect(page.locator("h1")).toHaveText("A useful collection");
@@ -1504,92 +1475,39 @@ describe("explore to resource: production browser journey", () => {
       await ready(plain.page);
       await plain.page.getByRole("link", { name: "Show more collections", exact: true }).click();
       await browserExpect(plain.page.locator(".collection-item")).toHaveCount(5);
+      // Without a script the reader shows the whole collection too.
       await ready(plain.page, `/c/${sourceId}`);
-      await plain.page.getByRole("link", { name: "More resources", exact: true }).click();
-      await browserExpect(plain.page.locator(".resource-row")).toHaveCount(2);
+      await browserExpect(plain.page.locator(".doc-reader .res")).toHaveCount(22);
     } finally {
       await plain.close();
     }
   }, 20000);
 
-  it("resource reader distinguishes title links and loads desktop resources while scrolling", async () => {
+  it("reads the whole collection as one document, its links blue and underlined, at every width", async () => {
     const { page, close } = await freshPage();
     try {
       await page.emulateMedia({ reducedMotion: "reduce" });
       for (const width of [390, 768, 1280, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         await ready(page, `/c/${sourceId}`);
-        await page.waitForFunction(
-          () => performance.getEntriesByName("app:document-ready").length > 0,
+        // Every link is on the page at once: no pages, no Load more.
+        const links = page.locator(".doc-reader .res");
+        await browserExpect(links).toHaveCount(22);
+        await browserExpect(
+          page.getByRole("link", { name: /More resources|Load more/ }),
+        ).toHaveCount(0);
+        const title = page.locator(".doc-reader .res-a").first();
+        expect(await title.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe(
+          "underline",
         );
-        const rows = page.locator(".resource-row");
-        const title = rows.locator("h3 a").first();
-        const other = rows.locator("h3 a").nth(1);
-        await page.locator(".wordmark").hover();
-        const ink = await title.evaluate((el) => getComputedStyle(el).color);
-        const otherInk = await other.evaluate((el) => getComputedStyle(el).color);
-        await title.hover();
         const blue = await title.evaluate((el) => getComputedStyle(el).color);
-        expect(blue).not.toBe(ink);
-        expect(await other.evaluate((el) => getComputedStyle(el).color)).toBe(otherInk);
-        expect(await title.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe("none");
-        await page.screenshot({
-          path: join(
-            process.env.BROWSER_ARTIFACT_DIR ?? "/tmp",
-            `resource-reader-${width}-hover.png`,
-          ),
-        });
-        await page.keyboard.press("Tab");
         await title.focus();
         expect(await title.evaluate((el) => getComputedStyle(el).color)).toBe(blue);
         expect(await title.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
-        const row = title.locator("xpath=ancestor::li[contains(@class,'resource-row')][1]");
-        await row.locator(".resource-meta").click();
-        await browserExpect(row.locator(".resource-disclosure")).toHaveAttribute("open", "");
-        await title.hover();
-        expect(await title.evaluate((el) => getComputedStyle(el).color)).toBe(blue);
-        await row.locator(".resource-meta").click();
-        await browserExpect(row.locator(".resource-disclosure")).not.toHaveAttribute("open", "");
-        const more = page.getByRole("link", { name: "More resources", exact: true });
-        if (width < 1024) {
-          await more.scrollIntoViewIfNeeded();
-          await browserExpect(rows).toHaveCount(20);
-          const centered = await more.evaluate((el) => {
-            const control = el.getBoundingClientRect();
-            const parent = el.parentElement?.getBoundingClientRect();
-            if (!parent) throw new Error("Missing continuation container");
-            return Math.abs(control.left + control.width / 2 - parent.left - parent.width / 2);
-          });
-          expect(centered).toBeLessThan(1);
-          await page.screenshot({
-            path: join(
-              process.env.BROWSER_ARTIFACT_DIR ?? "/tmp",
-              `resource-reader-${width}-more.png`,
-            ),
-          });
-          await more.click();
-        } else {
-          await browserExpect(rows).toHaveCount(20);
-          // The page scrolls; the next page loads as the list's end comes into
-          // view, without moving the reader.
-          const before = await page.evaluate(() => {
-            const end = document.querySelector(".reader-content > .continuation");
-            if (!end) throw new Error("Missing continuation");
-            window.scrollTo(0, window.scrollY + end.getBoundingClientRect().top - innerHeight + 40);
-            return window.scrollY;
-          });
-          await browserExpect(rows).toHaveCount(22);
-          expect(await page.evaluate(() => window.scrollY)).toBe(before);
-          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-          await page.screenshot({
-            path: join(
-              process.env.BROWSER_ARTIFACT_DIR ?? "/tmp",
-              `resource-reader-${width}-loaded.png`,
-            ),
-          });
-        }
-        await browserExpect(rows).toHaveCount(22);
-        await browserExpect(page.getByRole("link", { name: "All resources loaded" })).toBeVisible();
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        await page.screenshot({
+          path: join(process.env.BROWSER_ARTIFACT_DIR ?? "/tmp", `resource-reader-${width}.png`),
+        });
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
           true,
         );
@@ -1599,112 +1517,15 @@ describe("explore to resource: production browser journey", () => {
     }
   }, 30000);
 
-  it("resource reader bounds automatic requests and requires deliberate retry after failure", async () => {
-    const { page, close } = await freshPage();
-    let release = () => {};
-    try {
-      await page.setViewportSize({ width: 1280, height: 900 });
-      await ready(page, `/c/${sourceId}`);
-      await page.waitForFunction(
-        () => performance.getEntriesByName("app:document-ready").length > 0,
-      );
-      let requests = 0;
-      const held = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      await page.route("**/api/v1/collections/*/resources?**", async (route) => {
-        requests++;
-        if (requests !== 1) return route.continue();
-        await held;
-        await route.fulfill({
-          status: 429,
-          headers: {
-            ...apiResponseHeaders(),
-            "Retry-After": "1",
-            "content-type": "application/json",
-          },
-          body: JSON.stringify({ error: { code: "too_many_requests", message: "Slow down" } }),
-        });
-      });
-      const scrollEnd = () =>
-        page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-      await scrollEnd();
-      await browserExpect(page.getByRole("link", { name: "Loading…", exact: true })).toBeVisible();
-      await page.evaluate(() => window.scrollBy(0, -40));
-      await scrollEnd();
-      expect(requests).toBe(1);
-      await page.screenshot({
-        path: join(process.env.BROWSER_ARTIFACT_DIR ?? "/tmp", "resource-reader-loading.png"),
-      });
-      release();
-      await browserExpect(page.getByRole("button", { name: /Try again in/ })).toBeDisabled();
-      await browserExpect(page.locator(".resource-row")).toHaveCount(20);
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await scrollEnd();
-      await browserExpect(
-        page.getByRole("button", { name: "Try again", exact: true }),
-      ).toBeEnabled();
-      expect(requests).toBe(1);
-      await scrollEnd();
-      await page.screenshot({
-        path: join(process.env.BROWSER_ARTIFACT_DIR ?? "/tmp", "resource-reader-retry.png"),
-      });
-      await page.getByRole("button", { name: "Try again", exact: true }).click();
-      await browserExpect(page.locator(".resource-row")).toHaveCount(22);
-      expect(requests).toBe(2);
-      await browserExpect(page.getByRole("link", { name: "All resources loaded" })).toBeFocused();
-      await page.unroute("**/api/v1/collections/*/resources?**");
-
-      // An unchanged cursor cannot cause repeated automatic requests.
-      requests = 0;
-      await page.route("**/api/v1/collections/*/resources?**", async (route) => {
-        requests++;
-        await route.fulfill({
-          headers: apiResponseHeaders(),
-          contentType: "application/json",
-          body: JSON.stringify({
-            data: [],
-            meta: { nextCursor: new URL(route.request().url()).searchParams.get("cursor") },
-          }),
-        });
-      });
-      await ready(page, `/c/${sourceId}`);
-      await page.waitForFunction(
-        () => performance.getEntriesByName("app:document-ready").length > 0,
-      );
-      await scrollEnd();
-      await browserExpect(page.locator('p[aria-live="polite"]')).toHaveText(
-        "0 more resources loaded.",
-      );
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await page.waitForTimeout(50);
-      await scrollEnd();
-      await page.waitForTimeout(100);
-      expect(requests).toBe(1);
-      await page.unroute("**/api/v1/collections/*/resources?**");
-      // A short desktop uses document scrolling, just like mobile.
-      await page.setViewportSize({ width: 1280, height: 540 });
-      await ready(page, `/c/${sourceId}`);
-      const more = page.getByRole("link", { name: "More resources", exact: true });
-      await more.scrollIntoViewIfNeeded();
-      await browserExpect(page.locator(".resource-row")).toHaveCount(20);
-      await more.click();
-      await browserExpect(page.locator(".resource-row")).toHaveCount(22);
-    } finally {
-      release();
-      await close();
-    }
-  }, 20000);
-
   it("reads collection references, wraps at all target widths and supports keyboard navigation", async () => {
     const { page, close } = await freshPage();
     try {
       await ready(page, `/c/${sourceId}`);
-      await browserExpect(page.locator(".resource-row")).toHaveCount(20);
-      // Up to five collection tags show in the band before "+N more" (board).
-      await browserExpect(page.locator(".reader-band .tags li")).toHaveCount(4);
-      await browserExpect(page.locator(".reader-band .tag-overflow")).toHaveCount(0);
-      await browserExpect(page.locator(".reader-content")).not.toContainText("late-page-tag");
+      await browserExpect(page.locator(".doc-reader .res")).toHaveCount(22);
+      // The head shows the three most used tags of the whole collection, then "+1 tag".
+      await browserExpect(page.locator(".meta-row .tags .tag")).toHaveCount(3);
+      await browserExpect(page.getByRole("link", { name: "+1 tag", exact: true })).toBeVisible();
+      await browserExpect(page.locator(".doc-reader .body")).toContainText("late-page-tag");
       for (const width of [320, 390, 768, 1280, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         expect(
@@ -1712,14 +1533,6 @@ describe("explore to resource: production browser journey", () => {
         ).toBe(true);
         await page.screenshot({ path: `/tmp/collection-tag-preview-${width}.png` });
       }
-      await browserExpect(page.locator(".resource-row")).toHaveCount(20);
-      await page.getByRole("link", { name: "More resources", exact: true }).click();
-      await browserExpect(page.locator(".resource-row")).toHaveCount(22);
-      await browserExpect(page.getByRole("link", { name: "All resources loaded" })).toBeFocused();
-      await page.goto(`${origin}/c/${sourceId}?cursor=invalid`);
-      await browserExpect(page.locator("h1")).toHaveText("This list has changed.");
-      await page.getByRole("link", { name: "Reload collection", exact: true }).click();
-      await browserExpect(page.locator("h1")).toHaveText(longTitle);
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.evaluate(() => {
         document.documentElement.style.fontSize = "200%";
@@ -1775,14 +1588,14 @@ describe("explore to resource: production browser journey", () => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.screenshot({ path: "/tmp/w3-reader-phone.png", fullPage: true });
       await browserExpect(
-        page.locator(".reader-content").getByText("reference-tag", { exact: true }),
+        page.locator(".doc-reader .body").getByText("reference-tag", { exact: true }),
       ).toBeVisible();
       await page
-        .locator(".reader-content")
+        .locator(".doc-reader .body")
         .getByRole("link", { name: "A useful collection", exact: true })
         .click();
       await browserExpect(page.locator("h1")).toHaveText("A useful collection");
-      await browserExpect(page.getByText("No resources in this collection yet.")).toBeVisible();
+      await browserExpect(page.getByText("No links in this collection yet.")).toBeVisible();
       await ready(page, `/c/${sourceId}`);
       const popupPromise = page.waitForEvent("popup");
       await page
@@ -1852,8 +1665,9 @@ describe("explore to resource: production browser journey", () => {
       await browserExpect(
         page.getByRole("heading", { name: "Getting started", exact: true }),
       ).toBeVisible();
+      // A reference the reader can't open says so, naming nothing.
       await browserExpect(
-        page.getByRole("heading", { name: "Collection unavailable", exact: true }),
+        page.getByText("A collection you can't open", { exact: true }),
       ).toBeVisible();
       await browserExpect(page.locator("main")).not.toContainText("Private title");
       await browserExpect(page.locator(`main a[href="/c/${privateId}"]`)).toHaveCount(0);
@@ -1862,7 +1676,7 @@ describe("explore to resource: production browser journey", () => {
       await ready(page, `/c/${guideId}`);
       await browserExpect(
         page
-          .locator(".reader-content")
+          .locator(".doc-reader .body")
           .getByRole("link", { name: "Private title should never leak", exact: true }),
       ).toHaveAttribute("href", `/c/${privateId}`);
     } finally {
@@ -1872,7 +1686,7 @@ describe("explore to resource: production browser journey", () => {
         .expect(200);
       await close();
     }
-  });
+  }, 20000);
 
   it("explains unavailable collections and returns signed-out readers after sign-in", async () => {
     for (const js of [true, false]) {
@@ -1958,10 +1772,10 @@ describe("explore to resource: production browser journey", () => {
           .getAttribute("href"),
       ).not.toContain(linkToken);
       await browserExpect(
-        page.locator(".reader-content").getByText("reference-tag", { exact: true }),
+        page.locator(".doc-reader .body").getByText("reference-tag", { exact: true }),
       ).toBeVisible();
       await page
-        .locator(".reader-content")
+        .locator(".doc-reader .body")
         .getByRole("link", { name: "A useful collection", exact: true })
         .click();
       await browserExpect(page.locator("h1")).toHaveText("A useful collection");
@@ -2878,7 +2692,7 @@ describe("account shell and appearance", () => {
         browserExpect(
           page.locator('form[action="/forms/device-preferences"] [role="status"]'),
         ).toHaveText("Saved");
-      const link = (href: string) => page.locator(`.resource-row h3 a[href="${href}"]`);
+      const link = (href: string) => page.locator(`.doc-reader .res a[href="${href}"]`);
       try {
         await page.context().addCookies([auth]);
         await second.page.context().addCookies([auth]);
@@ -2948,7 +2762,6 @@ describe("account shell and appearance", () => {
         await browserExpect(page.locator("body")).toHaveText("External reference opened");
         expect(captureReferer).toBeNull();
         await ready(page, `/c/${source.id}`);
-        await page.getByRole("link", { name: "More resources", exact: true }).click();
         await browserExpect(link("https://fixture-links.dev/device/19")).not.toHaveAttribute(
           "target",
           "_blank",
@@ -2980,7 +2793,6 @@ describe("account shell and appearance", () => {
         await browserExpect(page).toHaveURL(internal);
         expect(page.context().pages()).toHaveLength(1);
         await ready(page, `/c/${source.id}`);
-        await page.getByRole("link", { name: "More resources", exact: true }).click();
         await browserExpect(link("https://fixture-links.dev/device/19")).toHaveAttribute(
           "target",
           "_blank",
@@ -3702,14 +3514,15 @@ describe("account shell and appearance", () => {
     // Items show the day they were added (board), so a late UTC time lands on
     // different days in the account zone (UTC+3) and a device zone (UTC-7).
     const at = "2026-10-14T22:30:00.000Z";
-    const demoTime = `.item-context time[datetime="${at}"]`;
+    // The reader's byline dates the collection's last update in the reader's timezone.
+    const demoTime = `.doc-reader .byline time[datetime="${at}"]`;
     // A published collection with one link added at a fixed time; its item
     // address opens the details that show the time.
     const hub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: profile.id } });
     const dated = await prisma.collection.create({
-      data: { hubId: hub.id, title: "Dated shelf", published: true },
+      data: { hubId: hub.id, title: "Dated shelf", published: true, updatedAt: new Date(at) },
     });
-    const datedItem = await prisma.resource.create({
+    await prisma.resource.create({
       data: {
         collectionId: dated.id,
         kind: "external_link",
@@ -3719,7 +3532,7 @@ describe("account shell and appearance", () => {
         createdAt: new Date(at),
       },
     });
-    const datedPath = `/c/${dated.id}?item=${datedItem.id}`;
+    const datedPath = `/c/${dated.id}`;
     const [name, ...value] = timezoneCookie.split("=");
     const savedCookie = { name, value: value.join("="), url: origin };
     try {
@@ -3765,7 +3578,7 @@ describe("account shell and appearance", () => {
             }
           }
           await ready(page, datedPath);
-          await browserExpect(page.locator(demoTime).first()).toHaveText("15 October 2026");
+          await browserExpect(page.locator(demoTime).first()).toHaveText("on 15 Oct 2026");
           // A second device with no JS proves the preference arrives in SSR,
           // independent of both device timezone and browser-local storage.
           const second = await browser.newContext({
@@ -3777,7 +3590,7 @@ describe("account shell and appearance", () => {
             await second.addCookies([savedCookie]);
             const other = await second.newPage();
             await ready(other, datedPath);
-            await browserExpect(other.locator(demoTime).first()).toHaveText("15 October 2026");
+            await browserExpect(other.locator(demoTime).first()).toHaveText("on 15 Oct 2026");
           } finally {
             await closeSecond();
           }
@@ -3794,11 +3607,7 @@ describe("account shell and appearance", () => {
             )
             .toBeNull();
           await ready(page, datedPath);
-          if (js) await browserExpect(page.locator(demoTime).first()).toHaveText("14 October 2026");
-          else
-            await browserExpect(page.locator(".item-context noscript time").first()).toContainText(
-              "10:00 UTC",
-            );
+          await browserExpect(page.locator(demoTime).first()).toHaveText("on 14 Oct 2026");
           // A guest still follows the device even if the account prefers elsewhere.
           await request(app.getHttpServer())
             .patch("/api/v1/profile")
@@ -3807,7 +3616,7 @@ describe("account shell and appearance", () => {
             .expect(200);
           await context.clearCookies();
           await ready(page, datedPath);
-          if (js) await browserExpect(page.locator(demoTime).first()).toHaveText("14 October 2026");
+          await browserExpect(page.locator(demoTime).first()).toHaveText("on 14 Oct 2026");
         } finally {
           await closeContext();
         }
@@ -3947,11 +3756,8 @@ it("[critical] saves a first private link through email, preserves retries, then
       }
       await browserExpect(page.locator("h1")).toHaveText(/^Saved links, [A-Z][a-z]{2} \d{1,2}$/);
       await browserExpect(page.locator(".toast")).toContainText("Collection created");
-      // The owner's prompts until it reads like a collection.
-      await browserExpect(page.locator(".live-panel")).toContainText("It lives at");
-      await browserExpect(page.locator(".keep-building")).toContainText("Keep building it");
-      await browserExpect(page.locator(".reader-stats")).toContainText("1 resource · Private");
-      await browserExpect(page.locator(".resource-row h3 a")).toHaveAttribute("href", url);
+      await browserExpect(page.locator(".doc-reader .byline")).toContainText("1 link");
+      await browserExpect(page.locator(".doc-reader .res a").first()).toHaveAttribute("href", url);
       const account = await prisma.user.findUniqueOrThrow({
         where: { email },
         include: { hub: true },
@@ -3962,11 +3768,7 @@ it("[critical] saves a first private link through email, preserves retries, then
       expect(collections[0].published).toBe(false);
       expect(collections[0].linkSharingEnabled).toBe(false);
       const id = collections[0].id;
-      await page
-        .locator(".reader-sidebar .tree-home, .reader-band .reader-crumb")
-        .filter({ visible: true })
-        .first()
-        .click();
+      await page.locator(".doc-reader .byline .hub-link").click();
       await browserExpect(page).toHaveURL(`${origin}/h/${account.hub.id}`);
       await browserExpect(page.getByRole("link", { name: /^My collections/ })).toBeVisible();
       await browserExpect(page.getByRole("link", { name: /^Saved links, / })).toBeVisible();
@@ -3976,14 +3778,13 @@ it("[critical] saves a first private link through email, preserves retries, then
       await browserExpect(page.getByRole("link", { name: /^Saved links, / })).toHaveCount(0);
       await ready(page, `/c/${id}`);
       await request(app.getHttpServer()).get(`/api/v1/collections/${id}`).expect(404);
-      // The hub link: the sidebar tree on desktop, the band's crumb on phones.
-      await browserExpect(
-        page
-          .locator(".reader-sidebar .tree-home, .reader-band .reader-crumb")
-          .filter({ visible: true })
-          .first(),
-      ).toHaveAttribute("href", `/h/${account.hub.id}`);
-      await page.getByRole("link", { name: "Edit", exact: true }).click();
+      await browserExpect(page.locator(".doc-reader .byline .hub-link")).toHaveAttribute(
+        "href",
+        `/h/${account.hub.id}`,
+      );
+      // Editing is a mode in the reader's mode menu.
+      await page.getByRole("button", { name: /^View: / }).click();
+      await page.getByRole("link", { name: /^Editing/ }).click();
       await browserExpect(page).toHaveURL(`${origin}/c/${id}/edit`);
       await browserExpect(page.locator("h1")).toHaveText("Edit collection");
       await page.getByLabel("Collection name", { exact: true }).fill("A useful little library");
@@ -4020,14 +3821,12 @@ it("[critical] saves a first private link through email, preserves retries, then
       await browserExpect(page).toHaveURL(new RegExp(`/c/${id}(\\?|$)`));
       await browserExpect(page.locator(".toast")).toContainText("Collection saved");
       await browserExpect(page.locator("h1")).toHaveText("A useful little library");
-      await browserExpect(page.locator(".reader-description")).toHaveText(
+      await browserExpect(page.locator(".doc-reader .lead")).toHaveText(
         "Useful references for everyday projects.",
       );
-      await browserExpect(page.locator(".reader-band .tags")).toHaveCount(0);
-      await page
-        .locator(".collection-actions")
-        .getByRole("link", { name: "Edit", exact: true })
-        .click();
+      await browserExpect(page.locator(".doc-reader .meta-row")).toHaveCount(0);
+      await page.getByRole("button", { name: /^View: / }).click();
+      await page.getByRole("link", { name: /^Editing/ }).click();
       await page.getByRole("link", { name: "Add a link", exact: true }).click();
       await page.getByLabel("Link", { exact: true }).fill("https://fixture-links.dev/second");
       if (js) {
@@ -4046,7 +3845,7 @@ it("[critical] saves a first private link through email, preserves retries, then
         await page.getByLabel("Six-digit code").fill(await capturedCode(email));
         await page.getByRole("button", { name: "Verify and save" }).click();
       }
-      await browserExpect(page.locator(".resource-row")).toHaveCount(2);
+      await browserExpect(page.locator(".doc-reader .res")).toHaveCount(2);
       for (const width of [320, 390, 768, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -4277,8 +4076,8 @@ it("saves a link from the header into a section, and starts a collection in plac
     }
     await dialog.getByRole("button", { name: "Create and save", exact: true }).click();
     await browserExpect(page.locator("h1")).toHaveText("Database performance");
-    await browserExpect(page.locator(".reader-description")).toHaveText("Faster queries.");
-    await browserExpect(page.locator(".resource-row")).toContainText("fixture-links.dev/two");
+    await browserExpect(page.locator(".doc-reader .lead")).toHaveText("Faster queries.");
+    await browserExpect(page.locator(".doc-reader .res")).toContainText("fixture-links.dev/two");
     // Escape closes the dialog and returns to the page it was opened from.
     await page.getByRole("banner").getByRole("link", { name: "Save a link", exact: true }).click();
     await browserExpect(dialog).toBeVisible();
@@ -4723,10 +4522,10 @@ it("discusses an item from the reader: attached item, its section, the Answered 
     try {
       await page.setViewportSize({ width: 1440, height: 900 });
       await browserSignIn(page, email);
-      await ready(page, `/c/${id}?item=${link.id}`);
-      const row = page.locator(`#item-${link.id}`);
-      await browserExpect(row.locator(".item-context")).toBeVisible();
-      await row.getByRole("link", { name: "Discuss", exact: true }).click();
+      // The link reads in place, its anchor ready for the discussion (step 3 links to it).
+      await ready(page, `/c/${id}`);
+      await browserExpect(page.locator(`#item-${link.id}`)).toBeVisible();
+      await ready(page, `/c/${id}?compose=comment&attach=${link.id}#comment-composer`);
       const composer = page.getByLabel("Add to the discussion");
       await browserExpect(composer).toBeVisible();
       await browserExpect(page.locator(".comment-attached")).toBeVisible();
@@ -4778,27 +4577,20 @@ it("discusses an item from the reader: attached item, its section, the Answered 
   }
 }, 60000);
 
-it("lays the reader out like its board: hub tree, band, sections, next and phone menu", async () => {
+it("lays the reader out as the prototype: side list, sheet, discussion, and the drawer on phones", async () => {
   const { page, close } = await freshPage();
   try {
     await page.setViewportSize({ width: 1440, height: 900 });
     await ready(page, `/c/${sourceId}`);
-    const tree = page.getByRole("navigation", { name: "Collections in this hub" });
-    // The current collection is open in the tree and marked as the page.
-    await browserExpect(tree.locator('a[aria-current="page"]')).toHaveText(longTitle);
-    await browserExpect(page.locator(".reader-band h1")).toHaveText(longTitle);
-    await browserExpect(page.locator(".reader-stats")).toContainText(
+    const rail = page.locator(".doc-reader .rail");
+    // The open collection is checked in the side list and marked as the page.
+    await browserExpect(rail.locator('a[aria-current="page"]')).toContainText(longTitle);
+    await browserExpect(page.locator(".doc-reader h1")).toHaveText(longTitle);
+    await browserExpect(page.locator(".doc-reader .byline")).toContainText(
       // A section count shows only when there are sections.
-      /Updated .* · (\d+ sections? · )?\d+ resources?/,
+      /Updated .* · \d+ links?( · \d+ sections?)?/,
     );
-    await browserExpect(page.locator(".made-with")).toContainText("Made with Ntumie");
-    await browserExpect(page.getByRole("link", { name: /Search this hub/ })).toBeVisible();
-    const sections = tree.locator("a[data-section-link]");
-    if ((await sections.count()) > 0) {
-      const last = sections.last();
-      await last.click();
-      await browserExpect(last).toHaveAttribute("aria-current", "location");
-    }
+    await browserExpect(rail.getByRole("link", { name: /Search this hub/ })).toBeVisible();
     for (const width of [320, 390, 768, 1024, 1280, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -4810,19 +4602,19 @@ it("lays the reader out like its board: hub tree, band, sections, next and phone
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.evaluate(() => window.scrollTo(0, 1500));
     await browserExpect
-      .poll(() => page.locator(".comments").evaluate((el) => el.getBoundingClientRect().top))
+      .poll(() =>
+        page.locator(".doc-reader .pane").evaluate((el) => el.getBoundingClientRect().top),
+      )
       .toBeGreaterThanOrEqual(64);
-    // Phones: the tree moves into the header menu.
+    // Tablets and phones: the side list opens as a drawer from the bar.
     await page.setViewportSize({ width: 390, height: 844 });
-    await browserExpect(tree).toBeHidden();
-    const menu = page.getByLabel("Menu: Discover, About, collections in this hub");
-    await menu.click();
-    const phoneMenu = page.getByRole("navigation", { name: "Reader menu" });
-    await browserExpect(
-      phoneMenu.getByRole("link", { name: "Discover", exact: true }),
-    ).toBeVisible();
-    await browserExpect(phoneMenu.locator('a[aria-current="page"]')).toHaveText(longTitle);
-    await page.screenshot({ path: "/tmp/reader-phone-menu.png" });
+    await browserExpect(rail).toBeHidden();
+    await page.getByRole("button", { name: /^Collections in / }).click();
+    const drawer = page.locator("#reader-drawer");
+    await browserExpect(drawer.locator('a[aria-current="page"]')).toContainText(longTitle);
+    await page.screenshot({ path: "/tmp/reader-phone-drawer.png" });
+    await drawer.getByRole("button", { name: "Close", exact: true }).click();
+    await browserExpect(drawer).toBeHidden();
   } finally {
     await close();
   }
@@ -4879,25 +4671,18 @@ describe("activity and attribution", () => {
     try {
       await browserSignIn(page, editor.email, `/c/${id}`);
       await browserExpect(page.locator("h1")).toHaveText("Shared guide");
-      // The band: an avatar stack and how many shaped the collection (board).
-      await browserExpect(page.locator(".reader-people")).toContainText("2 contributors");
-      await browserExpect(page.locator(".reader-people .avatar")).toHaveCount(2);
-      const addedItem = page.locator(`#item-${firstItem.body.data.id}`);
-      await addedItem.locator(".resource-meta").click();
-      const attribution = addedItem.locator(".item-context .item-added");
-      await browserExpect(attribution).toContainText("Added by eli-editor");
-      await browserExpect(
-        attribution.getByRole("link", { name: "eli-editor", exact: true }),
-      ).toHaveAttribute("href", "/eli-editor");
-      await browserExpect(attribution.locator("time")).toBeVisible();
+      // The bar: the people who keep it, their pictures, named in a menu.
+      const people = page.getByRole("button", { name: /^Contributors: / });
+      await browserExpect(people.locator(".avatar")).toHaveCount(2);
+      await people.click();
+      await browserExpect(page.locator("#reader-people")).toContainText("eli-editor");
+      await page.keyboard.press("Escape");
       await page.screenshot({ path: "/tmp/attribution-header-desktop.png" });
       await page.setViewportSize({ width: 390, height: 844 });
       await page.screenshot({ path: "/tmp/attribution-header-mobile.png" });
       await page.setViewportSize({ width: 1280, height: 800 });
-      await page
-        .locator(".collection-actions")
-        .getByRole("link", { name: "Edit", exact: true })
-        .click();
+      await page.getByRole("button", { name: /^View: / }).click();
+      await page.getByRole("link", { name: /^Editing/ }).click();
       await browserExpect(page.getByLabel("Collection name", { exact: true })).toHaveCount(0);
       await browserExpect(page.getByRole("link", { name: "Reorder", exact: true })).toBeVisible();
       await browserExpect(
@@ -5135,7 +4920,7 @@ it("edits a hubless person's username and profile without creating a hub", async
   }
 }, 45000);
 
-it("starts a collection signed in, guides its first steps and adds a note where it is read", async () => {
+it("starts a collection signed in and lands in its reader", async () => {
   await prisma.requestBudget.deleteMany();
   const { page, close } = await freshPage();
   try {
@@ -5153,46 +4938,13 @@ it("starts a collection signed in, guides its first steps and adds a note where 
     if (!user.hub) throw new Error("Missing hub");
     const collection = await prisma.collection.findFirstOrThrow({ where: { hubId: user.hub.id } });
     expect(collection.published).toBe(true);
-    await browserExpect(page.locator(".live-panel")).toContainText("It is live at");
-    await browserExpect(page.locator(".reader-stats")).toContainText("1 resource · Published");
-    await browserExpect(page.locator(".reader-band .add-description")).toHaveAttribute(
-      "href",
-      `/c/${collection.id}/edit`,
-    );
+    await browserExpect(page.locator(".doc-reader .byline")).toContainText("1 link");
     await browserExpect(page.locator(".comments-empty")).toContainText(
       "Once people read your collection",
     );
     // The owner's empty discussion is only its explanation (board).
     await browserExpect(page.locator(".comment-compose")).toHaveCount(0);
-    const keep = page.locator(".keep-building");
-    await browserExpect(
-      keep.getByRole("link", { name: "Save a link", exact: true }),
-    ).toHaveAttribute("href", `/capture?collection=${collection.id}`);
-    await browserExpect(
-      keep.getByRole("link", { name: "Add a section", exact: true }),
-    ).toHaveAttribute("href", `/c/${collection.id}/sections`);
     await page.screenshot({ path: "/tmp/start-landed.png", fullPage: true });
-    // Why the link is here, added where it is read.
-    await page.getByText("Add a note", { exact: true }).click();
-    await page.getByLabel("Note", { exact: true }).fill("Where to put the beds.");
-    await page.getByRole("button", { name: "Save note", exact: true }).click();
-    await browserExpect(page.locator(".toast")).toContainText("Note saved");
-    await browserExpect(page.locator(".item-note blockquote")).toHaveText("Where to put the beds.");
-    await browserExpect(page.getByText("Add a note", { exact: true })).toHaveCount(0);
-    // At three links the prompts give way to the collection.
-    for (const position of [1, 2])
-      await prisma.resource.create({
-        data: {
-          collectionId: collection.id,
-          kind: "external_link",
-          position,
-          url: `https://fixture-links.dev/garden-${position + 1}`,
-        },
-      });
-    await ready(page, `/c/${collection.id}`);
-    await browserExpect(page.locator(".reader-content .resource-row")).toHaveCount(3);
-    await browserExpect(page.locator(".live-panel")).toHaveCount(0);
-    await browserExpect(page.locator(".keep-building")).toHaveCount(0);
   } finally {
     await close();
   }
@@ -5536,7 +5288,7 @@ it("sizes discussion by its own content within the reader frame", async () => {
       await browserSignIn(page, email, `/c/${id}`);
       // Desktop: the discussion sits in the right column, sticky and capped to
       // the window; it scrolls on its own when long (board).
-      const panel = page.locator(".comments");
+      const panel = page.locator(".doc-reader .pane");
       const height = () => panel.evaluate((el) => el.getBoundingClientRect().height);
       const empty = await height();
       expect(empty).toBeLessThan(250);
@@ -6187,10 +5939,7 @@ it("uses action dialogs and owner collection operations with native fallback", a
       await browserExpect(page.getByText("The action is complete.", { exact: true })).toBeVisible();
       expect((await prisma.collection.findUniqueOrThrow({ where: { id } })).published).toBe(true);
       await ready(page, `/c/${id}`);
-      await page
-        .locator(".reader-actions")
-        .getByRole("link", { name: "Share", exact: true })
-        .click();
+      await page.locator(".bar-page").getByRole("link", { name: "Share", exact: true }).click();
       await browserExpect(page.getByLabel("Collection link", { exact: true })).toHaveValue(
         `${origin}/c/${id}`,
       );
@@ -6682,9 +6431,9 @@ it("shows sharing analytics to operators and admins and refreshes after copying 
   }
 }, 60000);
 
-describe("item details routes", () => {
+describe("reading by link", () => {
   for (const js of [true, false]) {
-    it(`opens items beyond the first page at the ID address, preserves access and toggles inline (${js})`, async () => {
+    it(`reads every link with the link's key, lands on a link's anchor and filters without losing the key (${js})`, async () => {
       const signed = await signInHubOwner(app.getHttpServer(), {
         email: `item-routes-${crypto.randomUUID()}@example.com`,
         name: "Item owner",
@@ -6751,223 +6500,56 @@ describe("item details routes", () => {
         .send({ enabled: true })
         .expect(200);
       const token = shared.body.data.token;
-      const first = await request(app.getHttpServer())
-        .get(`/api/v1/collections/${id}/resources`)
-        .query({ s: token })
-        .expect(200);
-      const cursor = first.body.meta.nextCursor;
       const { page, close } = await freshPage(js);
       try {
-        for (const base of [`/c/${id}`]) {
-          const query = new URLSearchParams({ s: token, cursor });
-          await ready(page, `${base}?${query}`);
-          const sectionGroup = page.locator(".resource-section");
-          const row = page.locator(`#item-${link.id}`);
-          const details = row.locator(".item-context");
-          await browserExpect(page.getByRole("dialog")).toHaveCount(0);
-          await browserExpect(details).not.toBeVisible();
-          await row.locator(".resource-meta").click();
-          await browserExpect(details).toBeVisible();
-          await row.locator(".resource-meta").click();
-          await browserExpect(details).not.toBeVisible();
-          await row.locator("summary").focus();
-          await page.keyboard.press("Enter");
-          await browserExpect(details).toContainText("Context for this saved link.");
-          await browserExpect(details).toBeVisible();
-          if (js) {
-            await details.locator(".description").evaluate((element) => {
-              const range = document.createRange();
-              range.selectNodeContents(element);
-              window.getSelection()?.removeAllRanges();
-              window.getSelection()?.addRange(range);
-              (element as HTMLElement).click();
-            });
-            await browserExpect(details).toBeVisible();
-            await page.evaluate(() => window.getSelection()?.removeAllRanges());
-            await details.locator(".description").click();
-            await browserExpect(details).not.toBeVisible();
-            await row.locator(".resource-meta").click();
-            await browserExpect(details).toBeVisible();
-            await row.locator(".resource-disclosure").click({ position: { x: 2, y: 2 } });
-            await browserExpect(details).not.toBeVisible();
-            await row.locator(".resource-meta").click();
-            await row.locator("h3 a").evaluate((element) =>
-              element.addEventListener("click", (event) => event.preventDefault(), {
-                once: true,
-              }),
-            );
-            await row.locator("h3 a").click();
-            await browserExpect(details).toBeVisible();
-          }
-          if (js)
-            await browserExpect
-              .poll(() => new URL(page.url()).searchParams.get("item"))
-              .toBe(link.id);
-          else expect(new URL(page.url()).searchParams.has("item")).toBe(false);
-          let destination: string | null;
-          if (js) {
-            await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-            const beforeCopy = page.url();
-            const copy = details.getByRole("button", { name: "Copy link to this item" });
-            await copy.focus();
-            await page.keyboard.press("Enter");
-            await browserExpect(details.getByRole("status")).toHaveText("Link copied.");
-            await browserExpect(details).toBeVisible();
-            expect(page.url()).toBe(beforeCopy);
-            destination = await page.evaluate(() => navigator.clipboard.readText());
-            // Clipboard refusal leaves a selectable URL and keeps the item open.
-            await page.evaluate(() => {
-              Object.defineProperty(navigator.clipboard, "writeText", {
-                configurable: true,
-                value: () =>
-                  Promise.reject(new DOMException("Clipboard denied", "NotAllowedError")),
-              });
-            });
-            await copy.click();
-            await browserExpect(details.getByRole("status")).toHaveText(
-              "Select the link below and copy it.",
-            );
-            const manualLink = details.getByRole("textbox", { name: "Link to this item" });
-            await browserExpect(manualLink).toHaveValue(destination);
-            await details.getByText("Link to this item", { exact: true }).click();
-            await browserExpect(manualLink).toBeFocused();
-            expect(
-              await manualLink.evaluate((element) => {
-                const input = element as HTMLInputElement;
-                return input.selectionStart === 0 && input.selectionEnd === input.value.length;
-              }),
-            ).toBe(true);
-            await page.setViewportSize({ width: 390, height: 800 });
-            await page.screenshot({
-              path: "/tmp/item-copy-fallback-390.png",
-              fullPage: true,
-              animations: "disabled",
-            });
-            expect(
-              await details.evaluate((element) => element.scrollWidth <= element.clientWidth),
-            ).toBe(true);
-            await page.evaluate(() => Reflect.deleteProperty(navigator.clipboard, "writeText"));
-            await copy.click();
-            await browserExpect(details.getByRole("status")).toHaveText("Link copied.");
-            await browserExpect(manualLink).toHaveCount(0);
-            await page.screenshot({
-              path: "/tmp/item-copy-success-390.png",
-              animations: "disabled",
-            });
-            await page.setViewportSize({ width: 1280, height: 800 });
-          } else {
-            destination = await details
-              .getByRole("link", { name: "Open item link to copy its address" })
-              .getAttribute("href");
-          }
-          const selected = new URL(destination ?? "", origin);
-          expect(decodeURIComponent(selected.pathname)).toBe(base);
-          expect(selected.searchParams.get("item")).toBe(link.id);
-          expect(selected.searchParams.get("s")).toBe(token);
-          expect(selected.searchParams.get("cursor")).toBe(cursor);
-          // Sections read straight through (board): no folding, context shown.
-          await browserExpect(
-            sectionGroup.getByText("Context stays visible when this section is collapsed."),
-          ).toBeVisible();
-          await browserExpect(sectionGroup.locator("details.section-disclosure")).toHaveCount(0);
-          await browserExpect(details).toBeVisible();
-          // Native exclusive disclosure groups keep exactly one item open.
-          const another = page.locator(`.resource-row:not(#item-${link.id})`).first();
-          await another.locator(".resource-meta").click();
-          await browserExpect(details).not.toBeVisible();
-          await browserExpect(page.locator(".resource-disclosure[open]")).toHaveCount(1);
-          if (js)
-            await browserExpect
-              .poll(() => new URL(page.url()).searchParams.get("item"))
-              .toBe((await another.getAttribute("id"))?.replace("item-", ""));
-          await row.locator(".resource-meta").click();
-          await browserExpect(another.locator(".item-context")).not.toBeVisible();
-          // A recipient opening the copied address sees the selected item.
-          if (js) await page.goto(selected.href);
-          else
-            await details.getByRole("link", { name: "Open item link to copy its address" }).click();
-          await browserExpect(details).toBeVisible();
-          // Reloading a copied item address keeps it open (several times: this
-          // was intermittent while sections folded).
-          for (let attempt = 0; attempt < 3; attempt++) {
-            await page.reload();
-            await browserExpect(details).toBeVisible();
-          }
-          await row.locator("summary").focus();
-          await page.keyboard.press("Space");
-          await browserExpect(details).not.toBeVisible();
-          // A direct item URL still opens an item beyond the first page.
-          await page.goto(`${origin}${base}?s=${token}&item=${link.id}`);
-          await browserExpect(details).toBeVisible();
-          if (js) {
-            await browserExpect(row.locator("summary")).toBeInViewport();
-            expect(new URL(page.url()).searchParams.get("item")).toBe(link.id);
-          }
-          const resourceLink = row.getByRole("link", {
-            name: "A useful resource (opens in a new tab)",
-            exact: true,
-          });
-          await browserExpect(resourceLink).toHaveAttribute("referrerpolicy", "no-referrer");
-          await browserExpect(resourceLink).toHaveAttribute("target", "_blank");
-          // Expanded grouping remains visible without hover or keyboard focus.
-          await page.mouse.move(0, 0);
-          for (const width of [1280, 390, 768, 1440]) {
-            await page.setViewportSize({ width, height: 800 });
-            await page.emulateMedia({ colorScheme: width === 390 ? "dark" : "light" });
-            await page.screenshot({
-              path: `/tmp/item-details-${js}-${width}.png`,
-              animations: "disabled",
-            });
-            expect(await details.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-          }
-          if (js) {
-            await page.setViewportSize({ width: 1280, height: 800 });
-            await page.goto(`${origin}${base}?s=${token}&item=${link.id}`);
-            const chosen = page.locator(`.resource-row:not(#item-${link.id})`).first();
-            const chosenRowId = await chosen.getAttribute("id");
-            if (!chosenRowId) throw new Error("Selected item has no row ID");
-            const chosenId = chosenRowId.replace("item-", "");
-            await chosen.locator(".resource-meta").click();
-            await page.getByRole("link", { name: "More resources", exact: true }).click();
-            await browserExpect(page.locator(".linked-item")).toHaveCount(0);
-            await browserExpect(chosen.locator(".item-context")).toBeVisible();
-            await browserExpect(row.locator(".item-context")).not.toBeVisible();
-            expect(new URL(page.url()).searchParams.get("item")).toBe(chosenId);
-            const insidePageId = first.body.data[first.body.data.length - 1].id;
-            await page.goto(`${origin}${base}?s=${token}&item=${insidePageId}`);
-            const insidePage = page.locator(`#item-${insidePageId}`);
-            await browserExpect(insidePage.locator(".item-context")).toBeVisible();
-            await browserExpect(insidePage.locator("summary")).toBeInViewport();
-          }
-          await page.goto(`${origin}${base}?s=${token}&item=${crypto.randomUUID()}`);
-          await browserExpect(
-            page.getByRole("status").filter({ hasText: "Item unavailable" }),
-          ).toBeVisible();
-          await page.goto(`${origin}${base}?s=${token}&item=bad-id`);
-          await browserExpect(
-            page.getByRole("status").filter({ hasText: "Item unavailable" }),
-          ).toBeVisible();
-        }
-        await request(app.getHttpServer())
-          .put(`/api/v1/collections/${id}/link-sharing`)
-          .auth(owner, { type: "bearer" })
-          .send({ enabled: false })
-          .expect(200);
-        for (const base of [`/c/${id}`]) {
-          const destination = `${base}?s=${token}&item=${link.id}`;
-          await page.goto(origin + destination);
-          await browserExpect(page.getByRole("dialog")).toHaveCount(0);
-          await browserExpect(page.locator("body")).not.toContainText("A useful resource");
-          const signIn = await page
-            .locator(".feedback-actions")
-            .getByRole("link", { name: "Sign in", exact: true })
-            .getAttribute("href");
-          expect(new URL(signIn ?? "", origin).searchParams.get("returnTo")).toBe(destination);
-        }
+        const base = `/c/${id}`;
+        await ready(page, `${base}?s=${token}#item-${link.id}`);
+        // The whole collection, the 24th item included, with the link's note area and anchor.
+        await browserExpect(page.locator(".doc-reader .res")).toHaveCount(22);
+        const row = page.locator(`#item-${link.id}`);
+        await browserExpect(row).toContainText("A useful resource");
+        await browserExpect(row).toContainText("Reference library");
+        await browserExpect(row).toContainText("Context for this saved link.");
+        if (js) await browserExpect(row).toBeInViewport();
+        // Compact leaves out what each page is about.
+        await page.getByRole("button", { name: /^View: / }).click();
+        await page
+          .locator("#reader-mode")
+          .getByRole("link", { name: /^Compact/ })
+          .click();
+        await browserExpect(row).not.toContainText("Context for this saved link.");
+        expect(new URL(page.url()).searchParams.get("s")).toBe(token);
+        // A tag narrows to its links and keeps the key.
+        await row.getByRole("link", { name: "reference", exact: true }).click();
+        await browserExpect(page.locator(".doc-reader .res")).toHaveCount(1);
+        await browserExpect(
+          page.getByRole("status").filter({ hasText: "Showing 1 link tagged reference" }),
+        ).toBeVisible();
+        expect(new URL(page.url()).searchParams.get("s")).toBe(token);
+        // Find narrows by words, and keeps the key and the tag.
+        await page.getByRole("link", { name: "Find in this collection" }).click();
+        await page
+          .getByRole("searchbox", { name: "Find in this collection" })
+          .fill("nothing like it");
+        await page.getByRole("button", { name: "Find", exact: true }).click();
+        await browserExpect(
+          page.getByRole("status").filter({ hasText: "No links match." }),
+        ).toBeVisible();
+        const url = new URL(page.url());
+        expect(url.searchParams.get("s")).toBe(token);
+        expect(url.searchParams.getAll("tag")).toEqual(["reference"]);
+        // The section that holds no match is left out while filtering.
+        await browserExpect(page.getByRole("heading", { name: "A later section" })).toHaveCount(0);
+        await page.getByRole("link", { name: "Clear", exact: true }).click();
+        await browserExpect(page.locator(".doc-reader .res")).toHaveCount(22);
+        // Without the key, the private collection isn't there.
+        await ready(page, base);
+        await browserExpect(page.locator("h1")).toHaveText("This collection isn't available.");
       } finally {
         await close();
+        await prisma.collection.delete({ where: { id } });
       }
-    }, 60000);
+    }, 30000);
   }
 });
 
@@ -7437,30 +7019,19 @@ describe("section authoring", () => {
         );
         await page.getByRole("button", { name: "Create section", exact: true }).click();
         await browserExpect(page.locator("h1")).toHaveText("A practical guide");
-        const group = page.locator(".resource-section");
-        const description = group.locator(".section-description");
+        const group = page.locator(".doc-reader .sec");
+        const description = group.locator(".sec-about");
         const row = page.locator(`#item-${first.id}`);
         await browserExpect(description).toHaveText(
           "Read the introduction.\nThen choose a reference.",
         );
-        // Sections read straight through (board): context and items both show.
+        // Sections read straight through: context and links both show, the whole collection at once.
         await browserExpect(description).toBeVisible();
         await browserExpect(row).toBeVisible();
-        if (js) {
-          await page.getByRole("link", { name: "More resources", exact: true }).click();
-          await browserExpect(page.locator(".resource-row")).toHaveCount(24);
-          await browserExpect(group).toHaveCount(1);
-          await browserExpect(row).toBeVisible();
-          await browserExpect(row.locator(".item-context")).not.toBeVisible();
-        } else {
-          await page.getByRole("link", { name: "More resources", exact: true }).click();
-          await browserExpect(page.locator(".resource-section")).toHaveCount(1);
-          await browserExpect(page.locator(".section-description")).toBeVisible();
-        }
-        await page
-          .locator(".collection-actions")
-          .getByRole("link", { name: "Edit", exact: true })
-          .click();
+        await browserExpect(page.locator(".doc-reader .res")).toHaveCount(24);
+        await browserExpect(group).toHaveCount(1);
+        await page.getByRole("button", { name: /^View: / }).click();
+        await page.getByRole("link", { name: /^Editing/ }).click();
         await page.getByRole("link", { name: "Edit section description", exact: true }).click();
         await browserExpect(page.getByLabel("Section description (optional)")).toHaveAttribute(
           "maxlength",
@@ -7470,7 +7041,7 @@ describe("section authoring", () => {
           .getByLabel("Section description (optional)")
           .fill("Updated context for this guide.");
         await page.getByRole("button", { name: "Save description", exact: true }).click();
-        await browserExpect(page.locator(".section-description")).toHaveText(
+        await browserExpect(page.locator(".sec-about, .section-description").first()).toHaveText(
           "Updated context for this guide.",
         );
         await browserExpect(page.getByRole("dialog")).toHaveCount(0);
@@ -7523,21 +7094,18 @@ describe("reorder", () => {
         await browserExpect(page.getByRole("link", { name: "Reorder", exact: true })).toHaveCount(
           0,
         );
-        await browserExpect(
-          page.locator(".collection-actions").getByRole("link", { name: "Edit", exact: true }),
-        ).toHaveCount(0);
+        // A reader's mode menu has no Editing; the owner's does.
+        await browserExpect(page.locator("#reader-mode a", { hasText: "Editing" })).toHaveCount(0);
         await browserSignIn(page, email, `/c/${id}`);
-        await browserExpect(page.locator(".collection-actions > a")).toHaveCount(2);
+        await browserExpect(page.locator("#reader-mode a", { hasText: "Editing" })).toHaveCount(1);
         await browserExpect(page.getByRole("link", { name: "Reorder", exact: true })).toHaveCount(
           0,
         );
         await browserExpect(
           page.getByRole("link", { name: "Add section", exact: true }),
         ).toHaveCount(0);
-        await page
-          .locator(".collection-actions")
-          .getByRole("link", { name: "Edit", exact: true })
-          .click();
+        await page.getByRole("button", { name: /^View: / }).click();
+        await page.getByRole("link", { name: /^Editing/ }).click();
         await browserExpect(page.getByLabel("Collection name", { exact: true })).toBeVisible();
         await browserExpect(
           page.getByRole("link", { name: "Add a link", exact: true }),
@@ -7835,7 +7403,7 @@ it("shows public Gravatar pictures and links Settings to Support with native fal
           }
         }
       await ready(page, `/c/${collection.body.data.id}`);
-      await loaded(".reader-people .avatar", 1);
+      await loaded(".bar .people .avatar", 1);
       await browserSignIn(page, email, "/settings");
       const help = page.getByRole("link", { name: "How do I update my profile picture?" });
       await browserExpect(help).toHaveAttribute("href", "/support#profile-picture");
@@ -8606,8 +8174,8 @@ it("preserves the sign-in destination when choosing a different email", async ()
     await prisma.requestBudget.deleteMany();
     const { page, close } = await freshPage(js);
     try {
-      const item = await prisma.resource.findFirstOrThrow({ where: { collectionId: sourceId } });
-      const destination = `/c/${sourceId}?item=${item.id}`;
+      // The reader's view comes back after sign-in.
+      const destination = `/c/${sourceId}?view=compact&tag=reading`;
       for (const returnTo of ["/settings?section=hub", destination]) {
         await ready(page, `/sign-in?returnTo=${encodeURIComponent(returnTo)}`);
         await page
@@ -8970,9 +8538,9 @@ it("saves collection URLs through Add a link for owners and contributors with an
           expect(rows).toHaveLength(index + 1);
           expect(rows[index].kind).toBe(index === 0 ? "collection_link" : "external_link");
           expect(rows[index].linkedCollectionId).toBe(index === 0 ? target.id : null);
-          await browserExpect(
-            page.locator(".resource-kind", { hasText: "Collection" }),
-          ).toHaveCount(index + 1);
+          // The first is a reference to the collection; the second, its address saved as a link.
+          await browserExpect(page.locator(".doc-reader .res")).toHaveCount(index + 1);
+          await browserExpect(page.locator(".doc-reader .res-ref")).toHaveCount(1);
         }
       } finally {
         await close();
@@ -9873,15 +9441,14 @@ it("streams usable collection links while discussion is pending or fails", async
       };
       await page.locator(`main a[href="/c/${sourceId}"]`).first().click();
       await browserExpect.poll(() => discussionStarted).toBe(true);
-      await browserExpect(page.locator(".resource-list").first()).toBeVisible({ timeout: 2500 });
+      await browserExpect(page.locator(".doc-reader .res-list").first()).toBeVisible({
+        timeout: 2500,
+      });
       await browserExpect(page.getByText("Loading discussion…", { exact: true })).toBeVisible();
-      // A real item disclosure proves the primary reader is usable, not a skeleton.
-      await page.locator(".resource-list summary").first().focus();
-      await page.locator(".resource-list summary").first().press("Enter");
-      await browserExpect(page.locator(".resource-list details").first()).toHaveAttribute(
-        "open",
-        "",
-      );
+      // A real control proves the reader is usable, not a skeleton: the mode menu opens.
+      await page.getByRole("button", { name: /^View: / }).click();
+      await browserExpect(page.locator("#reader-mode")).toBeVisible();
+      await page.keyboard.press("Escape");
       expect(await page.evaluate(() => performance.timeOrigin)).toBe(before);
       release();
       await browserExpect(page.locator("#comments .comments-body")).toBeVisible();
@@ -9890,7 +9457,7 @@ it("streams usable collection links while discussion is pending or fails", async
         await browserExpect(page.locator("#comments")).toContainText(
           "The discussion couldn't load",
         );
-      await browserExpect(page.locator(".resource-list").first()).toBeVisible();
+      await browserExpect(page.locator(".doc-reader .res-list").first()).toBeVisible();
       delayedDiscussion = undefined;
     }
   } finally {
@@ -10039,7 +9606,7 @@ it("preloads only the next route's code on link intent and reuses it on navigati
     const before = await page.evaluate(() => performance.timeOrigin);
     await link.click();
     await page.waitForURL(`${origin}/c/${sourceId}`);
-    await browserExpect(page.locator(".reader-band h1")).toBeVisible();
+    await browserExpect(page.locator(".doc-reader h1")).toBeVisible();
     expect(await page.evaluate(() => performance.timeOrigin)).toBe(before);
     // The navigation's script request for the page chunk is an HTTP cache hit.
     await browserExpect.poll(() => fromCache.has(chunk)).toBe(true);

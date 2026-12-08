@@ -9,24 +9,17 @@ export function ResourceSections({
   itemBase,
   collectionId,
   canEdit = false,
-  selectedItem,
   preview = false,
-  discussBase,
-  noteCollection,
 }: {
   items: Resource[];
-  /** The reader's address for "Discuss" on an item (opens the comment box with it). */
-  discussBase?: string;
-  noteCollection?: string;
   preview?: boolean;
   section?: Resource;
-  selectedItem?: Resource;
   itemBase?: string | null;
   collectionId?: string;
   canEdit?: boolean;
 }) {
   const SectionTitle = preview ? "h3" : "h2";
-  const [selectedId, setSelectedId] = useState(selectedItem?.id);
+  const [selectedId, setSelectedId] = useState<string>();
   const select = (id: string, open: boolean) =>
     setSelectedId((current) => (open ? id : current === id ? undefined : current));
   const groups: Array<{ section?: Resource; items: Resource[] }> = [];
@@ -40,25 +33,6 @@ export function ResourceSections({
   if (current.items.length || current.section) groups.push(current);
   return (
     <>
-      {selectedItem &&
-        !items.some((item) => item.id === selectedItem.id) &&
-        selectedItem.id !== section?.id && (
-          <div className="linked-item">
-            <p className="meta">Linked item</p>
-            <ul className="resource-list">
-              <ResourceRow
-                key={selectedItem.id}
-                item={selectedItem}
-                itemBase={itemBase}
-                preview={preview}
-                discussBase={discussBase}
-                noteCollection={noteCollection}
-                expanded={selectedId === selectedItem.id}
-                onExpandedChange={(open) => select(selectedItem.id, open)}
-              />
-            </ul>
-          </div>
-        )}
       <ul className="resource-list">
         {groups.flatMap((group) =>
           group.section
@@ -85,8 +59,6 @@ export function ResourceSections({
                           item={item}
                           itemBase={itemBase}
                           preview={preview}
-                          discussBase={discussBase}
-                          noteCollection={noteCollection}
                           expanded={item.id === selectedId}
                           onExpandedChange={(open) => select(item.id, open)}
                         />
@@ -109,8 +81,6 @@ export function ResourceSections({
                   item={item}
                   itemBase={itemBase}
                   preview={preview}
-                  discussBase={discussBase}
-                  noteCollection={noteCollection}
                   expanded={item.id === selectedId}
                   onExpandedChange={(open) => select(item.id, open)}
                 />

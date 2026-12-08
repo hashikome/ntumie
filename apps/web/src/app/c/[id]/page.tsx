@@ -4,7 +4,7 @@ import { CollectionFeedback } from "../../../components/collection-feedback";
 import { CollectionReader, startCollectionReads } from "../../../components/collection-reader";
 import { ShareOpen } from "../../../components/share-open";
 import { collectionPath, failure, permalink, queryValue } from "../../../lib/http";
-import { serverRead } from "../../../lib/server-api";
+import { readShared } from "../../../lib/server-api";
 import { sourcePath } from "../../../lib/sharing";
 
 export const metadata: Metadata = { title: "Collection" };
@@ -21,7 +21,7 @@ export default async function Page({
     return <CollectionFeedback error={failure("not_found", 404)} returnTo={permalink(id)} />;
   const query = await searchParams;
   const reads = startCollectionReads(id, query);
-  const result = await serverRead<Collection>(collectionPath(id), queryValue(query.s, 512));
+  const result = await readShared<Collection>(collectionPath(id), queryValue(query.s, 512));
   if (!result.ok)
     return <CollectionFeedback error={result} returnTo={sourcePath(permalink(id), query)} />;
   return (
