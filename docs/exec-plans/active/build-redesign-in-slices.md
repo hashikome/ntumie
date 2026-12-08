@@ -39,11 +39,13 @@ Order is by journey, smallest real one first. Reading needs no model change, so 
 puts the frame under every later slice. Slices 2 and 3 don't wait for identity. Slice 4 waits for an
 answer from hashikome/auth.
 
-**Open (asked 8 December 2026):** the model for Ntumie's sign-in through auth. Ntumie's API needs the
-steps around Zitadel's checks: is the email confirmed, is a second factor required, which step comes
-next. `docs/design-docs/identity-sso.md` recommends a small sign-in service in hashikome/auth, not
-built yet. Paul is settling it with the workspace session, which will reply here. Slice 4 is planned
-in detail once it is settled.
+**Sign-in model** (Paul, 8 December 2026, decided in the workspace session and relayed here): Ntumie
+gets a Zitadel project with its own roles and a Web (OIDC) application whose login address is Ntumie's
+own sign-in page; its API gets a service user with the Login Client role (the login key, kept like the
+other secrets). The steps around Zitadel's checks (email confirmed, second factor required, what comes
+next) live in a small sign-in service in hashikome/auth, which Ntumie's API calls over HTTP on the
+server's private network, never Zitadel's gRPC directly. The auth session builds it next; its endpoint
+contract comes here as a draft for review, and slice 4 is planned in detail against it.
 
 ## Progress
 
@@ -110,8 +112,8 @@ Steps, each ending with `bun run verify` and a commit on `slice-1`:
 
 1. **Tokens and the frame.** Replace `@theme` in `globals.css` with `DESIGN.md`'s canonical block. Add
    frame, sheet, on-danger, band, on-band-muted, the badge size, xs/card/band radii. Remove
-   `--text-row`, `--radius-tag`, danger/success-soft, `--gutter`, `--row-inset` and
-   `on-primary-muted`, and change every use. Build the frame: the tinted page with the white sheet
+   `--text-body`, `--radius-tag`, danger/success-soft and `on-primary-muted` (renamed on-band-muted),
+   and change every use; the layout variables `--gutter` and `--row-inset` go with the old frame. Build the frame: the tinted page with the white sheet
    (reversed in dark), the bar (wordmark, Help beside it on help pages, Save a link, the avatar menu),
    one popup (`<dialog>`, a bottom sheet on phones), one toast, the field look and the focus ring
    (`app-navigation.tsx`, `session-nav.tsx`, `account-menu.tsx`, `primary-links.tsx`,

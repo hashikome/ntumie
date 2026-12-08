@@ -4,6 +4,8 @@
 @theme {
   --color-canvas: light-dark(oklch(1 0 0), oklch(0.173 0.015 267));
   --color-surface: light-dark(oklch(0.971 0.01 273), oklch(0.222 0.019 266));
+  --color-frame: light-dark(oklch(0.971 0.01 273), oklch(0.173 0.015 267));
+  --color-sheet: light-dark(oklch(1 0 0), oklch(0.222 0.019 266));
   --color-ink: light-dark(oklch(0.212 0.058 271), oklch(0.976 0.007 269));
   --color-muted: light-dark(oklch(0.445 0.054 273), oklch(0.839 0.021 267));
   --color-border: light-dark(oklch(0.606 0.037 272), oklch(0.616 0.029 266));
@@ -13,57 +15,61 @@
   --color-primary-pressed: light-dark(oklch(0.367 0.155 266), oklch(0.46 0.198 267));
   --color-primary-soft: light-dark(oklch(0.945 0.023 275), oklch(0.295 0.053 269));
   --color-on-primary: oklch(1 0 0);
-  --color-on-primary-muted: light-dark(oklch(0.874 0.062 275), oklch(0.942 0.028 275));
-  --color-band-overlay: oklch(0.17 0.05 270 / 0.22);
   --color-link: light-dark(oklch(0.438 0.202 266), oklch(0.781 0.111 272));
   --color-focus: light-dark(oklch(0.438 0.202 266), oklch(0.781 0.111 272));
+  --color-band: light-dark(oklch(0.438 0.202 266), oklch(0.33 0.13 266));
+  --color-on-band-muted: light-dark(oklch(0.874 0.062 275), oklch(0.942 0.028 275));
+  --color-band-overlay: oklch(0.17 0.05 270 / 0.22);
   --color-annotation: light-dark(oklch(0.553 0.174 38), oklch(0.758 0.159 56));
   --color-scrim: light-dark(oklch(0.21 0.06 271 / 0.45), oklch(0 0 0 / 0.6));
   --color-notice: light-dark(oklch(0.96 0.045 95), oklch(0.28 0.035 90));
   --color-notice-ink: light-dark(oklch(0.42 0.08 75), oklch(0.88 0.08 85));
   --color-danger: light-dark(oklch(0.48 0.17 25), oklch(0.74 0.13 25));
-  --color-danger-soft: light-dark(oklch(0.955 0.022 25), oklch(0.27 0.04 25));
+  --color-on-danger: light-dark(oklch(1 0 0), oklch(0.212 0.058 271));
   --color-success: light-dark(oklch(0.485 0.102 160), oklch(0.837 0.111 159));
-  --color-success-soft: light-dark(oklch(0.955 0.018 161), oklch(0.28 0.048 156));
+
   --font-sans:
     var(--font-brand), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --text-badge: 0.6875rem;
+  --text-badge--line-height: 1.125rem;
   --text-meta: 0.875rem;
   --text-meta--line-height: 1.25rem;
   --text-ui: 0.9375rem;
   --text-ui--line-height: 1.375rem;
   --text-row: 1.0625rem;
   --text-row--line-height: 1.5rem;
-  --text-body: 1rem;
-  --text-body--line-height: 1.5rem;
   --text-title: 1.125rem;
   --text-title--line-height: 1.5rem;
   --text-section: 1.25rem;
   --text-section--line-height: 1.75rem;
+  --text-lead: 1.3125rem;
+  --text-lead--line-height: 1.55;
   --text-reader-section: 1.5rem;
   --text-reader-section--line-height: 2rem;
   --text-page: 2.25rem;
   --text-page--line-height: 2.5rem;
   --text-page--letter-spacing: -0.03em;
-  --text-collection: 2.75rem;
-  --text-collection--line-height: 3rem;
-  --text-collection--letter-spacing: -0.035em;
   --text-brand-body: 1.0625rem;
   --text-brand-body--line-height: 1.6;
-  --text-lead: 1.3125rem;
-  --text-lead--line-height: 1.55;
   --text-brand-heading: 2.5rem;
   --text-brand-heading--line-height: 1.05;
   --text-brand-heading--letter-spacing: -0.035em;
+  --text-collection: 2.75rem;
+  --text-collection--line-height: 3rem;
+  --text-collection--letter-spacing: -0.04em;
   --text-display: clamp(3rem, 1.5rem + 4.5vw, 5.25rem);
   --text-display--line-height: 0.95;
   --text-display--letter-spacing: -0.04em;
+
   --spacing: 0.25rem;
+  --radius-xs: 0.25rem;
   --radius-control: 0.5rem;
   --radius-field: 0.75rem;
+  --radius-card: 0.875rem;
   --radius-panel: 1rem;
   --radius-dialog: 1.25rem;
+  --radius-band: 1.5rem;
   --radius-pill: 999px;
-  --radius-tag: 999px;
   --shadow-elevation:
     0 1px 2px oklch(0.21 0.06 271 / 0.08), 0 20px 50px oklch(0.21 0.06 271 / 0.14);
   --ease-feedback: cubic-bezier(0.22, 1, 0.36, 1);
@@ -108,7 +114,7 @@ body {
   background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  font-size: var(--text-body);
+  font-size: var(--text-ui);
   line-height: 1.5;
   font-feature-settings: "ss01" off;
   -webkit-font-smoothing: antialiased;
@@ -504,7 +510,7 @@ a.person:hover .person-handle:only-child {
   line-height: 1.375rem;
   color: var(--color-muted);
   border: 1px solid var(--color-divider);
-  border-radius: var(--radius-tag);
+  border-radius: var(--radius-pill);
   padding: 0 0.5rem;
   overflow-wrap: anywhere;
   max-width: 100%;
@@ -663,7 +669,7 @@ a.person:hover .person-handle:only-child {
   border-color: var(--color-danger);
 }
 .button.danger:hover {
-  background: var(--color-danger-soft);
+  background: color-mix(in oklch, var(--color-danger) 12%, transparent);
 }
 .button:disabled,
 .button[aria-disabled="true"],
@@ -795,11 +801,11 @@ main textarea::placeholder {
   color: var(--color-ink);
 }
 .form-notice.success {
-  background: var(--color-success-soft);
+  background: color-mix(in oklch, var(--color-success) 14%, transparent);
   color: var(--color-success);
 }
 .form-notice.error {
-  background: var(--color-danger-soft);
+  background: color-mix(in oklch, var(--color-danger) 12%, transparent);
   color: var(--color-danger);
 }
 .action-form .form-notice {
@@ -1353,7 +1359,7 @@ main:has(> .reader-page) {
   margin: 0 0 0.875rem;
   font-size: 1.1875rem;
   line-height: 1.5;
-  color: var(--color-on-primary-muted);
+  color: var(--color-on-band-muted);
 }
 .reader-band a:not(.button) {
   color: var(--color-on-primary);
@@ -1370,7 +1376,7 @@ main:has(> .reader-page) {
 .reader-band :is(.tag-preview .tag, .tags li) {
   padding: 0.125rem 0.5625rem;
   border: 0;
-  border-radius: var(--radius-tag);
+  border-radius: var(--radius-pill);
   background: var(--color-band-overlay);
   color: var(--color-on-primary);
   font-size: 0.875rem;
@@ -1406,7 +1412,7 @@ main:has(> .reader-page) {
 }
 .reader-stats {
   margin: 0.375rem 0 0;
-  color: var(--color-on-primary-muted);
+  color: var(--color-on-band-muted);
   font-size: 0.875rem;
 }
 .reader-actions {
@@ -1539,7 +1545,7 @@ main:has(> .reader-page) {
   min-height: 2.5rem;
   padding: 0 1rem;
   border: 1.5px solid var(--color-border);
-  border-radius: var(--radius-tag);
+  border-radius: var(--radius-pill);
   background: var(--color-canvas);
   color: var(--color-ink);
   font-weight: 600;
@@ -1625,7 +1631,7 @@ main:has(> .reader-page) {
   display: flex;
   gap: 2px;
   padding: 3px;
-  border-radius: var(--radius-tag);
+  border-radius: var(--radius-pill);
   background: var(--color-canvas);
 }
 .comment-filter a {
@@ -1634,7 +1640,7 @@ main:has(> .reader-page) {
   gap: 0.25rem;
   height: 2rem;
   padding: 0 0.75rem;
-  border-radius: var(--radius-tag);
+  border-radius: var(--radius-pill);
   color: var(--color-muted);
   font-size: 0.875rem;
   font-weight: 600;
@@ -1748,7 +1754,7 @@ main .comment-about select {
   min-height: 0;
   padding: 0 0.5rem;
   border: 1.5px solid var(--color-border);
-  border-radius: var(--radius-tag);
+  border-radius: var(--radius-pill);
   background: var(--color-surface);
   color: var(--color-ink);
   font-size: 0.875rem;
@@ -1853,7 +1859,7 @@ main .comment-about select {
 .comment.accepted {
   padding: 0.75rem 0.875rem;
   border-radius: 12px;
-  background: var(--color-success-soft);
+  background: color-mix(in oklch, var(--color-success) 14%, transparent);
 }
 .comment.accepted .comment-head .avatar {
   width: 1.375rem;
@@ -2026,13 +2032,13 @@ main .comment-about select {
   .reader-crumb {
     display: inline-block;
     margin-bottom: 0.25rem;
-    color: var(--color-on-primary-muted);
+    color: var(--color-on-band-muted);
     font-size: 0.9375rem;
     font-weight: 500;
     text-decoration: none;
   }
   .reader-band .reader-crumb {
-    color: var(--color-on-primary-muted);
+    color: var(--color-on-band-muted);
   }
   .reader-band {
     grid-template-columns: minmax(0, 1fr);
@@ -2074,7 +2080,7 @@ main .comment-about select {
     align-items: center;
     min-height: 2.75rem;
     padding: 0 0.75rem;
-    border-radius: var(--radius-tag);
+    border-radius: var(--radius-pill);
     background: var(--color-canvas);
     color: var(--color-ink);
     font-size: 0.875rem;
@@ -2146,8 +2152,8 @@ body:is(:has(.brand-page), :has(.auth-stage), :has(.topbar.signed-out):has(.band
 body:is(:has(.brand-page), :has(.auth-stage), :has(.topbar.signed-out):has(.band-page))
   .topbar
   .button.primary:hover {
-  background: var(--color-on-primary-muted);
-  border-color: var(--color-on-primary-muted);
+  background: var(--color-on-band-muted);
+  border-color: var(--color-on-band-muted);
   color: var(--color-primary);
 }
 body:is(:has(.brand-page), :has(.auth-stage), :has(.topbar.signed-out):has(.band-page))
@@ -2219,7 +2225,7 @@ body:has(.brand-page) {
   color: var(--color-primary);
 }
 .button.band-solid:hover {
-  background: var(--color-on-primary-muted);
+  background: var(--color-on-band-muted);
 }
 .button.band-ghost {
   background: transparent;
@@ -2240,7 +2246,7 @@ body:has(.brand-page) {
 }
 .route-feed {
   fill: none;
-  stroke: var(--color-on-primary-muted);
+  stroke: var(--color-on-band-muted);
   stroke-width: 1.6;
   opacity: 0.75;
 }
@@ -2252,7 +2258,7 @@ body:has(.brand-page) {
 }
 .route-resource {
   fill: var(--color-primary);
-  stroke: var(--color-on-primary-muted);
+  stroke: var(--color-on-band-muted);
   stroke-width: 1.6;
 }
 .route-stop {
@@ -2592,10 +2598,10 @@ body:has(.brand-page) {
   font-size: 0.8125rem;
 }
 .saved-loose small {
-  color: var(--color-on-primary-muted);
+  color: var(--color-on-band-muted);
 }
 .saved-arrow {
-  color: var(--color-on-primary-muted);
+  color: var(--color-on-band-muted);
 }
 .saved-guide {
   background: var(--color-canvas);
@@ -2870,7 +2876,7 @@ main:has(> .band-page) {
   overflow-wrap: anywhere;
 }
 .band-lead {
-  color: var(--color-on-primary-muted);
+  color: var(--color-on-band-muted);
   font-size: 1.1875rem;
   max-width: 52ch;
   margin: 0;
@@ -2912,7 +2918,7 @@ main:has(> .band-page) {
 }
 .band-handle {
   margin: 0.25rem 0 0;
-  color: var(--color-on-primary-muted);
+  color: var(--color-on-band-muted);
   font-weight: 500;
   overflow-wrap: anywhere;
 }
@@ -3038,7 +3044,7 @@ main:has(> .band-page) {
 }
 .card-tags .tag {
   padding: 0.125rem 0.625rem;
-  border-radius: var(--radius-tag);
+  border-radius: var(--radius-pill);
   background: var(--color-canvas);
   color: var(--color-muted);
   font-size: 0.875rem;
@@ -3113,7 +3119,7 @@ main:has(> .band-page) {
   align-items: center;
   height: 1.5rem;
   padding: 0 0.625rem;
-  border-radius: var(--radius-tag);
+  border-radius: var(--radius-pill);
   background: var(--color-surface);
   color: var(--color-muted);
   font-weight: 600;
@@ -3170,7 +3176,7 @@ main:has(> .band-page) {
   max-width: 45rem;
   margin: 1.5rem 0 0;
   padding: 0 0.5rem 0 1.125rem;
-  border-radius: var(--radius-tag);
+  border-radius: var(--radius-pill);
   background: var(--color-canvas);
   color: var(--color-muted);
 }
@@ -3204,14 +3210,14 @@ main .action-form.search-box input[type="search"]:focus {
   align-items: center;
   gap: 0.5rem;
   margin-top: 1rem;
-  color: var(--color-on-primary-muted);
+  color: var(--color-on-band-muted);
   font-size: 0.9375rem;
 }
 .brand-band .popular-tags a,
 .brand-band .discover-tabs a {
   display: inline-flex;
   align-items: center;
-  border-radius: var(--radius-tag);
+  border-radius: var(--radius-pill);
   color: var(--color-on-primary);
   font-weight: 600;
   text-decoration: none;
@@ -3355,7 +3361,7 @@ main .action-form.search-box input[type="search"]:focus {
   gap: 0.375rem;
   height: 2.25rem;
   padding: 0 0.375rem 0 0.875rem;
-  border-radius: var(--radius-tag);
+  border-radius: var(--radius-pill);
   background: var(--color-primary-soft);
   color: var(--color-link);
   font-weight: 600;
@@ -3372,7 +3378,7 @@ main .action-form.search-box input[type="search"]:focus {
 
 .band-stats {
   margin: 1rem 0 0;
-  color: var(--color-on-primary-muted);
+  color: var(--color-on-band-muted);
 }
 .brand-band .band-stats b {
   color: var(--color-on-primary);
@@ -3971,7 +3977,7 @@ button.switch[aria-checked="true"]::after {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
-  font-size: var(--text-body);
+  font-size: var(--text-ui);
   overflow-wrap: anywhere;
 }
 .account-profile .account-details {
@@ -4637,7 +4643,7 @@ main .ops-filters select {
   border-radius: var(--radius-panel);
   background: var(--color-canvas);
   color: var(--color-ink);
-  font-size: var(--text-body);
+  font-size: var(--text-ui);
   line-height: 1.5;
 }
 .action-dialog::backdrop {
@@ -4749,14 +4755,14 @@ main .ops-filters select {
 .reader-content .section-description {
   max-width: 40em;
   color: var(--color-ink);
-  font-size: var(--text-body);
+  font-size: var(--text-ui);
   line-height: 1.55;
 }
 /* Row tags: soft filled pills (board), plain text on phones. */
 .reader-content .resource-meta .tags li {
   padding: 0.125rem 0.5625rem;
   border: 0;
-  border-radius: var(--radius-tag);
+  border-radius: var(--radius-pill);
   background: var(--color-surface);
   color: var(--color-muted);
   font-size: 0.875rem;
@@ -4796,7 +4802,7 @@ main .ops-filters select {
   max-width: 70ch;
 }
 .item-context .description {
-  font-size: var(--text-body);
+  font-size: var(--text-ui);
   font-weight: 400;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -5892,7 +5898,7 @@ main .import-page .import-start input[type="file"]::file-selector-button:hover {
   margin: 0 0 1.25rem;
   padding: 0 0.875rem;
   font-weight: 600;
-  border: 1.5px dashed var(--color-on-primary-muted);
+  border: 1.5px dashed var(--color-on-band-muted);
   border-radius: 999px;
   color: var(--color-on-primary);
   text-decoration: none;
@@ -6125,7 +6131,7 @@ body:has(.auth-stage):not(:has(.start-collection, .start-steps)) .session-nav .n
 }
 .search-empty-tags a {
   padding: 0.25rem 0.75rem;
-  border-radius: var(--radius-tag);
+  border-radius: var(--radius-pill);
   background: var(--color-primary-soft);
   color: var(--color-link);
   font-weight: 600;
