@@ -1,33 +1,36 @@
-# ADR-0025: One contextual Share page
+# ADR-0025: Contextual sharing through one Share popup
 
-Status: Accepted (2026-10-09).
+Status: Accepted (2026-10-09); the Share page replaced by one popup and person
+profiles dropped as a share kind (2026-12-08).
 
 ## Context
 
-Sharing is useful from profiles, hubs, collections and the site. Duplicated
-screens would diverge in clipboard behavior, return navigation and URL handling.
-Username-based profile URLs cannot provide permanent share addresses.
+Sharing is useful from hubs, collections and the site. Duplicated screens would
+diverge in clipboard behavior and URL handling, and username- or handle-based
+URLs cannot provide permanent share addresses.
 
 ## Decision
 
-Use one typed `/share` page with reusable ShareAction and ShareScreen components.
-Resolve subjects from immutable IDs through existing API access boundaries;
-never take arbitrary share URLs or titles from query parameters. Add public
-profile lookup and viewing by immutable user ID alongside readable username
-routes. Reserve `share` as an application username.
+Share is one reusable popup (`share-popup.tsx`) opened in place: the sharing apps
+(WhatsApp, X, LinkedIn, Email) as plain links, then the address with Copy; on
+phones, the phone's own share sheet. Targets are typed (`site`, `hub`,
+`collection`) and carry immutable IDs; never take arbitrary share URLs or titles
+from query parameters. Copied addresses are `/`, `/h/{hubId}` or
+`/c/{collectionId}`. Public collection URLs omit tokens; explicit private access
+URLs retain their collection token and grant no new permission. A collection
+owner's access controls live on their own page, `/c/<id>/access`.
 
-Use explicit validated local return paths so navigation works without JavaScript
-and preserves source filters. Keep Copy link and the contextual return link;
-social integrations remain deferred. Preserve collection-owner access controls.
-Public collection URLs omit tokens; explicit private access URLs retain their
-collection token and do not grant any new permission.
+Earlier choice: one `/share` page with ShareAction/ShareScreen components and a
+contextual return link, also serving person profiles at `/people/{userId}`. The
+locked redesign prototype replaced the page with the popup, and person profiles
+were removed from the product with the owner's go, so `profile` is not a kind
+(migration `20261208190000_drop_person_profiles` deleted past profile entries).
 
 ## Consequences
 
-A new shareable resource can reuse the layout and entry action with an explicit
-server resolver. Permanent person links now survive renames, like hub and
-collection links. The collection action dispatcher delegates Share to the common
-page rather than rendering a second screen.
+A new shareable resource reuses the popup with an explicit server resolver. Hub
+and collection links survive renames. The API-owned entries, `via` tracking,
+reported opens and analytics below are unchanged by the move to a popup.
 
 ## Amendment: API-owned sharing and scoped analytics (2026-10-09)
 
@@ -54,7 +57,7 @@ Creator deletion cascades these records. Resource references can outlive deletio
 creator history then returns null resource context. Admin history does not expose
 messages or resource descriptors.
 
-The web creates an entry on authenticated Copy link and reports visible,
+The web creates an entry on authenticated Copy and reports visible,
 successfully loaded destinations. Preview GET, server rendering/prefetch and
 no-JavaScript visits do not record opens. Anonymous/manual copying remains
 available. These choices make the API reusable without turning page rendering
@@ -121,9 +124,8 @@ time. Provide a shared event factory and UTM selector; no server round trip to m
 an event ID. The web submits recognized attribution and timezone context only.
 
 Attribution labels are received claims and forwarding can preserve old labels.
-Referral-specific rewards, social buttons and new attribution analytics UI remain
-deferred. This is preproduction: schema changes still receive reviewed migrations
+Referral-specific rewards and new attribution analytics UI remain deferred. This is preproduction: schema changes still receive reviewed migrations
 and parity checks, but no experimental payload/digest compatibility layer is needed.
 
-Share actions link directly to `/share`. Social-message templates return only with
-social actions; Copy uses the API default and puts only the URL on the clipboard.
+Copy uses the API default message and puts only the URL on the clipboard. The
+popup's app links carry the plain address and a short line of text, never `via`.

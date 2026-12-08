@@ -126,10 +126,13 @@ HTTP exposure. Automated tests inject and inspect that sender. For development
 with Resend, set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` (or `_FILE`) and
 `EMAIL_FROM_ADDRESS` in the ignored API `.env`; this sends real mail when the
 worker runs. Tests always override this to capture. Set `EMAIL_SUPPORT_URL` to
-the HTTPS recovery/support route and `QUEUE_NAMESPACE` to an environment-unique
-name; both are required in production. Point `EMAIL_SUPPORT_URL` at the web
-`/support` page; set `SUPPORT_EMAIL` on the web server to the address that page
-shows (without it the page says support isn't set up yet). `RESEND_WEBHOOK_SECRET` (or `_FILE`)
+the HTTPS support route and `QUEUE_NAMESPACE` to an environment-unique
+name; both are required in production. Point `EMAIL_SUPPORT_URL` at the web's
+Contact support page (`/help/contact`), every email footer's support link. Set
+`SUPPORT_EMAIL` on the API to the support inbox: Contact support
+(`POST /api/v1/support`) sends there through the outbox, and without it answers
+`service_unavailable`. The web server reads the same variable for the address
+its legal pages give. `RESEND_WEBHOOK_SECRET` (or `_FILE`)
 enables signed delivery callbacks at `/api/v1/webhooks/resend`; without it the
 endpoint fails closed with 503. Do not enable open/click tracking.
 
@@ -163,9 +166,12 @@ features on the way (fake doors) is in the database:
 ## Web development
 
 Open `http://localhost:3004` after `bun run dev` for the landing page. `/discover`
-and `/c/<id>` are available alongside public hubs, profile/settings,
-notifications, passwordless sign-in, capture, collection editing, sections and
-reordering, contextual sharing, discussion, History and `/manage`. Reviewed
+and `/c/<id>` are available alongside public hubs, About, Help (`/help`),
+Privacy and Terms, settings, notifications, passwordless sign-in, capture,
+collection editing, sections and reordering, the Share popup, Manage access
+(`/c/<id>/access`), discussion, History and `/manage`. On start the API creates
+the ntumie. account, its @ntumie hub and five official guides when they are
+missing. Reviewed
 imports are available at `/manage/import-export`; preview cards and notes remain planned. The
 root orchestrator sets `BETTER_AUTH_URL=http://localhost:4004` (or `PORT`),
 `WEB_ORIGIN=http://localhost:3004` (or `WEB_PORT`)

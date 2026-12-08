@@ -197,12 +197,29 @@ wanted on the device the reader is on, and the invitation's one-time link stays
 behind its button. Only the sign-off writes an address out, the product's site.
 The plain text writes every address after its words. The
 support link uses
-`EMAIL_SUPPORT_URL`, the web `/support` page,
-which shows the support address (`SUPPORT_EMAIL`). Emails never write the address
-out; the sender is a named address (`Ntumie <ntumie@notify.ntumie.link>`, never
-`no-reply`), and every email's Reply-To is `SUPPORT_EMAIL`, so clicking Reply
-reaches support (the worker requires it when sending through Resend). One setting
-serves the web's support page and the worker.
+`EMAIL_SUPPORT_URL`, Help's Contact support page (`/help/contact`). Emails never
+write the address out; the sender is a named address (`Ntumie
+<ntumie@notify.ntumie.link>`, never `no-reply`), and every email's Reply-To is
+`SUPPORT_EMAIL`, so clicking Reply reaches support (the worker requires it when
+sending through Resend). One setting serves the worker, the API's Contact support
+and the address the web's legal pages give.
+
+## Contact support
+
+Help's Contact support form and the public footer's Send feedback popup post
+`POST /api/v1/support` (`apps/api/src/modules/support`), open signed in or out:
+`{ kind?, email?, message }`, `kind` `support` (the default) or `feedback`, the
+message 1–2,000 characters. Signed out, `email` is where the answer goes:
+required for support, optional for feedback (sent without one, the email says
+there is no address to answer); signed in, it is ignored and the account's own
+email is used. The API renders the
+`support-message` template and enqueues it through the email outbox to the
+`SUPPORT_EMAIL` inbox with Reply-To set to the writer, so a reply from the inbox
+answers them; nothing else is kept. Such mail is never suppressed: a bounce or
+complaint recorded against the support inbox never silences Contact support.
+Without `SUPPORT_EMAIL` the request fails with `service_unavailable`; a success
+is `202 Accepted`. The request budget gives it its own `support` scope, 3 per
+minute per visitor.
 The header wordmark is 22 px, weight 700, alone; the footer's wordmark is 15 px
 over the 13 px copyright line. These are inline email styles shared by codes
 and service invitations. Web footers use the separate About/navigation contract in the

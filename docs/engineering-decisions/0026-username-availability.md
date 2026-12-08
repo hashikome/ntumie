@@ -22,8 +22,8 @@ exceptions. `share` remains reserved for the application route.
   `sign-in` also reserves `signin`. Keep reservations in the API and SQL.
 - Use the same backend lookup for onboarding and availability; enforce uniqueness
   with a database expression index so concurrent or direct writes cannot bypass it.
-- Keep the chosen lowercase spelling for display and readable profile URLs. This
-  availability rule creates no route aliases. Immutable user IDs remain the basis
+- Keep the chosen lowercase spelling for display (usernames have no page of their
+  own). This availability rule creates no route aliases. Immutable user IDs remain the basis
   of authorization and durable links. Hub handles remain a separate namespace and
   keep their existing exact-spelling availability rule.
 

@@ -12,6 +12,7 @@ import { type ComposerRef, DiscussionComposer } from "./discussion-composer";
 import { FormNotice } from "./form-notice";
 import { Icon } from "./icon";
 import { ShortTime } from "./local-time";
+import { PopupClose } from "./popup-close";
 
 // The discussion beside a collection (prototype discussion, threadHtml, msgHtml). Every action is a
 // native form posting to /forms/comment-*, so it works without JavaScript; the API decides every
@@ -139,6 +140,7 @@ function CommentMenu({
           role="alertdialog"
           aria-labelledby={`${confirm}-h`}
         >
+          <PopupClose popover={confirm} />
           <h3 id={`${confirm}-h`}>Delete this comment?</h3>
           <p>It's removed for everyone. Replies stay, under “This comment was deleted.”</p>
           <ActionForm action="comment-delete" id={comment.id} returnTo={ctx.returnTo}>
@@ -399,6 +401,7 @@ export function Comments({
   editing,
   replyTo,
   ownerName,
+  draft,
 }: {
   collectionId: string;
   threads: CommentThreads | null;
@@ -418,6 +421,8 @@ export function Comments({
   replyTo?: string;
   /** Who pins: the collection's owner, named on the pinned question. */
   ownerName?: string;
+  /** A comment written signed out, back in the box after signing in. */
+  draft?: { body: string; refs: string[] };
 }) {
   const ctx: Context = {
     collectionId,
@@ -469,19 +474,15 @@ export function Comments({
             collectionId={collectionId}
             returnTo={returnTo}
             refs={refs}
+            draft={draft}
           />
         ) : signedIn ? (
           <p className="disc-note">
             Only people added to this collection can comment, and not while it's under review.
           </p>
         ) : (
-          <p className="disc-note">
-            <a
-              href={`/sign-in?${new URLSearchParams({ returnTo: `${withParams(returnTo, { compose: "comment" })}#comment-composer` })}`}
-            >
-              Sign in to join the discussion
-            </a>
-          </p>
+          // Signed out, anyone may write; Post asks them to sign in, keeping what they wrote.
+          <DiscussionComposer collectionId={collectionId} returnTo={returnTo} refs={refs} visitor />
         )}
       </div>
       {/* The pane around it scrolls on desktop; on phones and tablets the sheet does. */}

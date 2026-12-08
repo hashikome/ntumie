@@ -20,7 +20,7 @@ Each document distinguishes implemented contracts from planned behavior.
   direct share → active link → published), service-operation restrictions,
   ownership transfer, publication and discovery.
 - [passwordless-security.md](passwordless-security.md): passkeys, Google sign-in and confirmed account creation, TOTP, recovery and authentication assurance.
-- [identity-and-handles.md](identity-and-handles.md): person usernames and profiles, hub handles and names, passwordless sign-in, fixed account email and the web
+- [identity-and-handles.md](identity-and-handles.md): person usernames, hub handles and names, passwordless sign-in, fixed account email and the web
   URL scheme.
 - [collections-and-resources.md](collections-and-resources.md): item kinds and
   their API, link titles and public addresses, tags, and the Save a link
@@ -34,7 +34,7 @@ Each document distinguishes implemented contracts from planned behavior.
 - [manage-workspace.md](manage-workspace.md): Manage — shared owner/operator/admin workspace; scoped sections and planned blocking
   and invitation extensions.
 - [people-and-hubs.md](people-and-hubs.md): people (username) and their
-  optional hub (name, @handle) as separate identities; `/username` and `/@handle`,
+  optional hub (name, @handle) as separate identities; only hubs have pages (`/@handle`),
   hub created on first ownership (implemented); subscriptions remain planned.
 - [notifications.md](notifications.md): one inbox for every kind, scoped by
   role, with per-kind and per-hub settings (designed).
@@ -53,7 +53,7 @@ Each document distinguishes implemented contracts from planned behavior.
 
 ## Web
 
-- [sharing.md](sharing.md): one contextual Share page for profiles, hubs, collections and the site.
+- [sharing.md](sharing.md): one Share popup for hubs, collections and the site; share entries, opens and analytics.
 
 - [ui-patterns.md](ui-patterns.md): which screen is the reference for each reusable piece (side lists, person rows, invite, revoke, popups); kept as the owner settles them.
 - [web-product-experience.md](web-product-experience.md): journeys, copy

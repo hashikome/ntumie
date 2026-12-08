@@ -1,44 +1,40 @@
 # Contextual sharing
 
-Status: implemented for profiles, hubs, collections and the site. Social destinations remain deferred.
+Status: implemented for hubs, collections and the site.
 
 The site-wide “Share Ntumie” entry is on `/about`; site URLs point to `/`.
 
-One `/share` page renders the resource name, share heading, labeled URL, Copy link
-and a contextual return link below. Copy link is visible but disabled before
-hydration; without JavaScript, the URL remains selectable for manual copying.
-There is no Cancel control. Collection owners retain their existing access
-controls below the link.
+Share is one popup (`apps/web/src/components/share-popup.tsx`), opened from a
+collection's bar, a hub's page and About. It names what is shared, then offers
+WhatsApp, X, LinkedIn and Email as plain links, then the page's address in a
+read-only field with **Copy**, the main action. A collection only people with
+access can open leaves the apps out. On phones the button opens the phone's own
+share sheet (`navigator.share`); if the browser refuses it, the popup opens
+instead. The popup is a native popover, so it opens and its apps work without
+JavaScript; Copy needs a script, and the field can be selected by hand.
 
-`ShareAction` accepts a typed target (`profile`, `hub`, `collection`, or `site`)
-and the local source path. Resource targets carry immutable IDs, not names or
-handles. The server resolves the public profile/hub or accessible collection
-through the API; query parameters cannot supply arbitrary titles or external
-share URLs. `ShareScreen` provides the common layout. Collection actions link directly to this page.
-
-Copied addresses use the configured public origin and `/people/{userId}`,
-`/h/{hubId}`, `/c/{collectionId}`, or `/`. Username and handle changes do not
-break these addresses. Profiles are publicly resolved through
-`GET /api/v1/people/:id` using the same projection and active-account rules as
-the username lookup. The username `share` is reserved for the application route.
+Targets carry immutable IDs, never names or handles: `{ kind: "hub" | "collection",
+id }` or `{ kind: "site" }`. Tracked addresses from the API use the configured
+public origin and `/h/{hubId}`, `/c/{collectionId}` or `/`, so handle changes never
+break them. A collection's popup shows `/c/{collectionId}` (with its `s` token
+only when it is link-only). A hub's popup (its page and the owner's hub) shows and
+sends `/h/{hubId}`, so a shared hub link survives a handle change.
 
 Copying a link grants no additional access. Public collection addresses omit
 access tokens. An explicitly supplied private collection token is retained only
-for that collection; owner-only controls still require API capabilities.
-
-Entry actions preserve their source path and query in `returnTo`. This is
-validated as a local path; it never permits an external redirect. The return
-label reflects the destination (for example, Back to profile or Back to
-collections). Direct entry falls back to the resource, or home for site sharing.
+for that collection; owner-only controls still require API capabilities. A
+collection owner's access controls (people, the link, publishing) live at
+`/c/<id>/access`, **Manage access** in the reader's toolbar.
 
 ## Sharing an exact item
 
-Expanded collection items offer “Copy link to this item”. The browser copies an
-absolute collection address with `item={resourceId}` and the matching item anchor,
-keeping the supplied collection access context. Following it opens that item and
-its section, including items beyond the first page. Copying stays on the current
-page and confirms “Link copied.”; it grants no access or creates a tracked share
-entry. Resource titles continue to open the resource destination.
+Expanded items in item lists (a collection's edit page) offer “Copy link to this
+item”. The browser copies an absolute collection address with `item={resourceId}`
+and the matching `#item-{resourceId}` anchor, keeping the supplied collection
+access context. The reader marks every item with that anchor and reads the whole
+collection, so the anchor lands on the item; the reader itself does not read
+`item=`. Copying stays on the current page and confirms “Link copied.”; it grants
+no access or creates a tracked share entry. Resource titles continue to open the resource destination.
 
 When clipboard access fails, a labeled read-only URL appears for manual copying.
 Without JavaScript, the existing item permalink remains a native link. The
@@ -71,12 +67,12 @@ analytics share the same evidence store with different projections.
 | `POST /api/v1/share/{shareId}/opens` | Report a successfully loaded matching resource; optional authentication, current resource authorization required. |
 | `GET /api/v1/share/analytics` | Aggregate the caller's created entries. |
 | `GET /api/v1/share/analytics?scope=service` | Operators/admins: aggregate service counts under audited cookie authority. |
-| `GET /api/v1/share/analytics?scope=resource&kind=collection&resourceId={uuid}` | Current resource owner's aggregate counts, including entries created by others. No messages or sharer identities. Also supports owned hub or own profile. |
+| `GET /api/v1/share/analytics?scope=resource&kind=collection&resourceId={uuid}` | Current resource owner's aggregate counts, including entries created by others. No messages or sharer identities. Also supports an owned hub. |
 | `GET /api/v1/share?scope=service` | Admin-only service metadata, without messages or resource content. Same scope supported for detail. |
 
 ### Creation and resolution
 
-Kinds are `profile`, `hub`, `collection`, and `site`. Resource IDs are immutable
+Kinds are `site`, `hub` and `collection`. Resource IDs are immutable
 UUIDs; site has no ID. POST accepts this JSON:
 
 ```json
@@ -90,8 +86,7 @@ UUIDs; site has no ID. POST accepts this JSON:
 ```
 
 `message` is optional trimmed plain text, bounded at 1000 characters. Blank
-message uses the default `Share {kind}`: Share profile, Share hub, Share collection
-or Share site. Optional `context` is a JSON object for sharing intent and client
+message uses the default `Share {kind}`: Share hub, Share collection or Share site. Optional `context` is a JSON object for sharing intent and client
 metadata, including nested objects/arrays. It is limited to 8 KiB, depth 6 and
 256 total JSON values. `context.destination`, when supplied, is a trimmed string
 of at most 100 characters; blank/null is omitted. Unknown destination stays absent.
@@ -257,17 +252,19 @@ Origin. Recording/reading never creates an access grant or rotates a token.
 
 ### Web flow and extension points
 
-The Share screen performs preview only. With JavaScript and a signed-in session,
-Copy link POSTs once with `context.destination: "copy_link"` and an operation UUID, updates
-the field with the tracked URL, and copies it. Repeated copies reuse that entry.
+Opening the popup records nothing. With JavaScript and a signed-in session, Copy
+posts once through the `/forms/share-create` form route (`POST /api/v1/share` with
+`context.destination: "copy_link"` and an operation UUID), updates the field with
+the tracked `via` URL, and copies it. Repeated copies reuse that entry.
 Copying a newly generated or rotated collection link uses this same flow with
 the collection target and issued token. Each new token resets copy state;
 repeated copies of that token reuse its share entry.
-Copy link omits the message, so its entry uses the API fallback `Share {kind}`;
-the clipboard receives only the URL. Client message templates will be introduced with social actions that actually use them.
-A retry after failure reuses the operation UUID. If preparing/copying fails, the
-field remains manually copyable. Anonymous and no-JavaScript visitors retain the
-ordinary canonical link. Social controls and message editing are deferred.
+Copy omits the message, so its entry uses the API fallback `Share {kind}`; the
+clipboard receives only the URL. A retry after failure reuses the operation UUID.
+If preparing or copying fails, the field is selected for copying by hand.
+Anonymous and no-JavaScript visitors get the ordinary canonical link. The app
+links (WhatsApp, X, LinkedIn, Email) carry the plain address and a short line of
+text, never a tracked `via`; message editing is not offered.
 
 Resource pages mount an open reporter only after a successful read. It reports
 when visible, never during metadata generation or server prefetch. A per-mount
@@ -289,11 +286,11 @@ analytics system.
 
 ## Interrupted sharing tasks
 
-Sign-in return validation retains the typed Share target (`kind`, immutable `id`,
-optional collection token `s`) and a bounded local return path. If a collection
+Sign-in return validation keeps `/c/<id>/access` with a valid collection token
+`s`, so a link made after signing in is shown there once. If a collection
 operation returns 401, the web keeps its command and inputs in the existing
 15-minute encrypted, account-bound pending-action cookie. Successful verification
 replays it only for that account through the API, which checks current permissions.
-A resumed link creation or rotation carries its one-time token into the Share
-screen so the user can copy it. PUT writes use the same signed per-visitor request
+A resumed link creation or rotation carries its one-time token to Manage access,
+where the new link and its Share popup are shown once. PUT writes use the same signed per-visitor request
 budget attribution as other form mutations.

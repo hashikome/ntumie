@@ -10,8 +10,9 @@ import {
 } from "react";
 import { browserRead } from "../lib/browser-api";
 import { HubSearchResults } from "./hub-search-results";
+import { isSlash } from "./slash-key";
 
-// "Search this hub" (Ctrl K): a dialog over the reader. Without JavaScript the
+// "Search this hub" (/): a dialog over the reader. Without JavaScript the
 // button is a link to the same search as a page.
 export function HubSearch({ hubId }: { hubId: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -25,7 +26,7 @@ export function HubSearch({ hubId }: { hubId: string }) {
   }, []);
   useEffect(() => {
     const shortcut = (event: globalThis.KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "k" || !(event.ctrlKey || event.metaKey)) return;
+      if (!isSlash(event)) return;
       if (trigger.current?.offsetParent === null) return;
       event.preventDefault();
       open();
@@ -92,7 +93,7 @@ export function HubSearch({ hubId }: { hubId: string }) {
           <path d="m20 20-4-4" />
         </svg>
         Search this hub
-        <kbd>Ctrl K</kbd>
+        <kbd>/</kbd>
       </a>
       <dialog
         ref={dialog}

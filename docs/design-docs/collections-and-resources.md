@@ -86,6 +86,11 @@ the backend rejects creation, removal, movement or reordering that would leave a
 empty section. Deleting a heading retains its items. See
 [ADR-0027](../engineering-decisions/0027-section-context-and-inline-details.md).
 
+The reader (`/c/<id>`) has no disclosures or open items: each link reads straight
+through, and links and sections are anchors (`#item-<id>`, `#section-<id>`); see
+[the reader](web-product-experience.md#the-reader). What follows describes the
+item lists that still use disclosures (a collection's edit page).
+
 Each native disclosure groups the items until the next heading. Section and item
 rows use hover/cursor feedback without plus/minus indicators; native keyboard
 expansion remains available. Descriptions stay
@@ -129,7 +134,7 @@ remove).
 
 Link and collection-reference rows expand metadata and attribution inline using
 native disclosures. Known contributors appear as **Added by [username]** followed
-by the timestamp; the username links to their public profile. The backend records
+by the timestamp; the username is plain text. The backend records
 the actual adding user for new resources. Items predating contributor tracking
 can have no recorded author; those show the timestamp alone rather than guessing
 from current ownership. Historical credit requires evidence of the original

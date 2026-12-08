@@ -1,6 +1,5 @@
 import { webServerConfig } from "@ntumie/config/web-server";
 import type { Metadata } from "next";
-import { PublicFooter } from "../../components/public-footer";
 import { SharePopup } from "../../components/share-popup";
 import { kitchenGarden, kitchenGardenItems } from "../../lib/kitchen-garden";
 import { readSession } from "../../lib/session";
@@ -20,6 +19,13 @@ const guideSections = [
   { heading: kitchenGardenItems[0], links: kitchenGardenItems.slice(1, 3) },
   { heading: kitchenGardenItems[3], links: [kitchenGardenItems[5], kitchenGardenItems[4]] },
 ];
+// The curator's word on Composting, under its link (prototype pub-guide-note).
+const notes = new Map([
+  [
+    kitchenGardenItems[5].id,
+    "Start the compost first; it needs a few months before the beds are ready for it.",
+  ],
+]);
 const loose = [
   kitchenGardenItems[5],
   kitchenGardenItems[1],
@@ -98,14 +104,14 @@ export default async function Page() {
                       <li key={item.id}>
                         {item.title}
                         <small>{host(item.url)}</small>
+                        {notes.has(item.id) && (
+                          <span className="saved-why">{notes.get(item.id)}</span>
+                        )}
                       </li>
                     ))}
                   </ul>
                 </div>
               ))}
-              <p className="saved-why">
-                Start the compost first; it needs a few months before the beds are ready for it.
-              </p>
             </div>
           </figure>
         </div>
@@ -170,7 +176,6 @@ export default async function Page() {
           </a>
         </aside>
       </section>
-      <PublicFooter />
     </div>
   );
 }

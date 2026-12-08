@@ -71,7 +71,7 @@ export async function OwnedHub({
             </a>
             <SharePopup
               title={profile.hubName ?? "Your hub"}
-              url={`${webServerConfig().publicOrigin}/@${profile.handle}`}
+              url={`${webServerConfig().publicOrigin}/h/${hubId}`}
               text={`${profile.hubName ?? "My hub"}, a hub on Ntumie`}
               target={{ kind: "hub", id: hubId }}
               className="button band-ghost"

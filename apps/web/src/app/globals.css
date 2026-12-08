@@ -396,7 +396,6 @@ svg.i {
   }
 }
 @media (max-width: 32.49rem) {
-  .bar-start,
   .bar-end:has(.bar-text) .bar-discover {
     display: none;
   }
@@ -406,7 +405,7 @@ body {
   min-height: 100dvh;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(min-content, 1fr);
+  grid-template-rows: auto minmax(min-content, 1fr) auto;
   background: var(--frame);
   color: var(--color-ink);
   font-family: var(--font-sans);
@@ -1471,9 +1470,6 @@ body:has(.brand-page) {
   margin: 0 0 1.5rem;
   color: var(--color-on-primary);
 }
-.brand-hero-about .brand-intro h1 {
-  font-size: clamp(2.75rem, 1.5rem + 3.6vw, 4.5rem);
-}
 .brand-lead {
   font-size: var(--text-lead);
   line-height: var(--text-lead--line-height);
@@ -1889,9 +1885,9 @@ body:has(.brand-page) {
   width: 1.5rem;
   height: 1.5rem;
   border-radius: 50%;
-  background: var(--color-primary);
-  color: var(--color-on-primary);
-  font-size: var(--text-meta);
+  background: var(--color-primary-soft);
+  color: var(--color-link);
+  font-size: 0.75rem;
 }
 .saved-guide li {
   font-size: var(--text-meta);
@@ -1903,11 +1899,10 @@ body:has(.brand-page) {
   color: var(--color-muted);
 }
 .saved-why {
-  margin: 0.375rem 0 0 2.125rem;
-  padding: 0.5rem 0.625rem;
-  border-radius: var(--radius-control);
-  background: var(--color-primary-soft);
-  font-size: 0.8125rem;
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--color-ink);
+  font-weight: 400;
 }
 @media (max-width: 900px) {
   .brand-hero {
@@ -1977,16 +1972,13 @@ body:has(.brand-page) {
     grid-column: 1;
     margin-top: 1.5rem;
   }
-  .callout-n {
-    display: inline-grid;
-    place-items: center;
-    width: 1.5rem;
-    height: 1.5rem;
-    margin-right: 0.25rem;
-    border-radius: 50%;
-    background: var(--color-annotation);
-    color: var(--color-canvas);
-    font-size: var(--text-meta);
+  /* On a phone the key is a plain numbered list ("1."), its titles in the annotation colour. */
+  .anatomy-callouts .callout b {
+    display: block;
+    color: var(--color-annotation);
+  }
+  .callout-n::after {
+    content: ".";
   }
   .anatomy-callouts .callout {
     grid-column: auto;
@@ -6767,7 +6759,7 @@ a.ref:hover span {
     position: fixed;
     inset: auto 0 0;
     width: 100%;
-    max-width: 48rem;
+    max-width: none;
     height: 88dvh;
     max-height: 88dvh;
     margin: auto auto 0;
@@ -7259,6 +7251,8 @@ main.shell:has(> .brand-page.pub) {
   font-size: var(--text-meta);
 }
 .lg-draft {
+  /* The notice spans the document's column, whatever its smaller text's 70ch would be. */
+  max-width: none;
   padding: 0.75rem 1rem;
   border: 1px solid var(--color-divider);
   border-radius: var(--radius-panel);
@@ -7276,9 +7270,6 @@ main.shell:has(> .brand-page.pub) {
   background: var(--color-notice);
   color: var(--color-notice-ink);
 }
-.lg .pub-foot {
-  margin-top: 4rem;
-}
 
 /* ---------- Help (prototype legal.js help, on Discover's frame) ---------- */
 main.shell:has(> .sp) {
@@ -7293,11 +7284,6 @@ main.shell:has(> .sp) {
   max-width: 72rem;
   margin: 0 auto;
   padding: 1.5rem 1.5rem 4rem;
-}
-.sp + .pub-foot .pub-foot-in {
-  width: min(100%, var(--shell));
-  margin-inline: auto;
-  padding-inline: var(--gutter);
 }
 .d-sec {
   margin-bottom: 2.25rem;
@@ -7728,5 +7714,273 @@ main .sp-form .au-in:focus-visible {
   .bar:has(.bar-help) .bar-start,
   .bar:has(.bar-help) .bar-text[href="/about"] {
     display: none;
+  }
+}
+
+/* ---------- One shape per kind of control, one button size (prototype, locked 8 December 2026) ----------
+   Buttons are rounded rectangles at the controls' radius, 32px with the meta text on desktop and 44px for
+   touch and phones; the radius grows with the control (12px for the hero's large calls to action) and a
+   box that holds a control is that control's radius plus the gap. Pills stay for tags, chips and
+   segmented filters; circles only for avatars. */
+:root {
+  --button-sm: 2rem;
+  --radius-field: var(--radius-control);
+}
+:root .btn {
+  min-height: var(--button-sm);
+  padding: 0 0.75rem;
+  border-radius: var(--radius-control);
+  font-size: var(--text-meta);
+}
+:root .btn.icon {
+  width: var(--button-sm);
+  height: var(--button-sm);
+  min-height: var(--button-sm);
+  padding: 0;
+}
+:root .btn.icon.share-btn {
+  width: auto;
+  padding: 0 0.75rem;
+}
+@media (pointer: coarse), (max-width: 47.99rem) {
+  :root .btn {
+    min-height: 2.75rem;
+  }
+  :root .btn.icon {
+    width: 2.75rem;
+    height: 2.75rem;
+    min-height: 2.75rem;
+  }
+}
+:root .button,
+:root .people,
+:root .sp-nav > a,
+:root .sp-nav summary,
+:root .sp-nav .nav-sub a,
+:root .help-q,
+:root .save-link-close {
+  border-radius: var(--radius-control);
+}
+:root .button.band-solid,
+:root .button.band-ghost {
+  border-radius: 0.75rem;
+}
+:root .link-box {
+  border-radius: calc(var(--radius-control) + 0.375rem);
+}
+:root .link-box .btn {
+  min-height: var(--button-sm);
+}
+:root .share-pop[popover] {
+  width: min(32rem, calc(100vw - 2rem));
+  padding: 1.5rem;
+}
+
+/* Help's rows sit in one card, as every list of rows does. */
+.sp-rows.card {
+  background: var(--sheet);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-panel);
+}
+/* A note under a link reads as the curator's words: plain ink, no stripe. */
+:root .res-note {
+  padding-left: 0;
+  border-left: 0;
+  color: var(--color-ink);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+/* "Help" beside the wordmark is a quiet label, as the account center's "Your account". */
+:root .bar-sect {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--color-muted);
+}
+:root .bar-sect:hover {
+  background: none;
+  color: var(--color-ink);
+}
+/* The public footer follows <main> (the @foot slot): the window's width, its edges the bar's. */
+:root .pub-foot {
+  margin-top: 0;
+}
+:root .pub-foot .pub-foot-in {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+  padding-inline: 2.5rem;
+}
+@media (max-width: 63.99rem) {
+  :root .pub-foot .pub-foot-in {
+    padding-inline: 1.5rem;
+  }
+}
+@media (max-width: 47.99rem) {
+  :root .pub-foot .pub-foot-in {
+    padding-inline: 1rem;
+  }
+}
+.feedback-form {
+  display: grid;
+  gap: 0.375rem;
+  text-align: left;
+}
+.feedback-form label {
+  font-weight: 600;
+  font-size: var(--text-meta);
+}
+.feedback-form label small {
+  color: var(--color-muted);
+  font-weight: 400;
+}
+.feedback-form textarea,
+.feedback-form input {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  color: var(--color-ink);
+  font: inherit;
+}
+.feedback-form .confirm-acts {
+  margin-top: 0.75rem;
+}
+.pub-foot nav .pub-fb {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  line-height: inherit;
+  cursor: pointer;
+}
+.pub-foot nav .pub-fb:hover {
+  color: var(--color-ink);
+}
+/* Prose links in documents are underlined. */
+.lg-doc p a,
+.lg-doc li a {
+  text-decoration: underline;
+}
+
+/* A row of tabs that scrolls sideways on a phone (ScrollRow): fades where there is more, and ‹ ›. */
+.row-wrap {
+  position: relative;
+  align-self: stretch;
+  min-width: 0;
+}
+:root .row-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  translate: 0 -50%;
+  background: var(--frame);
+  box-shadow: 0 0 1rem 1rem var(--frame);
+}
+.row-arrow.prev {
+  left: 0;
+}
+.row-arrow.next {
+  right: 0;
+}
+@media (min-width: 48rem) {
+  :root .row-arrow {
+    display: none;
+  }
+}
+@media (max-width: 47.99rem) {
+  [data-row][data-right="true"] {
+    mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+  }
+  [data-row][data-left="true"] {
+    mask-image: linear-gradient(to right, transparent, #000 2.5rem);
+  }
+  [data-row][data-left="true"][data-right="true"] {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 2.5rem,
+      #000 calc(100% - 2.5rem),
+      transparent
+    );
+  }
+}
+
+/* The reader's page edges are the bar's: 2.5rem on a wide screen. */
+@media (min-width: 75rem) {
+  :root .doc-reader {
+    padding-inline: 2.5rem;
+  }
+}
+
+/* Desktop: the discussion pane can be hidden from the bar; Discussion is pressed while it shows. */
+@media (min-width: 75rem) {
+  .doc-reader.pane-closed .pane {
+    display: none;
+  }
+}
+:root .disc-wide[aria-expanded="true"] {
+  background: color-mix(in oklch, var(--color-primary) 14%, transparent);
+  color: var(--color-link);
+}
+
+.help-q kbd,
+.home-q kbd {
+  flex: none;
+  padding: 0 0.375rem;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-xs);
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 0.75rem;
+}
+@media (max-width: 47.99rem) {
+  .help-q kbd,
+  .home-q kbd {
+    display: none;
+  }
+}
+
+/* A popup has no title band: the question is its heading and a small × sits in the corner. */
+.confirm-pop .pop-x {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+}
+:root .confirm-pop h3 {
+  padding-right: 2.5rem;
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+  font-weight: 650;
+}
+
+/* Help's bar is the prototype's three columns: the logo and "Help", Search Help centred, the account. */
+@media (min-width: 48rem) {
+  .bar:has(.bar-help) {
+    display: grid;
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, 40rem) minmax(max-content, 1fr);
+    column-gap: 1rem;
+  }
+  .bar:has(.bar-help) .bar-end {
+    justify-self: end;
+  }
+  :root .bar-help .bar-search {
+    width: 100%;
+    margin-inline: 0;
+  }
+}
+
+/* The public pages' blue band is the prototype's 80rem column, centred (80px in at 1440). */
+@media (min-width: 64rem) {
+  :root .pub .brand-band {
+    margin-inline: min(-1rem, calc((100% - 80rem) / 2));
   }
 }

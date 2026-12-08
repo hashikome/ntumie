@@ -16,7 +16,7 @@ most one per person, never transferred, with the same handle rules.
   created together or not at all.
 - Account creation (email or Google) no longer offers a hub. The API stops
   accepting a hub name at sign-up.
-- There is no standalone Create hub action on `/hub`, the profile or Settings.
+- There is no standalone Create hub action on `/hub` or Settings; a hubless person's `/hub` goes to Start a collection.
   Places that offered it invite the person to **start a collection** instead and
   say that their hub comes with it.
 - The generated hub name and handle follow the existing rules (initial handle
@@ -29,7 +29,7 @@ most one per person, never transferred, with the same handle rules.
   transaction as the write that empties or refills the hub, so it can never
   disagree with the data.
 - A hidden hub: visitors get the ordinary not-found response at `/@handle` and
-  `/h/<id>`; it is left out of Discover, search, counts and profile bylines; its
+  `/h/<id>`; it is left out of Discover, search, counts and comment-author links; its
   @handle stays reserved; subscribers keep their subscription, shown as
   "Currently unavailable" like a dormant save, and notifications resume with its
   next published collection. The owner sees the same Start a collection prompt,
@@ -51,7 +51,7 @@ the product's real first step.
 - A hub is public only while it has at least one published collection (owner
   decision, 14 October 2026). With collections that are all private or
   link-shared, it behaves as hidden to everyone but its owner: not-found page,
-  absent from Discover, search, counts and profile bylines. Shared collections
+  absent from Discover, search, counts and comment-author links. Shared collections
   stay reachable at their own addresses; only the hub page is withheld. The owner
   always sees their own hub.
 - At most one hub per person; creation stays idempotent under concurrency.

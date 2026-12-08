@@ -5,14 +5,14 @@ the account's name, passwordless sign-in, fixed email and the web URL
 scheme. Settled in [ADR-0002](../engineering-decisions/0002-immutable-identities.md)
 and [ADR-0004](../engineering-decisions/0004-passwordless-email-codes.md).
 
-[People and hubs](people-and-hubs.md) defines implemented separate usernames,
-optional hubs and public person profiles. Signup optionally creates a named hub;
-otherwise first ownership or explicit Create hub does (ADR-0044).
+[People and hubs](people-and-hubs.md) defines implemented separate usernames and
+optional hubs; a person has no public page. Signup optionally creates a named hub;
+otherwise the first collection does (ADR-0044, ADR-0069).
 
 ## Identity
 
 - **Handle** — a hub's public, unique editable address (YouTube-handle style,
-  lowercase `[a-z0-9-]`, 3–60 chars, reserved words blocked). It is a *handy
+  lowercase `[a-z0-9-]`, 3–60 chars, reserved words blocked, `ntumie` among them). It is a *handy
   way to reach a known hub* — `/@handle` resolves to the hub's page — never a
   key. The durable key is `hubId`. Owners may rename once every 30 days.
   Retired spellings cannot be reused even by the original owner and remain
@@ -22,14 +22,13 @@ otherwise first ownership or explicit Create hub does (ADR-0044).
 - **Hub description** — optional `hub.description`, shown on the public hub and
   edited in Settings → Hub. The profile API uses `hubDescription`.
 - **Username** — the person's unique mutable identity (3–20 characters; ADR-0026), independent of the hub
-  handle. `/username` opens a public profile; app routes are reserved. Person
-  references carry immutable `userId` plus the current username.
+  handle. It shows as plain text and opens no page; app routes and `ntumie` are
+  reserved. Person references carry immutable `userId` plus the current username.
 - **Full name** — `user.name`, exposed as `displayName` in the self-service
-  profile. `Hub.showOwner` (default true) controls the public profile/hub relationship
-  in both directions; profile names remain visible. Comments, contributors and History show the username. The owner's
+  profile. `Hub.showOwner` (default true) controls the public person/hub
+  relationship. Comments, contributors and History show the username. The owner's
   direct-share list includes the invitee's name and email for managing access.
-  Opting out hides the public ownership connection in both directions; the
-  person’s name remains visible on their profile.
+  Opting out hides the public ownership connection.
 - **Sign-in: passwordless.** Separate sign-in/signup pages share email and Google
   authentication. Ordinary missing accounts require explicit creation after proof;
   task-specific capture/invitation codes retain their focused onboarding.
@@ -64,7 +63,7 @@ the address. The public URL shapes are:
 | URL | Job |
 | --- | --- |
 | `/c/<collectionId>` | **Permalink** — any collection. Survives title renames and ownership transfers. Backed by `GET /api/v1/collections/:id`. |
-| `/c/<collectionId>?item=<resourceId>` | Item details within its authorized collection. |
+| `/c/<collectionId>#item-<resourceId>` | One link within its authorized collection (an anchor; the reader shows every link, so it lands there). |
 | `/h/<hubId>` | Stable hub page, backed by `GET /api/v1/hubs/:hubId`. Survives handle and name changes; hubs are not transferable. |
 | `/@handle` | Hub page. Backed by `GET /api/v1/hubs/by-handle/:handle`. |
 
@@ -78,14 +77,13 @@ Rules that keep it drift-proof:
 
 - Collection references navigate directly to `/c/<id>` with no parent context.
 - Hub cards, discovery, copied links and references all emit `/c/<id>`.
-- Bare `/name` paths are reserved
-  for people's profiles (`/username`, specified in
-  [people-and-hubs.md](people-and-hubs.md)).
+- A bare top-level path is either the app's own route or a hub's `/@handle`;
+  no bare word is a person ([people-and-hubs.md](people-and-hubs.md)).
 
 ## Account lifecycle
 
 Settings links to separate email-confirmed deactivation and deletion flows.
-Deactivation retains data indefinitely and hides the profile and owned collections,
+Deactivation retains data indefinitely and hides the person and owned collections,
 including from collaborators. Recovery restores availability but requires a new
 sign-in; old sessions and service privileges remain revoked. Operator restrictions
 cannot be lifted through self-service.
@@ -108,9 +106,9 @@ missing, unverified, inactive, suspended and deletion-pending accounts use that
 same fallback without contacting the provider. Stored chosen-image URLs no longer
 participate in selection. Existing vendor image fields are not erased.
 
-Public person profiles, contributor lists and account navigation use the same
-immutable `/api/v1/users/:id/avatar` address. Profile Settings links to
-`/support#profile-picture` below its fields, without an image preview. Support
+Contributor lists, the collection bar's people and account navigation use the
+same immutable `/api/v1/users/:id/avatar` address. Profile Settings links to
+`/help/profile-picture` below its fields, without an image preview. Help
 explains that the picture is public and associated with the account email, and
 offers an optional link to create or update a Gravatar. Registration is never
 required, and missing images are never described as evidence that no Gravatar

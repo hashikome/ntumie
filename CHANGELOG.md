@@ -9,6 +9,31 @@ summary of what changed after completed work has been promoted out of `ref/`.
 
 ## Unreleased
 
+- The redesign's first slice, Reading, from the locked prototype (built on `slice-1`, released with
+  the complete version):
+  - The frame: one bar on every page, the wordmark signed out and the icon signed in, the account
+    menu, the locked tokens from DESIGN.md.
+  - The reader: the side list, the sheet with Detailed, Compact and Focus, tags and Find, all in
+    the address and drawn on the server, so every control works without JavaScript; the whole
+    collection is read, and a very long one says it is cut short. Save shows only on public
+    collections.
+  - The discussion beside the sheet (a sheet of its own below 75rem): `#` points a question at a
+    section or a link, the owner pins one question, the question's author or a moderator marks the
+    answer.
+  - Share is one popup (WhatsApp, X, LinkedIn, Email, the link and Copy; the phone's share sheet);
+    the `/share` page is gone. Owners manage access at `/c/<id>/access`.
+  - A hub's page as visitors see it. Person profiles are removed, with `/people/<id>`, the people
+    API and the profile share kind; a migration deletes profile share entries and the saved
+    collections opt-in.
+  - Landing, About, Privacy and Terms (drafts with "to confirm" marks) and the public footer.
+  - Help at `/help` replaces `/support`: popular questions, topics, a page per question with On this
+    page and "Was this helpful?", search, and Contact support, which mails the support inbox with
+    the writer as Reply-To (`POST /api/v1/support`, three a minute). Production's
+    `EMAIL_SUPPORT_URL` must point at `/help/contact` before the release.
+  - On start, the API creates the ntumie. account, its @ntumie hub and the five official guides
+    when they are missing, never overwriting them; "ntumie" is a reserved handle and username.
+  - The edge cache treats no bare top-level word as a profile; analytics keeps the "Was this
+    helpful?" answer and drops the query of `mailto:` and other non-web addresses.
 - Local development, CI (verify, browser) and the release-image rehearsal run Redis 8.6.3, the
   version production's queue moved to on 6 December 2026, so every environment matches.
 - The onboarding guide no longer pins a commit: `check:guide-pin` is gone from `bun run verify`. It

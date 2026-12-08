@@ -1,9 +1,10 @@
 import { maxSearchLength } from "@ntumie/types";
 import { Icon } from "../../../components/icon";
+import { SlashFocus } from "../../../components/slash-key";
 import { queryValue } from "../../../lib/http";
 
-// Help's part of the bar (prototype renderLegal): "Help" beside the logo opens Help's front page,
-// and Search Help sits in the middle, as Discover's search.
+// Help's part of the bar (prototype renderLegal): Search Help in the middle, as Discover's search
+// ("Help" beside the logo is the bar's own).
 export default async function HelpBar({
   searchParams,
 }: {
@@ -12,9 +13,6 @@ export default async function HelpBar({
   const q = queryValue((await searchParams).q, maxSearchLength) ?? "";
   return (
     <div className="bar-help">
-      <a className="btn quiet bar-sect" href="/help">
-        Help
-      </a>
       <search className="bar-search">
         <form className="field help-q" action="/help/search" method="get">
           <Icon name="search" />
@@ -26,8 +24,10 @@ export default async function HelpBar({
             defaultValue={q}
             maxLength={maxSearchLength}
           />
+          <kbd>/</kbd>
         </form>
       </search>
+      <SlashFocus target=".help-q input" />
     </div>
   );
 }

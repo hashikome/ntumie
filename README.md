@@ -26,8 +26,10 @@ Next.js web app uses its HTTP contracts.
 - Sign in with email codes, configured Google sign-in, or registered passkeys.
   Account creation requires explicit consent. Account settings include optional
   TOTP protection, sessions, profile details, and hub identity.
-- Browse Discover, public hubs and profiles; read and discuss collections;
-  manage sharing, imports, notifications, and collection history.
+- Browse Discover and public hubs; read and discuss collections; share them
+  through one Share popup; manage access, imports, notifications, and
+  collection history.
+- Read Help at `/help` and write to support from `/help/contact`.
 
 The [product definition](PRODUCT.md#5-delivery) distinguishes implemented
 features from planned work. Billing, shared company IAM, and the browser

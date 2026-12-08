@@ -293,7 +293,7 @@ The former `?tab=drafts` address redirects to `?tab=review`.
 The review list owns collection-draft discard; New import links there when all three
 slots are occupied. Upload file opens the file picker and displays the selected
 filename; native file input remains available without JavaScript. File-preparation
-instructions live at `/support/imports`, linked from New import and Support.
+instructions live in Help at `/help/imports`, linked from New import.
 There is no completed-history tab while drafts remain temporary working state.
 
 Collection-job completion finalizes duplicate and already-saved rows only in the

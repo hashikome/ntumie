@@ -1,7 +1,13 @@
-import { IsEmail, IsOptional, IsString, Length, MaxLength } from "class-validator";
+import { IsEmail, IsIn, IsOptional, IsString, Length, MaxLength } from "class-validator";
 
 export class SupportMessageDto {
-  /** Where the answer goes; required signed out, ignored signed in (the account's email is used). */
+  /** Contact support (an answer is expected) or feedback (an idea; a reply only if asked for). */
+  @IsOptional()
+  @IsIn(["support", "feedback"])
+  kind?: "support" | "feedback";
+
+  /** Where an answer goes; signed out, required for support and optional for feedback; signed in,
+   * the account's email is used. */
   @IsOptional()
   @IsEmail()
   @MaxLength(254)

@@ -1,26 +1,48 @@
 # Collection discussion
 
-Status: implemented. Comments, replies, answers and moderation on a
-collection; access is the collection's own policy.
+Status: implemented. Comments, replies, answers, one pinned question and
+moderation on a collection; access is the collection's own policy.
 
 ## Model and access
 
 `collection_comments` hangs off one collection (cascade on delete): `parent_id`
 for one level of replies, `state` visible/hidden/deleted, at most one `accepted`
-reply per question (partial unique index), `author_user_id` set null if the
-account goes. `collections.comments_enabled` (default true) is the owner's
+reply per question (partial unique index), `pinned_at` on at most one question
+per collection (partial unique index `collection_comments_one_pin`, and a CHECK
+that only a visible top-level question is pinned), `author_user_id` set null if
+the account goes. `collections.comments_enabled` (default true) is the owner's
 switch. Access is the collection policy, unchanged: reading the discussion
 requires `canRead`; posting additionally requires a session, comments on and no
-active hold; hiding and marking answers require `canWriteContent` (owner or
-direct contributor); edit/delete require authorship. Replies from the owner or a
+active hold; hiding requires `canWriteContent` (owner or direct contributor);
+marking a reply as the answer is open to the question's author or a moderator
+(`canWriteContent`), and marking another replaces it; pinning requires the
+collection's owner, comments on and no hold, and pinning another question
+replaces the pin (the pin lives on the comment, so it never changes the
+collection's `updated_at`); edit/delete require authorship. Replies from the owner or a
 contributor carry the role in the API (`author.role`: `owner` | `contributor`) and are
 badged **Contributor** in the web — one label for everyone who maintains the
 collection ([roles and labels](tenancy-and-access.md#roles-and-labels)). Hide is moderation of
 others' comments (spam, abuse, off-topic) — contributors can't delete someone
 else's words; on their own comments they see Delete instead. Routes:
 `GET|POST /api/v1/collections/:id/comments` (share token accepted, cursor over
-questions newest first) and `PATCH|DELETE /api/v1/comments/:id`,
-`POST /api/v1/comments/:id/{hide,show,accept,unaccept}`.
+questions newest first, the pinned question first on the first page) and `PATCH|DELETE /api/v1/comments/:id`,
+`POST /api/v1/comments/:id/{hide,show,accept,unaccept,pin,unpin}`.
+
+Authors appear by username. An author's name links to their hub only when that
+hub shows its owner and has published collections, so a comment never reveals who
+runs a hub that keeps that private. The collection's owner carries `author.role:
+owner` only when their hub shows its owner; otherwise `contributor`.
+
+## Writing signed out
+
+Anyone who can read a collection sees its comment box. Signed out, Post opens
+"Sign in to post your comment" (a popover, so it needs no script). Its Sign in
+submits the box to `/forms/comment-draft`, which keeps the comment and the
+section or link it points to on the server for 15 minutes (the action-recovery
+store; the browser holds only an HttpOnly `comment_draft` token,
+`apps/web/src/lib/comment-draft.ts`) and goes to sign-in. Back on the
+collection, the comment is in the box and the person posts it themselves;
+nothing is posted for them. Posting clears the kept draft.
 
 ## Pagination
 

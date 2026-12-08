@@ -3,6 +3,7 @@ import type { CreatedShareEntry, ShareRequest, ShareTarget } from "@ntumie/types
 import { type MouseEvent, useId, useRef, useState } from "react";
 import { submitForm } from "../lib/http";
 import { BrandMark } from "./brand-mark";
+import { FocusOnOpen } from "./focus-on-open";
 import { Icon } from "./icon";
 import { Toast } from "./toast";
 
@@ -164,7 +165,7 @@ export function SharePopup({
             readOnly
             onFocus={(event) => event.target.select()}
           />
-          <button className="btn primary" type="button" onClick={copy} disabled={busy}>
+          <button className="btn primary share-copy" type="button" onClick={copy} disabled={busy}>
             {copied ? "Copied" : "Copy"}
           </button>
         </div>
@@ -173,6 +174,7 @@ export function SharePopup({
           {status}
         </p>
       </div>
+      <FocusOnOpen popover={popover} target=".share-copy" />
       {copies > 0 && <Toast key={copies} message="Link copied" />}
     </>
   );

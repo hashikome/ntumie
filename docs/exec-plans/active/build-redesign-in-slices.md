@@ -116,6 +116,13 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     IDs mark the official rows, for slice 5's "nobody can report it". "ntumie" is a reserved handle
     and username. Links point at the web origin's `/help/<topic>`, their metadata written ready. Test
     databases skip it (`NODE_ENV=test`); its e2e test runs it directly.
+  - [x] (2026-12-08) Step 8: finish-work on slice 1. Code review (three reviewers) and security review
+    fixed; the design audit's findings and Paul's prototype changes of the evening built (one shape per
+    kind of control and one button size, popups without a title band, feedback as a form, About and
+    the + swapping, "/" on each page's main search, visitors writing a comment kept on the server
+    while they sign in); docs, DESIGN.md, CHANGELOG and lessons written. The handbook's Ntumie chapter
+    is updated with the release of the complete version (it describes what's live, linking pushed
+    commits only).
 - [ ] Slice 2 Keeping a collection.
 - [ ] Slice 3 Hubs.
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace
@@ -133,6 +140,17 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   Settings drops Deactivate, Restore and Cancel deletion and their endpoints; leaving first asks to
   transfer or delete owned hubs, then opens Leave Ntumie; the account center links back to
   `/settings/account`.
+  Contract (workspace sign-in-service.md, "The account center", 415d650): Your account and Delete my
+  account call `account/link {sub, section?}` (`section: "leave"`) and redirect to its one-time url
+  (60 s). Leaving is a hook on Ntumie's API: `POST {"sub"}` signed `Signin-Signature: t=<unix>,
+  v1=hex(HMAC-SHA256(t + "." + raw body))` with Ntumie's sign-in key; refuse a `t` more than 5 minutes
+  off; answer 409 `{message, url}` while the person owns hubs (the account center shows it and deletes
+  nothing), else delete in one transaction and answer 200, idempotently (gone already: 200); auth
+  deletes nothing on a timeout (15 s) or any other answer. Names are optional at sign-up and in
+  invitations (both or neither); `person {sub}` gives the email. Passkey set-up passes
+  `setup/passkey/begin`'s publicKey (residentKey required, rp.name "Ntumie") to
+  `navigator.credentials.create` as given, base64url-decoding `challenge`, `user.id` and
+  `excludeCredentials[].id`, and sends the credential back as JSON with base64url fields.
   Auth sends the sign-in emails (confirm, reset, the admin's invitation) in Ntumie's look and words,
   from Ntumie's address; the service answers "sent", never a code (Paul, 8 December 2026). Hub and
   moderator invitations stay Ntumie's.
@@ -149,6 +167,14 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   (below), and the prototype was corrected.
 
 ## Decision Log
+
+- Decision: one shape per kind of control, wherever it sits: every button a rounded rectangle at
+  `radius-control`; pills only for tags, chips and segmented filters; cards, popups and sheets keep
+  their larger radii. The prototype changes first (the hashikome-ef session applies it), then the
+  build follows it, starting in slice 1's finish.
+  Rationale: a button that changes shape from page to page isn't read as the same control; the
+  account center chose rounded rectangles, so Ntumie and its account center read as one product.
+  Date/Author: 2026-12-08 / Paul (prototype note #55)
 
 - Decision: the redesign ships as a complete version, never as a stand-in. Each slice ends with
   finish-work and a local fast-forward of `main`; `main` is pushed (which deploys) only when the

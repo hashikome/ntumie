@@ -1,13 +1,9 @@
 import { webServerConfig } from "@ntumie/config/web-server";
 import { PrivacyBody, privacyTitle, TermsBody, ToConfirm, termsTitle } from "../lib/legal-docs";
-import { readSession } from "../lib/session";
-import { PublicFooter } from "./public-footer";
 
 // The Privacy notice and the Terms of service (prototype legal.js): a draft note, the title, who and
-// when, the link to the other document, then its numbered sections. Signed out, the public footer
-// follows; signed in, the account menu holds its links.
-export async function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
-  const session = await readSession();
+// when, the link to the other document, then its numbered sections.
+export function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
   const email = webServerConfig().supportEmail ?? "support@ntumie.link";
   const privacy = kind === "privacy";
   return (
@@ -26,7 +22,6 @@ export async function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
         </p>
         {privacy ? <PrivacyBody email={email} /> : <TermsBody email={email} />}
       </article>
-      {!session && <PublicFooter />}
     </div>
   );
 }

@@ -19,7 +19,7 @@ store. A retired spelling has no alias or redirect.
 A hub may change its handle once every 30 days (720 elapsed hours). This chooses
 the conservative end of the requested 14–30-day window. Generated initial handles
 can be customized immediately; the first successful rename starts the cooldown.
-Hub names, descriptions and allowed person profile fields stay independently
+Hub names, descriptions and allowed person fields (name, username, bio) stay independently
 editable. Shared links continue to use immutable IDs.
 
 The backend owns the decision. The database trigger rejects any existing target

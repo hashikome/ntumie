@@ -83,6 +83,21 @@ Authored messages, arbitrary creator context and resource content are excluded; 
 creation dates and reported-open counts support operational analysis.
 See [sharing](sharing.md) for creator and resource-owner API scopes.
 
+## Ntumie's own account and official guides
+
+At startup (outside tests) the API ensures Ntumie's own account exists
+(`apps/api/src/operations/official-account.ts`, content in `official-guides.ts`):
+the account `ntumie.` (username `ntumie`), its hub @ntumie and five published
+official guides whose links point at Help topics, all with fixed IDs. When the
+account's ID is missing they are created in one transaction under an advisory
+lock, so one replica creates them; when it is present nothing is touched, so
+edits made live are never overwritten. If the username, the account email or the
+@ntumie handle reservation is held by anyone else, startup reports a `conflict`
+(`official_account.ensured`, warn) and creates nothing; a deleted official hub is
+not brought back. A failure logs `official_account.failed` and never stops the
+API. The account has no way to sign in until an invitation is sent to it.
+`ntumie` is a reserved handle and username.
+
 ## Admin bootstrap and accepted invitations
 
 Grants are keyed by immutable user IDs and are site-wide, separate from the per-collection roles ([roles and labels](tenancy-and-access.md#roles-and-labels)).

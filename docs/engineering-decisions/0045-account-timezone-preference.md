@@ -15,7 +15,7 @@ intermediate time for those readers.
 Store nullable `time_zone` on the database User. Expose it as private `timeZone`
 in authenticated GET/PATCH `/api/v1/profile`. Null means Automatic (the current
 device's timezone); a non-null value is a backend-validated IANA
-name. Public person profiles never expose this preference. It is independent of
+name. No public response exposes this preference. It is independent of
 identity, authorization, hub ownership and sharing.
 
 Settings offers Automatic and named timezones, using the existing autosave/native

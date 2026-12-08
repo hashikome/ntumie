@@ -94,14 +94,14 @@ context, without conflating service grants and collection access.
 
 ## Collection actions
 
-The [shared Share screen](sharing.md) at `/share` serves profiles, hubs, collections and the site. It offers Copy link, visible but disabled until JavaScript
-is ready. Without JavaScript the URL remains selectable for manual copying.
-Social destinations remain deferred. A contextual link below returns to the
-originating page: “Back to collections” for the management list, “Back to
-collection” for the reader, and “Back to hub” for a hub. Entry links carry a
-validated local return path, preserving filters and working without JavaScript;
-collection operations retain it through their redirects. Direct visits fall back
-to the collection. There is no separate Cancel control.
+Share is the collection's own [Share popup](sharing.md), in the reader's bar, so
+the Share action opens the collection. Its owner's access controls (people, the
+link) are at `/c/<id>/access`; link and access operations return there.
+Other confirmable operations open `/c/<id>/actions` with a validated local return
+path, preserving filters and working without JavaScript; its contextual link
+reads “Back to collections” for the management list, “Back to collection” for the
+reader and “Back to hub” for a hub. Direct visits fall back to the collection.
+There is no separate Cancel control.
 
 Collections lists Collection, Hub, Visibility, Status and Updated without
 context tabs or an Action column. Clicking a row opens its action dialog; the
@@ -130,8 +130,9 @@ or Action column is needed. Detail shows the permitted action buttons at the
 bottom, followed by the selected operation's consequence/reason form, without a
 chooser dialog. Member since and Last login use viewer-local timestamps to seconds; Sessions is a count.
 
-Account detail places the username beneath the name as a public-profile link; its
-metadata rows begin User ID, Email, Hub, followed by the existing profile facts.
+Account detail places the username beneath the name as plain text; its
+metadata rows begin User ID, Email, Hub, followed by the existing profile facts
+(including the bio).
 
 Account detail uses compact metadata spacing and links the hub name to `/h/{hubId}` without displaying its handle or ID. Longer profiles and session lists retain normal page scrolling.
 
@@ -152,7 +153,7 @@ The former `?tab=drafts` address redirects to `?tab=review`.
 The draft list owns whole-draft discard; New import links there when all three
 slots are occupied. Upload file opens the file picker and displays the selected
 filename; native file input remains available without JavaScript. File-preparation
-instructions live at `/support/imports`, linked from New import and Support.
+instructions live in Help at `/help/imports`, linked from New import.
 There is no completed-history tab while drafts remain temporary working state.
 
 Navigation sections with children use native expand/collapse controls; expanding

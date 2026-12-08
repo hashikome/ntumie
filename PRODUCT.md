@@ -341,7 +341,7 @@ design: `docs/design-docs/bulk-import.md`, ADR-0012.
 - Each draft collection has its own Published choice, enabled by default. Drafts
   remain private until import. Existing collections retain their publishing state.
 - Limits: 5,000 links and 10 MB per draft, 3 open drafts, 30-day expiry.
-- Lives in Manage › Import (§1.9), with New import for uploads and Review for unfinished imports. File-format guidance lives in Support.
+- Lives in Manage › Import (§1.9), with New import for uploads and Review for unfinished imports. File-format guidance lives in Help (`/help`).
 
 ### 1.3 Collections And Guides
 
@@ -351,13 +351,14 @@ details, attribution, section authoring and reordering Built.
 - A collection page shows its title, description, tags, owner and last update,
   then its items in order. Missing titles are resolved when it is opened.
 - Resource titles turn blue on hover or keyboard focus, without underlines or
-  repeated chevrons. Desktop resource panels load more as the reader scrolls
-  near the end; mobile and short viewports use a centered **More resources**
-  control so discussion remains reachable. Manual and native pagination remain
-  available; loading retains position and focus, and failures require a retry.
-- The header shows **Share**, plus **Edit** for owners and contributors. The
-  viewer’s main actions are Share and Add a comment; items and sections toggle
-  directly, without a global expansion toolbar.
+  repeated chevrons. The reader shows the whole collection (up to 5,000 links,
+  and says so when it is longer). Its view — Detailed or Compact, the tags that
+  narrow it, Find and Focus — lives in the address, so a view can be shared and
+  works without JavaScript.
+- The bar shows the collection's title, Discussion, its contributors and
+  **Share**; the sheet's toolbar holds the mode menu (Detailed, Compact, and
+  Editing for owners and contributors), Save and Focus, plus **Manage access**
+  for the owner. The viewer’s main actions are Share and commenting.
 - **Edit** brings together collection details (owner only), the owner's **Add a
   link** flow, section descriptions and creation, reordering, and a secondary
   **History** link. Content tools follow backend capabilities; contributors
@@ -462,8 +463,8 @@ saves API only; subscriptions and home tabs Planned
 - **Search this hub** (Ctrl K in the reader) finds the collections, sections
   and links the viewer can read in that hub.
 - **Public hub page:** the hub's name, handle, description, the planned **Join community** action, and
-  published collections. The contextual Share page is implemented for hubs,
-  profiles, collections and the site, with site sharing on the About Ntumie page. Planned
+  published collections. One Share popup serves hubs, collections and the site,
+  with site sharing on the About Ntumie page. Planned
   hub counts prioritize subscribers and total collection saves: readers saving
   curated collections to return to. Individual resource copies are a separate
   action and do not contribute to collection-save counts.
@@ -499,9 +500,14 @@ Purpose: questions and answers next to the resources. Status: Built.
   2,000 characters. *(API built in the cobalt redesign M2; web in M4.)*
 - Anyone signed in who can read it can comment and reply, so help never waits
   on the contributors; signed-out readers are invited to sign in.
-- Contributors' replies are badged **Contributor**; they can mark one reply per
-  question as the answer (shown first) and hide comments (still visible to
-  them). Each question shows up to 100 replies, with **More replies**.
+- Contributors' replies are badged **Contributor**. The question's author or a
+  contributor can mark one reply per question as the answer (shown first);
+  contributors hide comments (still visible to them). Each question shows up to
+  100 replies, with **More replies**.
+- The owner can pin one question to the top of the discussion; pinning another
+  replaces it.
+- An author's name links to their hub only when that hub is public and shows its
+  owner; otherwise it is plain text.
 - Authors edit or delete their own comments; a question with replies keeps a
   placeholder.
 - The owner can turn comments off, leaving existing ones readable; a collection
@@ -527,7 +533,7 @@ with sections and actions determined by their capabilities. The shared shell,
 owner Collections/Access/Audit and service controls (§1.12) are built.
 See `docs/design-docs/manage-workspace.md` for implemented and planned sections.
 Accounts is service-wide; Access is the owner's current collection access list.
-Profiles, hubs, collections and the site use one contextual Share page with Copy link and durable ID addresses. A shared API resolves addresses/access and creates entries with default or custom plain-text messages and optional structured creation context. Authenticated Copy link returns a `via`-tagged address; successful client loads report idempotent opens with forgiving optional attribution/context and a client occurrence time. New opens return 201, retries 200; metadata warnings do not prevent recording. Creator activity, resource-owner aggregate analytics and admin service metadata have separate API boundaries. Counts represent share requests and reported opens, not confirmed delivery or unique people. Manage Analytics is available to operators and admins, with all-time service share/open totals, resource/destination breakdowns and manual Refresh. Social destinations, personal analytics dashboards and paid API credentials remain deferred.
+Hubs, collections and the site share through one Share popup (WhatsApp, X, LinkedIn, Email, and the link with Copy; a phone's own share sheet on phones) with durable ID addresses. A collection owner's access controls live at `/c/<id>/access` (Manage access). A shared API resolves addresses/access and creates entries with default or custom plain-text messages and optional structured creation context. Authenticated Copy returns a `via`-tagged address; successful client loads report idempotent opens with forgiving optional attribution/context and a client occurrence time. New opens return 201, retries 200; metadata warnings do not prevent recording. Creator activity, resource-owner aggregate analytics and admin service metadata have separate API boundaries. Counts represent share requests and reported opens, not confirmed delivery or unique people. Manage Analytics is available to operators and admins, with all-time service share/open totals, resource/destination breakdowns and manual Refresh. Personal analytics dashboards and paid API credentials remain deferred.
 
 Collections and Audit Log each use one permission-scoped view without My hub / Service tabs. All audit events share one AuditLog model (ADR-0024).
 
@@ -600,8 +606,8 @@ self-service account lifecycle, public Gravatar avatars and passwordless securit
   spaces or dashes work. An interrupted action continues afterwards, only for
   the person it belongs to.
 - **Settings:** username, full name, email and member-since; optional hub name,
-  handle, description and permanent id; whether to publicly connect the person profile and hub. Profiles show name, username and an optional personal bio (up to 500 characters),
-  independent of the hub description. A missing hub is explained with a first-save action. Profile changes
+  handle, description and permanent id; whether to publicly connect the person and hub, and an optional personal bio (up to 500 characters),
+  independent of the hub description. A person has no public page; names show as plain text. A missing hub is explained with a first-save action. Profile changes
   save as they are made. Timezone defaults to Automatic (the device); an explicit
   choice is stored on the account and follows it across devices, including initial
   server-rendered dates and calendar filters (ADR-0045). Appearance (Light by default, Dark,
@@ -619,7 +625,7 @@ self-service account lifecycle, public Gravatar avatars and passwordless securit
   A separate account gets its own identity and does not inherit access.
 - **Profile avatars** *(Built)*: use Gravatar, falling back to our
   existing generated icons when no image is available or the provider fails.
-  Profile Settings links to picture instructions on Support, without a picture
+  Profile Settings links to picture instructions in Help, without a picture
   preview. Gravatar is optional; no Gravatar account is required to use the product.
 - **Hub handles:** owners can change the handle and name as the hub's purpose
   evolves. Shared links keep using the stable hub ID. Issued spellings remain
@@ -628,7 +634,7 @@ self-service account lifecycle, public Gravatar avatars and passwordless securit
   customized immediately (ADR-0043).
   Usernames and display names remain freely editable within their validation rules.
 - **Account deactivation:** email-confirmed, reversible, no automatic deletion.
-  Hide the profile and owned collections from everyone, revoke sessions/privileges,
+  Hide the person and owned collections from everyone, revoke sessions/privileges,
   retain data. Explicit email-confirmed reactivation restores content; sign in anew.
   Signing in or saving a link with an eligible inactive account leads, after email
   proof, to exactly the applicable reactivation or deletion-cancellation action.
@@ -660,6 +666,23 @@ Built.
   actions ask the operator to confirm it's them with a fresh code. Operators
   never see private content, impersonate anyone, edit credentials or delete
   accounts. Contract: `docs/design-docs/service-operations.md`.
+- Ntumie's own account (`ntumie.`), its hub @ntumie and five official guides are
+  created at startup when missing and never overwritten; `ntumie` is a reserved
+  handle and username.
+
+### Help, Support And Legal Pages
+
+Status: Built (the Privacy notice and Terms are drafts with points marked to confirm).
+
+- **Help** lives at `/help`: a front page of topics, one page per topic
+  (`/help/<topic>`) and per question (`/help/<question>`), search
+  (`/help/search?q=`), and **Was this helpful?** on each answer. It describes the
+  designed product, including parts later slices build.
+- **Contact support** (`/help/contact`) sends a message of up to 2,000 characters
+  to the support inbox; replies go to the writer (signed in, the account's
+  email). Every email's support link points here.
+- **Landing** (`/`) and **About** (`/about`) introduce Ntumie; Privacy
+  (`/privacy`) and Terms (`/terms`) are drafts. Public pages share one footer.
 
 ### 1.13 Curator Accounts
 
@@ -760,11 +783,10 @@ menu always offers Hub, with explicit creation when absent. *(Changing, approved
 [ADR-0069](docs/engineering-decisions/0069-hubs-come-with-the-first-collection.md):
 no empty hubs. A hub is created only with the first collection; sign-up and Create hub
 stop creating one, and those places invite starting a collection instead.)* The hub owns every collection in it and its subscribers, and is the
-face wherever those appear: its page reads "Hub name" over "@handle", or
-"@handle by Owner Name" when the owner shows their name. People act as
-themselves — commenting, contributing, invited by email — and appear by their
-username. Hubs live at `/@handle` and people at `/username` (separate
-namespaces; the app's route words are reserved). Permanent identities are
+face wherever those appear: its page reads "Hub name" over "@handle". People act
+as themselves — commenting, contributing, invited by email — and appear by their
+username as plain text; a person has no page. Hubs live at `/@handle`; usernames
+and handles are separate namespaces, and the app's route words are reserved. Permanent identities are
 immutable ids, so renaming breaks no link. A hub is never transferred (its
 owner's fingerprint); collections are. Others **subscribe** to hubs; people
 aren't followed. No memberships or organizations (ADR-0017, rejected).
@@ -852,7 +874,7 @@ are scoped, revocable and rate-limited per plan.
 ### Privacy
 
 - Email addresses are never public. People appear
-  by username, with names on profiles and an optional public connection to their hub. Invited
+  by username or name as plain text, with an optional public connection to their hub. Invited
   collaborators’ email addresses are visible only in the owner’s access list.
   Person references use immutable user IDs and current usernames (ADR-0018).
   Usernames are stored lowercase (3–20 ASCII letters/digits, single internal
@@ -922,7 +944,8 @@ Nothing is deployed; everything built runs and is verified locally. The API
 | 1.8 Notifications | Invitations only | Invitations only |
 | 1.9 Manage | Core built; extensions planned | Core built; extensions planned |
 | 1.10 Download and export | Not yet | Built |
-| People and hubs: usernames, profiles, optional hub | Built | Built |
+| People and hubs: usernames, optional hub | Built | Built |
+| Help, Contact support, legal drafts, Landing and About | Built | Built |
 | 1.11 Sign-in, verification, settings | Built | Built |
 | 1.11 Controlled email change | Backlog | Backlog (old API retired) |
 | 1.11 Handle changes (30-day cooldown, no retired-handle reuse), account lifecycle | Built | Built |
@@ -947,7 +970,7 @@ Delivery sequence and remaining work (completed foundations are marked):
    once per address. Bulk import and previews build on it.
 2. **Activity and attribution** (§1.3) — done
    ([attribution-and-activity](docs/design-docs/attribution-and-activity.md)).
-3. **People and hubs** — done: separate usernames/person profiles and optional
+3. **People and hubs** — done: separate usernames and optional
    hubs created explicitly or on first ownership, with independent names and @handles
    ([people-and-hubs](docs/design-docs/people-and-hubs.md)). Subscriptions remain
    in the home/subscriptions slice below.
@@ -968,8 +991,8 @@ Delivery sequence and remaining work (completed foundations are marked):
 9. **Link previews and notes** (§1.4), with Add to my collection.
 10. **Remaining web organization and downloads** (§1.3, §1.5, §1.10) —
     item/reference editing and export. Sections, reordering, contextual sharing,
-    publishing and transfer are built. Social destinations remain deferred;
-    site sharing lives on `/about`, alongside Support and the maker’s portfolio.
+    publishing and transfer are built; the Share popup links to WhatsApp, X,
+    LinkedIn and Email, and site sharing lives on `/about`.
 11. **Account** (§1.11) — controlled email change is backlog; standard profile edits exclude email and user UUID. Passkeys, confirmed Google onboarding/sign-in, authenticator-app codes and protected recovery are built.
     Hub-handle changes with a 30-day cooldown and permanent retirement are built
     (ADR-0043). Self-service deactivation/recovery and deletion/cancellation are

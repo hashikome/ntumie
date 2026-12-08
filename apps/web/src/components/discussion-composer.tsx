@@ -4,6 +4,7 @@ import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { AppForm } from "./app-form";
 import { CommentCounter } from "./comment-counter";
 import { Icon } from "./icon";
+import { PopupClose } from "./popup-close";
 
 /** A section or link a question can point to: `section:<id>` or `item:<id>`. */
 export type ComposerRef = { value: string; title: string };
@@ -17,20 +18,35 @@ export function DiscussionComposer({
   collectionId,
   returnTo,
   refs,
+  visitor = false,
+  draft,
 }: {
   collectionId: string;
   returnTo: string;
   refs: ComposerRef[];
+  /** Signed out: Post asks to sign in, and Sign in keeps the comment on the server meanwhile. */
+  visitor?: boolean;
+  /** Back from signing in: the comment written before, to post it themselves. */
+  draft?: { body: string; refs: string[] };
 }) {
   const field = "comment-body-new";
   const listId = useId();
   const area = useRef<HTMLTextAreaElement>(null);
   const [enhanced, setEnhanced] = useState(false);
-  const [chosen, setChosen] = useState<string[]>([]);
+  const [chosen, setChosen] = useState<string[]>(draft?.refs ?? []);
   const [query, setQuery] = useState<string | null>(null);
   const [active, setActive] = useState(0);
-  const [text, setText] = useState("");
-  useEffect(() => setEnhanced(true), []);
+  const [text, setText] = useState(draft?.body ?? "");
+  const askId = `${listId}-ask`.replace(/:/g, "");
+  useEffect(() => {
+    setEnhanced(true);
+    // Back from signing in to post: the comment is in the box again, to post it themselves.
+    if (draft?.body && area.current) {
+      area.current.focus();
+      area.current.setSelectionRange(draft.body.length, draft.body.length);
+    }
+  }, [draft]);
+
   const found =
     query === null
       ? []
@@ -111,6 +127,7 @@ export function DiscussionComposer({
         name="body"
         required
         maxLength={maxCommentLength}
+        defaultValue={draft?.body}
         rows={2}
         placeholder={
           refs.length
@@ -201,10 +218,55 @@ export function DiscussionComposer({
             Cancel
           </button>
         )}
-        <button type="submit" className="btn sm primary">
-          Post
-        </button>
+        {visitor ? (
+          // Signed out, Post asks to sign in first (a popover: no script needed).
+          <button
+            type="button"
+            className="btn sm primary"
+            popoverTarget={askId}
+            onClick={(event) => {
+              if (area.current?.value.trim()) return;
+              event.preventDefault();
+              area.current?.focus();
+            }}
+          >
+            Post
+          </button>
+        ) : (
+          <button type="submit" className="btn sm primary">
+            Post
+          </button>
+        )}
       </div>
+      {visitor && (
+        <div
+          id={askId}
+          className="confirm-pop card"
+          popover="auto"
+          role="dialog"
+          aria-labelledby={`${askId}-h`}
+        >
+          <PopupClose popover={askId} />
+          <h3 id={`${askId}-h`}>Sign in to post your comment</h3>
+          <p>
+            Your comment stays in the box. Sign in, or create an account, and you'll come back here
+            to post it.
+          </p>
+          <div className="confirm-acts">
+            <button
+              className="btn quiet"
+              type="button"
+              popoverTarget={askId}
+              popoverTargetAction="hide"
+            >
+              Cancel
+            </button>
+            <button className="btn primary" type="submit" formAction="/forms/comment-draft">
+              Sign in
+            </button>
+          </div>
+        </div>
+      )}
     </AppForm>
   );
 }

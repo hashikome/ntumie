@@ -16,7 +16,8 @@ procedures in `docs/runbooks/`.
 User (1:0..1) Hub → Collections → Resources (links, references, headings)
 ```
 
-People have usernames and profiles; hubs have independent handles and names.
+People have usernames and names, shown as plain text (a person has no page of their own); hubs
+have independent handles and names and their own pages.
 Signup creates an account and, when explicitly selected, a named hub with a matching
 initial username/handle. Otherwise first link/collection creation or receipt of a
 transferred collection creates its hub in the same transaction. See
@@ -79,8 +80,8 @@ ref/               disposable, git-ignored implementation context
 | `common/guards` | `AuthGuard`/`OptionalAuthGuard` via `resolveSessionUser` |
 | `hubs` | one-hub-per-user ownership + handle management (`HubsService`), collection access policy — owner → direct share → link → published independently for each collection (`CollectionPolicyService`) |
 | `email` (`apps/api/src/email`) | encrypted PostgreSQL outbox, BullMQ relay/worker, capture/Resend providers, signed delivery webhooks and cleanup |
-| `sharing` | canonical previews, share entries and reported opens at `/share`; creator/resource-owner analytics and admin metadata obey existing access boundaries |
-| `users` | self-service profile at `/profile` (username, full name, optional hub identity, name visibility); public person profiles at `/people/:id` and `/people/by-username/:username` |
+| `sharing` | canonical previews (`site`, `hub`, `collection`), share entries and reported opens at `/share`; creator/resource-owner analytics and admin metadata obey existing access boundaries |
+| `users` | self-service profile at `/profile` (username, full name, bio, optional hub identity, name visibility); there is no public person endpoint |
 | `collections` | collection CRUD, Save a link (`/capture`), publish/unpublish, link + direct sharing, ownership transfer, saves, `/discover`, public hub pages + handle resolution (`/hubs/by-handle/:handle`), `/me/{shared,saved,people}`, the immutable ID lookup (`GET /collections/:id`) |
 | `resources` | items (links with server-resolved titles, same-owner collection references, headings), tags, reorder with version checks, public-address rule, link preview |
 | `imports` | private reviewed bookmarks/CSV/TXT drafts, shared metadata lookups and owner-authorized batched commits |
@@ -88,8 +89,10 @@ ref/               disposable, git-ignored implementation context
 | `exports` | synchronous export (`POST /exports`): markdown/PDF/Word, one document per collection, zipped when several — programmatic renderers, no queue |
 | `avatars` | public active-account Gravatar proxy at immutable user-ID URLs; deterministic SVG fallback from safe seeds |
 | `health` | liveness (`/health`) + per-dependency readiness (`/status`: postgres, queue Redis → ready/degraded/unavailable; 503 when postgres is down) |
-| `comments` | collection discussion: questions, replies, accepted answers, hiding |
+| `comments` | collection discussion: questions, replies, accepted answers, one pinned question, hiding |
 | `operations` | service operators and admins: account restrictions, collection holds, invitations, audit, notifications |
+| `support` | Help's Contact support (`POST /api/v1/support`): a message to the `SUPPORT_EMAIL` inbox through the email outbox, Reply-To the writer |
+| `operations/` (`apps/api/src/operations`) | release and account jobs; at startup, creates the ntumie. account, its @ntumie hub and five official guides when missing, never overwriting them |
 
 ## Domain Model
 

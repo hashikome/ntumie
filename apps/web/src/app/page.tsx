@@ -1,7 +1,6 @@
 import type { Collection } from "@ntumie/types";
 import type { Metadata } from "next";
 import { FormNotice } from "../components/form-notice";
-import { PublicFooter } from "../components/public-footer";
 import { RouteArt } from "../components/route-art";
 import { ShareOpen } from "../components/share-open";
 import { queryValue } from "../lib/http";
@@ -18,6 +17,12 @@ export const dynamic = "force-dynamic";
 // The labelled sample shows only enough of the collection to name its parts.
 const host = (url?: string) => (url ? new URL(url).hostname.replace(/^www\./, "") : "");
 const [spot, firstLink, secondLink, beds, , bedsLink] = kitchenGardenItems;
+// What kind of page each sample link is, as the prototype labels it ("rhs.org.uk · guide").
+const sampleKind = new Map([
+  [firstLink.id, "guide"],
+  [secondLink.id, "how-to"],
+  [bedsLink.id, "guide"],
+]);
 const spotLinks = [firstLink, secondLink];
 
 export default async function Page({
@@ -79,7 +84,9 @@ export default async function Page({
               {spotLinks.map((item, index) => (
                 <li key={item.id} data-part={index === 0 ? "3" : undefined}>
                   <b>{item.title}</b>
-                  <span>{host(item.url)}</span>
+                  <span>
+                    {host(item.url)} · {sampleKind.get(item.id)}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -87,7 +94,9 @@ export default async function Page({
             <ul>
               <li>
                 <b>{bedsLink.title}</b>
-                <span>{host(bedsLink.url)}</span>
+                <span>
+                  {host(bedsLink.url)} · {sampleKind.get(bedsLink.id)}
+                </span>
               </li>
             </ul>
           </div>
@@ -148,7 +157,6 @@ export default async function Page({
           </ul>
         </section>
       )}
-      <PublicFooter />
     </div>
   );
 }

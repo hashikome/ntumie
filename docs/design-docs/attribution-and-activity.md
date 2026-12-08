@@ -41,13 +41,10 @@ Notes, blocking and reviewed-import commits add events when those workflows ship
   people, most recent first, plus the total. Attribution grants no access.
 - Resources return `addedBy`; `addedByUserId` is a read-efficient projection
   of the creating action. Unknown authorship stays null rather than fabricated.
-- The collection header keeps owner and relative update time, with creator
-  credit when ownership has changed. The exact timestamp is available on hover.
-  A Contributors section above Discussion shows the authoritative total and up
-  to five people, most recent first, with a remainder count. For up to three
-  contributors, show avatar + username rows; larger groups show avatars with
-  usernames on hover and in accessible link labels. Never show display names.
-  Avatars link to person profiles; attribution never grants History access.
+- The collection's part of the bar shows its contributors: up to three avatars,
+  with every username in the button's label, opening a Contributors list of
+  avatar + username rows. Names are plain text (a person has no page). Never
+  show display names. Attribution never grants History access.
 - `/c/<id>/history` is available to owners and contributors. Its API,
   `GET /api/v1/collections/:id/activity`, is cursor-paginated, returns 404 for
   unreadable collections and 403 for readers. Contributors see content and moderation
@@ -56,8 +53,8 @@ Notes, blocking and reviewed-import commits add events when those workflows ship
   removal; it is not a snapshot of deleted text. Optional `resource_id` has no
   cascading foreign key, so deleting an item cannot erase its history.
 
-`PersonRef` uses `{ userId, username }`; people appear as linked usernames
-pointing to `/username`, without names or email. A person needs no hub to receive
+`PersonRef` uses `{ userId, username }`; people appear as plain-text usernames
+(a person has no page), without names or email. A person needs no hub to receive
 attribution. See [people and hubs](people-and-hubs.md).
 
 ## Unified audit timeline

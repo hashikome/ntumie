@@ -35,10 +35,12 @@ export default async function Layout({
   children,
   modal,
   bar,
+  foot,
 }: {
   children: ReactNode;
   modal: ReactNode;
   bar: ReactNode;
+  foot: ReactNode;
 }) {
   const [session, profile, savedTheme, resourceNewTab] = await Promise.all([
     readSession(),
@@ -76,6 +78,7 @@ export default async function Layout({
                 {children}
                 {modal}
               </main>
+              {foot}
             </TimeZoneProvider>
           </ResourceNavigationProvider>
         </ApiOriginProvider>

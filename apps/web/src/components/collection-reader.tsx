@@ -6,6 +6,7 @@ import type {
   SessionView,
 } from "@ntumie/types";
 import { Suspense } from "react";
+import { readCommentDraft } from "../lib/comment-draft";
 import { type ApiPath, collectionPath, queryValue, withCursor } from "../lib/http";
 import { readerHref, readerView } from "../lib/reader-view";
 import { readShared, serverRead } from "../lib/server-api";
@@ -13,6 +14,7 @@ import { readSession } from "../lib/session";
 import { CollectionFeedback } from "./collection-feedback";
 import { Comments } from "./comments";
 import type { ComposerRef } from "./discussion-composer";
+import { FocusOnOpen } from "./focus-on-open";
 import { FormNotice } from "./form-notice";
 import { Icon } from "./icon";
 import { ReaderDocument } from "./reader-document";
@@ -147,6 +149,8 @@ export async function CollectionReader({
     editing: queryValue(query.edit),
     replyTo,
     ownerName: collection.hub?.owner?.username,
+    // Back from signing in to post: what they wrote, in the box again.
+    draft: signedIn ? ((await readCommentDraft(id)) ?? undefined) : undefined,
   };
   return (
     <div className={`doc-reader${view.focus ? " is-focus" : ""}`} data-reader>
@@ -212,6 +216,7 @@ export async function CollectionReader({
       {!view.focus && (
         // Beside the sheet on desktop; below 75rem a sheet of its own, opened from the bar.
         <aside id="discussion" className="pane card" aria-label="Discussion" popover="auto">
+          <FocusOnOpen popover="discussion" target=".disc-close" />
           {ready ? (
             <DiscussionView comments={ready[0]} signedIn={Boolean(ready[1])} {...discussionProps} />
           ) : (
@@ -257,6 +262,7 @@ type DiscussionProps = {
   editing?: string;
   replyTo?: string;
   ownerName?: string;
+  draft?: { body: string; refs: string[] };
 };
 
 async function CollectionDiscussion({
@@ -284,6 +290,7 @@ function DiscussionView({
   editing,
   replyTo,
   ownerName,
+  draft,
 }: DiscussionProps & {
   comments: Awaited<ReturnType<typeof serverRead<CommentThreads>>>;
   signedIn: boolean;
@@ -310,6 +317,7 @@ function DiscussionView({
       editing={editing}
       replyTo={replyTo}
       ownerName={ownerName}
+      draft={draft}
     />
   );
 }

@@ -6,14 +6,18 @@ import { PrismaService } from "../../database/prisma.service";
 import { emailConfig } from "../../email/config";
 import { enqueueRenderedEmail } from "../../email/outbox";
 
-// Help's Contact support: the message goes to the support inbox through the email outbox, its
-// Reply-To the person who wrote, so a reply from the inbox answers them. Signed in, the account's
-// own address is the one answered. Nothing else is kept.
+// Help's Contact support and the footer's Send feedback: the message goes to the support inbox through
+// the email outbox, its Reply-To the person who wrote (when they gave an address), so a reply from the
+// inbox answers them. Signed in, the account's own address is the one answered. Nothing else is kept.
 @Injectable()
 export class SupportService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async send(viewer: AuthUser | null, input: { email?: string; message: string }) {
+  async send(
+    viewer: AuthUser | null,
+    input: { kind?: "support" | "feedback"; email?: string; message: string },
+  ) {
+    const kind = input.kind ?? "support";
     const config = emailConfig();
     const inbox = config.replyTo;
     if (!inbox) throw appError("service_unavailable");
@@ -23,10 +27,12 @@ export class SupportService {
           select: { email: true, username: true },
         })
       : null;
-    const from = account?.email ?? input.email?.trim().toLowerCase();
+    const from = account?.email ?? (input.email?.trim().toLowerCase() || undefined);
     const message = input.message.trim();
-    if (!from || !message) throw appError("bad_request");
+    // Support needs somewhere to answer; feedback may come with no address at all.
+    if ((kind === "support" && !from) || !message) throw appError("bad_request");
     const rendered = await renderSupportMessage({
+      kind,
       from,
       username: account?.username,
       message,
@@ -38,7 +44,7 @@ export class SupportService {
         secret: config.secret,
         suppressionSecret: config.suppressionSecret,
         to: inbox,
-        replyTo: from,
+        ...(from ? { replyTo: from } : {}),
         unsuppressible: true,
         identifier: `support:${crypto.randomUUID()}`,
         rendered,

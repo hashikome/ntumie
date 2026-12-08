@@ -714,12 +714,15 @@ describe("explore to resource: production browser journey", () => {
               return { width: document.documentElement.scrollWidth, bandTop: band.top };
             });
             expect(bounds.width).toBeLessThanOrEqual(width);
-            // The public footer is one line: the company, then Privacy, Terms and Help.
+            // The public footer is one line: the company, then Privacy, Terms, Help and Send
+            // feedback, which opens a form.
             const footer = page.getByRole("contentinfo");
             await browserExpect(footer).toContainText("Shikome Technology Limited");
+            const legal = footer.getByRole("navigation", { name: "Legal and help" });
+            await browserExpect(legal.getByRole("link")).toHaveText(["Privacy", "Terms", "Help"]);
             await browserExpect(
-              footer.getByRole("navigation", { name: "Legal and help" }).getByRole("link"),
-            ).toHaveText(["Privacy", "Terms", "Help", "Send feedback"]);
+              legal.getByRole("button", { name: "Send feedback", exact: true }),
+            ).toBeVisible();
           }
         }
       } finally {
@@ -865,11 +868,12 @@ describe("explore to resource: production browser journey", () => {
           .getByRole("link", { name: "Discover", exact: true }),
       ).toHaveAttribute("href", "/discover");
       await browserExpect(page.getByRole("contentinfo")).toHaveCount(0);
+      // Away from Landing and About, the + to start a collection takes About's place.
+      const nav = page.getByRole("navigation", { name: "Main navigation" });
+      await browserExpect(nav.getByRole("link", { name: "About", exact: true })).toHaveCount(0);
       await browserExpect(
-        page
-          .getByRole("navigation", { name: "Main navigation" })
-          .getByRole("link", { name: "About", exact: true }),
-      ).toHaveAttribute("href", "/about");
+        nav.getByRole("link", { name: "Start a collection", exact: true }),
+      ).toHaveAttribute("href", "/start");
       await browserExpect(page.locator('a[href="/status"]')).toHaveCount(0);
       const response = await page.goto(`${origin}/status`);
       expect(response?.status()).toBe(404);
@@ -3379,8 +3383,9 @@ describe("account shell and appearance", () => {
         await page.getByRole("link", { name: "On this device", exact: true }).click();
         const appearance = page.getByRole("group", { name: "Appearance", exact: true });
         await browserExpect(appearance).toBeVisible();
+        // Light is the default for someone who hasn't chosen (light-first, ADR-0063).
         await browserExpect(
-          appearance.getByRole("button", { name: "System", exact: true }),
+          appearance.getByRole("button", { name: "Light", exact: true }),
         ).toHaveAttribute("aria-pressed", "true");
         await appearance.getByRole("button", { name: "Dark", exact: true }).click();
         await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -3513,7 +3518,8 @@ describe("account shell and appearance", () => {
             .getByRole("navigation", { name: "Main navigation" })
             .getByRole("link", { name: "Sign in", exact: true }),
         ).toBeVisible();
-        await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "system");
+        // Signed out again, the page is light, whatever was chosen while signed in.
+        await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "light");
         await ready(page, "/settings");
         await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
       } finally {
@@ -3657,7 +3663,7 @@ describe("account shell and appearance", () => {
         .expect(200);
     }
   }, 60000);
-  it("follows the device while signed out and reserves appearance changes for settings", async () => {
+  it("stays light while signed out and reserves appearance changes for settings", async () => {
     for (const js of [true, false]) {
       const { page, close } = await freshPage(js);
       try {
@@ -3665,9 +3671,10 @@ describe("account shell and appearance", () => {
           { name: "appearance", value: "dark", url: origin },
           { name: "reader_appearance", value: "dark", url: origin },
         ]);
+        // Signed out, every page is light whatever the device or an old cookie says (light-first).
         await page.emulateMedia({ colorScheme: "dark" });
         await ready(page, "/");
-        await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "system");
+        await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "light");
         await browserExpect(page.locator(".theme-picker")).toHaveCount(0);
         const dark = await page
           .locator("body")
@@ -3676,9 +3683,9 @@ describe("account shell and appearance", () => {
         const light = await page
           .locator("body")
           .evaluate((el) => getComputedStyle(el).backgroundColor);
-        expect(dark).not.toBe(light);
+        expect(dark).toBe(light);
         await page.reload();
-        await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "system");
+        await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "light");
         await ready(page, "/sign-in");
         await browserExpect(page.locator(".theme-picker")).toHaveCount(0);
         const anonymous = await page.request.post(`${origin}/forms/theme`, {
@@ -4212,16 +4219,16 @@ describe("collection discussion", () => {
       try {
         await ready(page, `/c/${id}`);
         const discussion = page.locator("#comments");
-        await browserExpect(
-          discussion.getByRole("link", { name: "Sign in to join the discussion", exact: true }),
-        ).toBeVisible();
-        const signInHref = await discussion
-          .getByRole("link", { name: "Sign in to join the discussion", exact: true })
-          .getAttribute("href");
-        const destination = new URL(signInHref ?? "", origin).searchParams.get("returnTo");
+        // Signed out, anyone may write; Post asks to sign in first, keeping what they wrote.
+        await page.getByLabel("Add to the discussion").fill(`Where do I start? (${js})`);
+        await page.getByRole("button", { name: "Post", exact: true }).click();
+        const ask = page.getByRole("dialog", { name: "Sign in to post your comment" });
+        await browserExpect(ask).toBeVisible();
+        await ask.getByRole("button", { name: "Sign in", exact: true }).click();
+        await page.waitForURL((url) => url.pathname === "/sign-in");
+        const destination = new URL(page.url()).searchParams.get("returnTo");
         expect(destination).toBe(`/c/${id}?compose=comment#comment-composer`);
         // The sign-in screen says why it's asking.
-        await ready(page, signInHref ?? "/sign-in");
         await browserExpect(page.locator(".auth-lead")).toHaveText(
           "Sign in to join the discussion.",
         );
@@ -4229,14 +4236,11 @@ describe("collection discussion", () => {
         await browserSignIn(page, discussant, destination ?? "");
         await browserExpect(page.locator("h1")).toHaveText("Discussion guide");
 
-        await browserExpect(page.getByLabel("Add to the discussion")).toBeVisible();
-        if (js) await browserExpect(page.getByLabel("Add to the discussion")).toBeFocused();
-        await browserExpect(page.getByLabel("Add to the discussion")).toHaveAttribute(
-          "placeholder",
-          "Ask a question or add what you know.",
+        // Back on the collection, the comment is in the box; they post it themselves.
+        await browserExpect(page.getByLabel("Add to the discussion")).toHaveValue(
+          `Where do I start? (${js})`,
         );
         await browserExpect(discussion.locator(".comment-filter")).toHaveCount(0);
-        await page.getByLabel("Add to the discussion").fill(`Where do I start? (${js})`);
         await page.getByRole("button", { name: "Post", exact: true }).click();
         await browserExpect(page.locator(".toast")).toContainText("Comment posted");
         // Posted, the box starts over: no text and no pointed-at section or link.
@@ -4435,7 +4439,9 @@ describe("help", () => {
         await browserExpect(page).toHaveURL(`${origin}/help/reset`);
         await browserExpect(page.locator("h1")).toHaveText("I forgot my password");
         await browserExpect(
-          page.getByRole("navigation", { name: "Help" }).locator('[aria-current="page"]'),
+          page
+            .getByRole("navigation", { name: "Help", exact: true })
+            .locator('[aria-current="page"]'),
         ).toHaveText("I forgot my password");
         await browserExpect(
           page.getByRole("complementary", { name: "On this page" }).getByRole("link"),
@@ -4476,9 +4482,9 @@ describe("help", () => {
           await browserExpect(page.locator("#sp-email-err")).toHaveText(
             "Enter your email, so we can reply.",
           );
-          await browserExpect(page.getByLabel("Your email")).toBeFocused();
+          await browserExpect(page.getByLabel("Your email", { exact: true })).toBeFocused();
         }
-        await page.getByLabel("Your email").fill("Locked-Out@Example.com");
+        await page.getByLabel("Your email", { exact: true }).fill("Locked-Out@Example.com");
         await page.getByLabel("How can we help?").fill("I lost my phone and my passkey.");
         await page.getByRole("button", { name: "Send", exact: true }).click();
         await browserExpect(page.locator("h1")).toHaveText("Your message is on its way");
@@ -4681,7 +4687,7 @@ it("points a question to a section and a link, filters Answered and searches the
       // Searching the hub: a dialog, or the same results as a page without JavaScript.
       const hubSearch = page.getByRole("link", { name: /Search this hub/ });
       if (js) {
-        await page.keyboard.press("Control+k");
+        await page.keyboard.press("/");
         const dialog = page.getByRole("dialog", { name: "Search this hub" });
         await dialog.getByRole("searchbox").fill("getting");
         const found = dialog.getByRole("link", { name: /Getting started/ });
@@ -6107,7 +6113,8 @@ it("shares hubs, collections and the site through one popup", async () => {
         {
           from: `/@${ownedHub.handle}?view=public`,
           kind: "hub",
-          url: `${origin}/@${ownedHub.handle}`,
+          // The hub's permanent address, so a renamed handle never breaks the link.
+          url: `${origin}/h/${ownedHub.id}`,
           within: page.locator("main"),
           trigger: "Share",
         },

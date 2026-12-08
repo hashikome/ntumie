@@ -1,6 +1,7 @@
 import { webServerConfig } from "@ntumie/config/web-server";
 import type { Collection, CollectionOutline } from "@ntumie/types";
 import { Avatar } from "../../../../components/avatar";
+import { DiscussionToggle } from "../../../../components/discussion-toggle";
 import { Icon } from "../../../../components/icon";
 import { ReaderSideList } from "../../../../components/reader-side-list";
 import { SharePopup } from "../../../../components/share-popup";
@@ -70,14 +71,7 @@ export default async function CollectionBar({
       )}
       <div className="doc-acts">
         {/* Desktop: the discussion is beside the sheet; below 75rem it opens as a sheet. */}
-        <a
-          className="btn quiet icon disc-btn disc-wide"
-          href="#comments"
-          aria-label="Discussion"
-          title="Discussion"
-        >
-          <Icon name="comment" />
-        </a>
+        <DiscussionToggle />
         <button
           className="btn quiet icon disc-btn disc-narrow"
           type="button"

@@ -1,8 +1,17 @@
 # ADR-0030: One selected item in the collection URL
 
-**Status:** accepted  
+**Status:** accepted for item lists outside the reader; replaced in the reader 2026-12-08  
 **Date:** 2026-10-10  
 **Amends:** [ADR-0027](0027-section-context-and-inline-details.md), item expansion only.
+
+## In the reader (2026-12-08)
+
+The reader (`/c/<id>`) has no open state: per the locked prototype's reader
+("plain list, structured"), each link reads straight through (title, site and
+tags, the page's description in Detailed, then the note), and links and sections
+are anchors (`#item-<id>`, `#section-<id>`). The reader does not read `?item=`.
+What follows holds for item lists that still use disclosures (a collection's
+edit page).
 
 ## Context
 

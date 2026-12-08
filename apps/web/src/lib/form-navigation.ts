@@ -7,6 +7,7 @@ const pageOnlyActions = new Set([
   "share-open",
   "capture-save",
   "interest",
+  "feedback",
 ]);
 const layoutCookie = /^(?:__Secure-)?(?:better-auth\.session_token|appearance|resource_same_tab)=/;
 

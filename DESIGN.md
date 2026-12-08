@@ -70,7 +70,8 @@ typography:
 rounded:
   xs: 0.25rem
   control: 0.5rem
-  field: 0.75rem
+  field: 0.5rem
+  cta: 0.75rem
   card: 0.875rem
   panel: 1rem
   dialog: 1.25rem
@@ -85,10 +86,10 @@ spacing:
   sheet: 47.5rem
   pane: "clamp(16rem, 22vw, 28rem)"
 components:
-  button-primary: { backgroundColor: "{colors.primary}", textColor: "{colors.on-primary}", rounded: "{rounded.pill}", height: "{spacing.control}" }
-  button-secondary: { backgroundColor: "{colors.surface-container}", border: "1px solid {colors.outline-variant}", rounded: "{rounded.pill}", height: "{spacing.control}" }
+  button-primary: { backgroundColor: "{colors.primary}", textColor: "{colors.on-primary}", rounded: "{rounded.control}", height: "{spacing.control-sm}" }
+  button-secondary: { backgroundColor: "{colors.surface-container}", border: "1px solid {colors.outline-variant}", rounded: "{rounded.control}", height: "{spacing.control-sm}" }
   button-quiet: { backgroundColor: "transparent", rounded: "{rounded.control}" }
-  button-danger: { backgroundColor: "{colors.error}", textColor: "{colors.on-error}", rounded: "{rounded.pill}" }
+  button-danger: { backgroundColor: "{colors.error}", textColor: "{colors.on-error}", rounded: "{rounded.control}" }
   field: { backgroundColor: "{colors.surface-container}", border: "1px solid {colors.outline}", rounded: "{rounded.control}", height: "{spacing.control}" }
   card: { backgroundColor: "{colors.surface-container}", border: "1px solid {colors.outline-variant}", rounded: "{rounded.panel}" }
   dialog: { backgroundColor: "{colors.surface-container}", rounded: "{rounded.dialog}" }
@@ -125,8 +126,11 @@ the redesign's slices ship, the built app still shows the previous design.
 - Light-first: Light is the default, with Dark and System as options, all from one set of OKLCH tokens.
 - One self-hosted sans, Schibsted Grotesk: fixed rem sizes in the product, a fluid display size on
   brand pages.
-- Pills for buttons, tags and chips; soft corners for fields, cards and dialogs. Grouping comes from the
-  page and sheet tones and from rules, not from shadows.
+- One shape per kind of control, wherever it sits: every button and field a rounded rectangle at the
+  control radius (8px; 12px for the large calls to action), one button size (32px with the meta text;
+  44px for touch and on phones); pills only for tags, chips and segmented filters; larger corners for
+  cards, popups and sheets; circles only for avatars. Grouping comes from the page and sheet tones and
+  from rules, not from shadows.
 - The lowercase wordmark `ntumie.` is the logo; tabs, bookmarks and home screens show its `n.` in white
   on a cobalt square. The service's own account and its hub are named "ntumie." too.
 
@@ -209,7 +213,7 @@ Installed in the global stylesheet as Tailwind's theme (`@theme`); semantic util
   --spacing: 0.25rem;
   --radius-xs: 0.25rem;
   --radius-control: 0.5rem;
-  --radius-field: 0.75rem;
+  --radius-field: 0.5rem;
   --radius-card: 0.875rem;
   --radius-panel: 1rem;
   --radius-dialog: 1.25rem;
@@ -264,9 +268,10 @@ ring and the scroll-row fades are separations, not elevation.
 
 ## Shapes
 
-- Radii: 0.5rem controls, fields and menu rows; 0.75rem larger fields; 0.875rem cards in lists; 1rem
-  panels and side cards; 1.25rem dialogs and sheets; 1.5rem the brand band; pills (999px) for buttons,
-  tags, chips and pills; circles for avatars and icon buttons.
+- Radii: 0.5rem for every button, icon button, field and menu row; 0.75rem the large calls to action
+  (52px tall); a box that holds a control is its radius plus the gap (the share link box, 14px);
+  0.875rem cards in lists; 1rem panels and side cards; 1.25rem dialogs and sheets; 1.5rem the brand
+  band; pills (999px) only for tags, chips and segmented filters; circles only for avatars.
 - Borders: 1px divider for cards and rules; 1px border for every editable field; a 2px blue marker on a
   side list's current item and Help's On this page; tabs underline the current one in blue.
 

@@ -32,8 +32,10 @@ export function SectionSpy() {
       },
       { rootMargin: "-15% 0px -60% 0px" },
     );
-    for (const section of document.querySelectorAll<HTMLElement>("[data-reader-section]"))
-      observer.observe(section);
+    const sections = document.querySelectorAll<HTMLElement>("[data-reader-section]");
+    // On arrival the first section is the one being read, until the reading moves on.
+    mark(sections[0]?.dataset.readerSection ?? null);
+    for (const section of sections) observer.observe(section);
     // A section chosen in the drawer closes it, so the reader lands on the section.
     const chose = (event: MouseEvent) => {
       const link = (event.target as Element | null)?.closest?.("a[data-section-link]");

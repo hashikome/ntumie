@@ -54,7 +54,7 @@ Do not make a row containing secondary controls into one enclosing link.
 | Heading resource | Section heading in resource order, with supporting description and native expand/collapse behavior. The reader uses the 24 px section role above 18 px resource titles. |
 | Expanded resource | Keep a persistent neutral surface and fine inset boundary around the title, destination, details and copy action. A small outer gap separates the open item from its neighbors. The grouping follows native `open` state, including without JavaScript; hover is not required, and keyboard focus remains distinct. |
 | Button | Filled accent for the primary action, bordered neutral with ink text for secondary, accent text for low emphasis. Button and field sizes, shapes and state colors come from `DESIGN.md` (pill buttons; 40 px primary/secondary and fields, 32 px text buttons with fine pointers; at least 44 px on coarse pointers; ADR-0067). These sizes ship from M1 of the cobalt redesign. Default/hover/focus/active/disabled/pending states share geometry. Signed-out navigation renders Sign in as a compact secondary button. |
-| Sharing | Profile, hub and collection sharing use contextual controls; Share Ntumie belongs on About. Contributors occupy the top of the collection sidebar; Discussion sits directly below them and grows with its own content on wide, tall screens, capped by the available page space above the footer before scrolling internally. Empty discussions stay compact. Its position is independent of the collection header. The footer contains a right-aligned About Ntumie link; About uses the variants below. |
+| Sharing | Hub, collection and site sharing use the one [Share popup](sharing.md); Share Ntumie belongs on About. A collection's contributors and Discussion sit in its part of the bar; Discussion is beside the sheet on wide screens and opens as a sheet below 75rem. |
 | Toast | Transient confirmations (saved, resent, signed out, done, copied) appear top-center as a small card in the page's own surface, border and radius, with a tone mark (✓ success, dot info), fitted to the message; they clear after ~5 s and the `?notice=` code is removed afterwards. Errors, warnings and anything needing action stay inline: info (neutral blue), warning (amber), error (red). |
 | Email verification | One flow for every purpose (sign in, first link, continue, resume, confirm, invitation): the start screen (reason line; the known address in bold or an email field; what happens next; Send code, plus Cancel where backing out makes sense) and the code screen (where it went in bold, the code, the purpose's button, "Didn't receive the code? Send a new code"). Short paragraphs with clear space; no extra panels. |
 | Pagination | Visible continuation control with pending state and result-count announcement; prevent duplicate loads; preserve existing results on a retryable page failure. |
@@ -227,34 +227,25 @@ The code flow is held in a short-lived encrypted HttpOnly cookie; email and code
 never appear in navigation URLs. No code is consumed by GET. Form submission
 hides the previous document until fresh server rendering, including cancellation
 recovery. Signed-in navigation shows an avatar-only account menu containing
-Profile, Hub, Notifications, Settings, role-gated Manage, and Sign out.
+Your hub (when there is one), Notifications, Your account, role-gated Manage and
+Sign out, with Privacy, Terms and Help at its foot.
 The notification badge counts items newer than the account's last visit to
 Notifications (`users.notifications_seen_at`); “Clear all” sets
 `notifications_cleared_at`. `GET /api/v1/notifications`, `POST …/seen` and
 `POST …/clear` are account-owned and separate from audited operator APIs.
-Product footers show one right-aligned About Ntumie link at 18 px, without a
-tagline, year or divider. About shows Join Ntumie to `/sign-up` for signed-out
-visitors and no footer link for signed-in visitors. All variants render in initial
-HTML and remain native links. The header wordmark is 24 px on phones and 28 px
-from 640 px, weight 700; it serves as the logo. See
+The public pages share one footer (`public-footer.tsx`): Privacy, Terms, Help and
+Send feedback. Landing and About always end with it; Privacy, Terms and Help only
+signed out, when the account menu holds those links. App pages have no footer. The signed-out bar shows the `ntumie.`
+wordmark as the logo; signed in, the app icon. See
 [ADR-0063](../engineering-decisions/0063-wordmark-and-account-appearance.md).
-About uses “Good links belong together.” as its headline and the shared question animation with the prompts “Found a
-good read?”, “Built a useful collection?” and “Know someone who would enjoy it?”.
-Its paragraph reads “Give someone else a place for their good finds. Get a little
-help, meet the person building it, or share Ntumie.” Its Share
-Ntumie action opens site sharing and returns to About, while shared site URLs
-still point to the homepage. The minimal collection contains Support and Paul
-John's portfolio at `https://namestarlit.com`. Like the homepage's Ada collection,
-About uses a static typed collection/resource fixture, including a simulated hub,
-fixed dates and namestarlit attribution. It never needs an account, real hub or
-API collection. Shared `CollectionMeta` and resource details render its metadata.
-Collection tags aggregate the fixture's help/portfolio resource tags, with a
-Help and the maker section and description. No Example badge is shown on About.
-Copy link to this item generates `/about?item=<id>#item-<id>`; the server selects
-that item on direct entry, with a native item link when JavaScript is disabled.
-Unknown or section identifiers fall back to Support. Internal links stay in this tab, and the portfolio follows the device
-preference. Add Terms/Privacy only once actual pages exist. Embedded collections
-follow reader typography, with heading levels offset beneath the hero h1.
+About (`/about`, from the locked prototype) leads with “A guide is more than a
+pile of links.”, Start a collection and Share Ntumie (site sharing; shared site
+URLs point to the homepage), contrasts links saved and forgotten with the same
+links as a guide (the static kitchen-garden fixture shared with the landing
+page), then a signed note from the maker with links to the longer story. It never
+needs an account, real hub or API collection. Privacy (`/privacy`) and Terms
+(`/terms`) render drafts from `apps/web/src/lib/legal-docs.tsx`, with points still
+to confirm marked as such.
 Service status remains API monitoring without a navigation entry.
 Settings → On this device offers Light, Dark and System buttons with a visible
 selected state and an Appearance saved confirmation. Light is the default.
@@ -371,25 +362,25 @@ Native
 links and explicit Save changes work without JavaScript, retaining the selected
 section after saving. Desktop rows place labels left and controls right; narrow
 screens stack labels and fields. View your public hub links to `/h/:hubId`.
-The public hub also resolves by `/@handle` and shows its name, handle and description.
-The identity line reads “@handle by Owner Name” when the owner shows a nonblank
-name; otherwise only “@handle”, never an email fallback.
-The name, identity line and description form one header group.
+The public hub also resolves by `/@handle`. Its banner card shows the hub's
+picture, name, “@handle” (never the owner, never an email), description,
+collection saves and count, Subscribe (a fake door) and Share; its public
+collections follow as rows (links, saves, updated), with **Find in <hub>**
+opening the hub's search.
 Hub creation and update dates are not displayed. Published collections has its own heading
 and quiet count; empty feedback sits immediately beneath it, never at the foot
 of the page. No row separators or decorative container borders are added.
 The count uses public visibility rules across all pages, excluding private or held content.
 Full-name changes never rename a hub or change its description. Account email
 is fixed (ADR-0041), and hubs are not transferable.
-In Settings, View your public profile appears beneath Username, linking to
-`/username`; View your public hub appears beneath Handle, using
+In Settings, View your public hub appears beneath Handle, using
 `/h/:hubId?view=public`. Ordinary clicks
-wait for pending autosave and use the saved username or immutable hub ID.
+wait for pending autosave and use the immutable hub ID.
 Without JavaScript, links use the last saved values. There is no copy-link action.
 Native POST forwards PATCH with signed form-source attribution; Origin, backend
 validation and ownership remain enforced. Credential changes are excluded. Profile includes an autosaving Timezone selector:
 Automatic (device) or a named IANA timezone, persisted on User through the API.
-Public profiles never expose that preference.
+No public response exposes that preference.
 
 The shared avatar requests `/api/v1/users/:id/avatar`. Under
 [ADR-0034](../engineering-decisions/0034-public-gravatar-avatars.md), all viewers
@@ -400,10 +391,9 @@ participate in picture selection.
 Hashes stay server-side, responses are no-store, and provider fetch/cache limits
 remain bounded. See [identity and handles](identity-and-handles.md#profile-pictures).
 
-Person profiles show a 64px picture above their name. Contributor lists and
-account menus reuse the same component and user-ID URL. Settings has no picture
-preview or provider instructions; a secondary question below the profile fields
-links to `/support#profile-picture`. Support explains creating/updating Gravatar
+Contributor lists and account menus reuse the same avatar component and user-ID
+URL. Settings has no picture preview or provider instructions; a secondary
+question below the profile fields links to `/help/profile-picture`. Help explains creating/updating Gravatar
 with the account email, public visibility, optional use, generated fallback and
 the update delay. Missing images never imply a missing provider account. No photo
 upload UI, embedded editor or automatic name/bio import is introduced.
@@ -421,8 +411,8 @@ Light, Dark and System choices. Light is the default. The choice is saved in
 this browser and applies only with a valid session; signed-out pages are always
 light. The header has no theme control. Existing reader appearance
 cookies are ignored. JavaScript-free behavior is a fallback, not a product gate.
-The account-menu trigger shows only the avatar; the popup begins with Profile
-and Hub, followed by Notifications.
+The account-menu trigger shows only the avatar; the popup begins with Your hub,
+followed by Notifications.
 
 
 Profile and hub fields except Handle autosave after an 800ms typing pause. Show Saving/Saved
@@ -581,8 +571,8 @@ Hide collection pagination entirely when all results fit and no further cursor e
 
 Collection previews and readers show description and tags, hub context and
 updated time. Reader metadata keeps hub context and updated time together, with
-“Created by <username>” when creator and owner differ. Contributor counts live
-in the Contributors section above Discussion.
+“Created by <username>” when creator and owner differ. Contributors live in the
+collection's part of the bar.
 The API supplies immutable creator provenance.
 Hub links use the immutable `/h/:hubId` route. No email fallback is used for
 publication attribution. Collection ownership follows the hub owner, not the
@@ -631,50 +621,23 @@ collection-list rows use whitespace without decorative separators. Exact values 
 
 ## Reader, discussion and verification interactions
 
-- Collection reader: one sheet whose header (hub link, Share and Edit for owners/contributors, title,
-  description, tags, metadata with GitHub-style relative “Updated …” and the
-  exact time in the title) stays fixed on desktop while sections and links
-  scroll inside it. The description eases closed over 220ms before links scroll;
-  title, tags, author/update metadata, access notices and the sheet bar stay
-  visible. Input during the transition carries into the links when it finishes,
-  keeping a continuous scroll gesture. Reduced-motion preferences skip animation.
-  Returning to the top (or scrolling upward there) restores the introduction.
-  Only scrolling in the collection sheet triggers the fold, not the independent
-  discussion column. Small/short viewports
-  retain natural document scrolling; without JavaScript the full heading remains.
-  At desktop panel sizes (at least 1024px wide and 600px tall), scrolling down
-  within 192px of the resource list's end loads the next batch. Opening the page,
-  resizing, or collapsing a section does not start automatic loads. Retain rows,
-  scroll position and focus, announce appended results, and permit only one
-  request at a time and one automatic attempt per cursor. Errors require explicit
-  retry and respect cooldowns; authorization failures still revalidate the page.
-  A centered More resources control remains for mobile/short viewports, native
-  navigation, keyboard use and short/collapsed lists. It retains bottom padding
-  equal to the sheet's horizontal content inset. Mobile does not auto-load, so
-  discussion below the list stays reachable.
+- Collection reader (`collection-reader.tsx`): the side list at the left (the hub's
+  collections the reader can see and the open collection's sections, from the
+  outline API; a drawer opened from the bar's title on tablets and phones), the
+  sheet in the middle and the discussion at the right (a sheet of its own below
+  75rem, opened from the bar). The sheet's toolbar holds Manage access for the
+  owner, the mode menu (Detailed, Compact, and Editing for those who can edit),
+  Save (filled once saved; public collections only) and Focus. The document shows
+  the title, description and byline, Find, the tags that filter it (a tag that
+  would leave nothing is greyed out), then the links straight through. Every view
+  choice is in the address ([the reader](web-product-experience.md#the-reader)),
+  drawn on the server, and discussion actions return to the same view.
   Resource titles stay ink at rest and turn primary blue only on direct hover
-  (fine pointers) or keyboard focus, without underlines or disclosure chevrons.
-  Title focus outlines identify the link itself. Whitespace continues toggling
-  inline details; links, copy actions and text selection remain independent.
-  From 1024 px a Contributors section shows linked avatars and a total at the top
-  of the sidebar. The collection header shows up to three stored item-derived tag names,
-  then +N tags for the remaining names; omit the tag row when empty.
-  Discussion follows Contributors in normal flow, independently of the collection
-  header and its folding description. At viewport heights of at least 600px,
-  the collection and discussion each grow naturally with their own content.
-  Both are capped by the reader layout's available space above the footer;
-  the discussion's limit accounts for Contributors and the gap above it.
-  A short collection never caps a longer discussion, and an empty discussion has
-  no imposed minimum height. CSS provides the same sizing without JavaScript. Discussion keeps its
-  heading visible; comments scroll below. Add a comment at the top opens a
-  native disclosure containing the input (Ask a question or add a note…) and
-  Post button. Closing preserves drafts. Signed-out readers see Sign in to join
-  the discussion and return to the open composer; JavaScript focuses the input.
-  Opening, closing and returning from sign-in also work without JavaScript.
-  Disclosure focus rings follow keyboard use; returning to a pointer-focused
-  disclosure after switching windows does not add a ring. Text inputs retain
-  their normal focus indication.
-  Short viewports use document scrolling.
+  (fine pointers) or keyboard focus.
+  The discussion's comment box (`discussion-composer.tsx`) is always open: “Ask a
+  question or add what you know.”; typing `#` lists the collection's sections and
+  links to point to (one of each kind), and without a script a select offers the
+  same choice. Signed-out readers see Sign in to join the discussion.
 - Sign-in codes: one code per address every 30 s (server-enforced, `429` with
   `Retry-After`; cleared by a successful sign-in) inside the existing 5 per 10
   minutes. The code page disables “Send a new code” with a live countdown from
@@ -682,29 +645,29 @@ collection-list rows use whitespace without decorative separators. Exact values 
   `AUTH_CODE_RESEND_SECONDS` (API and web) shortens it for isolated tests only.
 - Layout reads session, profile and theme in parallel.
 
-- Discussion: on wide screens the side column places Contributors above Discussion,
-  with comments scrolling independently beside the sheet. Below 1024 px both
-  sections follow the collection links in document flow. Native forms post through `/forms/comment-*` and return to
+- Discussion: beside the sheet on wide screens, scrolling independently; below
+  75rem a sheet of its own, opened from the bar. The pinned question comes first. Native forms post through `/forms/comment-*` and return to
   the same collection URL (keeping an explicit share token) at the comment's
   anchor with a toast; errors show inside the discussion. Reply, Edit and Delete
   (with a confirm step) are disclosures; contributor replies carry a Contributor
   label and the accepted answer a green Answer marker. Native anchor jumps may
   scroll the document; the footer follows the content.
-- People appear by username, linking to `/username`. The API carries
+- People appear by username as plain text; a comment author's name links to
+  their hub only when that hub is public and shows its owner. The API carries
   `PersonRef { userId, username }`, including for contributors without a hub.
-  Names appear on person profiles when set; `Hub.showOwner` controls profile/hub links and hub owner credit;
-  access-management lists retain the invited person's name and email.
+  `Hub.showOwner` controls hub owner credit; access-management lists retain the
+  invited person's name and email.
 - Comments read TikTok-style: "username · Contributor" (a Contributor pill), the body, then the age leading the actions — "53m  Reply  Edit" —
   as now, 53m, 23h, 2d, then a date ("Oct 7"); the exact time is on hover.
 - Discovery is `GET /api/v1/discover` (web `/discover`).
 
 Collection names are plain-text buttons that open action dialogs. Permitted
 actions on account details use the secondary button style. Native modal dialogs
-are portaled out of tables, centered, labelled, and retain keyboard Escape/focus behavior. Actions are direct links, with no intermediate selector or Run step. Without JavaScript, an expandable native list provides the same operation continuation. Collection toolbar Share leads to a copyable URL and owner-only access controls.
+are portaled out of tables, centered, labelled, and retain keyboard Escape/focus behavior. Actions are direct links, with no intermediate selector or Run step. Without JavaScript, an expandable native list provides the same operation continuation. Share opens the collection's Share popup; owner-only access controls are at `/c/<id>/access`.
 
 Accounts rows open account detail directly. The account name is a plain-text form button for keyboard and JavaScript-free access, without an anchor; copy-ID controls do not navigate. No Select or Action column is shown. Account detail presents permitted action buttons at the bottom without a chooser dialog.
 
-Account detail groups name/public-profile username in a heading with a 24px gap
+Account detail groups name and plain-text username in a heading with a 24px gap
 before metadata. Desktop metadata uses a 10rem label column, 24px column gap and
 16px row gap; labels stack over values below 640px. Session/action sections use
 32px separation, 24px top padding and 16px between heading and content. The
@@ -719,7 +682,7 @@ limit and that a replaced handle can never be used again, including by its owner
 During cooldown the field is read-only, Save handle is disabled, and the backend's
 next eligible date is displayed. Names and other allowed fields continue to save.
 Explicit save avoids accidental renames during typing. Hub ID remains an immutable fact and shared links survive.
-Opening the public hub or profile saves ordinary edits but excludes a draft handle
+Opening the public hub saves ordinary edits but excludes a draft handle
 change; navigation never counts as Save handle.
 Handle uses a separate native form and submits only the handle. Ordinary autosave
 excludes it, even while its draft is invalid or unavailable. The handle input is
@@ -765,7 +728,7 @@ validates the fresh backend session and sealed destination, clears the flow and
 redirects immediately; it renders no completion screen. Interrupted writes retain
 a POST, submitted automatically with JavaScript; only native browsers without
 JavaScript need a Resume your action button for those writes. Account ownership
-is rechecked before replay. Passkey completion uses the same POST. Support explains each method and recovery.
+is rechecked before replay. Passkey completion uses the same POST. Help explains each method and recovery.
 See [passwordless security](passwordless-security.md).
 
 ### Contextual account recovery

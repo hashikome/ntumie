@@ -1,7 +1,7 @@
 import { isValidElement, type ReactNode } from "react";
 import { type HelpTopic, helpGroups, helpTopics } from "../lib/help-topics";
-import { HelpStrip } from "./help-strip";
 import { Icon, type IconName } from "./icon";
+import { ScrollRow } from "./scroll-row";
 
 // Help (the locked prototype's legal.js help): a front page of questions on Discover's frame, and
 // each question on its own page in three columns: every topic in the side list, the answer, and On
@@ -73,36 +73,41 @@ export function NeedMore() {
 // blue; then Contact support. Quieter than the answer.
 export function HelpSideNav({ current }: { current?: string }) {
   return (
-    <nav className="sp-nav" aria-label="Help">
-      {helpGroups.map((group) => {
-        const here = group.id === current || group.topics.includes(current ?? "");
-        return (
-          <details key={group.id} className="nav-sect" name="sp-nav" open={here}>
-            <summary className={here ? "here" : undefined}>
-              <Icon name={groupIcon[group.id] ?? "list"} />
-              <span>{group.title}</span>
-              <Icon name="next" />
-            </summary>
-            <div className="nav-sub">
-              {group.topics.map((id) => (
-                <a key={id} href={`/help/${id}`} aria-current={id === current ? "page" : undefined}>
-                  <span>{topicById.get(id)?.question}</span>
-                </a>
-              ))}
-            </div>
-          </details>
-        );
-      })}
-      <a
-        className="sp-contact"
-        href="/help/contact"
-        aria-current={current === "contact" ? "page" : undefined}
-      >
-        <Icon name="email" />
-        <span>Contact support</span>
-      </a>
-      <HelpStrip />
-    </nav>
+    <ScrollRow>
+      <nav className="sp-nav" aria-label="Help" data-row>
+        {helpGroups.map((group) => {
+          const here = group.id === current || group.topics.includes(current ?? "");
+          return (
+            <details key={group.id} className="nav-sect" name="sp-nav" open={here}>
+              <summary className={here ? "here" : undefined}>
+                <Icon name={groupIcon[group.id] ?? "list"} />
+                <span>{group.title}</span>
+                <Icon name="next" />
+              </summary>
+              <div className="nav-sub">
+                {group.topics.map((id) => (
+                  <a
+                    key={id}
+                    href={`/help/${id}`}
+                    aria-current={id === current ? "page" : undefined}
+                  >
+                    <span>{topicById.get(id)?.question}</span>
+                  </a>
+                ))}
+              </div>
+            </details>
+          );
+        })}
+        <a
+          className="sp-contact"
+          href="/help/contact"
+          aria-current={current === "contact" ? "page" : undefined}
+        >
+          <Icon name="email" />
+          <span>Contact support</span>
+        </a>
+      </nav>
+    </ScrollRow>
   );
 }
 

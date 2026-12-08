@@ -1,6 +1,6 @@
 # ADR-0027: Section context and inline item details
 
-**Status:** accepted  
+**Status:** accepted; inline item details replaced in the reader 2026-12-08 (see [ADR-0030](0030-one-selected-item-in-the-url.md#in-the-reader-2026-12-08))  
 **Date:** 2026-10-09
 
 ## Context

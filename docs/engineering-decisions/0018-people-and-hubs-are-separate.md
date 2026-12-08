@@ -1,13 +1,12 @@
 # ADR-0018: People and hubs are separate identities
 
 **Status:** accepted  
-**Date:** 2026-10-08  
+**Date:** 2026-10-08; person pages dropped 2026-12-08  
 **Amends:** ADR-0001 (a hub is optional; still one per person, owned by them, never transferred).
 
 A hub comes only with the person's first collection ([ADR-0069](0069-hubs-come-with-the-first-collection.md));
 the sign-in and sign-up entries are [ADR-0044](0044-separate-sign-in-and-sign-up.md)'s. This record first let a
-person create a hub explicitly, from their profile or before an import; ADR-0069 replaced that so no hub
-exists empty.
+person create a hub explicitly, before an import; ADR-0069 replaced that so no hub exists empty.
 
 ## Context
 
@@ -32,10 +31,17 @@ at most one hub, created only together with their first collection, owned by the
 never transferred; the hub owns their collections and its subscribers.
 People act as themselves: they comment, contribute and are invited by email to
 view or contribute, with or without a hub. Others **subscribe to hubs**; people
-aren't followed. Hubs live at `/@handle` and people at `/username` — two
-namespaces, so a person may give their hub their username or another handle;
-top-level usernames never take the app's own route names. Display, routes and
-data: [people-and-hubs.md](../design-docs/people-and-hubs.md).
+aren't followed. Hubs live at `/@handle` (and `/h/<hubId>`); a person has no
+page of their own, and their name or username shows as plain text. Usernames and
+handles are two namespaces, so a person may give their hub their username or
+another handle; neither takes the app's own route names.
+
+Earlier choice: people also had a public profile at `/username` (and
+`/people/<userId>`). The locked redesign prototype has no person page, so
+profiles, their saved-collections setting and profile shares were removed, with
+the owner's go for the data (migration `20261208190000_drop_person_profiles`).
+
+Display, routes and data: [people-and-hubs.md](../design-docs/people-and-hubs.md).
 
 ## Rationale
 
@@ -49,8 +55,8 @@ data: [people-and-hubs.md](../design-docs/people-and-hubs.md).
 
 - At most one hub per person; hubs and collections are owned, people are never
   owned. Hubs aren't transferred; collections are.
-- Usernames and handles are separate namespaces with their own addresses
-  (`/username`, `/@handle`); reserved words protect app routes; durable
+- Usernames and handles are separate namespaces; only hubs have addresses
+  (`/@handle`, `/h/<hubId>`); reserved words protect app routes; durable
   references use ids (ADR-0002).
 - Contributors and viewers are people, never hubs; access never comes from a
   username or handle.
@@ -66,10 +72,10 @@ data: [people-and-hubs.md](../design-docs/people-and-hubs.md).
 The visibility preference controls the public relationship, not profile-name
 visibility: `Hub.showOwner` defaults true. The hub owns this setting; no
 visibility preference is stored on User, because disclosure describes the hub’s
-public relationship (a user-level name preference came first). Opt-out suppresses the profile's
-hub and the hub's owner reference/name in public responses. Self-service access
-and authorization remain unchanged. Profiles always show the person's name
-when set and username. Contributors remain ordinary contributors; deciding
+public relationship (a user-level name preference came first). Opt-out suppresses
+the hub's owner reference/name in public responses, and a comment author's name
+links to their hub only when that hub is public and shows its owner. Self-service
+access and authorization remain unchanged. Contributors remain ordinary contributors; deciding
 whether to expose a collection's contributor list is deferred.
 
 
@@ -77,8 +83,8 @@ whether to expose a collection's contributor list is deferred.
 
 People may describe themselves with an optional public 500-character plain-text
 bio stored on User. It is edited in Profile settings, available without a hub,
-and independent of hub description and ownership visibility. This gives people
-their own introduction while preserving the separate identities above.
+and independent of hub description and ownership visibility. With no person page,
+no public surface shows it; operators see it in Manage's account detail.
 
 
 ## Import and bookmark boundary amendment — 2026-10-09

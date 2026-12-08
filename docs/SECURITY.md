@@ -225,7 +225,8 @@ must also bypass its cache on session, appearance and device-preference cookies
 ## Abuse protection
 
 Every non-probe request admitted by the browser-origin boundary consumes an atomic PostgreSQL-backed source budget,
-shared by replicas: auth 30/minute, import creation/exports 10/minute, other writes
+shared by replicas: auth 30/minute, import creation/exports 10/minute, link
+lookups 30/minute, Contact support (`POST /api/v1/support`) 3/minute, other writes
 60/minute, reads 300/minute. The HTTP boundary runs before better-auth/body
 parsing, returns 429 plus Retry-After, and fails closed with a safe 503 when
 the budget store fails. Liveness/readiness GETs remain available.
@@ -363,7 +364,7 @@ version; new-account proof requires absence at consent and creation by that same
 explicit Settings linking still binds its callback to the initiating session and
 account version. Provider subject IDs identify
 subsequent logins. OAuth secrets support `_FILE` inputs; OAuth access/refresh tokens and TOTP/recovery
-secrets are encrypted by Better Auth. Neither public profiles nor client payloads
+secrets are encrypted by Better Auth. Neither public pages nor client payloads
 expose stored credentials. Tests use synthetic provider credentials only.
 
 ## Explicit ordinary registration

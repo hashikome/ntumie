@@ -16,44 +16,45 @@ The experience should feel like a dependable personal library: legible titles,
 clear destinations and visible structure, with most space given to reading.
 Never invent counts, covers, recommendations or social proof to fill a page.
 
-People appear by username and have a profile at `/username`. Their optional hub
-has its own name and @handle; subscriptions are a later slice. See
+People appear by username as plain text; a person has no page of their own.
+Their optional hub has its own name, @handle and page; subscriptions are a later
+slice. See
 [people and hubs](people-and-hubs.md).
 
 ## Navigation and entry
 
-The lowercase `ntumie.` wordmark links to the signed-in person's `/h/<hubId>`
-or the `/hub` entry with explicit Create hub when they have no hub, and `/` when signed out. Discover stays in the header beside account controls.
-Signed-in visitors also have Save a link, the appearance control and an
-avatar-only account menu: Profile, Hub, Notifications, Settings, Manage when
-authorized, and Sign out. Signed-out navigation keeps **Sign in**.
+One bar (`apps/web/src/components/bar.tsx`) runs across every page. Signed out it
+shows the lowercase `ntumie.` wordmark (to `/`), Discover, then About on the
+pages whose hero offers Start a collection (`/`, `/about`, `/start`) or, on every
+other page, the same + as signed in (it starts a collection), then Sign in. Signed in it shows the app icon (to the person's
+`/h/<hubId>`, or `/hub`, which sends a hubless person to `/start`), Discover, Save
+a link and the avatar-only account menu: Your hub (when there is one),
+Notifications, Your account (`/settings`), Manage when authorized and Sign out,
+with Privacy, Terms and Help at its foot. A page adds its own part to the bar
+through the parallel route slot `app/@bar`: a collection adds its title (opening
+the side list as a drawer on tablets and phones), Discussion, its contributors and
+Share; Help adds its section link.
 
-The landing hero has one action: **Save your first link**. **Sign in** stays in
-the header alongside **Discover**. The supporting message follows the hero:
-“Turn your good finds into useful guides, share what you know, and discover what
-others have brought together.” Discovery is suggested in this copy rather than repeated in
-a separate section. A labelled example uses the current reader's metadata, tags,
-sections and resource disclosures, with one item's details initially expanded.
-Section headings collapse or expand their links; resource titles open working
-external destinations. Fictional identities have no profile or hub links, and
-ordinary disclosure toggles never change the landing URL or scroll on arrival.
-Both demo and real collections offer “Copy link to this item” once its JavaScript
-handler is ready, with visible confirmation and a manual-copy fallback. With
-JavaScript disabled, a native link opens the item address for copying. Demo links reopen
-the selected item on the landing page; collection links reopen it in its collection. The
-compact preview omits the full reader's sharing and discussion controls.
-Its “A web worth keeping” collection pairs Forte Labs' bookmark-organization
-article with Maggie Appleton's digital-garden essay: a practical organizing
-method and a perspective on cultivating and sharing knowledge.
+The landing page (`/`) leads with “Good links belong together.”, Start a
+collection (`/start`) and a link to a featured guide (or Discover), then a
+labelled sample collection under “How to read a collection”, then “Guides worth
+following” (ranked by completeness, then saves) with Discover more. About
+(`/about`) explains what a guide is, offers Start a collection and Share Ntumie.
+The public pages share one footer (Privacy, Terms, Help, Send feedback): Landing
+and About always; Privacy, Terms and Help only signed out, when the account menu
+holds those links.
 
 | Surface | Route and data | Main action |
 | --- | --- | --- |
-| Landing | `/` | Save your first link; Discover in the header |
-| About | `/about`; real Support and maker-portfolio links | Share Ntumie; Join Ntumie in the footer goes directly to `/sign-up` (no footer link when signed in) |
+| Landing | `/` | Start a collection; Discover in the bar |
+| About | `/about` | Start a collection; Share Ntumie |
+| Help | `/help`, `/help/<topic>`, `/help/<question>`, `/help/search?q=`; content in `apps/web/src/lib/help-topics.tsx` | Find an answer; Was this helpful? |
+| Contact support | `/help/contact`; `POST /api/v1/support` | Send a message to support |
+| Privacy, Terms | `/privacy`, `/terms` (drafts with points marked to confirm) | Read |
 | Discover | `/discover`; `GET /api/v1/discover` | Open a collection |
-| Hub | `/@handle` or `/h/<hubId>`; hub lookup and authorized collection list | Open a collection |
-| Collection | `/c/<id>`; collection, resources and discussion APIs | Open a resource or referenced collection |
-| Item details | `/c/<collectionId>?item=<id>`; authorized single-resource API | Expand metadata and attribution inline; open the destination |
+| Hub | `/@handle` or `/h/<hubId>`; hub lookup and authorized collection list | Open a collection; Share |
+| Collection | `/c/<id>`; collection, resources, outline and discussion APIs; view state in the address | Open a resource or referenced collection |
+| Manage access | `/c/<id>/access` (owner; from the reader's toolbar) | Share people and the link |
 | Capture | `/capture`, `/capture/<draftId>` | Save a link (also a dialog over the page) |
 | Section authoring | `/c/<id>/sections`, optional `?section=<id>` | Owner/contributor adds a nonempty section or edits its description |
 | Collection editing | `/c/<id>/edit` | Owner edits collection details; owners/contributors manage sections and reorder items |
@@ -61,11 +62,25 @@ method and a perspective on cultivating and sharing knowledge.
 | Account | `/settings`, `/notifications` | Edit profile/hub; read invitation notices |
 | Manage | `/manage` and its sections | Authorized account/moderation work |
 
-The contextual [Share page](sharing.md) serves collections, hubs, profiles and
-the site. Controls emit immutable subject addresses; only an explicit
-access-link action may include the supplied collection token. Never attach
-it to an external URL or referenced collection. A failed
-optional hub lookup must not hide an otherwise authorized collection read.
+The [Share popup](sharing.md) serves collections, hubs and the site. Controls
+emit immutable subject addresses; only an explicit access-link action may include
+the supplied collection token. Never attach it to an external URL or referenced
+collection. A failed optional hub lookup must not hide an otherwise authorized
+collection read.
+
+### The reader
+
+The reader (`/c/<id>`) reads the whole collection, in pages of 100 and at most 50
+pages; a longer collection says that only its first 5,000 links are shown. How the
+reader is looking at it lives in the address (`apps/web/src/lib/reader-view.ts`),
+so every control works without JavaScript and a view can be shared: `view=compact`
+(Detailed by default), `tag=` (repeatable, at most ten, narrowing together),
+`q=` (the words found), `find=1` (Find open), `tags=all` (all tags shown) and
+`focus=1` (Focus). The server draws the chosen view. Sign-in returns keep these
+keys with the collection's `s` and `via`. The side list comes from the outline API,
+which carries the hub's collections the reader can see (each with `published`), the
+open collection's sections and whether the reader saved it. Owners reach Manage
+access from the reader's toolbar.
 
 ### Unified sign-in entry
 
@@ -98,8 +113,9 @@ marked, a removable tag chip and Show more results; nothing found offers popular
 and links; without JavaScript it is the page `/h/:id/search`. See
 [ADR-0074](../engineering-decisions/0074-search-in-postgres.md).
 
-Hub pages show the hub's independent name, `@handle`, description and optional
-“@handle by Owner Name” attribution. Never substitute email for a missing name.
+Hub pages show the hub's picture, independent name, `@handle`, description,
+collection saves and count, Subscribe (a fake door) and Share, then its public
+collections as rows. Never substitute email for a missing name.
 Visitors see published collections; the authenticated owner sees their own
 collections, including private ones. The API authorizes both lists. Settings
 alone offers **View your public hub** with `?view=public`, always using public
@@ -132,11 +148,9 @@ fetches. Preserve backend ordering and ordinary anchor/modified-click behavior.
 Descriptions render as text with line breaks; do not inject API strings as HTML.
 Resource titles turn blue on direct hover or keyboard focus, without underlines
 or repeated chevrons. Other item space still expands/collapses details inline.
-Desktop resource panels load the next batch as the reader scrolls near the end;
-mobile and short viewports retain a centered **More resources** control, keeping
-discussion reachable. The manual control also remains a desktop fallback for
-keyboard use and short/collapsed lists. Loading preserves position and focus;
-failures require explicit retry, with existing results retained.
+The reader loads the whole collection on the server
+([the reader](#the-reader)); item lists elsewhere (a collection's edit page, hub
+and Discover lists) keep loading cursor pages.
 
 Owners edit title, description and comment settings together through a native form. Validation
 failures retain the draft. Version conflicts show current values and require a
@@ -193,8 +207,8 @@ Missing hubs show a first-save action instead of empty required fields.
 Only the selected section loads initially. Opening another section loads its
 controls while retaining previous drafts. Timezone choices load when the picker
 is focused; the saved selection is visible immediately.
-Hub.showOwner controls the public ownership connection in both directions;
-profile names remain visible, and authorization is unchanged.
+Hub.showOwner controls the public ownership connection; authorization is
+unchanged.
 
 External resources open in new tabs by default, keeping the collection available
 while the reader explores another site. On this device offers **Open external
@@ -218,16 +232,14 @@ recovery requires fresh sign-in. See [email verification](email-verification.md)
 The header avatar resolves through server-proxied Gravatar for an eligible
 account's verified email, then our generated SVG. Settings has no picture preview
 or upload field; a help question below the profile fields links to
-`/support#profile-picture`. Support explains optional Gravatar setup and updates;
+`/help/profile-picture`. Help explains optional Gravatar setup and updates;
 a missing image is never presented as proof that no provider account exists.
 See [the avatar contract](identity-and-handles.md#profile-pictures).
 Appearance lives in Settings → On this device, with Light (the default), Dark and
 System choices saved in this browser and applied only with a valid session.
 Signed-out visitors always see light. The header has no theme control.
-Product footers show a right-aligned About Ntumie link. On About, signed-out
-visitors see Join Ntumie to `/sign-up`; signed-in visitors see no footer link.
-The web footer has no tagline, year or divider. About holds site sharing, Support
-and the maker’s portfolio. See
+The public footer is described [above](#navigation-and-entry); app pages have
+none, and About holds site sharing. See
 [ADR-0063](../engineering-decisions/0063-wordmark-and-account-appearance.md).
 Readiness is API monitoring, with no client status page.
 
@@ -280,7 +292,7 @@ acceptance remain [release requirements](../runbooks/release.md).
 | Home | Separate My collections, Shared with me, Saved and Subscriptions views |
 | Dormant saves | Keep the saved-list title and date with “Currently unavailable”; suppress tags/previews, allow removal, restore opening on republish |
 | Organizing items | Preview cards, notes and targeting a section from Save a link; section authoring and reordering are implemented |
-| Sharing extensions | Access requests and email invitations; direct grants, access links, publishing and the contextual Share page are implemented |
+| Sharing extensions | Access requests and email invitations; direct grants, access links, publishing and the Share popup are implemented |
 | Manage extensions | Hub-wide comments, subscribers/blocking, reviewed import/export and richer access controls; collection management and audit are implemented |
 | Bulk import | Reviewed drafts with per-row validation, folder destinations and deliberate partial commits |
 | Downloads | Markdown/PDF/Word, optional reference expansion, zip for several collections |

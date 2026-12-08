@@ -72,7 +72,7 @@ lives in the linked design documents.
 
 - [ADR-0024: One audit log for every domain](0024-one-audit-log.md)
 
-- [ADR-0025: One contextual Share page](0025-contextual-sharing.md)
+- [ADR-0025: Contextual sharing through one Share popup](0025-contextual-sharing.md)
 
 - [0026-username-availability.md](0026-username-availability.md) — Lowercase usernames; hyphens affect spelling but not availability.
 

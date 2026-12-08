@@ -316,7 +316,7 @@ Read:
 
 1. [identity-and-handles.md](../design-docs/identity-and-handles.md) for
    implemented identity, URL, fixed-email and handle-change contracts, then
-   [people-and-hubs.md](../design-docs/people-and-hubs.md) for person profiles and optional hubs.
+   [people-and-hubs.md](../design-docs/people-and-hubs.md) for usernames (plain text, no person page) and optional hubs.
 2. [transactional-email.md](../design-docs/transactional-email.md) and
    [auth-delivery-integration.md](../design-docs/auth-delivery-integration.md)
    for encrypted delivery, proof/session transactions and local/live acceptance.
@@ -348,8 +348,10 @@ isolation, invitation acceptance and first-link capture. Full browser coverage i
 a deliberate local run or the manually dispatched **Full browser verification**
 workflow, selected for broader changes.
 
-With `bun run dev` running, open the web on port 3004. Browse Discover, a public
-hub and a collection. Follow an independent reference. With a configured local
+With `bun run dev` running, open the web on port 3004. Browse Discover, the
+@ntumie hub (created at API start with five official guides) and a collection;
+change the reader's view (Compact, a tag, Find) and watch the address keep it.
+Open Share and Help. Follow an independent reference. With a configured local
 sender and your own test account, save a link, edit the collection's details,
 read History and update Settings. These actions use development data; automated
 browser fixtures use their own database and capture email.

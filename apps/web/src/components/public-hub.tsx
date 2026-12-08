@@ -7,6 +7,7 @@ import { HubMark } from "./hub-mark";
 import { Icon } from "./icon";
 import { PaginatedList } from "./paginated-list";
 import { SharePopup } from "./share-popup";
+import { SlashFocus } from "./slash-key";
 
 // A hub's page as visitors see it (prototype visitorView): its banner (picture, name, @handle,
 // description, saves and collections, Subscribe and Share), then its public collections. Find searches
@@ -54,7 +55,8 @@ export async function PublicHub({
           </FakeDoor>
           <SharePopup
             title={hub.name}
-            url={`${webServerConfig().publicOrigin}/@${hub.handle}`}
+            // The hub's permanent address: a renamed handle never breaks a shared link.
+            url={`${webServerConfig().publicOrigin}/h/${hub.id}`}
             text={`${hub.name}, a hub on Ntumie`}
             target={(await readSession()) ? { kind: "hub", id: hub.id } : undefined}
             className="btn"
@@ -81,7 +83,9 @@ export async function PublicHub({
                 placeholder={`Find in ${hub.name}`}
                 autoComplete="off"
               />
+              <kbd>/</kbd>
             </form>
+            <SlashFocus target="#hub-find" />
           </search>
           <PaginatedList
             kind="collections"

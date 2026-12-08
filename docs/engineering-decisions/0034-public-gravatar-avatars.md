@@ -7,7 +7,7 @@ Status: Accepted (2026-10-10).
 The user selected Gravatar-first profile pictures across person-facing surfaces,
 with existing generated icons on missing images or failure and optional Settings
 guidance. The existing proxy restricts Gravatar to the signed-in person and
-prefers a stored chosen image. Public person profiles already expose active
+prefers a stored chosen image. Contributor lists and comments already show active
 people independently of hub ownership or publication.
 
 ## Decision
@@ -32,7 +32,7 @@ load provider scripts, or send viewer cookies/referrers to Gravatar. The image
 endpoint requires no profile API credential. Rich profiles and entitlements are
 separate future work.
 
-Support explains that the picture is public and associated with the account
+Help (`/help/profile-picture`) explains that the picture is public and associated with the account
 email, and offers an optional link to create or update a Gravatar. Settings links
 to that help below the profile fields, without a picture preview. This
 user-requested presentation update (2026-10-10) replaces the initial inline
@@ -43,7 +43,7 @@ selector or upload flow is introduced in this milestone.
 
 ## Consequences
 
-Profile pages, contributor lists and account navigation use one public picture
+Contributor lists, comments and account navigation use one public picture
 contract. Missing and unavailable accounts retain indistinguishable generated
 fallback behavior. Existing local identity and collection access are unchanged.
 Cached bytes may remain bounded in server memory after account changes, but every

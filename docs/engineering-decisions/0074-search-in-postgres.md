@@ -1,7 +1,7 @@
 # ADR-0074: Search runs in Postgres
 
 Status: Accepted
-Date: 2026-11-27
+Date: 2026-11-27; analytics address rule widened 2026-12-08 (Help's `helpful`, non-web addresses)
 
 ## Context
 
@@ -22,7 +22,9 @@ private collections that only the policy service may decide on.
 - In-hub search asks the policy service which of the hub's collections the viewer can read, then
   searches only those. Private content never reaches results, counts or highlights it may not.
 - Search text stays out of logs (route templates only), audit records and analytics: addresses
-  sent to analytics keep their path and only the `tab` and `tag` parameters.
+  sent to analytics keep their path and only the `tab`, `tag` and `helpful` parameters
+  (`apps/web/src/lib/analytics-privacy.ts`); `mailto:` and other non-web addresses keep only
+  what comes before their query.
 - Move to a dedicated engine (Meilisearch or Typesense, never Elasticsearch or OpenSearch for this
   corpus) only when p95 latency stays above about 100 ms after index tuning, when ranking or typo
   tolerance needs more than weights and trigrams, or for faceting across millions of rows. An

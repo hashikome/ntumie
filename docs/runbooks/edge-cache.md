@@ -4,8 +4,9 @@ The web origin marks a response `public, max-age=0, s-maxage=60,
 stale-while-revalidate=60` only when all of these hold (`apps/web/server/edge-cache.ts`,
 ADR-0066):
 
-- a GET/HEAD document request for `/`, `/about`, `/discover`, `/c/<id>`, `/h/<id>`,
-  `/people/<id>`, `/@<handle>` or `/<username>`;
+- a GET/HEAD document request for `/`, `/about`, `/discover`, `/c/<id>`, `/h/<id>`
+  (both UUIDs) or `/@<handle>`; no other top-level word is cached (no bare word is a
+  person's page);
 - no cookies except Cloudflare's own, no Authorization, no client-router (RSC) headers;
 - query keys limited to `cursor`, `item`, `cc`, `rt`, `rc`, `via`, `notice`, `compose`
   (share tokens `s`, previews `view` and `_rsc` stay private);

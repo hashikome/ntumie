@@ -24,6 +24,7 @@ import {
 import { auditContinuation, auditQuery } from "../../../lib/audit-query";
 import type { CaptureDraft } from "../../../lib/capture-draft";
 import { draftCookie, draftRoom, readDraft, saveDraft } from "../../../lib/capture-server";
+import { clearCommentDraft, keepCommentDraft } from "../../../lib/comment-draft";
 import { completeSignIn } from "../../../lib/complete-sign-in";
 import { serverCookie } from "../../../lib/cookies";
 import { resourceSameTabCookie } from "../../../lib/device-preferences";
@@ -329,6 +330,49 @@ async function supportContactForm(request: Request, form: URLSearchParams): Prom
   );
 }
 
+// Signed out, Post's popup "Sign in" keeps the comment on the server (15 minutes) and goes to sign-in;
+// back on the collection, it's in the box again for them to post. Never posted for them.
+async function commentDraftForm(_request: Request, form: URLSearchParams): Promise<Response> {
+  const returnTo = safeReturn(form.get("returnTo"));
+  const id = form.get("id") ?? "";
+  const body = (form.get("body") ?? "").trim().slice(0, 2000);
+  const back = `${withQuery(returnTo, "compose=comment")}#comment-composer`;
+  const signIn = `/sign-in?${new URLSearchParams({ returnTo: back })}`;
+  if (!isUuid(id) || !body) return redirectResponse(signIn);
+  try {
+    const cookie = await keepCommentDraft({
+      collectionId: id,
+      body,
+      refs: form
+        .getAll("ref")
+        .filter((ref) => /^(section|item):/.test(ref) && isUuid(ref.split(":")[1])),
+    });
+    return redirectResponse(signIn, [cookie]);
+  } catch {
+    return redirectResponse(signIn);
+  }
+}
+
+// Send feedback, from the public footer: the words and, signed out, an address if they'd like a reply.
+// Back on the page it was sent from, a toast says thanks (or that it couldn't go).
+async function feedbackForm(request: Request, form: URLSearchParams): Promise<Response> {
+  const back = new URL(safeDocumentReturn(form.get("returnTo")), "http://local.invalid");
+  const message = (form.get("message") ?? "").trim().slice(0, maxSupportMessage);
+  const email = (form.get("email") ?? "").trim().slice(0, 254);
+  const sent =
+    Boolean(message) &&
+    (!email || looksLikeEmail(email)) &&
+    (
+      await formPost(request, "/api/v1/support", {
+        kind: "feedback",
+        message,
+        ...(email ? { email } : {}),
+      })
+    ).ok;
+  back.searchParams.set("notice", sent ? "feedback-sent" : "feedback-failed");
+  return redirectResponse(back.pathname + back.search);
+}
+
 // Start a collection: a name, one first link (with an optional note) and who
 // can see it. Signed in, it is created straight away; otherwise the draft
 // waits at /start/<id> while the person confirms their email.
@@ -470,8 +514,8 @@ async function commentForm(
   const returnTo = safeReturn(form.get("returnTo"));
   const token = new URL(returnTo, "http://local.invalid").searchParams.get("s");
   const scoped = token ? `?s=${encodeURIComponent(token)}` : "";
-  const back = (notice: string, anchor = "comments") =>
-    redirectResponse(`${withQuery(returnTo, `notice=${notice}`)}#${anchor}`);
+  const back = (notice: string, anchor = "comments", setCookies: string[] = []) =>
+    redirectResponse(`${withQuery(returnTo, `notice=${notice}`)}#${anchor}`, setCookies);
   const id = form.get("id") ?? "";
   if (!isUuid(id)) return back("comment-unavailable");
   const body = (form.get("body") ?? "").trim().slice(0, 2000);
@@ -518,6 +562,8 @@ async function commentForm(
     return back(
       success,
       result.data?.id && action !== "comment-delete" ? `comment-${result.data.id}` : "comments",
+      // A comment kept while its writer signed in is posted now: forget it.
+      action === "comment-post" ? [await clearCommentDraft()] : [],
     );
   if (result.status === 401)
     return resumeAfterSignIn({
@@ -1024,6 +1070,8 @@ const formHandlers: Record<string, FormHandler> = {
   "collection-unsave": collectionUnsaveForm,
   interest: interestForm,
   "support-contact": supportContactForm,
+  feedback: feedbackForm,
+  "comment-draft": commentDraftForm,
   "start-collection": startCollectionForm,
   "capture-save": captureSaveForm,
   "notifications-seen": notificationsForm,
