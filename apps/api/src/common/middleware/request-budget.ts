@@ -65,6 +65,8 @@ export function requestBudget(
                   ? "read"
                   : "write";
     const limit = { auth: 30, file: 10, lookup: 30, read: 300, support: 3, write: 60 }[scope];
+    // Support's 3 are per day, so no single source can spend the day's support reserve (email/daily-share.ts).
+    const seconds = scope === "support" ? 86_400 : 60;
     const key = requestBudgetKey(
       scope,
       (scope === "read" || scope === "lookup"
@@ -85,14 +87,14 @@ export function requestBudget(
     try {
       const rows = await prisma.$queryRaw<Array<{ count: number }>>`
         INSERT INTO request_budgets (key, count, expires_at)
-        VALUES (${key}, 1, clock_timestamp() + interval '1 minute')
+        VALUES (${key}, 1, clock_timestamp() + make_interval(secs => ${seconds}))
         ON CONFLICT (key) DO UPDATE SET
           count = CASE WHEN request_budgets.expires_at <= clock_timestamp() THEN 1 ELSE request_budgets.count + 1 END,
-          expires_at = CASE WHEN request_budgets.expires_at <= clock_timestamp() THEN clock_timestamp() + interval '1 minute' ELSE request_budgets.expires_at END
+          expires_at = CASE WHEN request_budgets.expires_at <= clock_timestamp() THEN clock_timestamp() + make_interval(secs => ${seconds}) ELSE request_budgets.expires_at END
         WHERE request_budgets.expires_at <= clock_timestamp() OR request_budgets.count < ${limit}
         RETURNING count`;
       if (rows.length > 0) return next();
-      response.setHeader("Retry-After", "60");
+      response.setHeader("Retry-After", String(seconds));
       response.status(429).json({
         error: {
           code: "too_many_requests",

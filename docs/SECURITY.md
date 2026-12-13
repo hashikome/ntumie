@@ -228,7 +228,7 @@ must also bypass its cache on session, appearance and device-preference cookies
 
 Every non-probe request admitted by the browser-origin boundary consumes an atomic PostgreSQL-backed source budget,
 shared by replicas: auth 30/minute, import creation/exports 10/minute, link
-lookups 30/minute, Contact support (`POST /api/v1/support`) 3/minute, other writes
+lookups 30/minute, Contact support (`POST /api/v1/support`) 3 a day per source (within its daily reserve of 5, `email/daily-share.ts`), other writes
 60/minute, reads 300/minute. The HTTP boundary runs before better-auth/body
 parsing, returns 429 plus Retry-After, and fails closed with a safe 503 when
 the budget store fails. Liveness/readiness GETs remain available.

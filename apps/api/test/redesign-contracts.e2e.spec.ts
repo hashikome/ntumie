@@ -413,7 +413,7 @@ describe("cobalt redesign contracts", () => {
       const member = await sent();
       expect(member.replyTo).toBe(reader.email.toLowerCase());
       expect(member.text).toContain("(signed in as");
-      // Three messages a minute from one source; the budget is cleared to test validation.
+      // Three messages a day from one source; the budget is cleared to test validation.
       await request(server())
         .post("/api/v1/support")
         .send({ email: "a@example.com", message: "Third" })
