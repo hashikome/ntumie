@@ -266,7 +266,12 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   things within 10 minutes, else flow-expired, then Confirm it's you inside the change's popup and a
   retry. Endpoints: `methods`, `name`, `email/change` (+ `/confirm`), `setup/passkey/*`,
   `setup/password`, `setup/totp/*`, `remove` (never the last way in), `account/leave` (after Ntumie's
-  own checks and data deletion), `person`. No account/link, one-time link or leave hook. Prototype
+  own checks and data deletion), `person`. No account/link, one-time link or leave hook.
+  `confirm/start` takes `{idToken}` (relayed by auth, 13 December 2026; workspace sign-in-service.md,
+  ff8789f): right before the call Ntumie's API refreshes the person's sign-in with their refresh
+  token (offline_access, refresh-token grant on Ntumie's Zitadel app) and sends the fresh id_token
+  (azp/aud Ntumie's client, issued within 5 minutes), never the person's ID; a failed refresh sends
+  them to sign in again; anything else is 403 not-allowed. `person` still takes `{sub}`. Prototype
   these two Settings pages in Ntumie's prototype first (Paul asked).
   Prototyped (13 December 2026): one Settings list, no split by owner in the interface (Paul: "identify
   the roles, not split them in the interface"). Who keeps what:
