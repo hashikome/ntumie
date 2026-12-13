@@ -1,7 +1,11 @@
+import { createHash, randomBytes } from "node:crypto";
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { publicOrigins } from "@ntumie/config/public-origins";
+import { renderCollectionInvitation } from "@ntumie/email";
 import type {
+  CollectionAccessList,
   CollectionOutline,
-  CollectionShareView,
+  CreateShareResult,
   CursorMeta,
   DiscoverOverview,
   HubCard,
@@ -29,6 +33,7 @@ import { appError } from "../../common/errors/app-exception";
 import { personRefs } from "../../common/people";
 import { wireToken } from "../../common/utils/wire-token";
 import { emailConfig } from "../../email/config";
+import { enqueueRenderedEmail } from "../../email/outbox";
 import { availableCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { ensurePersonalHub } from "../hubs/hub-onboarding";
@@ -39,8 +44,13 @@ import { CreateCollectionDto } from "./dto/create-collection.dto";
 import { CreateShareDto } from "./dto/create-share.dto";
 import { TransferCollectionDto } from "./dto/transfer-collection.dto";
 import { UpdateCollectionDto } from "./dto/update-collection.dto";
+import { spendInvitationEmails } from "./invitation-budget";
 import { linkKey, newLinkNonce, visibleLinkKey } from "./link-key";
 import { requirePrivateRoom } from "./private-room";
+
+// An invitation lasts 30 days (the approved email says so).
+const invitationLifetime = 30 * 86_400_000;
+const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 @Injectable()
 export class CollectionsService {
@@ -155,41 +165,231 @@ export class CollectionsService {
     return { collectionId: collection.id, linkKey: linkKey(collection.id, linkNonce) };
   }
 
-  async createShare(id: string, user: AuthUser, dto: CreateShareDto) {
+  // Add people by email (Manage access): an active account is added at once, any other address is
+  // invited; both get the email, with the person's message. A private collection keeps to 3 people,
+  // the owner included, counting open invitations.
+  async createShare(id: string, user: AuthUser, dto: CreateShareDto): Promise<CreateShareResult> {
     const collection = await this.requireCollection(id);
     await this.policy.requireManage(collection, user);
-
     await this.policy.requireUnrestricted(collection);
-    const target = await this.prisma.user.findFirst({
-      where: { email: dto.email.trim().toLowerCase(), accountState: "active" },
-      select: { id: true },
-    });
-    if (!target) {
-      throw new NotFoundException("No account found for that email");
-    }
-
     const role = dto.role ?? "viewer";
-    const event: AuditEvent = { action: "share.granted", targetUserId: target.id, role };
+    const emails = [...new Set(dto.emails.map((email) => email.trim().toLowerCase()))];
+    const inviter = await this.prisma.user.findUniqueOrThrow({
+      where: { id: user.userId },
+      select: { name: true, email: true },
+    });
+    const accounts = await this.prisma.user.findMany({
+      where: { email: { in: emails }, accountState: "active" },
+      select: { id: true, email: true },
+    });
+    const byEmail = new Map(accounts.map((account) => [account.email, account.id]));
+    const added: string[] = [],
+      invited: string[] = [];
+    const events: AuditEvent[] = [];
+    await this.mutateOwned(collection, user, events, async (tx) => {
+      const fresh = emails.filter((email) => email !== inviter.email);
+      const existing = await tx.collectionShare.findMany({
+        where: { collectionId: collection.id, userId: { in: [...byEmail.values()] } },
+      });
+      const open = await tx.collectionInvitation.findMany({
+        where: { collectionId: collection.id, email: { in: fresh }, expiresAt: { gt: new Date() } },
+      });
+      const newcomers = fresh.filter((email) => {
+        const userId = byEmail.get(email);
+        return userId
+          ? !existing.some((share) => share.userId === userId)
+          : !open.some((i) => i.email === email);
+      });
+      if (newcomers.length) await requirePrivateRoom(tx, collection.id, newcomers.length);
+      // Each new person, and each changed role, gets an email; today's allowance must cover them.
+      const mails = fresh.filter((email) => {
+        const userId = byEmail.get(email);
+        return !userId || existing.find((share) => share.userId === userId)?.role !== role;
+      }).length;
+      await spendInvitationEmails(tx, user.userId, mails);
+      const config = emailConfig();
+      const origin = publicOrigins(process.env).webOrigin;
+      for (const email of fresh) {
+        const userId = byEmail.get(email);
+        let collectionUrl: string;
+        let identifier: string;
+        if (userId) {
+          const previous = existing.find((share) => share.userId === userId);
+          await tx.collectionShare.upsert({
+            where: { collectionId_userId: { collectionId: collection.id, userId } },
+            update: { role },
+            create: { collectionId: collection.id, userId, role },
+          });
+          events.push({
+            action: "share.granted",
+            targetUserId: userId,
+            role,
+            effect: {
+              beforeState: previous ? `direct_${previous.role}` : "none",
+              afterState: `direct_${role}`,
+              outcome: previous?.role === role ? "no_change" : "success",
+            },
+          });
+          added.push(email);
+          if (previous?.role === role) continue; // nothing new to tell them
+          collectionUrl = new URL(`/c/${collection.id}`, origin).href;
+          identifier = `collection-share:${collection.id}:${userId}`;
+        } else {
+          const token = randomBytes(32).toString("base64url");
+          const row = await tx.collectionInvitation.upsert({
+            where: { collectionId_email: { collectionId: collection.id, email } },
+            update: {
+              role,
+              message: dto.message?.trim() || null,
+              invitedById: user.userId,
+              tokenHash: hashToken(token),
+              expiresAt: new Date(Date.now() + invitationLifetime),
+            },
+            create: {
+              collectionId: collection.id,
+              email,
+              role,
+              message: dto.message?.trim() || null,
+              invitedById: user.userId,
+              tokenHash: hashToken(token),
+              expiresAt: new Date(Date.now() + invitationLifetime),
+            },
+          });
+          events.push({ action: "share.invited", role });
+          invited.push(email);
+          collectionUrl = new URL(`/c/invite#token=${token}`, origin).href;
+          identifier = `collection-invitation:${row.id}`;
+        }
+        const rendered = await renderCollectionInvitation({
+          inviterName: inviter.name,
+          collectionTitle: collection.title,
+          role,
+          message: dto.message,
+          collectionUrl,
+          supportUrl: config.supportUrl,
+          recipient: email,
+        });
+        await enqueueRenderedEmail(tx, {
+          secret: config.secret,
+          suppressionSecret: config.suppressionSecret,
+          to: email,
+          identifier,
+          rendered,
+          expiresAt: new Date(Date.now() + invitationLifetime),
+          replyTo: inviter.email,
+        });
+      }
+    });
+    return { collectionId: collection.id, added, invited };
+  }
+
+  // A person's access changes in place (Reader or Contributor), never by a new invitation.
+  async updateShare(
+    id: string,
+    user: AuthUser,
+    targetUserId: string,
+    role: "viewer" | "contributor",
+  ) {
+    const collection = await this.requireCollection(id);
+    await this.policy.requireManage(collection, user);
+    const event: AuditEvent = { action: "share.granted", targetUserId, role };
     await this.mutateOwned(collection, user, event, async (tx) => {
       const previous = await tx.collectionShare.findUnique({
-        where: { collectionId_userId: { collectionId: id, userId: target.id } },
+        where: { collectionId_userId: { collectionId: id, userId: targetUserId } },
       });
-      if (!previous) await requirePrivateRoom(tx, collection.id, 1);
+      if (!previous) throw new NotFoundException("Share not found");
       event.effect = {
-        beforeState: previous ? `direct_${previous.role}` : "none",
+        beforeState: `direct_${previous.role}`,
         afterState: `direct_${role}`,
-        outcome: previous?.role === role ? "no_change" : "success",
+        outcome: previous.role === role ? "no_change" : "success",
       };
-      return tx.collectionShare.upsert({
-        where: {
-          collectionId_userId: { collectionId: collection.id, userId: target.id },
-        },
-        update: { role },
-        create: { collectionId: collection.id, userId: target.id, role },
+      return tx.collectionShare.update({
+        where: { collectionId_userId: { collectionId: id, userId: targetUserId } },
+        data: { role },
       });
     });
+    return { collectionId: collection.id, userId: targetUserId, role };
+  }
 
-    return { collectionId: collection.id, userId: target.id, role };
+  async updateInvitation(
+    id: string,
+    user: AuthUser,
+    invitationId: string,
+    role: "viewer" | "contributor",
+  ) {
+    const collection = await this.requireCollection(id);
+    await this.policy.requireManage(collection, user);
+    await this.mutateOwned(
+      collection,
+      user,
+      { action: "share.invitation_changed", role },
+      async (tx) => {
+        const changed = await tx.collectionInvitation.updateMany({
+          where: { id: invitationId, collectionId: collection.id, expiresAt: { gt: new Date() } },
+          data: { role },
+        });
+        if (!changed.count) throw new NotFoundException("Invitation not found");
+      },
+    );
+    return { collectionId: collection.id, invitationId, role };
+  }
+
+  async removeInvitation(id: string, user: AuthUser, invitationId: string) {
+    const collection = await this.requireCollection(id);
+    await this.policy.requireManage(collection, user);
+    await this.mutateOwned(collection, user, { action: "share.invitation_revoked" }, async (tx) => {
+      const removed = await tx.collectionInvitation.deleteMany({
+        where: { id: invitationId, collectionId: collection.id },
+      });
+      if (!removed.count) throw new NotFoundException("Invitation not found");
+    });
+    return { collectionId: collection.id, invitationId, removed: true };
+  }
+
+  // The invited address's own session accepts: the invitation becomes a share. Another account's
+  // session, an expired or unknown token all answer the same not found.
+  async acceptInvitation(user: AuthUser, token: string): Promise<{ collectionId: string }> {
+    const account = await this.prisma.user.findUniqueOrThrow({
+      where: { id: user.userId },
+      select: { email: true, emailVerified: true },
+    });
+    return this.prisma.$transaction(async (tx) => {
+      const invitation = await tx.collectionInvitation.findUnique({
+        where: { tokenHash: hashToken(token) },
+        include: { collection: { select: { hubId: true } } },
+      });
+      if (
+        !invitation ||
+        invitation.expiresAt <= new Date() ||
+        !account.emailVerified ||
+        invitation.email !== account.email.toLowerCase()
+      )
+        throw appError("not_found");
+      // A hold stops new people joining, an accepted invitation included.
+      const held = await tx.collectionHold.findUnique({
+        where: { collectionId: invitation.collectionId },
+        select: { active: true },
+      });
+      if (held?.active) throw appError("collection_held");
+      const owner = await tx.hub.findUnique({
+        where: { id: invitation.collection.hubId },
+        select: { ownerUserId: true },
+      });
+      if (owner?.ownerUserId !== user.userId)
+        await tx.collectionShare.upsert({
+          where: {
+            collectionId_userId: { collectionId: invitation.collectionId, userId: user.userId },
+          },
+          update: { role: invitation.role },
+          create: {
+            collectionId: invitation.collectionId,
+            userId: user.userId,
+            role: invitation.role,
+          },
+        });
+      await tx.collectionInvitation.delete({ where: { id: invitation.id } });
+      return { collectionId: invitation.collectionId };
+    });
   }
 
   async removeShare(id: string, user: AuthUser, targetUserId: string) {
@@ -212,21 +412,36 @@ export class CollectionsService {
     return { collectionId: collection.id, userId: targetUserId, removed: true };
   }
 
-  async listShares(id: string, user: AuthUser): Promise<CollectionShareView[]> {
+  async listShares(id: string, user: AuthUser): Promise<CollectionAccessList> {
     const collection = await this.requireCollection(id);
     await this.policy.requireManage(collection, user);
-    const shares = await this.prisma.collectionShare.findMany({
-      where: { collectionId: collection.id },
-      include: { user: { select: { id: true, name: true, email: true } } },
-      orderBy: { createdAt: "asc" },
-    });
-    return shares.map((share) => ({
-      userId: share.userId,
-      displayName: share.user.name,
-      // Display names are not unique, so shares echo back the email the owner shared with.
-      email: share.user.email,
-      role: wireToken(share.role, ["viewer", "contributor"]),
-    }));
+    const [shares, invitations] = await Promise.all([
+      this.prisma.collectionShare.findMany({
+        where: { collectionId: collection.id },
+        include: { user: { select: { id: true, name: true, email: true, username: true } } },
+        orderBy: { createdAt: "asc" },
+      }),
+      this.prisma.collectionInvitation.findMany({
+        where: { collectionId: collection.id, expiresAt: { gt: new Date() } },
+        orderBy: { createdAt: "asc" },
+      }),
+    ]);
+    return {
+      people: shares.map((share) => ({
+        userId: share.userId,
+        displayName: share.user.name,
+        username: share.user.username,
+        // Display names are not unique, so shares echo back the email the owner shared with.
+        email: share.user.email,
+        role: wireToken(share.role, ["viewer", "contributor"]),
+      })),
+      invitations: invitations.map((invitation) => ({
+        id: invitation.id,
+        email: invitation.email,
+        role: wireToken(invitation.role, ["viewer", "contributor"]),
+        expiresAt: invitation.expiresAt.toISOString(),
+      })),
+    };
   }
 
   // Google-Drive ownership transfer: only the current owner can transfer, and

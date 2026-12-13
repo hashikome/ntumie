@@ -59,7 +59,7 @@ describe("Collection transfer (e2e)", () => {
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${cid}/shares`)
       .set("Authorization", `Bearer ${alice.bearer}`)
-      .send({ email: bob.email, role: "contributor" })
+      .send({ emails: [bob.email], role: "contributor" })
       .expect(201);
 
     // Transfer.
@@ -111,7 +111,7 @@ describe("Collection transfer (e2e)", () => {
       await request(app.getHttpServer())
         .post(`/api/v1/collections/${cid}/shares`)
         .set("Authorization", `Bearer ${alice.bearer}`)
-        .send({ email: who.email, role })
+        .send({ emails: [who.email], role })
         .expect(201);
     }
 
@@ -174,7 +174,7 @@ describe("Collection transfer (e2e)", () => {
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${root}/shares`)
       .set("Authorization", `Bearer ${alice.bearer}`)
-      .send({ email: bob.email, role: "contributor" })
+      .send({ emails: [bob.email], role: "contributor" })
       .expect(201);
     const impact = await request(app.getHttpServer())
       .get(`/api/v1/collections/${root}/impact?action=transfer`)

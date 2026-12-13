@@ -17,6 +17,7 @@ import type { ComposerRef } from "./discussion-composer";
 import { FocusOnOpen } from "./focus-on-open";
 import { FormNotice } from "./form-notice";
 import { Icon } from "./icon";
+import { ManageAccess } from "./manage-access";
 import { ReaderDocument } from "./reader-document";
 import { ReaderSideList } from "./reader-side-list";
 import { ReaderToolbar } from "./reader-toolbar";
@@ -193,7 +194,16 @@ export async function CollectionReader({
             id={id}
             view={view}
             canEdit={canEdit}
-            canManage={Boolean(collection.capabilities?.canManage)}
+            manageAccess={
+              collection.capabilities?.canManage && signedIn ? (
+                <ManageAccess
+                  collection={collection}
+                  ownerName={signedIn.name}
+                  ownerUsername={signedIn.username}
+                  returnTo={returnTo}
+                />
+              ) : undefined
+            }
             saved={outline.saved}
             savable={outlineResult.ok}
             signedIn={Boolean(signedIn)}

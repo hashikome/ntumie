@@ -22,6 +22,14 @@ import {
   operationReasons,
   signInCodePurposes,
 } from "@ntumie/types";
+import {
+  accessAddForm,
+  accessRoleForm,
+  accessVisibilityForm,
+  collectionInviteOpenForm,
+  collectionInviteResumeForm,
+  linkResetForm,
+} from "../../../lib/access-forms";
 import { auditContinuation, auditQuery } from "../../../lib/audit-query";
 import type { CaptureDraft } from "../../../lib/capture-draft";
 import { draftCookie, draftRoom, readDraft, saveDraft } from "../../../lib/capture-server";
@@ -1092,6 +1100,12 @@ const formHandlers: Record<string, FormHandler> = {
   "invitation-create": operatorInvitationForm,
   "invitation-action": operatorInvitationForm,
   operation: operationForm,
+  "access-add": accessAddForm,
+  "access-role": accessRoleForm,
+  "access-visibility": accessVisibilityForm,
+  "link-reset": linkResetForm,
+  "collection-invite-open": collectionInviteOpenForm,
+  "collection-invite-resume": collectionInviteResumeForm,
 };
 
 // A read setting from a form, Public unless it names another.

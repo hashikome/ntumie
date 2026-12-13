@@ -593,7 +593,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
     await api()
       .post(`/api/v1/collections/${privateId}/shares`)
       .auth(owner.token, { type: "bearer" })
-      .send({ email: reader.email, role: "contributor" })
+      .send({ emails: [reader.email], role: "contributor" })
       .expect(201);
     const direct = (
       await api()

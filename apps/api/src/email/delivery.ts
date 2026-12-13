@@ -12,6 +12,8 @@ export class EmailDelivery {
     readonly prisma: PrismaClient,
     private readonly provider: EmailProvider,
     private readonly secret: string,
+    /** Mail other than codes sent per UTC day; past it, a message waits for the next day. */
+    private readonly dailyShare = 20,
   ) {}
   async deliver(id: string): Promise<void> {
     const token = randomUUID();
@@ -48,6 +50,21 @@ export class EmailDelivery {
       await finish("suppressed");
       return;
     }
+    if (message.counted && !(await this.spendDailyShare())) {
+      const tomorrow = new Date();
+      tomorrow.setUTCHours(24, 0, 0, 0);
+      await this.prisma.emailOutbox.updateMany({
+        where: owns,
+        data: {
+          leaseToken: null,
+          leaseUntil: null,
+          attempts: { decrement: 1 },
+          availableAt: tomorrow,
+        },
+      });
+      emitEvent("email.daily_share_reached", {}, "warn");
+      return;
+    }
     let payload: DeliveryPayload;
     try {
       payload = unseal(message.payload ?? "", this.secret);
@@ -76,6 +93,16 @@ export class EmailDelivery {
     // Do not turn bookkeeping failure into a new send. Leave the claim until
     // expiry; recovery reuses the SAME immutable payload and provider key.
     await finish("sent", providerId);
+  }
+  // Counts one message against today's share (UTC); false once the share is spent.
+  private async spendDailyShare() {
+    const key = `email-daily-share:${new Date().toISOString().slice(0, 10)}`;
+    const [row] = await this.prisma.$queryRaw<{ count: number }[]>`
+      INSERT INTO request_budgets (key, count, expires_at)
+      VALUES (${key}, 1, date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' + interval '2 days')
+      ON CONFLICT (key) DO UPDATE SET count = request_budgets.count + 1
+      RETURNING count`;
+    return (row?.count ?? 0) <= this.dailyShare;
   }
   async maintain() {
     const now = new Date();

@@ -310,7 +310,6 @@ export function safeReturn(value: unknown): string {
     const section = parsed.searchParams.get("section");
     return section && isUuid(section) ? `${parsed.pathname}?section=${section}` : parsed.pathname;
   }
-  if (/^\/c\/[a-f0-9-]{36}\/access$/.test(parsed.pathname)) return parsed.pathname;
   if (isDraftPath(parsed.pathname)) return parsed.pathname;
   if (parsed.pathname === "/settings") {
     const section = parsed.searchParams.get("section");

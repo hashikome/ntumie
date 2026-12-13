@@ -2076,6 +2076,28 @@ async function openShare(page: Page, within: Locator, name: string | RegExp = /^
   await browserExpect(popup).toBeVisible();
   return popup;
 }
+// Manage access is the owner's popup, opened from the reader toolbar's people icon. With JS, the
+// add field's suggestion shows only once the popup has hydrated, so it waits for that first.
+async function openAccess(page: Page, js = true) {
+  await page
+    .locator(".reader-strip .tb-actions")
+    .getByRole("button", { name: "Manage access", exact: true })
+    .click();
+  const popup = page.locator(".access-pop:popover-open");
+  await browserExpect(popup).toBeVisible();
+  const add = popup.getByLabel("Add people", { exact: true });
+  if (js && (await add.count())) {
+    await add.fill("hydrated@example.com");
+    await browserExpect(popup.locator(".suggest")).toBeVisible();
+    await add.fill("");
+  } else if (js) await page.waitForLoadState("networkidle");
+  return popup;
+}
+/** Sets who can read it in Manage access; without JS its Save posts and the popup closes. */
+async function chooseReadSetting(popup: Locator, js: boolean, setting: Visibility) {
+  await popup.getByLabel("Who can read it", { exact: true }).selectOption(setting);
+  if (!js) await popup.locator(".share-general").getByRole("button", { name: "Save" }).click();
+}
 async function operatorFixture(name: string) {
   const email = `${name}-${crypto.randomUUID()}@example.com`;
   const signed = await signInHubOwner(app.getHttpServer(), { email, name });
@@ -4758,7 +4780,7 @@ describe("activity and attribution", () => {
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${id}/shares`)
       .auth(owner.token, { type: "bearer" })
-      .send({ email: editor.email, role: "contributor" })
+      .send({ emails: [editor.email], role: "contributor" })
       .expect(201);
     const firstItem = await request(app.getHttpServer())
       .post(`/api/v1/collections/${id}/resources/external`)
@@ -5237,7 +5259,7 @@ it("shares Manage across owner and service contexts without exposing service con
   await request(app.getHttpServer())
     .post(`/api/v1/collections/${created.body.data.id}/shares`)
     .auth(token, { type: "bearer" })
-    .send({ email: colleagueEmail })
+    .send({ emails: [colleagueEmail], role: "viewer" })
     .expect(201);
   const person = await prisma.user.findUniqueOrThrow({ where: { id: colleague.body.user.id } });
   for (const js of [true, false]) {
@@ -5952,7 +5974,7 @@ it("uses action dialogs and owner collection operations with native fallback", a
         await browserExpect(
           dialog.getByRole("link", { name: "Share", exact: true }),
         ).toHaveAttribute("href", `/c/${id}`);
-        // Who can read it is set on the collection's access page, not from this dialog.
+        // Who can read it is set in the collection's Manage access, not from this dialog.
         await browserExpect(dialog.getByRole("link", { name: "Publish" })).toHaveCount(0);
         const history = dialog.getByRole("link", { name: "History", exact: true });
         // Keep the current document in place: disappearance must come from
@@ -5963,16 +5985,21 @@ it("uses action dialogs and owner collection operations with native fallback", a
         await history.click();
         await browserExpect(dialog).toHaveCount(0);
       }
-      // The owner's access page sets who can read it.
-      await ready(page, `/c/${id}/access`);
-      const setting = page.locator('main select[name="visibility"]');
-      await browserExpect(setting).toHaveValue("private");
-      await setting.selectOption("public");
-      await page.getByRole("button", { name: "Save", exact: true }).click();
+      // The owner's Manage access popup sets who can read it.
+      await ready(page, `/c/${id}`);
+      let access = await openAccess(page, js);
+      await browserExpect(access.getByLabel("Who can read it", { exact: true })).toHaveValue(
+        "private",
+      );
+      await chooseReadSetting(access, js, "public");
       await browserExpect
         .poll(async () => (await prisma.collection.findUniqueOrThrow({ where: { id } })).visibility)
         .toBe("public");
-      await browserExpect(page.locator(".field-help")).toHaveText(
+      if (!js) access = await openAccess(page, js);
+      await browserExpect(access.getByLabel("Who can read it", { exact: true })).toHaveValue(
+        "public",
+      );
+      await browserExpect(access.locator(".share-general small")).toHaveText(
         "Anyone can find and read it, on Discover and your hub.",
       );
       await ready(page, `/c/${id}`);
@@ -6031,22 +6058,33 @@ it("uses action dialogs and owner collection operations with native fallback", a
         await page.screenshot({ path: "/tmp/manage-action-dialog-mobile.png" });
         await page.keyboard.press("Escape");
       }
-      // Link-only shows its link on the access page; Reset link replaces it.
-      await ready(page, `/c/${id}/access`);
-      await page.locator('main select[name="visibility"]').selectOption("link");
-      await page.getByRole("button", { name: "Save", exact: true }).click();
-      const link = page.locator("main code").filter({ hasText: `/c/${id}?k=` });
-      await browserExpect(link).toHaveCount(1);
-      const shown = await link.innerText();
-      expect((await prisma.collection.findUniqueOrThrow({ where: { id } })).visibility).toBe(
-        "link",
+      // Link-only: Share shows the link with its key, and its Reset link replaces it.
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.emulateMedia({ colorScheme: "light" });
+      await ready(page, `/c/${id}`);
+      await chooseReadSetting(await openAccess(page, js), js, "link");
+      await browserExpect
+        .poll(async () => (await prisma.collection.findUniqueOrThrow({ where: { id } })).visibility)
+        .toBe("link");
+      await ready(page, `/c/${id}`);
+      let shared = await openShare(page, page.locator(".bar-page"));
+      await browserExpect(shared.getByText("Anyone with this link can read it.")).toBeVisible();
+      const linkField = shared.getByRole("textbox");
+      await browserExpect(linkField).toHaveValue(new RegExp(`^${origin}/c/${id}\\?k=`));
+      const shown = await linkField.inputValue();
+      await shared.getByRole("button", { name: "Reset link", exact: true }).click();
+      if (js)
+        await browserExpect(shared.getByRole("status")).toHaveText(
+          "New link made. The old link no longer works.",
+        );
+      else {
+        await browserExpect(page).toHaveURL(`${origin}/c/${id}?notice=link-reset`);
+        shared = await openShare(page, page.locator(".bar-page"));
+      }
+      await browserExpect(shared.getByRole("textbox")).toHaveValue(
+        new RegExp(`^${origin}/c/${id}\\?k=`),
       );
-      await page.getByRole("button", { name: "Reset link", exact: true }).click();
-      await browserExpect(
-        page.locator("main code").filter({ hasText: `/c/${id}?k=` }),
-      ).not.toHaveText(shown);
-      for (const gone of ["Create share link", "Replace share link", "Turn off link access"])
-        await browserExpect(page.getByRole("button", { name: gone })).toHaveCount(0);
+      await browserExpect(shared.getByRole("textbox")).not.toHaveValue(shown);
       await ready(page, `/manage/collections?q=${id}`);
       await chooseAction(page, "delete", page.locator(".ops-table tbody tr"));
       await browserExpect(page.getByText(/This cannot be undone/)).toBeVisible();
@@ -6584,7 +6622,7 @@ it("lets a signed-in link reader read and save a link-only collection, but not c
   }
 }, 45000);
 
-it("preserves private sharing destinations and resumes access, read setting, reset link and transfer forms after session expiry, with and without JavaScript", async () => {
+it("preserves private sharing destinations, returns Manage access to its collection after session expiry and resumes transfer, with and without JavaScript", async () => {
   for (const js of [true, false]) {
     await prisma.requestBudget.deleteMany();
     const email = `resume-owner-${crypto.randomUUID()}@example.com`;
@@ -6598,7 +6636,7 @@ it("preserves private sharing destinations and resumes access, read setting, res
         .send({ visibility: "private", title: "Resume sharing" })
         .expect(201)
     ).body.data.id as string;
-    const path = `/c/${id}/access`;
+    const path = `/c/${id}`;
     const { page, close } = await freshPage(js);
     const verify = async () => {
       await page.getByLabel("Email", { exact: true }).fill(email);
@@ -6615,6 +6653,18 @@ it("preserves private sharing destinations and resumes access, read setting, res
         data: { expiresAt: new Date(0) },
       });
     };
+    const visibility = async () =>
+      (await prisma.collection.findUniqueOrThrow({ where: { id } })).visibility;
+    // The link's key as Share shows it.
+    const sharedKey = async () => {
+      await ready(page, path);
+      const popup = await openShare(page, page.locator(".bar-page"));
+      const field = popup.getByRole("textbox");
+      await browserExpect(field).toHaveValue(new RegExp(`^${origin}/c/${id}\\?k=`));
+      const key = new URL(await field.inputValue()).searchParams.get("k");
+      await page.keyboard.press("Escape");
+      return key;
+    };
     try {
       await ready(page, path);
       const signIn = page.locator('main a[href^="/sign-in?"]');
@@ -6625,70 +6675,76 @@ it("preserves private sharing destinations and resumes access, read setting, res
       expect(destination).toBe(path);
       await signIn.click();
       await verify();
-      await browserExpect(page.locator("h1")).toHaveText("Manage access");
-      await browserExpect(
-        page.getByRole("link", { name: "Resume sharing", exact: true }),
-      ).toHaveAttribute("href", `/c/${id}`);
+      await browserExpect(page.locator("h1")).toHaveText("Resume sharing");
+      await browserExpect(page).toHaveURL(`${origin}${path}`);
 
-      await page.getByLabel("Email", { exact: true }).fill(receiverEmail);
-      await page.locator('select[name="role"]').selectOption("contributor");
-      await expire();
-      await page.getByRole("button", { name: "Grant access", exact: true }).click();
-      await browserExpect(page.locator(".auth-lead")).toContainText(
-        "grant access to this collection",
-      );
-      await verify();
-      await browserExpect(page.locator("h1")).toHaveText("Manage access");
-      expect(
-        await prisma.collectionShare.findFirst({
-          where: { collectionId: id, userId: receiver.body.user.id },
-        }),
-      ).toMatchObject({ role: "contributor" });
+      // The receiver has an account, so adding them as a contributor shares it at once.
+      let access = await openAccess(page, js);
+      await access.getByLabel("Add people", { exact: true }).fill(receiverEmail);
+      if (js) await access.locator(".suggest").click();
+      await access.getByLabel("Access", { exact: true }).selectOption("contributor");
+      await access.getByRole("button", { name: "Send invitation", exact: true }).click();
+      await browserExpect
+        .poll(async () =>
+          prisma.collectionShare.findFirst({
+            where: { collectionId: id, userId: receiver.body.user.id },
+          }),
+        )
+        .toMatchObject({ role: "contributor" });
+      expect(await prisma.collectionInvitation.count({ where: { collectionId: id } })).toBe(0);
 
-      let previousToken: string | null = null;
       // Link-only, then Reset link, then back to only people with access.
-      const linkShown = page.locator("main code").filter({ hasText: `/c/${id}?k=` });
-      for (const [setting, label] of [
-        ["link", "Save"],
-        [null, "Reset link"],
-        ["private", "Save"],
-      ] as const) {
-        if (setting) await page.locator('main select[name="visibility"]').selectOption(setting);
-        await expire();
-        await page.getByRole("button", { name: label, exact: true }).click();
-        await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
-        await verify();
-        await browserExpect(page.locator("h1")).toHaveText("Manage access");
-        if (setting === "private") {
-          // No link is shown once the collection is private.
-          await browserExpect(linkShown).toHaveCount(0);
-          await browserExpect(page.locator('main select[name="visibility"]')).toHaveValue(
-            "private",
-          );
-          await request(app.getHttpServer())
-            .get(`/api/v1/collections/${id}`)
-            .set("x-link-key", previousToken ?? "")
-            .expect(404);
-        } else {
-          const link = new URL(await linkShown.innerText());
-          const token = link.searchParams.get("k");
-          expect(token).toBeTruthy();
-          expect(token).not.toBe(previousToken);
-          await request(app.getHttpServer())
-            .get(`/api/v1/collections/${id}`)
-            .set("x-link-key", token ?? "")
-            .expect(200);
-          if (previousToken)
-            await request(app.getHttpServer())
-              .get(`/api/v1/collections/${id}`)
-              .set("x-link-key", previousToken)
-              .expect(404);
-          previousToken = token;
-        }
-        expect(
-          (await page.context().cookies()).some((cookie) => cookie.name === "pending_action"),
-        ).toBe(false);
-      }
+      await ready(page, path);
+      await chooseReadSetting(await openAccess(page, js), js, "link");
+      await browserExpect.poll(visibility).toBe("link");
+      const first = await sharedKey();
+      expect(first).toBeTruthy();
+      await request(app.getHttpServer())
+        .get(`/api/v1/collections/${id}`)
+        .set("x-link-key", first ?? "")
+        .expect(200);
+      await ready(page, path);
+      const shared = await openShare(page, page.locator(".bar-page"));
+      await shared.getByRole("button", { name: "Reset link", exact: true }).click();
+      if (js)
+        await browserExpect(shared.getByRole("textbox")).not.toHaveValue(
+          `${origin}${path}?k=${first}`,
+        );
+      else await browserExpect(page).toHaveURL(`${origin}${path}?notice=link-reset`);
+      const reset = await sharedKey();
+      expect(reset).toBeTruthy();
+      expect(reset).not.toBe(first);
+      await request(app.getHttpServer())
+        .get(`/api/v1/collections/${id}`)
+        .set("x-link-key", reset ?? "")
+        .expect(200);
+      await request(app.getHttpServer())
+        .get(`/api/v1/collections/${id}`)
+        .set("x-link-key", first ?? "")
+        .expect(404);
+      await ready(page, path);
+      await chooseReadSetting(await openAccess(page, js), js, "private");
+      await browserExpect.poll(visibility).toBe("private");
+      await request(app.getHttpServer())
+        .get(`/api/v1/collections/${id}`)
+        .set("x-link-key", reset ?? "")
+        .expect(404);
+
+      // After the session expires, an action leads to sign-in and back to the collection. It is
+      // not resumed: the owner chooses again.
+      await ready(page, path);
+      access = await openAccess(page, js);
+      await expire();
+      await chooseReadSetting(access, js, "public");
+      await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
+      expect(new URL(page.url()).searchParams.get("returnTo")).toBe(path);
+      await verify();
+      await browserExpect(page).toHaveURL(`${origin}${path}`);
+      await browserExpect(page.locator("h1")).toHaveText("Resume sharing");
+      expect(await visibility()).toBe("private");
+      expect(
+        (await page.context().cookies()).some((cookie) => cookie.name === "pending_action"),
+      ).toBe(false);
 
       await ready(page, `/c/${id}/actions?action=transfer`);
       await page.getByLabel("New owner's email").fill(receiverEmail);
@@ -6942,27 +6998,36 @@ it("tracks copies and opens of a new link-only collection link and its reset lin
   const recipient = await freshPage();
   try {
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-    const path = `/c/${id}/access`;
+    const path = `/c/${id}`;
     await browserSignIn(page, email, path);
     let previousToken: string | null = null;
     let previousIssued = "";
     for (let i = 0; i < 3; i++) {
-      if (i > 0) await ready(page, path);
-      // First the collection turns link-only; then Reset link issues a new link twice.
+      await ready(page, path);
+      // First the collection turns link-only in Manage access; then Share's Reset link issues a
+      // new link twice.
       if (i === 0) {
-        await page.locator('main select[name="visibility"]').selectOption("link");
-        await page.getByRole("button", { name: "Save", exact: true }).click();
-      } else await page.getByRole("button", { name: "Reset link", exact: true }).click();
-      const field = page.locator("main code").filter({ hasText: `/c/${id}?k=` });
-      await browserExpect(field).toHaveCount(1);
-      await browserExpect(field).not.toHaveText(previousIssued);
-      const issued = new URL(await field.innerText());
+        await chooseReadSetting(await openAccess(page), true, "link");
+        await browserExpect
+          .poll(
+            async () => (await prisma.collection.findUniqueOrThrow({ where: { id } })).visibility,
+          )
+          .toBe("link");
+      } else {
+        const sharing = await openShare(page, page.locator(".bar-page"));
+        await sharing.getByRole("button", { name: "Reset link", exact: true }).click();
+        await browserExpect(sharing.getByRole("textbox")).not.toHaveValue(previousIssued);
+      }
+      // Sharing the new link from the collection's bar: the popup's Copy hands out its tracked form.
+      await ready(page, path);
+      const popup = await openShare(page, page.locator(".bar-page"));
+      const field = popup.getByRole("textbox");
+      await browserExpect(field).toHaveValue(new RegExp(`^${origin}/c/${id}\\?k=`));
+      await browserExpect(field).not.toHaveValue(previousIssued);
+      const issued = new URL(await field.inputValue());
       expect(issued.searchParams.get("k")).toBeTruthy();
       expect(issued.searchParams.get("k")).not.toBe(previousToken);
       expect(issued.searchParams.has("via")).toBe(false);
-      // Sharing the new link from the collection's bar: the popup's Copy hands out its tracked form.
-      await ready(page, `/c/${id}`);
-      const popup = await openShare(page, page.locator(".bar-page"));
       const copy = popup.getByRole("button", { name: /^Cop/ });
       await copy.click();
       await browserExpect(popup.getByRole("textbox")).toHaveValue(/via=/);
@@ -6996,6 +7061,172 @@ it("tracks copies and opens of a new link-only collection link and its reset lin
     await recipient.close();
   }
 }, 60000);
+
+it("invites, changes, removes and caps people and sets general access in Manage access, with and without JavaScript", async () => {
+  const limitLine = "Free plans share a private collection with up to 3 people, you included.";
+  const recipient = (address: string) =>
+    emailKey(emailConfig().suppressionSecret, "recipient", address);
+  for (const js of [true, false]) {
+    await prisma.requestBudget.deleteMany();
+    const email = `access-owner-${crypto.randomUUID()}@example.com`;
+    const signed = await signInHubOwner(app.getHttpServer(), { email, name: "Access owner" });
+    const token = signed.headers["set-auth-token"] as string;
+    const title = `Access popup ${js}`;
+    const id = (
+      await request(app.getHttpServer())
+        .post("/api/v1/collections")
+        .auth(token, { type: "bearer" })
+        .send({ visibility: "private", title })
+        .expect(201)
+    ).body.data.id as string;
+    const path = `/c/${id}`;
+    const invitee = `access-invitee-${crypto.randomUUID()}@example.com`;
+    const invitation = () =>
+      prisma.collectionInvitation.findFirst({ where: { collectionId: id, email: invitee } });
+    const { page, close } = await freshPage(js);
+    try {
+      await browserSignIn(page, email, path);
+      await browserExpect(page.locator("h1")).toHaveText(title);
+      let access = await openAccess(page, js);
+      await browserExpect(access.locator(".share-row").first()).toContainText("Access owner (you)");
+      await browserExpect(access.locator(".share-row").first()).toContainText("Owner");
+
+      // A no-account address gets an invitation, as a reader, with a message.
+      await access.getByLabel("Add people", { exact: true }).fill(invitee);
+      if (js) {
+        await access.locator(".suggest").click();
+        await browserExpect(access.locator(".chip")).toHaveText(invitee);
+      }
+      await browserExpect(access.getByLabel("Access", { exact: true })).toHaveValue("viewer");
+      await access.getByLabel("Message", { exact: true }).fill("A few links for the trip.");
+      await access.getByRole("button", { name: "Send invitation", exact: true }).click();
+      if (js)
+        await browserExpect(access.locator(".toast")).toContainText(
+          `Invited ${invitee} as a reader`,
+        );
+      else {
+        await browserExpect(page).toHaveURL(`${origin}${path}?notice=access-invited`);
+        await browserExpect(page.locator(".form-notice")).toHaveText("Invitation sent.");
+        access = await openAccess(page, js);
+      }
+      await browserExpect.poll(invitation).toMatchObject({
+        email: invitee,
+        role: "viewer",
+        message: "A few links for the trip.",
+      });
+      expect(await prisma.collectionShare.count({ where: { collectionId: id } })).toBe(0);
+      expect(await prisma.emailOutbox.count({ where: { recipientKey: recipient(invitee) } })).toBe(
+        1,
+      );
+      const row = access.locator(".share-row").filter({ hasText: invitee });
+      await browserExpect(row).toContainText("Invitation sent");
+
+      // Its role changes in place.
+      await access.getByLabel(`Access for ${invitee}`, { exact: true }).selectOption("contributor");
+      if (!js) await row.getByRole("button", { name: "Save", exact: true }).click();
+      await browserExpect.poll(async () => (await invitation())?.role).toBe("contributor");
+      if (js)
+        await browserExpect(access.locator(".toast")).toContainText(`${invitee}: Contributor`);
+      else {
+        await browserExpect(page).toHaveURL(`${origin}${path}?notice=access-changed`);
+        access = await openAccess(page, js);
+      }
+      // The select shows the saved role in place, with or without a script.
+      await browserExpect(access.getByLabel(`Access for ${invitee}`, { exact: true })).toHaveValue(
+        "contributor",
+      );
+
+      // Remove asks first, in the same card (with a script; without one, Save removes).
+      await access.getByLabel(`Access for ${invitee}`, { exact: true }).selectOption("remove");
+      if (js) {
+        await browserExpect(
+          access.getByRole("heading", { name: "Remove access", exact: true }),
+        ).toBeVisible();
+        await browserExpect(
+          access.getByRole("heading", { name: `Remove ${invitee}?` }),
+        ).toBeVisible();
+        await access.getByRole("button", { name: "Cancel", exact: true }).click();
+        await browserExpect(row).toBeVisible();
+        expect(await invitation()).not.toBeNull();
+        await access.getByLabel(`Access for ${invitee}`, { exact: true }).selectOption("remove");
+        await access.getByRole("button", { name: "Remove", exact: true }).click();
+        await browserExpect(access.locator(".toast")).toContainText(`${invitee} removed`);
+      } else {
+        await row.getByRole("button", { name: "Save", exact: true }).click();
+        await browserExpect(page).toHaveURL(`${origin}${path}?notice=access-removed`);
+        access = await openAccess(page, js);
+      }
+      await browserExpect.poll(invitation).toBeNull();
+      await browserExpect(access.locator(".share-row").filter({ hasText: invitee })).toHaveCount(0);
+
+      // With two people besides the owner, a private collection is full on the free plan.
+      const friendEmail = `access-friend-${crypto.randomUUID()}@example.com`;
+      await signInWithCode(app.getHttpServer(), { email: friendEmail, name: "Friend reader" });
+      await request(app.getHttpServer())
+        .post(`/api/v1/collections/${id}/shares`)
+        .auth(token, { type: "bearer" })
+        .send({
+          emails: [friendEmail, `access-second-${crypto.randomUUID()}@example.com`],
+          role: "viewer",
+        })
+        .expect((response) => expect(response.status).toBeLessThan(300));
+      await ready(page, path);
+      access = await openAccess(page, js);
+      await browserExpect(access.locator(".share-row")).toHaveCount(3);
+      await browserExpect(access.getByText(limitLine)).toBeVisible();
+      await browserExpect(
+        access.getByRole("button", { name: "Upgrade", exact: true }),
+      ).toBeVisible();
+      await browserExpect(access.getByLabel("Add people", { exact: true })).toHaveCount(0);
+
+      if (js) {
+        // Signed in, the appearance cookie picks the theme (light-first).
+        for (const scheme of ["light", "dark"] as const)
+          for (const width of [1280, 390]) {
+            await page.context().addCookies([{ name: "appearance", value: scheme, url: origin }]);
+            await page.setViewportSize({ width, height: 900 });
+            await ready(page, path);
+            await browserExpect(page.locator("html")).toHaveAttribute("data-theme", scheme);
+            access = await openAccess(page, js);
+            expect(
+              await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+            ).toBe(true);
+            expect(await access.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+            await page.screenshot({
+              path: `/tmp/manage-access-${width}-${scheme}.png`,
+              animations: "disabled",
+            });
+          }
+        await page.context().addCookies([{ name: "appearance", value: "light", url: origin }]);
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await ready(page, path);
+        access = await openAccess(page, js);
+
+        // General access saves at once; Undo puts it back.
+        const setting = access.getByLabel("Who can read it", { exact: true });
+        await setting.selectOption("link");
+        await browserExpect(access.locator(".toast")).toContainText(
+          "Anyone with the link can now read it.",
+        );
+        await browserExpect(setting).toHaveValue("link");
+        expect((await prisma.collection.findUniqueOrThrow({ where: { id } })).visibility).toBe(
+          "link",
+        );
+        await access.locator(".toast").getByRole("button", { name: "Undo", exact: true }).click();
+        await browserExpect(access.locator(".toast")).toContainText("Undone");
+        await browserExpect
+          .poll(
+            async () => (await prisma.collection.findUniqueOrThrow({ where: { id } })).visibility,
+          )
+          .toBe("private");
+        await browserExpect(setting).toHaveValue("private");
+        await browserExpect(access.getByText(limitLine)).toBeVisible();
+      }
+    } finally {
+      await close();
+    }
+  }
+}, 90000);
 
 describe("section authoring", () => {
   for (const js of [true, false]) {

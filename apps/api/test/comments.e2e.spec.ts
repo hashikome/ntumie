@@ -63,7 +63,7 @@ describe("collection comments", () => {
   it("lets signed-in readers discuss a public collection; anyone can reply; contributors are labelled and mark answers", async () => {
     const id = await collection(true);
     await auth(request(server()).post(`/api/v1/collections/${id}/shares`), owner)
-      .send({ email: editor.email, role: "contributor" })
+      .send({ emails: [editor.email], role: "contributor" })
       .expect(201);
 
     const anonymous = await threads(id);
@@ -116,7 +116,7 @@ describe("collection comments", () => {
   it("lets the owner pin one question to the top; hiding or deleting it unpins it", async () => {
     const id = await collection(true);
     await auth(request(server()).post(`/api/v1/collections/${id}/shares`), owner)
-      .send({ email: editor.email, role: "contributor" })
+      .send({ emails: [editor.email], role: "contributor" })
       .expect(201);
     const ask = async (who: Person, body: string) =>
       (await post(id, who, { body }).expect(201)).body.data as CommentView;
@@ -191,7 +191,7 @@ describe("collection comments", () => {
     await threads(id, stranger, undefined, 404);
     await post(id, stranger, { body: "hello" }).expect(404);
     await auth(request(server()).post(`/api/v1/collections/${id}/shares`), owner)
-      .send({ email: reader.email, role: "viewer" })
+      .send({ emails: [reader.email], role: "viewer" })
       .expect(201);
     await post(id, reader, { body: "From a direct share" }).expect(201);
     const current = await auth(request(server()).get(`/api/v1/collections/${id}`), owner);

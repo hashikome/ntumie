@@ -30,7 +30,7 @@ async function main() {
   // forever; the stack's capped restart policy decides what happens next.
   const onRedisOutage = () => void stop(true);
   const runtime = startEmailQueue(
-    new EmailDelivery(prisma, provider, config.secret),
+    new EmailDelivery(prisma, provider, config.secret, config.dailyShare),
     config.redisUrl,
     config.prefix,
     { onRedisOutage },

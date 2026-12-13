@@ -13,6 +13,11 @@ export function emailConfig(
   if (replyTo !== undefined && !/^[^\s@<>]+@[^\s@<>]+$/.test(replyTo))
     throw new Error("SUPPORT_EMAIL must be an email address");
   const supportUrl = env.EMAIL_SUPPORT_URL ?? "https://example.com/help/contact";
+  // Mail other than codes stops at this many a day: products share one provider allowance, and
+  // sign-in codes must never run out (workspace backlog/messaging-delivery.md).
+  const dailyShare = Number(env.EMAIL_DAILY_SHARE ?? 20);
+  if (!Number.isInteger(dailyShare) || dailyShare < 0)
+    throw new Error("EMAIL_DAILY_SHARE must be a whole number");
   const prefix = env.QUEUE_NAMESPACE ?? "local-email";
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(prefix)) throw new Error("Invalid QUEUE_NAMESPACE");
   if (!/^https:\/\//.test(supportUrl)) throw new Error("EMAIL_SUPPORT_URL requires HTTPS");
@@ -37,6 +42,7 @@ export function emailConfig(
     from,
     replyTo,
     supportUrl,
+    dailyShare,
     prefix,
     webhookSecret: readSecret("RESEND_WEBHOOK_SECRET", env),
     secret: readSecret("BETTER_AUTH_SECRET", env) ?? "dev-better-auth-secret",

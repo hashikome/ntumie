@@ -110,6 +110,16 @@ delivery:
 8. process signed Resend webhooks idempotently;
 9. update delivery, bounce, complaint, delay, failure, and suppression status.
 
+**The daily share.** Every Hashikome product and the sign-in service send from one
+Resend account, whose free plan allows 100 emails a day (the division is in the
+workspace's `backlog/messaging-delivery.md`). Ntumie's mail other than codes (support
+messages, collection invitations) counts against `EMAIL_DAILY_SHARE` a day, 20 by
+default, per UTC day (`email_outbox.counted`, the count in `request_budgets`). Past it,
+a message waits in the outbox until 00:00 UTC; sign-in and verification codes are never
+counted or held. Each account may also send at most 10 collection invitation emails a
+day (`invitation_limit`); past that nothing is queued and the person is asked to try
+again tomorrow.
+
 Email and link-metadata lookups use durable PostgreSQL intent and BullMQ
 dispatch; exports are synchronous and do not queue. Run delivery in a separate worker process
 built from the API image. Scale the worker independently or split specialized

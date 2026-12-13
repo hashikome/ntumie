@@ -87,7 +87,7 @@ describe("Independent collection resources (e2e)", () => {
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${b}/shares`)
       .auth(bob, { type: "bearer" })
-      .send({ email: `reference-owner_${sfx}@example.com`, role: "contributor" })
+      .send({ emails: [`reference-owner_${sfx}@example.com`], role: "contributor" })
       .expect(201);
     await link(alice, a, b).expect(404);
     // Previously stored cross-owner rows remain unavailable, without changing the other owner's content.
@@ -111,7 +111,7 @@ describe("Independent collection resources (e2e)", () => {
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${a}/shares`)
       .auth(alice, { type: "bearer" })
-      .send({ email: `isolated-editor_${sfx}@example.com`, role: "contributor" })
+      .send({ emails: [`isolated-editor_${sfx}@example.com`], role: "contributor" })
       .expect(201);
     const shares = await request(app.getHttpServer())
       .get(`/api/v1/collections/${a}/resources`)

@@ -7,8 +7,7 @@ const messages: Record<string, string> = {
     "Subscriptions are on the way. Thanks for trying; it helps us decide what comes next.",
   "soon-communities":
     "Communities are on the way. Thanks for trying; it helps us decide what comes next.",
-  "soon-private_collections":
-    "More private collections are on the way. Thanks for asking; it helps us decide what comes next.",
+  "soon-private_collections": "Plans are coming. We noted that you asked.",
   "soon-partners":
     "Partner hubs are on the way. Thanks for trying; it helps us decide what comes next.",
   "import-saved": "Ready links saved. Review any links still waiting below.",
@@ -65,6 +64,19 @@ const messages: Record<string, string> = {
   "signout-failed": "We couldn't confirm sign-out. Try again.",
   "no-match": "No matching account was found.",
   done: "The action is complete.",
+  "access-invited": "Invitation sent.",
+  "access-changed": "Access changed.",
+  "access-removed": "Removed. They can no longer open it.",
+  "access-failed": "That didn't work. Check the details and try again.",
+  "link-reset": "New link made. The old link no longer works.",
+  "private-people-limit":
+    "Free plans share a private collection with up to 3 people, you included.",
+  "invitation-limit": "You've sent today's invitations. Try again tomorrow.",
+  "collection-held": "Sharing is on hold. Contact support for review.",
+  "version-conflict": "This collection changed since you opened it. Reload and try again.",
+  "invite-accepted": "You can open it now. It's under Shared with me.",
+  "invite-invalid":
+    "That invitation link doesn't work. Sign in with the address it was sent to, or ask for a new one.",
   conflict: "This changed since you opened it. Review the latest state before submitting again.",
   forbidden: "This action isn't available for this account or collection.",
   signin: "Your session ended. Continue with email to return.",

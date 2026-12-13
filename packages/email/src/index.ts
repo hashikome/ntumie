@@ -1,4 +1,5 @@
 export type { CodeEmailBaseInput, RenderedEmail } from "./code-email.js";
+export { renderCollectionInvitation } from "./collection-invitation.js";
 export type { EmailChangeConfirmationInput } from "./email-change-confirm.js";
 export { renderEmailChangeConfirmation } from "./email-change-confirm.js";
 export { renderServiceInvitation } from "./service-invitation.js";

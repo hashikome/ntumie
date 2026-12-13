@@ -124,6 +124,13 @@ export default async function CollectionBar({
                 ? "Anyone with this link can read it."
                 : "Only people with access can open this link."
           }
+          resetLink={
+            collection.visibility === "link" &&
+            collection.capabilities?.canManage &&
+            !collection.restriction
+              ? { collectionId: id, returnTo: `/c/${id}` }
+              : undefined
+          }
         />
       )}
     </div>

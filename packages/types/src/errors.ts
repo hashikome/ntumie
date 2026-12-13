@@ -12,6 +12,10 @@ export const apiErrors = {
     status: 403,
     message: "Only people added to this collection can comment.",
   },
+  invitation_limit: {
+    status: 429,
+    message: "You've sent today's invitations. Try again tomorrow.",
+  },
   private_people_limit: {
     status: 409,
     message: "Free plans share a private collection with up to 3 people, you included.",

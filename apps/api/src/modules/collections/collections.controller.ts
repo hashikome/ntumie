@@ -26,7 +26,7 @@ import { apiOk } from "src/common/utils/response.util";
 import { CollectionsService } from "./collections.service";
 import { CollectionImpactDto, CollectionImpactQuery } from "./dto/collection-impact.dto";
 import { CreateCollectionDto } from "./dto/create-collection.dto";
-import { CreateShareDto } from "./dto/create-share.dto";
+import { AcceptInvitationDto, CreateShareDto, UpdateShareDto } from "./dto/create-share.dto";
 import { TransferCollectionDto } from "./dto/transfer-collection.dto";
 import { UpdateCollectionDto } from "./dto/update-collection.dto";
 
@@ -34,6 +34,14 @@ import { UpdateCollectionDto } from "./dto/update-collection.dto";
 @Controller("api/v1/collections")
 export class CollectionsController {
   constructor(private readonly collectionsService: CollectionsService) {}
+
+  // Literal route, declared before every :id route: the invited address's session accepts.
+  @ApiBearerAuth()
+  @UseGuards(AuthGuard)
+  @Post("invitations/accept")
+  async acceptInvitation(@CurrentUser() user: AuthUser, @Body() dto: AcceptInvitationDto) {
+    return apiOk(await this.collectionsService.acceptInvitation(user, dto.token));
+  }
 
   @UseGuards(AuthGuard)
   @Post()
@@ -120,6 +128,41 @@ export class CollectionsController {
     @CurrentUser() user: AuthUser,
   ) {
     return apiOk(await this.collectionsService.removeShare(id, user, userId));
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(AuthGuard)
+  @Patch(":id/shares/:userId")
+  async updateShare(
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Param("userId", new ParseUUIDPipe()) userId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: UpdateShareDto,
+  ) {
+    return apiOk(await this.collectionsService.updateShare(id, user, userId, dto.role));
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(AuthGuard)
+  @Patch(":id/invitations/:invitationId")
+  async updateInvitation(
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Param("invitationId", new ParseUUIDPipe()) invitationId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: UpdateShareDto,
+  ) {
+    return apiOk(await this.collectionsService.updateInvitation(id, user, invitationId, dto.role));
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(AuthGuard)
+  @Delete(":id/invitations/:invitationId")
+  async removeInvitation(
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Param("invitationId", new ParseUUIDPipe()) invitationId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return apiOk(await this.collectionsService.removeInvitation(id, user, invitationId));
   }
 
   @ApiBearerAuth()

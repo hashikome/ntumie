@@ -92,7 +92,7 @@ describe("bounded audit evidence (HTTP)", () => {
       }),
     ).toBe(0);
     await as("post", `/api/v1/collections/${c.id}/shares`)
-      .send({ email, role: "viewer" })
+      .send({ emails: [email], role: "viewer" })
       .expect(201);
     expect(await latest(c.id, "share.granted")).toMatchObject({
       beforeState: "none",
@@ -100,11 +100,11 @@ describe("bounded audit evidence (HTTP)", () => {
       outcome: "success",
     });
     await as("post", `/api/v1/collections/${c.id}/shares`)
-      .send({ email, role: "viewer" })
+      .send({ emails: [email], role: "viewer" })
       .expect(201);
     expect((await latest(c.id, "share.granted")).outcome).toBe("no_change");
     await as("post", `/api/v1/collections/${c.id}/shares`)
-      .send({ email, role: "contributor" })
+      .send({ emails: [email], role: "contributor" })
       .expect(201);
     expect(await latest(c.id, "share.granted")).toMatchObject({
       beforeState: "direct_viewer",
@@ -130,7 +130,7 @@ describe("bounded audit evidence (HTTP)", () => {
   it("retains the transfer evidence in both hubs without following later ownership", async () => {
     const c = await create();
     await as("post", `/api/v1/collections/${c.id}/shares`)
-      .send({ email, role: "contributor" })
+      .send({ emails: [email], role: "contributor" })
       .expect(201);
     await as("post", `/api/v1/collections/${c.id}/transfer`).send({ email }).expect(201);
     const destination = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: recipientId } });

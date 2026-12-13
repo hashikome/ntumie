@@ -205,12 +205,14 @@ it("keeps only recognized Settings sections in sign-in return paths", async () =
   expect(safeReturn("/manage/analytics?scope=service")).toBe("/manage/analytics");
 });
 
-it("returns to the owner's access page through sign-in, carrying nothing else", async () => {
+it("returns Manage access to its collection through sign-in, carrying nothing foreign", async () => {
   const { safeReturn } = await import("../src/lib/http");
   const id = "019f0000-0000-7000-8000-000000000001";
-  const access = `/c/${id}/access`;
-  expect(safeReturn(access)).toBe(access);
-  expect(safeReturn(`${access}?k=secret_123&next=https://evil.test`)).toBe(access);
+  const collection = `/c/${id}`;
+  expect(safeReturn(collection)).toBe(collection);
+  expect(safeReturn(`${collection}?notice=access-changed&next=https://evil.test`)).toBe(collection);
+  // The owner's access page is gone (Manage access is a popup); its address returns home.
+  expect(safeReturn(`${collection}/access`)).toBe("/");
   // The share page is gone; its old addresses return home.
   expect(safeReturn(`/share?kind=collection&id=${id}`)).toBe("/");
 });

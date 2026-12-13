@@ -44,7 +44,7 @@ describe("read settings (e2e)", () => {
     as(request(server()).get(`/api/v1/collections/${id}`), who, key);
   const share = (id: string, email: string, role: "viewer" | "contributor") =>
     as(request(server()).post(`/api/v1/collections/${id}/shares`), owner)
-      .send({ email, role })
+      .send({ emails: [email], role })
       .expect(201);
 
   beforeAll(async () => {

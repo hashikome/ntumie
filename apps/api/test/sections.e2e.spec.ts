@@ -66,7 +66,7 @@ describe("section context and membership", () => {
       await api()
         .post(`/api/v1/collections/${c.id}/shares`)
         .auth(owner.token, { type: "bearer" })
-        .send({ email: actor.email, role })
+        .send({ emails: [actor.email], role })
         .expect(201);
     const body = {
       title: "  Start here  ",
@@ -258,7 +258,7 @@ describe("section context and membership", () => {
       await api()
         .post(`/api/v1/collections/${c.id}/shares`)
         .auth(owner.token, { type: "bearer" })
-        .send({ email: actor.email, role })
+        .send({ emails: [actor.email], role })
         .expect(201);
     const rows = () =>
       db.resource.findMany({ where: { collectionId: c.id }, orderBy: { position: "asc" } });

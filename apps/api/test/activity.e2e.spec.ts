@@ -57,7 +57,7 @@ describe("activity and attribution", () => {
       await api()
         .post(`/api/v1/collections/${id}/shares`)
         .auth(owner, { type: "bearer" })
-        .send({ email, role })
+        .send({ emails: [email], role })
         .expect(201);
 
     // The editor adds a link and a section; the owner renames the collection.
@@ -216,7 +216,7 @@ describe("activity and attribution", () => {
       await api()
         .post(`/api/v1/collections/${id}/shares`)
         .auth(token, { type: "bearer" })
-        .send({ email, role: "viewer" })
+        .send({ emails: [email], role: "viewer" })
         .expect(201);
     }
     const people = async () =>
@@ -259,7 +259,7 @@ describe("activity and attribution", () => {
         await api()
           .post(`/api/v1/collections/${created.body.data.id}/shares`)
           .auth(token, { type: "bearer" })
-          .send({ email })
+          .send({ emails: [email] })
           .expect(201);
     }
     await api().get("/api/v1/me/people").expect(401);

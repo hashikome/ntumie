@@ -1,7 +1,8 @@
 "use client";
 import type { CreatedShareEntry, ShareRequest, ShareTarget } from "@ntumie/types";
-import { type MouseEvent, useId, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useId, useRef, useState } from "react";
 import { submitForm } from "../lib/http";
+import { refreshInApp } from "../lib/navigation";
 import { BrandMark } from "./brand-mark";
 import { FocusOnOpen } from "./focus-on-open";
 import { Icon } from "./icon";
@@ -23,6 +24,7 @@ export function SharePopup({
   note,
   className = "btn quiet share-btn",
   label = "Share",
+  resetLink,
 }: {
   /** What is shared, named in the popup's heading. */
   title: string;
@@ -40,11 +42,15 @@ export function SharePopup({
   note?: string;
   className?: string;
   label?: string;
+  /** The owner of a link-only collection: Reset link makes a new one (prototype). */
+  resetLink?: { collectionId: string; returnTo: string };
 }) {
   const id = useId().replace(/:/g, "");
   const popover = `share-${id}`;
   const operationId = useRef<string | null>(null);
   const [link, setLink] = useState(url);
+  // A reset link arrives as a new address after the page refreshes.
+  useEffect(() => setLink(url), [url]);
   const [copied, setCopied] = useState(false);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
@@ -169,7 +175,40 @@ export function SharePopup({
             {copied ? "Copied" : "Copy"}
           </button>
         </div>
-        {note && <p className="share-note">{note}</p>}
+        {note && (
+          <p className="share-note">
+            {note}{" "}
+            {resetLink && (
+              <form
+                className="inline-form"
+                action="/forms/link-reset"
+                method="post"
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  const result = await submitForm<unknown>(
+                    "/forms/link-reset",
+                    new URLSearchParams({
+                      id: resetLink.collectionId,
+                      returnTo: resetLink.returnTo,
+                    }),
+                  );
+                  setStatus(
+                    result.ok
+                      ? "New link made. The old link no longer works."
+                      : "The link couldn't be reset. Try again.",
+                  );
+                  if (result.ok) refreshInApp();
+                }}
+              >
+                <input type="hidden" name="id" value={resetLink.collectionId} />
+                <input type="hidden" name="returnTo" value={resetLink.returnTo} />
+                <button className="linkish" type="submit">
+                  Reset link
+                </button>
+              </form>
+            )}
+          </p>
+        )}
         <p className="share-note" role="status">
           {status}
         </p>

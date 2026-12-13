@@ -505,7 +505,7 @@ describe("service operator authority (HTTP)", () => {
       .send({ linkedCollectionId: target.id, position: 0 })
       .expect(201);
     await as("post", `/api/v1/collections/${target.id}/shares`, owner)
-      .send({ email: reader.email, role: "contributor" })
+      .send({ emails: [reader.email], role: "contributor" })
       .expect(201);
     await as("post", `/api/v1/collections/${target.id}/save`, reader).expect(201);
     const token = await as("post", `/api/v1/collections/${target.id}/resources/external`, owner)

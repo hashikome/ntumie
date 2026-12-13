@@ -26,7 +26,7 @@ describe("collaborators and single-item reads", () => {
     api()
       .post(`${path()}/shares`)
       .auth(owner.token, { type: "bearer" })
-      .send({ email, ...(role ? { role } : {}) });
+      .send({ emails: [email], ...(role ? { role } : {}) });
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = module.createNestApplication<INestApplication<App>>({ bodyParser: false });
@@ -87,10 +87,10 @@ describe("collaborators and single-item reads", () => {
   it("defaults to viewer, accepts contributor and refuses retired role identifiers", async () => {
     for (const role of ["reader", "editor", "owner", "admin"])
       await grant(viewer.email, role).expect(400);
-    expect((await grant(viewer.email).expect(201)).body.data.role).toBe("viewer");
-    expect((await grant(contributor.email, "contributor").expect(201)).body.data.role).toBe(
-      "contributor",
-    );
+    expect((await grant(viewer.email).expect(201)).body.data.added).toEqual([viewer.email]);
+    expect((await grant(contributor.email, "contributor").expect(201)).body.data.added).toEqual([
+      contributor.email,
+    ]);
     const transfer = await api()
       .post(`${path()}/transfer`)
       .auth(owner.token, { type: "bearer" })
@@ -99,7 +99,7 @@ describe("collaborators and single-item reads", () => {
     expect(transfer.body.error.code).toBe("transfer_requires_contributor");
     const shares = (
       await api().get(`${path()}/shares`).auth(owner.token, { type: "bearer" }).expect(200)
-    ).body.data;
+    ).body.data.people;
     expect(shares.map((s: { role: string }) => s.role).sort()).toEqual(["contributor", "viewer"]);
     expect(
       await db.hub.count({ where: { ownerUserId: { in: [viewer.id, contributor.id] } } }),
@@ -128,7 +128,7 @@ describe("collaborators and single-item reads", () => {
     await api()
       .post(`${path()}/shares`)
       .auth(contributor.token, { type: "bearer" })
-      .send({ email: viewer.email, role: "contributor" })
+      .send({ emails: [viewer.email], role: "contributor" })
       .expect(403);
     await api().delete(path()).auth(contributor.token, { type: "bearer" }).expect(403);
     await api()

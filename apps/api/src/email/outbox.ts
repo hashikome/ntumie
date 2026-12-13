@@ -61,6 +61,7 @@ export async function enqueueEmail(
         : await renderNewEmailVerification(base);
   return enqueueRenderedEmail(tx, {
     ...input,
+    code: true,
     rendered,
     expiresAt: new Date(Date.now() + 300_000),
   });
@@ -78,6 +79,8 @@ export async function enqueueRenderedEmail(
     replyTo?: string;
     /** Mail to our own support inbox: a complaint or bounce there never silences Contact support. */
     unsuppressible?: boolean;
+    /** A sign-in or verification code: never held by the daily share. */
+    code?: boolean;
   },
 ) {
   const challengeKey = emailKey(input.secret, "challenge", input.identifier);
@@ -97,6 +100,7 @@ export async function enqueueRenderedEmail(
       challengeKey,
       recipientKey,
       expiresAt: input.expiresAt,
+      counted: !input.code,
       state: suppressed ? "suppressed" : "pending",
       payload: suppressed
         ? null

@@ -16,7 +16,16 @@ function dropNoticeFromUrl() {
 // A server-rendered confirmation (from a ?notice= code). It sits in the fixed
 // top region, clears itself and removes the code so a reload doesn't repeat it.
 // Without JavaScript a CSS animation still fades it out.
-export function Toast({ message, tone = "success" }: { message: string; tone?: Tone }) {
+// An action (Undo) makes the toast clickable; it stays its usual time on screen.
+export function Toast({
+  message,
+  tone = "success",
+  action,
+}: {
+  message: string;
+  tone?: Tone;
+  action?: { label: string; run: () => void };
+}) {
   const [visible, setVisible] = useState(true);
   useEffect(() => {
     // Clearing the code re-renders the route without it, so wait until the
@@ -30,7 +39,21 @@ export function Toast({ message, tone = "success" }: { message: string; tone?: T
   if (!visible) return null;
   return (
     <div className="toast-region">
-      <output className={`toast ${tone}`}>{message}</output>
+      <output className={`toast ${tone}${action ? " with-action" : ""}`}>
+        {message}
+        {action && (
+          <button
+            className="linkish toast-action"
+            type="button"
+            onClick={() => {
+              setVisible(false);
+              action.run();
+            }}
+          >
+            {action.label}
+          </button>
+        )}
+      </output>
     </div>
   );
 }

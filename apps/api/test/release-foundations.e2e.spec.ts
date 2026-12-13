@@ -84,7 +84,7 @@ describe("release foundations over real HTTP and PostgreSQL", () => {
     await request(server)
       .post(`/api/v1/collections/${collectionId}/shares`)
       .set("Authorization", `Bearer ${owner}`)
-      .send({ email: recipientEmail, role: "contributor" })
+      .send({ emails: [recipientEmail], role: "contributor" })
       .expect(201);
     await request(server)
       .post(`/api/v1/collections/${collectionId}/transfer`)

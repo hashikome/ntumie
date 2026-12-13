@@ -49,8 +49,23 @@ export interface SavedCollection extends Collection {
 export interface CollectionShareView {
   userId: string;
   displayName: string;
+  username: string;
   email: string;
   role: ShareRole;
+}
+
+/** An invitation still waiting for its address to accept (the address has no account yet). */
+export interface CollectionInvitationView {
+  id: string;
+  email: string;
+  role: ShareRole;
+  expiresAt: IsoTimestamp;
+}
+
+/** People with access to a collection: those added, and invitations still open. */
+export interface CollectionAccessList {
+  people: CollectionShareView[];
+  invitations: CollectionInvitationView[];
 }
 
 export interface CreateCollectionRequest {
@@ -73,10 +88,37 @@ export interface LinkResetResult {
   linkKey: string;
 }
 
+/** Add people by email: an account is added at once, any other address is invited; both get the email. */
 export interface CreateShareRequest {
-  email: string;
+  emails: string[];
   role?: ShareRole;
+  /** The person's own words in the email. */
+  message?: string;
 }
+
+export interface CreateShareResult {
+  collectionId: string;
+  added: string[];
+  invited: string[];
+}
+
+export interface UpdateShareRequest {
+  role: ShareRole;
+}
+
+/** The invited address's session accepts the invitation in its email link. */
+export interface AcceptCollectionInvitationRequest {
+  token: string;
+}
+
+export interface AcceptCollectionInvitationResult {
+  collectionId: string;
+}
+
+/** The most addresses one Add people sends to. */
+export const maxShareEmails = 20;
+/** The longest message an invitation carries. */
+export const maxShareMessageLength = 1000;
 
 // Current collaborators in the authenticated owner's hub, not service accounts.
 export interface HubPerson {

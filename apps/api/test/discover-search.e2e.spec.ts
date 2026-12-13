@@ -211,7 +211,7 @@ describe("Discover search (e2e)", () => {
       await request(app.getHttpServer())
         .post(`/api/v1/collections/${hidden}/shares`)
         .auth(me.token, { type: "bearer" })
-        .send({ email, role: "viewer" })
+        .send({ emails: [email], role: "viewer" })
         .expect((response) => expect(response.status).toBeLessThan(300));
       const stranger = await owner("Stranger");
       for (const viewer of [undefined, stranger.token]) {

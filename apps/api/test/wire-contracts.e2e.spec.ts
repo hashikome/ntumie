@@ -4,6 +4,7 @@ import { Test } from "@nestjs/testing";
 import type {
   AuditLogEntry,
   Collection,
+  CollectionInvitationView,
   CollectionShareView,
   CursorMeta,
   Profile,
@@ -124,9 +125,16 @@ const savedShape = {
 const shareShape = {
   userId: uuid,
   displayName: string,
+  username: string,
   email: string,
   role,
 } satisfies Shape<CollectionShareView>;
+const invitationShape = {
+  id: uuid,
+  email: string,
+  role,
+  expiresAt: iso,
+} satisfies Shape<CollectionInvitationView>;
 const cursorShape = {
   section: (v: unknown) =>
     v === undefined ||
@@ -307,7 +315,7 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
     await request(server)
       .post(`/api/v1/collections/${cid}/shares`)
       .set("Authorization", `Bearer ${owner}`)
-      .send({ email: readerEmail, role: "viewer" })
+      .send({ emails: [readerEmail], role: "viewer" })
       .expect(201);
     const link = await setVisibility(server, owner, cid, "link");
     const key = link.body.data.linkKey as string;
@@ -316,13 +324,26 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
       .get(`/api/v1/collections/${cid}?k=${key}`)
       .set("Authorization", `Bearer ${linkReader}`)
       .expect(200);
+    // An address with no account is invited, not added.
+    const inviteeEmail = `wire-invitee-${crypto.randomUUID()}@example.com`;
+    const invited = await request(server)
+      .post(`/api/v1/collections/${cid}/shares`)
+      .set("Authorization", `Bearer ${owner}`)
+      .send({ emails: [inviteeEmail] })
+      .expect(201);
+    expect(invited.body.data).toEqual({ collectionId: cid, added: [], invited: [inviteeEmail] });
     // Opening the link adds no one: only the person added is listed, with their email.
     const shares = await request(server)
       .get(`/api/v1/collections/${cid}/shares`)
       .set("Authorization", `Bearer ${owner}`)
       .expect(200);
-    for (const share of shares.body.data) shape(share, shareShape);
-    expect(shares.body.data.map((s: CollectionShareView) => s.email)).toEqual([readerEmail]);
+    expect(Object.keys(shares.body.data).sort()).toEqual(["invitations", "people"]);
+    for (const share of shares.body.data.people) shape(share, shareShape);
+    for (const invitation of shares.body.data.invitations) shape(invitation, invitationShape);
+    expect(shares.body.data.people.map((s: CollectionShareView) => s.email)).toEqual([readerEmail]);
+    expect(shares.body.data.invitations.map((i: CollectionInvitationView) => i.email)).toEqual([
+      inviteeEmail,
+    ]);
     const shared = await request(server)
       .get("/api/v1/me/shared")
       .set("Authorization", `Bearer ${reader}`)

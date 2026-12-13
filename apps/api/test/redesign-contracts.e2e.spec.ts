@@ -294,7 +294,7 @@ describe("cobalt redesign contracts", () => {
     }).expect(201);
     const id = created.body.data.collectionId as string;
     await auth(request(server()).post(`/api/v1/collections/${id}/shares`), curator)
-      .send({ email: helper.email, role: "contributor" })
+      .send({ emails: [helper.email], role: "contributor" })
       .expect(201);
     for (let added = 0; added < 3; added++)
       await capture(helper, { destination: id, link: { url: link() } }).expect(201);

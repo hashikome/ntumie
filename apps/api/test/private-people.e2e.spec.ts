@@ -50,7 +50,7 @@ describe("Private collection people (e2e)", () => {
         .expect(201)
     ).body.data as { id: string };
   const add = (token: string, id: string, email: string, role = "viewer") =>
-    api(token).post(`/api/v1/collections/${id}/shares`, { email, role });
+    api(token).post(`/api/v1/collections/${id}/shares`, { emails: [email], role });
 
   it("adds two people to a private collection and refuses a third", async () => {
     const me = await account("people-owner", true);

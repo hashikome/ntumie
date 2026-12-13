@@ -127,6 +127,30 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   - [x] (2026-12-13) Step 1: bio and Show owner retired (`a89eb08`); no public hub response names
     its owner (`88674d9`).
   - [x] (2026-12-13) Step 2: three read settings (ADR-0075), `4061ee3`; migration with Paul's go.
+  - [ ] Step 3: Manage access. Invitation email approved in the prototype (emails.html
+    `collection-invite`, `collection-invite-contributor`; Paul: "looks good"). Build order:
+    (a) API: `collection_invitations` (collection, email, role, message, inviter, token hash, 30-day
+    expiry; one per collection and email); `POST :id/shares {emails[], role, message}`: an active
+    account is added at once, any other address gets an invitation; both get the email
+    (`packages/email` collection-invitation, via the outbox); `PATCH :id/shares/:userId {role}`;
+    invitations listed with the shares, their role changed or removed; the 3-person cap counts
+    pending invitations; `POST /collection-invitations/accept {token}` for the invited address's
+    session adds the share. (b) Web: the Manage access popup as the prototype's `shareHtml`
+    (Add people by email → send step with chips, Reader/Contributor and Message → People with access
+    with role selects and Remove asking first → General access select with an Undo toast → Copy link;
+    at the cap the Upgrade fake door), opened from the reader toolbar's people icon for the owner;
+    Share's link step gets "Anyone with this link can read it. Reset link" for the owner; the
+    `/c/invite#token=` landing (as `/invitations/accept`). (c) Remove `/c/[id]/access`,
+    `collection-share-access.tsx` and the operation helper's grant, revoke, set_visibility and
+    reset_link.
+    Added on Paul's decisions of 13 December (via the workspace session): invitation emails capped
+    at 10 a day per account (`invitation_limit`, nothing queued past it); mail other than codes
+    stops at `EMAIL_DAILY_SHARE` (20) a day and waits in the outbox until 00:00 UTC, codes never
+    held (`email_outbox.counted`). The popup's "Everyone with access across your hub" link waits
+    for slice 3's Manage › Access page. An ended session sends the person to sign in and back to the
+    collection; the action isn't resumed.
+    Done so far: API, email, types, the limits, API e2e (326 pass); web popup, forms, Share's Reset
+    link, `/c/invite` and `/c/invite/continue`; old page removed. Open: browser suite, verify, look.
     Docs left for finish-work's docs stage: PRODUCT.md §1.5 and capabilities, design docs
     tenancy-and-access, sharing, monetization, collections-and-resources (publishing, allowance).
 - [ ] Slice 3 Hubs.
@@ -181,6 +205,14 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   from Ntumie's address; the service answers "sent", never a code (Paul, 8 December 2026). Hub and
   moderator invitations stay Ntumie's.
 - [ ] Slice 5 Running the service.
+  - [ ] Check recovery answers (a lost authenticator; Paul's choice of option (b), relayed by the
+    workspace session on 13 December 2026 and to be confirmed with him before building). An operator
+    action: support types the person's answers (join month and year, the name of one private
+    collection, who they last shared with or the last link they saved); the API compares them with
+    the account's records and returns only how many matched ("2 of 3 matched"; two must match).
+    Content is never shown, so operators still have no private-content access (AGENTS.md,
+    service-operations.md). Audited, and rate-limited per account so it can't be used to guess.
+    The questions live in auth's README, "A lost authenticator".
 - [ ] Slice 6 Hearing back.
 - [ ] Slice 7 Finding and moving.
 
