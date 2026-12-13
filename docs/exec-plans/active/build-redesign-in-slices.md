@@ -164,6 +164,14 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   `setup/password`, `setup/totp/*`, `remove` (never the last way in), `account/leave` (after Ntumie's
   own checks and data deletion), `person`. No account/link, one-time link or leave hook. Prototype
   these two Settings pages in Ntumie's prototype first (Paul asked).
+  Prototyped (13 December 2026): one Settings list, no split by owner in the interface (Paul: "identify
+  the roles, not split them in the interface"). Who keeps what:
+  - Sign-in service (Zitadel): full name (first and last, `name`), email (`email/change`), passkeys,
+    password, authenticator (`setup/*`, `remove`), the account itself (`account/leave`), and the notice
+    email for each change.
+  - Ntumie: display name, username, picture (Gravatar or a drawn portrait), time zone, notification
+    choices, member since, each passkey's added and last-used dates, Download your data, and the
+    checks and data deletion before `account/leave`. On this device stays in the browser.
   Auth sends the sign-in emails (confirm, reset, the admin's invitation) in Ntumie's look and words,
   from Ntumie's address; the service answers "sent", never a code (Paul, 8 December 2026). Hub and
   moderator invitations stay Ntumie's.
@@ -258,6 +266,23 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   Rationale: no screen tells which addresses have an account; each product stays a standalone brand.
   Date/Author: 2026-12-08 / Paul (the contract's approval relayed by the workspace session; both
   decisions given in this session too).
+
+- Decision: Settings is prototyped and approved ("okay, good enough"), built in slice 4 against the sign-in
+  service's Settings endpoints. One list, one look: Account, Sign-in and security, Notifications, On this
+  device; who keeps what is in the slice 4 notes, never split in the interface ("identify the roles not split
+  them in the interface"). Account: the profile card as Manage › Profile's (picture, Display name, Username,
+  Time zone, member since), then Your data (Download your data, Leave Ntumie). Sign-in and security: Sign-in
+  details (Full name, the account's first and last name, and Email; each Change asks Confirm it's you), then
+  Ways to sign in (passkeys as a bordered list, password, authenticator app). The display name is Ntumie's;
+  the full name is the account's ("it's a sign in detail"). The time zone is set automatically from the device,
+  or found by city. Adding a passkey and the authenticator's set-up and replacement are step dialogs (the
+  steps view above the title, the back arrow from step 2; scanning and its code are one step); Replace starts
+  with the current app's code, or Confirm it's you when the app is lost. Settings pages are titled cards of
+  rows, as Notifications'. Recorded in `docs/design-docs/ui-patterns.md` and, for every product, in the
+  workspace taste file (step dialogs, time zones).
+  Rationale: Notion's, Google's and GitHub's account settings; HashiNet's sign-in flows; one settings
+  experience instead of an account page moved into Settings.
+  Date/Author: 2026-12-13 / Paul.
 
 ## Outcomes & Retrospective
 
