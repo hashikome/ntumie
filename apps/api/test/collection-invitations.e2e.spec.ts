@@ -219,6 +219,36 @@ describe("Collection invitations (e2e)", () => {
     expect(access.people.map((p) => [p.userId, p.role])).toEqual([[person.id, "contributor"]]);
   });
 
+  it("never lets an old invitation bring a removed person back", async () => {
+    const owner = await account("inv-stale-owner", true);
+    const person = await account("inv-stale");
+    const id = await create(owner.token, "link");
+    const invite = async () => {
+      const token = randomUUID();
+      await prisma.collectionInvitation.create({
+        data: {
+          collectionId: id,
+          email: person.email,
+          role: "contributor",
+          tokenHash: createHash("sha256").update(token).digest("hex"),
+          expiresAt: new Date(Date.now() + 86_400_000),
+        },
+      });
+      return token;
+    };
+    // Invited before the account existed, then added directly: the share replaces the invitation.
+    const first = await invite();
+    await share(owner.token, id, { emails: [person.email], role: "viewer" }).expect(201);
+    expect(await prisma.collectionInvitation.count({ where: { collectionId: id } })).toBe(0);
+    await accept(person.token, first).expect(404);
+    // An invitation still open when the person is removed goes with them.
+    const second = await invite();
+    await as(owner.token).delete(`/api/v1/collections/${id}/shares/${person.id}`).expect(200);
+    expect(await prisma.collectionInvitation.count({ where: { collectionId: id } })).toBe(0);
+    await accept(person.token, second).expect(404);
+    expect((await list(owner.token, id)).people).toEqual([]);
+  });
+
   it("refreshes an invitation when the address is invited again, and invalidates the old token", async () => {
     const owner = await account("inv-again-owner", true);
     const invitee = address("inv-again");

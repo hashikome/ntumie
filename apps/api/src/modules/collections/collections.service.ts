@@ -220,6 +220,11 @@ export class CollectionsService {
             update: { role },
             create: { collectionId: collection.id, userId, role },
           });
+          // The share replaces any invitation to the same address, so an old link can't bring
+          // the person back after they're removed.
+          await tx.collectionInvitation.deleteMany({
+            where: { collectionId: collection.id, email },
+          });
           events.push({
             action: "share.granted",
             targetUserId: userId,
@@ -405,6 +410,15 @@ export class CollectionsService {
         afterState: "none",
         outcome: previous ? "success" : "no_change",
       };
+      // An open invitation to the person's address goes too: removed means removed.
+      const target = await tx.user.findUnique({
+        where: { id: targetUserId },
+        select: { email: true },
+      });
+      if (target?.email)
+        await tx.collectionInvitation.deleteMany({
+          where: { collectionId: collection.id, email: target.email.trim().toLowerCase() },
+        });
       return tx.collectionShare.deleteMany({
         where: { collectionId: collection.id, userId: targetUserId },
       });
