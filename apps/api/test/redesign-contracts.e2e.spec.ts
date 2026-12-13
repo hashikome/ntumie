@@ -393,6 +393,15 @@ describe("cobalt redesign contracts", () => {
         .send({ email: "Visitor@Example.com", message: "  The import stopped halfway.  " })
         .expect(202);
       const anonymous = await sent();
+      // A support message never waits for the daily share.
+      expect(
+        (
+          await prisma.emailOutbox.findFirstOrThrow({
+            where: { state: "pending", payload: { not: null } },
+            orderBy: { createdAt: "desc" },
+          })
+        ).counted,
+      ).toBe(false);
       expect(anonymous.to).toBe("support@example.com");
       expect(anonymous.replyTo).toBe("visitor@example.com");
       expect(anonymous.text).toContain("visitor@example.com (not signed in)");

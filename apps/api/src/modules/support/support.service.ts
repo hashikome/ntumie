@@ -46,6 +46,8 @@ export class SupportService {
         to: inbox,
         ...(from ? { replyTo: from } : {}),
         unsuppressible: true,
+        // A support message never waits for tomorrow's share (Paul, 13 December 2026).
+        counted: false,
         identifier: `support:${crypto.randomUUID()}`,
         rendered,
         expiresAt: new Date(Date.now() + 86_400_000),
