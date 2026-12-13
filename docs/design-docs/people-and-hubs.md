@@ -111,10 +111,10 @@ followed. See [hub home and subscriptions](hub-home-and-following.md).
   (ADR-0069; hidden until a collection is committed); bookmarks require no hub.
 - Person references in the API are `PersonRef { userId, username }`; hub
   references carry their own id, name and handle. There is no public person
-  endpoint. Public hub responses include the owner reference.
-- A public hub names its owner (their reference and full name), and a comment
-  author's name links to their hub whenever it is public. Email and saved
-  collections remain private.
+  endpoint. Public hub responses carry the hub's id, name, handle and description,
+  never its owner's name or account.
+- A comment author's name links to their hub whenever it is public. Email and
+  saved collections remain private.
 
 ## Settings and account entry points
 
@@ -128,8 +128,8 @@ their own section.
 
 ## Public hub connection
 
-A public hub's API response carries its owner reference; its page shows the hub by
-its name and `@handle`. A comment author's name links to their hub when it has
+A public hub shows itself by its name and `@handle`; no public response names its
+owner. A comment author's name links to their hub when it has
 published collections. There is no setting for it and no personal bio: a person is
 their picture, name and username beside what they write, and their hub is their
 public face.

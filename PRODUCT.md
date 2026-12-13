@@ -606,7 +606,7 @@ self-service account lifecycle, public Gravatar avatars and passwordless securit
   spaces or dashes work. An interrupted action continues afterwards, only for
   the person it belongs to.
 - **Settings:** username, full name, email and member-since; optional hub name,
-  handle, description and permanent id. A public hub names its owner. A person has no public page; names show as plain text. A missing hub is explained with a first-save action. Profile changes
+  handle, description and permanent id. A public hub never names its owner. A person has no public page; names show as plain text. A missing hub is explained with a first-save action. Profile changes
   save as they are made. Timezone defaults to Automatic (the device); an explicit
   choice is stored on the account and follows it across devices, including initial
   server-rendered dates and calendar filters (ADR-0045). Appearance (Light by default, Dark,

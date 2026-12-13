@@ -7,8 +7,6 @@ export interface HubSummary {
   id: string;
   handle: string;
   name: string;
-  ownerName: string | null;
-  owner: import("./envelope.js").PersonRef | null;
   description: string | null;
   publishedCollectionCount: number;
   /** Saves across the hub's published collections. */

@@ -653,7 +653,7 @@ collection-list rows use whitespace without decorative separators. Exact values 
 - People appear by username as plain text; a comment author's name links to
   their hub whenever that hub is public. The API carries
   `PersonRef { userId, username }`, including for contributors without a hub.
-  A public hub names its owner; access-management lists retain the invited
+  A public hub never names its owner; access-management lists retain the invited
   person's name and email.
 - Comments read TikTok-style: "username · Contributor" (a Contributor pill), the body, then the age leading the actions — "53m  Reply  Edit" —
   as now, 53m, 23h, 2d, then a date ("Oct 7"); the exact time is on hover.

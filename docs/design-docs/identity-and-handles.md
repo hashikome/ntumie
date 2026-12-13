@@ -25,7 +25,7 @@ otherwise the first collection does (ADR-0044, ADR-0069).
   handle. It shows as plain text and opens no page; app routes and `ntumie` are
   reserved. Person references carry immutable `userId` plus the current username.
 - **Full name** — `user.name`, exposed as `displayName` in the self-service
-  profile. A public hub names its owner. Comments, contributors and History show the username. The owner's
+  profile. A public hub never names its owner. Comments, contributors and History show the username. The owner's
   direct-share list includes the invitee's name and email for managing access.
   Opting out hides the public ownership connection.
 - **Sign-in: passwordless.** Separate sign-in/signup pages share email and Google

@@ -69,7 +69,7 @@ Display, routes and data: [people-and-hubs.md](../design-docs/people-and-hubs.md
 
 ## Public relationship amendment — 2026-12-13
 
-A public hub names its owner, with no setting to hide it, and a comment author's
+A public hub never names its owner (its name and `@handle` only), and a comment author's
 name links to their hub whenever it is public. The earlier `Hub.showOwner` setting
 and the optional personal bio were retired with the redesign (Paul, 13 December
 2026: "if they are not in the new design then we retire them"); neither is in the

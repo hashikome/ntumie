@@ -257,8 +257,6 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
         id: ownerProfile.hubId,
         handle: ownerProfile.handle,
         name: ownerProfile.hubName,
-        ownerName: ownerProfile.displayName || null,
-        owner: { userId: ownerProfile.id, username: ownerProfile.username },
         description: null,
         publishedCollectionCount: 1,
         collectionSaves: 0,

@@ -207,7 +207,7 @@ Missing hubs show a first-save action instead of empty required fields.
 Only the selected section loads initially. Opening another section loads its
 controls while retaining previous drafts. Timezone choices load when the picker
 is focused; the saved selection is visible immediately.
-A public hub names its owner; authorization is unchanged.
+A public hub never names its owner; authorization is unchanged.
 
 External resources open in new tabs by default, keeping the collection available
 while the reader explores another site. On this device offers **Open external

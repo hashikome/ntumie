@@ -536,10 +536,7 @@ export class CollectionsService {
 
   // Hub cards for these hub IDs, in this order (Discover and search).
   async hubCards(ids: string[]): Promise<HubCard[]> {
-    const hubs = await this.prisma.hub.findMany({
-      where: { id: { in: ids } },
-      include: { owner: { select: { id: true, username: true, name: true } } },
-    });
+    const hubs = await this.prisma.hub.findMany({ where: { id: { in: ids } } });
     const saves = await this.hubSaves(hubs.map((hub) => hub.id));
     const byId = new Map(hubs.map((hub) => [hub.id, hub]));
     return ids.flatMap((id) => {
@@ -551,8 +548,6 @@ export class CollectionsService {
           handle: hub.handle,
           name: hub.name,
           description: hub.description,
-          owner: { userId: hub.owner.id, username: hub.owner.username },
-          ownerName: hub.owner.name.trim() || null,
           publishedCollectionCount: hub.publishedCollectionCount,
           collectionSaves: saves.get(hub.id) ?? 0,
         },
@@ -678,7 +673,7 @@ export class CollectionsService {
       hub &&
       (await this.prisma.hub.findFirst({
         where: { id: hub.id, owner: { accountState: "active" } },
-        select: { owner: { select: { id: true, username: true, name: true } } },
+        select: { owner: { select: { id: true } } },
       }));
     if (!hub || !visible) throw new NotFoundException("Hub not found");
     const [collections, publishedCollectionCount, saves] = await Promise.all([
@@ -697,8 +692,6 @@ export class CollectionsService {
         id: hub.id,
         handle: hub.handle,
         name: hub.name,
-        owner: { userId: visible.owner.id, username: visible.owner.username },
-        ownerName: visible.owner.name.trim() || null,
         description: hub.description,
         publishedCollectionCount,
         collectionSaves: saves.get(hub.id) ?? 0,

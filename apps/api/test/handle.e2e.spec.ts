@@ -348,16 +348,18 @@ describe("Hub handles (e2e)", () => {
         handle,
         name: "Field Notes",
         description: "A home for curious readers.",
-        ownerName: "Owner Full Name",
       });
+      // A public hub never names its owner (prototype: its name and @handle only).
+      expect(result.body.data.hub.ownerName).toBeUndefined();
+      expect(result.body.data.hub.owner).toBeUndefined();
       expect(result.body.data.collections[0]).toMatchObject({
         description: "A focused reading list",
         tags: ["reading"],
         hub: { name: "Field Notes" },
       });
-      // A name shows only on the hub itself; collections carry the handle only.
       expect(result.body.data.collections[0].hub.ownerName).toBeUndefined();
       expect(JSON.stringify(result.body)).not.toContain(email);
+      expect(JSON.stringify(result.body)).not.toContain("Owner Full Name");
     }
     await request(app.getHttpServer())
       .patch("/api/v1/profile")
@@ -392,7 +394,6 @@ describe("Hub handles (e2e)", () => {
       handle,
       name: "Field Notes",
       description: "A home for curious readers.",
-      ownerName: "Next Owner",
     });
     const discover = await request(app.getHttpServer())
       .get("/api/v1/discover?limit=100")
@@ -413,7 +414,7 @@ describe("Hub handles (e2e)", () => {
     expect(cleared.body.data.hubDescription).toBeNull();
     expect((await prisma.hub.findUniqueOrThrow({ where: { id } })).description).toBeNull();
   });
-  it("names the hub's owner on its public page, apart from the hub's own name", async () => {
+  it("keeps the owner's name and account out of every public hub response", async () => {
     const signed = await signInHubOwner(app.getHttpServer(), {
       email: `attribution-${crypto.randomUUID()}@example.com`,
       name: "Owner Attribution",
@@ -428,33 +429,29 @@ describe("Hub handles (e2e)", () => {
       .get("/api/v1/profile")
       .auth(token, { type: "bearer" })
       .expect(200);
-    const { hubId, handle, username, id: userId } = initial.body.data;
+    const { hubId, handle, id: userId } = initial.body.data;
     const created = await request(app.getHttpServer())
       .post("/api/v1/collections")
       .auth(token, { type: "bearer" })
       .send({ title: "Attribution references", published: true })
       .expect(201);
-    const saved = await patch({ hubName: "Independent Hub" }).expect(200);
-    expect(saved.body.data.displayName).toBe("Owner Attribution");
-    for (const path of [`/api/v1/hubs/${hubId}`, `/api/v1/hubs/by-handle/${handle}`]) {
-      const result = await request(app.getHttpServer()).get(path).expect(200);
-      expect(result.body.data.hub).toMatchObject({
-        name: "Independent Hub",
-        handle,
-        ownerName: "Owner Attribution",
-        owner: { userId, username },
-      });
-      expect(result.body.data.collections[0].hub.ownerName).toBeUndefined();
-    }
+    await patch({ hubName: "Independent Hub" }).expect(200);
     const discover = await request(app.getHttpServer())
       .get("/api/v1/discover?limit=100")
       .expect(200);
+    const hubs = await request(app.getHttpServer())
+      .get("/api/v1/discover/hubs?limit=48&order=newest")
+      .expect(200);
+    for (const path of [`/api/v1/hubs/${hubId}`, `/api/v1/hubs/by-handle/${handle}`]) {
+      const result = await request(app.getHttpServer()).get(path).expect(200);
+      expect(result.body.data.hub).toMatchObject({ name: "Independent Hub", handle });
+      for (const body of [result.body, discover.body, hubs.body]) {
+        expect(JSON.stringify(body)).not.toContain("Owner Attribution");
+        expect(JSON.stringify(body)).not.toContain(userId);
+      }
+    }
     expect(
-      discover.body.data.find((item: { id: string }) => item.id === created.body.data.id).hub
-        .ownerName,
-    ).toBeUndefined();
-    await patch({ displayName: "   " }).expect(200);
-    const blank = await request(app.getHttpServer()).get(`/api/v1/hubs/${hubId}`).expect(200);
-    expect(blank.body.data.hub.ownerName).toBeNull();
+      discover.body.data.some((item: { id: string }) => item.id === created.body.data.id),
+    ).toBe(true);
   });
 });

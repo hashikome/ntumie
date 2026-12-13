@@ -4,7 +4,6 @@ import { FakeDoor } from "./fake-door";
 import { HubMark } from "./hub-mark";
 
 export function HubCard({ hub, returnTo }: { hub: HubCardData; returnTo: string }) {
-  const ownerName = hub.ownerName?.trim();
   return (
     <li className="hub-card">
       <div className="hub-card-head">
@@ -13,10 +12,7 @@ export function HubCard({ hub, returnTo }: { hub: HubCardData; returnTo: string 
           <h3>
             <a href={`/h/${hub.id}`}>{hub.name}</a>
           </h3>
-          <span>
-            @{hub.handle}
-            {ownerName && hub.owner ? ` by ${ownerName}` : ""}
-          </span>
+          <span>@{hub.handle}</span>
         </div>
       </div>
       {hub.description && <p>{hub.description}</p>}
