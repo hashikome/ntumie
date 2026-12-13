@@ -36,9 +36,10 @@ export function SectionSpy() {
     // On arrival the first section is the one being read, until the reading moves on.
     mark(sections[0]?.dataset.readerSection ?? null);
     for (const section of sections) observer.observe(section);
-    // A section chosen in the drawer closes it, so the reader lands on the section.
+    // A section chosen in the drawer closes it, so the reader lands on the section; a mode chosen
+    // in the mode menu closes the menu, which the page keeps across the in-app navigation.
     const chose = (event: MouseEvent) => {
-      const link = (event.target as Element | null)?.closest?.("a[data-section-link]");
+      const link = (event.target as Element | null)?.closest?.("a[data-section-link], a.mode-item");
       link?.closest<HTMLElement>("[popover]")?.hidePopover();
     };
     document.addEventListener("click", chose);

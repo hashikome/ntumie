@@ -1,4 +1,4 @@
-import type { IsoTimestamp, PersonRef } from "./envelope.js";
+import type { IsoTimestamp } from "./envelope.js";
 
 export const auditActions = [
   "collection.published",
@@ -70,18 +70,6 @@ export const contentActions = [
   "items.reordered",
   "items.imported",
 ] as const satisfies readonly AuditAction[];
-
-// One change in a collection's history, as its contributors see it. `item` is
-// the item as it is now (null once removed); people appear as everywhere else.
-export interface ActivityEntry {
-  id: string;
-  action: AuditAction;
-  actor: PersonRef | null;
-  /** The person acted on: shared with, transferred to, whose comment. */
-  target: PersonRef | null;
-  item: { id: string; kind: import("./common.js").ResourceKind; title: string | null } | null;
-  createdAt: IsoTimestamp;
-}
 
 /** The single management timeline; internal replay hashes are never exposed. */
 export interface AuditLogEntry {

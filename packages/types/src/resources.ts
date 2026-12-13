@@ -38,9 +38,11 @@ export interface CreateExternalResourceRequest {
   position: number;
 }
 
-// Only what people add is editable; an item's own content is fixed.
+// What people add is editable; a link's or reference's own content is fixed.
 export interface UpdateResourceRequest {
   version: number;
+  /** A section's title, only for sections (at least one non-space character, at most 255). */
+  title?: string;
   tags?: string[];
   position?: number;
   /** Optional authored context, only for sections; empty string clears it. */
@@ -64,9 +66,10 @@ export interface CreateCollectionResourceRequest {
 export interface CreateHeadingResourceRequest {
   title: string;
   description?: string;
-  /** Start the section at this existing non-heading item. */
-  firstItemId: string;
-  firstItemVersion: number;
+  /** Start the section at this item and take the lines after it; both or neither. Without them
+   * the section starts empty at the end. */
+  firstItemId?: string;
+  firstItemVersion?: number;
 }
 
 /** Move an item (or a section with its items). Omit destination to append. */

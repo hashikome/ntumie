@@ -23,7 +23,6 @@ export const kitchenGarden = {
   tags: ["gardening", "vegetables", "compost"],
   visibility: "public",
   linkKey: null,
-  commentsEnabled: true,
   version: 1,
   createdAt: updatedAt,
   updatedAt,

@@ -32,6 +32,7 @@ const choices: Record<OperationAction, OperationReason[]> = {
   "sessions.revoke": ["account_compromise", "owner_request", "access_administration"],
   "collection.hold": ["spam", "harmful_content", "owner_request"],
   "collection.release": ["review_completed", "mistake_corrected", "owner_request"],
+  "collection.restrict_access": ["spam", "harmful_content", "owner_request"],
 };
 const labels: Record<OperationReason, string> = {
   spam: "Spam",
@@ -43,7 +44,13 @@ const labels: Record<OperationReason, string> = {
   access_administration: "Access administration",
 };
 const restrictive = (action: OperationAction) =>
-  ["account.suspend", "account.deactivate", "account.delete", "collection.hold"].includes(action);
+  [
+    "account.suspend",
+    "account.deactivate",
+    "account.delete",
+    "collection.hold",
+    "collection.restrict_access",
+  ].includes(action);
 
 export const accountActionLabels: Record<AccountOperationAction, string> = {
   "sessions.revoke": "Sign out everywhere",

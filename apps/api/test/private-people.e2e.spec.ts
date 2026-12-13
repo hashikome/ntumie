@@ -101,23 +101,6 @@ describe("Private collection people (e2e)", () => {
     await setVisibility(app.getHttpServer(), me.token, open.id, "private");
   });
 
-  it("keeps a transferred private collection within three people", async () => {
-    const me = await account("people-from", true);
-    const [next, other] = await Promise.all([account("people-to", true), account("people-other")]);
-    const room = await create(me.token, "private");
-    await add(me.token, room.id, next.email, "contributor").expect(201);
-    await add(me.token, room.id, other.email).expect(201);
-    await api(me.token)
-      .post(`/api/v1/collections/${room.id}/transfer`, { email: next.email })
-      .expect(201);
-    // The new owner leaves the shares; the previous owner joins them: still owner + 2.
-    const shares = await prisma.collectionShare.findMany({ where: { collectionId: room.id } });
-    expect(shares.map((share) => share.userId).sort()).toEqual([me.id, other.id].sort());
-    expect((await prisma.collection.findUniqueOrThrow({ where: { id: room.id } })).visibility).toBe(
-      "private",
-    );
-  });
-
   it("keeps as many private collections as a person wants, on every path", async () => {
     const me = await account("people-many", true);
     for (let i = 0; i < 5; i++) await create(me.token, "private");

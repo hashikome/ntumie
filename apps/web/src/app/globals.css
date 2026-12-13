@@ -7885,6 +7885,15 @@ main .sp-form .au-in:focus-visible {
   line-height: 1.5rem;
   font-weight: 650;
 }
+.share-head.act-head {
+  align-items: flex-start;
+  margin-bottom: 0.25rem;
+}
+.share-head.act-head h2 {
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+  margin-top: 0.375rem;
+}
 .act-t {
   margin: 0 0 1.25rem;
   color: var(--color-muted);
@@ -8251,4 +8260,271 @@ main .sv-box input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"
   border-radius: 0;
   background: none;
   box-shadow: none;
+}
+
+/* Editing in place (prototype app.css "Editing" and D amendments 1, 4, 6): each line edits as its
+   kind; a + and a handle at the line's left, shown on hover, focus or selection; the empty line with
+   "/" for the kinds that fit; the tag field. */
+.sheet.editing .res,
+.sheet.editing .sec {
+  position: relative;
+}
+/* As the prototype: a line being typed in shows its caret, no ring. */
+.sheet.editing [contenteditable] {
+  outline: none;
+  border-radius: 0.25rem;
+}
+.sheet.editing [contenteditable]:empty::before {
+  content: attr(data-placeholder);
+  color: var(--color-muted);
+}
+.sheet.editing .handle,
+.sheet.editing .add-after {
+  position: absolute;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-muted);
+  opacity: 0;
+}
+.sheet.editing .handle {
+  left: -2.25rem;
+  cursor: grab;
+}
+.sheet.editing .add-after {
+  left: -4rem;
+  cursor: pointer;
+}
+.sheet.editing .handle svg.i,
+.sheet.editing .add-after svg.i {
+  width: 1rem;
+  height: 1rem;
+}
+.sheet.editing .handle:hover,
+.sheet.editing .add-after:hover {
+  background: color-mix(in oklch, var(--color-ink) 6%, transparent);
+  color: var(--color-ink);
+}
+.sheet.editing .res:hover > :is(.handle, .add-after),
+.sheet.editing .res:focus-within > :is(.handle, .add-after),
+.sheet.editing .res.sel > :is(.handle, .add-after),
+.sheet.editing :is(.handle, .add-after):focus-visible,
+.sheet.editing .handle[aria-expanded="true"],
+.sheet.editing .sec:hover > :is(.sec-handle, .sec-add),
+.sheet.editing .sec:focus-within > :is(.sec-handle, .sec-add) {
+  opacity: 1;
+}
+/* A section's handle and + sit beside its title (its top margin collapses through the section, so
+   the prototype's 2.75rem landed them on the first link's). */
+.sheet.editing .sec-handle,
+.sheet.editing .sec-add {
+  top: calc((var(--text-reader-section--line-height) - 1.75rem) / 2);
+}
+.sheet.editing .res.sel::before {
+  content: "";
+  position: absolute;
+  inset: -0.375rem -0.5rem;
+  z-index: -1;
+  border-radius: var(--radius-control);
+  background: color-mix(in oklch, var(--color-primary) 7%, transparent);
+}
+.sheet.editing .res-note.ed:empty {
+  min-width: 10rem;
+}
+.sheet.editing .count {
+  display: block;
+  margin-top: 0.125rem;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
+.sheet.editing .sec-empty {
+  margin: -0.5rem 0 1.25rem;
+  color: var(--color-danger);
+  font-size: var(--text-ui);
+}
+.sheet.editing .dragging {
+  opacity: 0.4;
+}
+.sheet.editing .drop-before {
+  box-shadow: 0 -2px 0 var(--color-primary);
+}
+.sheet.editing .body.struct {
+  position: relative;
+}
+.slash-li {
+  margin: 0 0 1rem;
+  list-style: none;
+}
+.slash-wrap {
+  position: relative;
+}
+.sheet.editing .slash-line {
+  min-height: 1.75rem;
+  margin: 0.5rem 0 0;
+  color: var(--color-ink);
+}
+/* The empty line's hint shows while it has focus (prototype: .slash-line:not(:focus):empty). */
+.sheet.editing .slash-line:not(:focus):empty::before {
+  content: "";
+}
+.slash-menu {
+  right: auto;
+  width: min(22rem, 100%);
+}
+.slash-menu [role="option"] {
+  min-height: 2.75rem;
+}
+.slash-menu [role="option"] span {
+  display: grid;
+}
+.slash-menu small {
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
+.tag-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+.sheet.editing .tag-wrap .tag {
+  padding-right: 0.5rem;
+}
+.tag-x {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-left: 0.125rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklch, var(--color-ink) 6%, transparent);
+  color: var(--color-muted);
+  cursor: pointer;
+}
+.tag-x:hover {
+  background: color-mix(in oklch, var(--color-ink) 12%, transparent);
+  color: var(--color-ink);
+}
+.tag-x svg.i {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+.tagfield {
+  position: relative;
+  margin: 0.25rem 0 0.75rem;
+}
+.tagfield .tag-chips {
+  min-height: 2.75rem;
+}
+/* The field's border is the chips box's: beats the page's field rule (main input:not(…)). */
+main .tagfield .tag-chips input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
+main
+  .tagfield
+  .tag-chips
+  input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):focus-visible {
+  flex: 1;
+  width: auto;
+  min-width: 6rem;
+  min-height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.tagfield .tag-sugg {
+  right: auto;
+  width: min(18rem, 100%);
+}
+.tagfield .tag-help {
+  margin: 0.375rem 0 0;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
+.tagfield .chip {
+  padding-left: 0.625rem;
+}
+.row-menu {
+  position: absolute;
+  top: 2rem;
+  left: -2.25rem;
+  z-index: 40;
+  min-width: 11rem;
+  margin: 0;
+  padding: 0.375rem 0;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-panel);
+  background: var(--sheet);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-elevation);
+}
+.row-menu [role="menuitem"] {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.125rem;
+  padding: 0 1rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+}
+.row-menu [role="menuitem"]:is(:hover, :focus-visible) {
+  background: color-mix(in oklch, var(--color-ink) 6%, transparent);
+  outline: none;
+}
+.row-menu [role="menuitem"] svg.i {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.row-menu .turn-up {
+  transform: rotate(90deg);
+}
+.row-menu .turn-down {
+  transform: rotate(-90deg);
+}
+.row-menu hr {
+  margin: 0.25rem 0;
+  border: 0;
+  border-top: 1px solid var(--color-divider);
+}
+.sec > .row-menu {
+  top: calc((var(--text-reader-section--line-height) + 1.75rem) / 2 + 0.25rem);
+}
+.edit-status {
+  margin: 0 0 1rem;
+  color: var(--color-danger);
+  font-size: var(--text-ui);
+}
+@media (max-width: 47.99rem) {
+  .sheet.editing .add-after {
+    top: 1.75rem;
+    left: -2rem;
+  }
+  .sheet.editing .handle {
+    left: -2rem;
+  }
+  /* A section's + sits under its handle, so its first line starts below the + (the prototype put
+     both on the first link's handle). */
+  .sheet.editing .sec-add {
+    top: calc((var(--text-reader-section--line-height) - 1.75rem) / 2 + 1.75rem);
+  }
+  .sheet.editing .sec > h2 {
+    margin-bottom: 1.75rem;
+  }
+  /* On a phone the menu stays on the screen (the prototype keeps it 8px from the edge). */
+  .row-menu {
+    left: -0.75rem;
+  }
 }

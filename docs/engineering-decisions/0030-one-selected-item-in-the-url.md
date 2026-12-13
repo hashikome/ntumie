@@ -2,7 +2,7 @@
 
 **Status:** accepted for item lists outside the reader; replaced in the reader 2026-12-08  
 **Date:** 2026-10-10  
-**Amends:** [ADR-0027](0027-section-context-and-inline-details.md), item expansion only.
+**Amends:** ADR-0027 (since replaced by [ADR-0076](0076-editing-in-place.md)), item expansion only.
 
 ## In the reader (2026-12-08)
 

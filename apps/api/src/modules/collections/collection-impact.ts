@@ -9,16 +9,14 @@ import type { Collection, Prisma } from "../../generated/prisma/client";
 export async function collectionImpact(
   tx: Prisma.TransactionClient,
   collection: Collection,
-  action: "delete" | "transfer",
+  action: "delete",
 ) {
   const references = await tx.resource.findMany({
     where: {
       kind: "collection_link",
       collection: { hubId: collection.hubId },
-      OR: [
-        { linkedCollectionId: collection.id, collectionId: { not: collection.id } },
-        ...(action === "transfer" ? [{ collectionId: collection.id }] : []),
-      ],
+      linkedCollectionId: collection.id,
+      collectionId: { not: collection.id },
     },
     orderBy: { id: "asc" },
   });
@@ -30,26 +28,11 @@ export async function collectionImpact(
     include: { resources: { orderBy: { position: "asc" } } },
     orderBy: { id: "asc" },
   });
-  const remove = new Set(references.map((r) => r.id));
-  const groups = affected.map((source) => {
-    const headings: { id: string; title: string }[] = [];
-    source.resources.forEach((row, index) => {
-      if (row.kind !== "heading") return;
-      const following = source.resources.slice(index + 1);
-      const next = following.findIndex((r) => r.kind === "heading");
-      const contents = next < 0 ? following : following.slice(0, next);
-      if (contents.length && contents.every((r) => remove.has(r.id))) {
-        headings.push({ id: row.id, title: row.titleOverride ?? "Section" });
-        remove.add(row.id);
-      }
-    });
-    return {
-      collectionId: source.id,
-      title: source.title,
-      referenceCount: references.filter((r) => r.collectionId === source.id).length,
-      removedSections: headings,
-    };
-  });
+  const groups = affected.map((source) => ({
+    collectionId: source.id,
+    title: source.title,
+    referenceCount: references.filter((r) => r.collectionId === source.id).length,
+  }));
   const token = createHash("sha256")
     .update(
       JSON.stringify({
@@ -81,14 +64,14 @@ export async function collectionImpact(
     referenceCount: references.length,
     collections: groups,
   };
-  return { view, removeIds: [...remove], affected };
+  return { view, removeIds: references.map((r) => r.id), affected };
 }
 
 export async function applyCollectionImpact(
   tx: Prisma.TransactionClient,
   collection: Collection,
   actorUserId: string,
-  action: "delete" | "transfer",
+  action: "delete",
   token?: string,
 ) {
   const impact = await collectionImpact(tx, collection, action);

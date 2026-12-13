@@ -2,15 +2,19 @@ import { type ReaderView, readerHref } from "../lib/reader-view";
 import { AppForm } from "./app-form";
 import { FocusKeys } from "./focus-keys";
 import { Icon, type IconName } from "./icon";
+import { ScriptOnly } from "./script-only";
 
-// The reader's strip on the sheet (prototype readerIcons): the mode menu (Detailed, Compact, and
-// Editing for those who can edit), then icons of one weight: Save, which fills once saved, and
-// Focus. The menu is a popover, so it opens without a script.
+// The strip on the sheet (prototype toolbar and readerIcons). A reader's: the mode menu (Detailed,
+// Compact), then icons of one weight: Save, which fills once saved, and Focus. A keeper's: the
+// owner's actions at the left end (Manage access, Delete collection), then the mode menu with
+// Editing first, and Focus. The menu is a popover, so it opens without a script; Editing needs one,
+// so it is offered only once the page runs it.
 export function ReaderToolbar({
   id,
   view,
   canEdit,
-  manageAccess,
+  editing,
+  ownerActions,
   saved,
   savable,
   signedIn,
@@ -18,49 +22,56 @@ export function ReaderToolbar({
   id: string;
   view: ReaderView;
   canEdit: boolean;
-  /** The owner's Manage access, at the toolbar's left end (prototype tb-actions). */
-  manageAccess?: React.ReactNode;
+  editing: boolean;
+  /** The owner's Manage access and Delete collection, at the toolbar's left end (tb-actions). */
+  ownerActions?: React.ReactNode;
   saved: boolean;
   /** Only a public collection can be saved, and only when whether it's saved could be read. */
   savable: boolean;
   signedIn: boolean;
 }) {
   const here = readerHref(id, view);
-  type Mode = { href: string; icon: IconName; label: string; hint: string; on: boolean };
+  type Mode = {
+    href: string;
+    icon: IconName;
+    label: string;
+    hint: string;
+    on: boolean;
+    script?: boolean;
+  };
   const modes: Mode[] = [
     ...(canEdit
       ? [
           {
-            href: `/c/${id}/edit`,
+            href: readerHref(id, view, { editing: true }),
             icon: "pencil",
             label: "Editing",
             hint: "Add, arrange and describe links",
-            on: false,
+            on: editing,
+            script: true,
           } satisfies Mode,
         ]
       : []),
     {
-      href: readerHref(id, view, { compact: true }),
+      href: readerHref(id, view, { compact: true, editing: false }),
       icon: "list",
       label: "Compact",
       hint: "Titles, sites, tags and notes",
-      on: view.compact,
+      on: !editing && view.compact,
     },
     {
-      href: readerHref(id, view, { compact: false }),
+      href: readerHref(id, view, { compact: false, editing: false }),
       icon: "eye",
       label: "Detailed",
       hint: "Also what each page is about",
-      on: !view.compact,
+      on: !editing && !view.compact,
     },
   ];
-  const current = view.compact
-    ? modes.find((m) => m.label === "Compact")
-    : modes.find((m) => m.label === "Detailed");
+  const current = modes.find((m) => m.on);
   const savedLabel = saved ? "Saved" : "Save";
   return (
     <div className="toolbar reader-strip">
-      {manageAccess && <span className="tb-actions">{manageAccess}</span>}
+      {ownerActions && <span className="tb-actions">{ownerActions}</span>}
       <div className="end">
         <button
           className="btn quiet sm mode-btn"
@@ -75,25 +86,28 @@ export function ReaderToolbar({
         </button>
         <div id="reader-mode" className="pop card mode-menu" popover="auto">
           <nav aria-label="View">
-            {modes.map((mode) => (
-              <a
-                key={mode.label}
-                className="mode-item"
-                href={mode.href}
-                aria-current={mode.on ? "true" : undefined}
-              >
-                <Icon name={mode.icon} />
-                <span>
-                  {mode.label}
-                  <small>{mode.hint}</small>
-                </span>
-                {mode.on && <Icon name="check" />}
-              </a>
-            ))}
+            {modes.map((mode) => {
+              const link = (
+                <a
+                  key={mode.label}
+                  className="mode-item"
+                  href={mode.href}
+                  aria-current={mode.on ? "true" : undefined}
+                >
+                  <Icon name={mode.icon} />
+                  <span>
+                    {mode.label}
+                    <small>{mode.hint}</small>
+                  </span>
+                  {mode.on && <Icon name="check" />}
+                </a>
+              );
+              return mode.script ? <ScriptOnly key={mode.label}>{link}</ScriptOnly> : link;
+            })}
           </nav>
         </div>
         <span className="sep" aria-hidden="true" />
-        {!savable ? null : signedIn ? (
+        {canEdit || !savable ? null : signedIn ? (
           <AppForm action="/forms/collection-save" method="post">
             <input type="hidden" name="id" value={id} />
             <input type="hidden" name="saved" value={String(saved)} />

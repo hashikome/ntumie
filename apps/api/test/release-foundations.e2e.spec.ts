@@ -70,7 +70,7 @@ describe("release foundations over real HTTP and PostgreSQL", () => {
     }
   });
 
-  it("records read settings, link resets, direct shares, transfer and deletion without moving history", async () => {
+  it("records read settings, link resets, direct shares and deletion, keeping who has access out", async () => {
     const server = app.getHttpServer();
     await setVisibility(server, owner, collectionId, "public");
     const link = await setVisibility(server, owner, collectionId, "link");
@@ -86,35 +86,26 @@ describe("release foundations over real HTTP and PostgreSQL", () => {
       .set("Authorization", `Bearer ${owner}`)
       .send({ emails: [recipientEmail], role: "contributor" })
       .expect(201);
-    await request(server)
-      .post(`/api/v1/collections/${collectionId}/transfer`)
-      .set("Authorization", `Bearer ${owner}`)
-      .send({ email: recipientEmail })
-      .expect(201);
-    await setVisibility(server, owner, collectionId, "private", 403);
+    // The read setting is the owner's: a contributor can't change it, or delete.
+    await setVisibility(server, recipient, collectionId, "private", 403);
     await request(server)
       .delete(`/api/v1/collections/${collectionId}`)
       .set("Authorization", `Bearer ${recipient}`)
+      .expect(403);
+    await request(server)
+      .delete(`/api/v1/collections/${collectionId}`)
+      .set("Authorization", `Bearer ${owner}`)
       .expect(200);
-    const old = await request(server)
+    const audit = await request(server)
       .get(`/api/v1/manage/audit?limit=100&targetId=${collectionId}`)
       .set("Authorization", `Bearer ${owner}`)
       .expect(200);
-    const current = await request(server)
-      .get(`/api/v1/manage/audit?limit=100&targetId=${collectionId}`)
-      .set("Authorization", `Bearer ${recipient}`)
-      .expect(200);
-    const oldActions = old.body.data.map((row: { action: string }) => row.action);
-    expect(oldActions).toContain("collection.transferred_out");
-    expect(oldActions).toContain("share.granted");
-    expect(oldActions).toContain("collection.visibility_changed");
-    expect(oldActions).toContain("link.reset");
-    expect(oldActions).not.toContain("collection.deleted");
-    expect(current.body.data.map((row: { action: string }) => row.action)).toEqual([
-      "collection.deleted",
-      "collection.transferred_in",
-    ]);
-    const serialized = JSON.stringify([old.body, current.body]);
+    const actions = audit.body.data.map((row: { action: string }) => row.action);
+    expect(actions).toContain("share.granted");
+    expect(actions).toContain("collection.visibility_changed");
+    expect(actions).toContain("link.reset");
+    expect(actions[0]).toBe("collection.deleted");
+    const serialized = JSON.stringify(audit.body);
     for (const forbidden of [
       recipientEmail,
       "Private title",

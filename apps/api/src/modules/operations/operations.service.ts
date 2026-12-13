@@ -49,6 +49,7 @@ const reasons: Record<OperationAction, readonly OperationReason[]> = {
   "sessions.revoke": ["account_compromise", "owner_request", "access_administration"],
   "collection.hold": ["spam", "harmful_content", "owner_request"],
   "collection.release": ["mistake_corrected", "review_completed", "owner_request"],
+  "collection.restrict_access": ["spam", "harmful_content", "owner_request"],
 };
 @Injectable()
 export class OperationsService {
@@ -323,10 +324,8 @@ export class OperationsService {
           const publicRead = operator && (await this.policy.resolve(c, null)).canRead;
           const actions: ManagedCollectionAction[] = [];
           if (rights.canRead) actions.push("open", "share");
-          if (rights.canWriteContent) actions.push("history");
-          if (rights.canManage) {
-            actions.push("edit", "add_link", "delete", "transfer");
-          }
+          if (rights.canWriteContent) actions.push("edit", "add_link");
+          if (rights.canManage) actions.push("delete");
           if (operator && (publicRead || c.hold)) actions.push(c.hold?.active ? "release" : "hold");
           return {
             id: c.id,
@@ -372,6 +371,7 @@ export class OperationsService {
       hubId: c.hubId,
       hubHandle: c.hub?.handle ?? null,
       held: c.hold?.active ?? false,
+      visibility: wireToken(c.visibility, visibilities),
       version: c.hold?.version ?? 0,
       reason: (c.hold?.reason as OperationReason) ?? null,
       updatedAt: c.hold?.updatedAt.toISOString() ?? null,
@@ -404,31 +404,50 @@ export class OperationsService {
         const current = await this.collectionInfo(targetId);
         if (!current) throw appError("not_found");
         if (current.version !== version) throw appError("version_conflict");
-        const held = action === "collection.hold";
-        // An inactive historical hold does not authorize a new hold on private content.
-        if (held && !current.held) {
-          const c = await this.prisma.collection.findUniqueOrThrow({ where: { id: targetId } });
-          if (!(await this.policy.resolve(c, null)).canRead) throw appError("not_found");
-        }
-        beforeState = current.held ? "held" : "clear";
-        state = held ? "held" : "clear";
-        if (beforeState === state) resultVersion = version;
-        else {
-          const row = await this.prisma.collectionHold.upsert({
-            where: { collectionId: targetId },
-            create: { collectionId: targetId, active: held, reason, actorUserId: req.user.userId },
-            update: {
-              active: held,
-              reason,
-              actorUserId: req.user.userId,
-              version: { increment: 1 },
-            },
-          });
-          resultVersion = row.version;
-          await this.prisma.collection.update({
-            where: { id: targetId },
-            data: { version: { increment: 1 } },
-          });
+        if (action === "collection.restrict_access") {
+          // Set to Only people with access, its reason in the audit. Neither a hold nor the
+          // private people cap stands in the way: the operator can always take it out of view.
+          const row = await this.prisma.collection.findUniqueOrThrow({ where: { id: targetId } });
+          beforeState = row.visibility;
+          state = "private";
+          resultVersion = version;
+          if (beforeState !== state)
+            await this.prisma.collection.update({
+              where: { id: targetId },
+              data: { visibility: "private", version: { increment: 1 } },
+            });
+        } else {
+          const held = action === "collection.hold";
+          // An inactive historical hold does not authorize a new hold on private content.
+          if (held && !current.held) {
+            const c = await this.prisma.collection.findUniqueOrThrow({ where: { id: targetId } });
+            if (!(await this.policy.resolve(c, null)).canRead) throw appError("not_found");
+          }
+          beforeState = current.held ? "held" : "clear";
+          state = held ? "held" : "clear";
+          if (beforeState === state) resultVersion = version;
+          else {
+            const row = await this.prisma.collectionHold.upsert({
+              where: { collectionId: targetId },
+              create: {
+                collectionId: targetId,
+                active: held,
+                reason,
+                actorUserId: req.user.userId,
+              },
+              update: {
+                active: held,
+                reason,
+                actorUserId: req.user.userId,
+                version: { increment: 1 },
+              },
+            });
+            resultVersion = row.version;
+            await this.prisma.collection.update({
+              where: { id: targetId },
+              data: { version: { increment: 1 } },
+            });
+          }
         }
       } else {
         const target = await this.prisma.user.findUnique({

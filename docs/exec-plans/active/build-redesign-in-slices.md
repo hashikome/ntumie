@@ -187,8 +187,8 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     Name/description fields, the "who can see it" fieldset and the collection radios list in
     `save-link-fields.tsx`; `GET capture/suggested-name`; `start-steps.tsx` and
     `start-collection-prompt.tsx` if nothing else uses them.
-  - [ ] Step 5: Editing in place in the reader, and the keeper's toolbar (prototype app.js dDoc,
-    the D editing handlers, toolbar()). Build order:
+  - [x] (2026-12-14) Step 5: Editing in place in the reader, and the keeper's toolbar (prototype app.js dDoc,
+    the D editing handlers, toolbar()); verify green, API e2e 326, browser 122 pass, 2 skipped. Build order:
     1. The mode menu gains Editing for those who can edit (owner and contributors): Editing, Compact,
        Detailed, each described. Editing is in the address (`?mode=editing`), so a new collection
        from Save a link opens in it, with "Collection started…" and the title selected.
@@ -228,6 +228,14 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     and tests; comments on/off (`collections.comments_enabled` by migration, `commentsEnabled` in
     the DTO and types, the `comments_disabled` answer); the operator's unpublish, which becomes
     "set to Only people with access" with its reason logged.
+    As built: the operator had no unpublish (the owner's went in step 2), so `collection.restrict_access`
+    ("Set to Only people with access") is a new operator command, refused by neither a hold nor the
+    private people cap. Manage › Collections' Delete opens the collection, whose toolbar has the
+    popup; its Edit and Add a link are offered to contributors. Listings and the collection's counts
+    leave empty sections out. Deviations from the board: a section's handle and + sit beside its
+    title (the board's offset lays them on its first link's); the tag field stays enabled at 8 so its
+    limit message can be reached; "Collection deleted." as the toast. Left for later: the moved line
+    isn't selected after a move; a change refused for a version conflict is dropped, not replayed.
 - [ ] Slice 3 Hubs.
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace
   `plans/shared-identity/tasks/sign-in-service.md`, with 07cb2ac, 11f6340, 7de69be, 30fff23 (Ntumie's API joins `auth-signin-ntumie`) and 8d25c44 (auth emails codes and links;

@@ -18,7 +18,7 @@ const explanations: Record<AccountAction, string> = {
   deactivate:
     "Your profile and owned collections will be hidden, including from collaborators. Your data stays saved. You can reactivate later. All sessions and service privileges are revoked.",
   delete:
-    "Your account will be deactivated now and permanently deleted after 14 days. Your hub and collections will be removed; contributions to other collections will lose your attribution. Your hub handle stays reserved. Export your collections and transfer any that others need before continuing. You can cancel deletion before the deadline.",
+    "Your account will be deactivated now and permanently deleted after 14 days. Your hub and collections will be removed; contributions to other collections will lose your attribution. Your hub handle stays reserved. Export your collections before continuing. You can cancel deletion before the deadline.",
   reactivate:
     "Restore an account you deactivated yourself. Your profile and collections become available again, including existing sharing permissions. Old sessions and service privileges stay revoked. Sign in again afterward.",
   cancel_deletion:

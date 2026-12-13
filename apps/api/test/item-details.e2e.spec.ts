@@ -91,12 +91,6 @@ describe("collaborators and single-item reads", () => {
     expect((await grant(contributor.email, "contributor").expect(201)).body.data.added).toEqual([
       contributor.email,
     ]);
-    const transfer = await api()
-      .post(`${path()}/transfer`)
-      .auth(owner.token, { type: "bearer" })
-      .send({ email: viewer.email })
-      .expect(400);
-    expect(transfer.body.error.code).toBe("transfer_requires_contributor");
     const shares = (
       await api().get(`${path()}/shares`).auth(owner.token, { type: "bearer" }).expect(200)
     ).body.data.people;

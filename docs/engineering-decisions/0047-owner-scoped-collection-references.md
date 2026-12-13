@@ -46,7 +46,8 @@ commit atomically. Interrupted confirmations remain bound to the original accoun
 Cross-owner references, treating every pasted URL as external, and placeholders
 for deleted targets came first; this record replaced them. ADR-0008's no-inherited-access and no-private-metadata rules remain
 binding. ADR-0007's immutable target and server-resolved title rules remain binding.
-ADR-0027's nonempty sections are preserved by previewed heading cleanup.
+Headings stay when references go, even when a section is left empty
+([ADR-0076](0076-editing-in-place.md)).
 
 Automatic bookmark imports also create same-owner references between branch
 collections ([ADR-0012](0012-bulk-import-through-reviewed-drafts.md)), under the same
@@ -63,4 +64,4 @@ JavaScript. No schema migration or user-data reset is needed for this decision.
 
 - [Collections and resources](../design-docs/collections-and-resources.md)
 - [References grant no access](0008-references-grant-nothing.md)
-- [Section invariants](0027-section-context-and-inline-details.md)
+- [Editing in place and sections](0076-editing-in-place.md)

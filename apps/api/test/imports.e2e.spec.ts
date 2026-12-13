@@ -865,37 +865,30 @@ it("turns browser branches into named collections and preserves reference order 
   expect(await db.resource.count({ where: { collectionId: library.id, url: loose } })).toBe(1);
 });
 
-it("rechecks deleted and transferred destinations and repairs placement without moving saved rows", async () => {
-  for (const removed of ["deleted", "transferred"]) {
-    const a = url(),
-      b = url();
-    let d = await draft([a, b]);
-    await resolve([a]);
-    d = (await commit(d).expect(201)).body.data.draft;
-    const saved = await db.resource.findFirstOrThrow({ where: { url: a } });
-    if (removed === "deleted") await db.collection.delete({ where: { id: saved.collectionId } });
-    else {
-      const other = await person();
-      const hub = await db.hub.findUniqueOrThrow({ where: { ownerUserId: other.id } });
-      await db.collection.update({ where: { id: saved.collectionId }, data: { hubId: hub.id } });
-    }
-    await resolve([b]);
-    const list = await rows(d.id);
-    expect(list[0].status).toBe("imported");
-    expect(list[1]).toMatchObject({ status: "failed", reason: "destination_unavailable" });
-    expect((await commit(d).expect(201)).body.data.importedCount).toBe(0);
-    d = (
-      await api()
-        .patch(`/api/v1/imports/${d.id}/rows/${list[1].id}`)
-        .auth(token, { type: "bearer" })
-        .send({ version: (await read(d.id)).version, collectionTitle: "Recovered" })
-        .expect(200)
-    ).body.data;
-    expect((await commit(d).expect(201)).body.data.importedCount).toBe(1);
-    expect((await db.resource.findFirstOrThrow({ where: { url: b } })).collectionId).not.toBe(
-      saved.collectionId,
-    );
-  }
+it("rechecks a deleted destination and repairs placement without moving saved rows", async () => {
+  const a = url(),
+    b = url();
+  let d = await draft([a, b]);
+  await resolve([a]);
+  d = (await commit(d).expect(201)).body.data.draft;
+  const saved = await db.resource.findFirstOrThrow({ where: { url: a } });
+  await db.collection.delete({ where: { id: saved.collectionId } });
+  await resolve([b]);
+  const list = await rows(d.id);
+  expect(list[0].status).toBe("imported");
+  expect(list[1]).toMatchObject({ status: "failed", reason: "destination_unavailable" });
+  expect((await commit(d).expect(201)).body.data.importedCount).toBe(0);
+  d = (
+    await api()
+      .patch(`/api/v1/imports/${d.id}/rows/${list[1].id}`)
+      .auth(token, { type: "bearer" })
+      .send({ version: (await read(d.id)).version, collectionTitle: "Recovered" })
+      .expect(200)
+  ).body.data;
+  expect((await commit(d).expect(201)).body.data.importedCount).toBe(1);
+  expect((await db.resource.findFirstOrThrow({ where: { url: b } })).collectionId).not.toBe(
+    saved.collectionId,
+  );
 });
 
 it("imports through a single-reference folder chain without creating empty intermediary collections", async () => {

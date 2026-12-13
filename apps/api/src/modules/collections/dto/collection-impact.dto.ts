@@ -8,6 +8,6 @@ export class CollectionImpactDto implements CollectionImpactRequest {
 }
 
 export class CollectionImpactQuery {
-  @IsIn(["delete", "transfer"])
-  action: "delete" | "transfer";
+  @IsIn(["delete"])
+  action: "delete";
 }

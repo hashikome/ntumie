@@ -58,6 +58,7 @@ export const auditActionLabels = {
   "sessions.revoke": "Sign out all sessions",
   "collection.hold": "Hold collection publication",
   "collection.release": "Release publication hold",
+  "collection.restrict_access": "Set to Only people with access",
   "invitation.create": "Create service invitation",
   "invitation.resend": "Resend service invitation",
   "invitation.cancel": "Cancel service invitation",

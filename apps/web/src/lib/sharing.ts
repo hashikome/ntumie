@@ -7,23 +7,3 @@ export function sourcePath(path: string, query: Record<string, string | string[]
   }
   return safeDocumentReturn(url.pathname + url.search);
 }
-
-export function shareReturn(value: unknown, fallback: string) {
-  const href = typeof value === "string" ? safeDocumentReturn(value) : fallback;
-  const path = new URL(href, "http://local.invalid").pathname;
-  const label =
-    path === "/about"
-      ? "Back to About Ntumie"
-      : path === "/"
-        ? "Back to home"
-        : path === "/manage/collections"
-          ? "Back to collections"
-          : path.startsWith("/c/")
-            ? "Back to collection"
-            : path === "/hub" || path.startsWith("/h/") || /^\/@[^/]+$/.test(path)
-              ? "Back to hub"
-              : path === "/discover"
-                ? "Back to Discover"
-                : "Back";
-  return { href, label };
-}

@@ -87,7 +87,7 @@ export async function saveDraft(
     return redirectResponse(
       // A new collection opens to be named; a link saved into one opens at the link (save.js).
       started
-        ? `/c/${result.data.collectionId}?notice=collection-started`
+        ? `/c/${result.data.collectionId}?mode=editing&notice=collection-started`
         : `/c/${result.data.collectionId}?saved=${result.data.resourceId}#item-${result.data.resourceId}`,
       // The collection is saved; a failed cleanup only leaves a draft that expires.
       [

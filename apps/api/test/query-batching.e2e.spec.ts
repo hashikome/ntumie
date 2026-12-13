@@ -334,7 +334,7 @@ it("redacts foreign, missing and unreadable references in lists and expanded exp
     expect(body).not.toContain("Stored sensitive title");
     expect(body).toContain("Collection unavailable");
   }
-  // A transfer invalidates an old same-owner reference even when both remain public.
+  // A target that leaves the hub is no longer a reference, even when both remain public.
   await prisma.collection.update({ where: { id: publicTarget.id }, data: { hubId: otherHub.id } });
   expect(
     (await resources.getByCollection(source.id, owner, undefined, {})).items[1].linkedCollectionId,

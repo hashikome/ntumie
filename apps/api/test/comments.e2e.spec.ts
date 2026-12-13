@@ -67,7 +67,7 @@ describe("collection comments", () => {
       .expect(201);
 
     const anonymous = await threads(id);
-    expect(anonymous).toMatchObject({ comments: [], enabled: true, canComment: false });
+    expect(anonymous).toMatchObject({ comments: [], canComment: false });
     await request(server())
       .post(`/api/v1/collections/${id}/comments`)
       .send({ body: "hi" })
@@ -181,9 +181,6 @@ describe("collection comments", () => {
     const both = await Promise.all([act(middle.id, "pin", owner), act(newest.id, "pin", owner)]);
     expect(both.map((r) => r.status)).toEqual([200, 200]);
     expect((await threads(id, owner)).comments.filter((c) => c.pinned)).toHaveLength(1);
-    // With comments off, nothing is pinned.
-    await prisma.collection.update({ where: { id }, data: { commentsEnabled: false } });
-    await act(oldest.id, "pin", owner).expect(403);
   });
 
   it("follows the collection's own access: added people comment, link readers only read", async () => {
@@ -215,7 +212,7 @@ describe("collection comments", () => {
     ]);
   });
 
-  it("lets authors edit and delete, moderators hide, and respects the comments switch", async () => {
+  it("lets authors edit and delete, and moderators hide", async () => {
     const id = await collection(true);
     const mine = (await post(id, reader, { body: "first draft" }).expect(201)).body
       .data as CommentView;
@@ -250,16 +247,6 @@ describe("collection comments", () => {
     const solo = (await post(id, reader, { body: "solo" }).expect(201)).body.data as CommentView;
     await auth(request(server()).delete(`/api/v1/comments/${solo.id}`), reader).expect(200);
     expect(await prisma.collectionComment.findUnique({ where: { id: solo.id } })).toBeNull();
-
-    const current = (
-      await auth(request(server()).get(`/api/v1/collections/${id}`), owner).expect(200)
-    ).body.data;
-    await auth(request(server()).patch(`/api/v1/collections/${id}`), owner)
-      .send({ commentsEnabled: false, version: current.version })
-      .expect(200);
-    expect(await threads(id, reader)).toMatchObject({ enabled: false, canComment: false });
-    const off = await post(id, reader, { body: "still?" }).expect(403);
-    expect(off.body.error.code).toBe("comments_disabled");
   });
   it("pages replies per thread, pins late answers, and keeps hidden/deleted replies out of reader pages", async () => {
     const id = await collection(true);

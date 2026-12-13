@@ -465,8 +465,6 @@ export function Comments({
         {notice && <FormNotice code={notice} />}
         {!threads ? (
           <p className="disc-note">The discussion couldn't load. Reload to try again.</p>
-        ) : !threads.enabled ? (
-          <p className="disc-note">Comments are turned off for this collection.</p>
         ) : threads.canComment ? (
           // A new comment changes the total: the box starts empty, its chips cleared.
           <DiscussionComposer
@@ -500,7 +498,7 @@ export function Comments({
             ))}
           </ol>
         )}
-        {threads?.enabled && threads.comments.length === 0 && (
+        {threads && threads.comments.length === 0 && (
           <p className="comments-empty">
             {answeredOnly
               ? "Nothing has an answer yet."

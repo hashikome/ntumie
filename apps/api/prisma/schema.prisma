@@ -95,7 +95,6 @@ model Collection {
   visibility         String   @default("public") @db.VarChar(16)
   // The link key is derived from it with the server secret; Reset link replaces it.
   linkNonce          String?  @map("link_nonce") @db.VarChar(32)
-  commentsEnabled    Boolean  @default(true) @map("comments_enabled")
   creatorUserId      String?  @map("creator_user_id") @db.Uuid
   version            BigInt   @default(1)
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)

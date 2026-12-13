@@ -42,16 +42,6 @@ export async function completeSignIn(
       false,
       pending.method ?? "POST",
     );
-    const lifecycle = /^\/api\/v1\/collections\/([a-f0-9-]{36})(\/transfer)?$/.exec(pending.path);
-    if (
-      !replay.ok &&
-      replay.code === "version_conflict" &&
-      lifecycle &&
-      (pending.method === "DELETE" || lifecycle[2])
-    )
-      return finish(
-        `/c/${lifecycle[1]}/actions?action=${lifecycle[2] ? "transfer" : "delete"}&notice=impact-changed`,
-      );
     const join = pending.target.includes("?") ? "&" : "?";
     const notice = replay.ok
       ? (pending.success ?? "done")

@@ -38,8 +38,7 @@ export async function loadManageRows(
     case "managed-collections": {
       const params = new URLSearchParams({ cursor, ...(sealed ? { q: sealed } : {}) });
       const result = await serverRead<ManagedCollection[]>(`/api/v1/manage/collections?${params}`);
-      const here = `/manage/collections${sealed ? `?${new URLSearchParams({ q: sealed })}` : ""}`;
-      return result.ok ? { ...result, data: managedCollectionsRows(result.data, here) } : result;
+      return result.ok ? { ...result, data: managedCollectionsRows(result.data) } : result;
     }
     case "accounts": {
       const q = openSearch(sealed);

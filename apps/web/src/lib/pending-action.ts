@@ -30,22 +30,6 @@ export async function pendingActionCookie(action: PendingAction | null) {
   return serverCookie(name, "", 0);
 }
 
-// Without a known account nothing is kept, so it cannot replay for another person.
-export async function keepPendingAction(action: PendingAction) {
-  const owner = await readLastAccount();
-  if (!owner) return;
-  (await cookies()).set(
-    name,
-    await sealPendingAction({ ...action, owner }, webServerConfig().sourceSecret, storage),
-    {
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: recoveryTtl,
-      secure: webServerConfig().publicOrigin.startsWith("https:"),
-    },
-  );
-}
 export async function readPendingAction(now = Date.now()): Promise<PendingAction | null> {
   const raw = (await cookies()).get(name)?.value;
   return raw ? openPendingAction(raw, webServerConfig().sourceSecret, storage, now) : null;

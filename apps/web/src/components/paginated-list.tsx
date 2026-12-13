@@ -1,82 +1,32 @@
 "use client";
 
-import type { Collection, HubPage, Resource } from "@ntumie/types";
+import type { Collection, HubPage } from "@ntumie/types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { browserRead } from "../lib/browser-api";
 import { type ApiPath, type Failure, withCursor } from "../lib/http";
 import { refreshInApp } from "../lib/navigation";
 import { CollectionCard, HubCollectionRow, OwnedCollectionRow } from "./collection-card";
 import { Retry } from "./feedback";
-import { ResourceSections } from "./resource-sections";
 
 type Props = {
   path: ApiPath;
   nextCursor?: string | null;
   token?: string;
-  itemBase?: string;
-  section?: Resource;
-  collectionId?: string;
-  canEdit?: boolean;
   publicHub?: { handle: string; preview?: boolean };
   /** The page's own query (a tab or tag) that its no-JavaScript links keep. */
   pageParams?: Record<string, string>;
-} & (
-  | {
-      kind: "collections";
-      initial: Collection[];
-      /** Cards (Discover), a hub's rows to visitors, or the owner's rows. */
-      layout: "cards" | "hub" | "rows";
-      /** Cards name each collection's hub except on that hub's own page. */
-      showHub?: boolean;
-    }
-  | { kind: "resources"; initial: Resource[] }
-);
+  initial: Collection[];
+  /** Cards (Discover), a hub's rows to visitors, or the owner's rows. */
+  layout: "cards" | "hub" | "rows";
+  /** Cards name each collection's hub except on that hub's own page. */
+  showHub?: boolean;
+};
 export function PaginatedList(props: Props) {
-  const [items, setItems] = useState<(Collection | Resource)[]>(props.initial);
+  const [items, setItems] = useState<Collection[]>(props.initial);
   const [cursor, setCursor] = useState(props.nextCursor);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Failure>();
   const [announcement, setAnnouncement] = useState("");
-  // Links without a title are looked up when the collection opens; read the
-  // first page once more shortly after and fill in the titles that arrived.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: One follow-up read per opened list.
-  useEffect(() => {
-    if (props.kind !== "resources") return;
-    const untitled = (props.initial as Resource[]).some(
-      (r) => r.kind === "external_link" && !r.title,
-    );
-    if (!untitled) return;
-    // The worker looks titles up within seconds of a save (a slow site takes up
-    // to its 3 s deadline); read again twice to pick them up.
-    const controller = new AbortController();
-    const refresh = async () => {
-      const result = await browserRead<Resource[]>(
-        props.path,
-        controller.signal,
-        props.token,
-      ).catch(() => null);
-      if (!result?.ok) return;
-      const fresh = new Map(result.data.map((r) => [r.id, r]));
-      setItems((current) =>
-        current.map((item) => {
-          const found = fresh.get(item.id);
-          return found?.title && !(item as Resource).title
-            ? {
-                ...item,
-                title: found.title,
-                description: found.description,
-                siteName: found.siteName,
-              }
-            : item;
-        }),
-      );
-    };
-    const timers = [2500, 6000].map((delay) => setTimeout(refresh, delay));
-    return () => {
-      for (const timer of timers) clearTimeout(timer);
-      controller.abort();
-    };
-  }, []);
   const active = useRef<AbortController | null>(null);
   useEffect(() => {
     active.current?.abort();
@@ -112,7 +62,7 @@ export function PaginatedList(props: Props) {
     active.current = controller;
     setPending(true);
     setError(undefined);
-    const result = await browserRead<(Collection | Resource)[] | HubPage>(
+    const result = await browserRead<Collection[] | HubPage>(
       withCursor(props.path, cursor),
       controller.signal,
       props.token,
@@ -131,7 +81,7 @@ export function PaginatedList(props: Props) {
     }
     const data = props.publicHub
       ? (result.data as HubPage).collections
-      : (result.data as (Collection | Resource)[]);
+      : (result.data as Collection[]);
     const seen = new Set(items.map((item) => item.id));
     const additions = data.filter((item) => {
       if (seen.has(item.id)) return false;
@@ -140,36 +90,8 @@ export function PaginatedList(props: Props) {
     });
     setItems((current) => [...current, ...additions]);
     setCursor(result.meta?.nextCursor);
-    setAnnouncement(`${additions.length} more ${props.kind} loaded.`);
-  }, [cursor, items, props.kind, props.path, props.publicHub, props.token]);
-  const automaticCursor = useRef<string | null>(null);
-  // The reader scrolls the page: on wide screens the next page loads as the end
-  // of the list comes into view. One automatic attempt per cursor; failures
-  // keep the explicit retry, so scrolling can never loop requests.
-  useEffect(() => {
-    if (props.kind !== "resources" || !cursor || error) return;
-    const end = continuation.current;
-    if (!end) return;
-    const media = matchMedia("(min-width: 1024px) and (min-height: 600px)");
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (
-          !entry?.isIntersecting ||
-          !media.matches ||
-          document.hidden ||
-          document.documentElement.dataset.revalidating ||
-          active.current ||
-          automaticCursor.current === cursor
-        )
-          return;
-        automaticCursor.current = cursor;
-        void more();
-      },
-      { rootMargin: "0px 0px 200px 0px" },
-    );
-    observer.observe(end);
-    return () => observer.disconnect();
-  }, [cursor, error, more, props.kind]);
+    setAnnouncement(`${additions.length} more collections loaded.`);
+  }, [cursor, items, props.path, props.publicHub, props.token]);
   const viewParams = {
     ...props.pageParams,
     ...(props.token ? { s: props.token } : {}),
@@ -178,42 +100,28 @@ export function PaginatedList(props: Props) {
   const fallback = `?${new URLSearchParams({ cursor: cursor ?? "", ...viewParams })}`;
   return (
     <>
-      {props.kind === "resources" ? (
-        <ResourceSections
-          items={items as Resource[]}
-          section={props.section}
-          itemBase={props.itemBase}
-          collectionId={props.collectionId}
-          canEdit={props.canEdit}
-        />
-      ) : (
-        <ul
-          className={
-            props.layout === "cards"
-              ? "collection-cards"
-              : props.layout === "hub"
-                ? "hlist"
-                : "collection-rows"
-          }
-        >
-          {(items as Collection[]).map((item) =>
-            props.layout === "cards" ? (
-              <CollectionCard key={item.id} item={item} showHub={props.showHub} />
-            ) : props.layout === "hub" ? (
-              <HubCollectionRow key={item.id} item={item} />
-            ) : (
-              <OwnedCollectionRow key={item.id} item={item} />
-            ),
-          )}
-        </ul>
-      )}
+      <ul
+        className={
+          props.layout === "cards"
+            ? "collection-cards"
+            : props.layout === "hub"
+              ? "hlist"
+              : "collection-rows"
+        }
+      >
+        {items.map((item) =>
+          props.layout === "cards" ? (
+            <CollectionCard key={item.id} item={item} showHub={props.showHub} />
+          ) : props.layout === "hub" ? (
+            <HubCollectionRow key={item.id} item={item} />
+          ) : (
+            <OwnedCollectionRow key={item.id} item={item} />
+          ),
+        )}
+      </ul>
       {!items.length && (
         <p className="empty">
-          {props.kind === "collections"
-            ? props.publicHub
-              ? "No public collections here yet."
-              : "No public collections yet."
-            : "No resources in this collection yet."}
+          {props.publicHub ? "No public collections here yet." : "No public collections yet."}
         </p>
       )}
       <p aria-live="polite" className="sr-only">
@@ -251,11 +159,7 @@ export function PaginatedList(props: Props) {
               void more();
             }}
           >
-            {pending
-              ? "Loading…"
-              : cursor
-                ? `${props.kind === "collections" ? "Show more" : "More"} ${props.kind}`
-                : `All ${props.kind} loaded`}
+            {pending ? "Loading…" : cursor ? "Show more collections" : "All collections loaded"}
           </a>
         ) : null}
       </div>

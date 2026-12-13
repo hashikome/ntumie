@@ -27,9 +27,8 @@ const messages: Record<string, string> = {
   "google-email-mismatch":
     "Your Google email must match your account email. Continue with email to sign in.",
   "google-failed": "Google sign-in could not be completed. Try again or continue with email.",
-  "order-saved": "Order saved.",
-  "section-saved": "Section saved.",
   "collection-started": "Collection started. Name it, and say what it's for.",
+  "collection-deleted": "Collection deleted.",
   "link-not-public":
     "Use a public web address. Local, private and example addresses can't be opened by the people you share with.",
   "link-invalid":
@@ -38,9 +37,6 @@ const messages: Record<string, string> = {
   "section-missing":
     "That section is no longer in the collection. Your link is still here: choose another section.",
   "save-failed": "We couldn't confirm the save. Your link is still here. Try saving it again.",
-  "impact-changed":
-    "The collection or its references changed. Review the updated details before confirming again.",
-  "collection-saved": "Collection saved.",
   "profile-saved": "Your profile has been saved.",
   "profile-invalid": "Check your profile fields, then try again.",
   "username-unavailable": "That username is already in use. Choose another.",
@@ -88,7 +84,6 @@ const messages: Record<string, string> = {
   "comment-pinned": "Pinned to the top.",
   "comment-empty": "Write something before posting (up to 2,000 characters).",
   "comment-unavailable": "We couldn't update that comment. Reload the page and try again.",
-  "comments-off": "Comments are turned off for this collection.",
 };
 // Transient confirmations become a top toast; anything the reader must act on
 // stays inline beside the form, in an info, warning or error tone.
@@ -100,7 +95,7 @@ const toasts = new Set([
   "soon-partners",
   "soon-private_collections",
   "collection-started",
-  "collection-saved",
+  "collection-deleted",
   "profile-saved",
   "done",
   "sent",
@@ -113,7 +108,7 @@ const toasts = new Set([
   "comment-answer",
   "comment-pinned",
 ]);
-const info = new Set(["invitation-accepted", "declined", "signin", "comments-off"]);
+const info = new Set(["invitation-accepted", "declined", "signin"]);
 const errors = new Set([
   "link-invalid",
   "link-not-public",

@@ -30,11 +30,11 @@ describe("owner collection reference lifecycle", () => {
       .auth(token, { type: "bearer" })
       .send({ linkedCollectionId: target, position });
   }
-  async function preview(id: string, action = "delete") {
+  async function preview(id: string) {
     return (
       await api()
         .get(`/api/v1/collections/${id}/impact`)
-        .query({ action })
+        .query({ action: "delete" })
         .auth(owner.token, { type: "bearer" })
         .expect(200)
     ).body.data;
@@ -192,7 +192,7 @@ describe("owner collection reference lifecycle", () => {
     expect(direct.kind).toBe("collection_link");
   });
 
-  it("confirms reference and empty-section cleanup while keeping other collections and URLs", async () => {
+  it("removes the references, keeps the sections they leave empty, other collections and URLs", async () => {
     const target = await collection(),
       parent = await collection(),
       child = await collection();
@@ -224,9 +224,11 @@ describe("owner collection reference lifecycle", () => {
     expect((await link(target.id, child.id)).status).toBe(201);
     const impact = await preview(target.id);
     expect(impact.referenceCount).toBe(1);
-    expect(impact.collections[0].removedSections.map((s: { title: string }) => s.title)).toEqual([
-      "Only this collection",
-    ]);
+    expect(impact.collections[0]).toEqual({
+      collectionId: parent.id,
+      title: parent.title,
+      referenceCount: 1,
+    });
     await remove(target.id).expect(409);
     await remove(target.id, impact.token).expect(200);
     const remaining = await db.resource.findMany({
@@ -234,13 +236,14 @@ describe("owner collection reference lifecycle", () => {
       orderBy: { position: "asc" },
     });
     expect(remaining.map((r) => r.titleOverride ?? r.id)).toEqual([
+      "Only this collection",
       "Keep this section",
       ordinary.id,
     ]);
     expect(await db.collection.count({ where: { id: { in: [parent.id, child.id] } } })).toBe(2);
     expect(
       await db.auditLog.count({ where: { collectionId: parent.id, action: "item.removed" } }),
-    ).toBe(2);
+    ).toBe(1);
   });
 
   it("rejects a stale preview after a new reference or affected content change", async () => {
@@ -258,47 +261,6 @@ describe("owner collection reference lifecycle", () => {
     const fresh = await preview(target.id);
     expect(fresh.collections[0].title).toBe("Renamed parent");
     await remove(target.id, fresh.token).expect(200);
-  });
-
-  it("transfers only after confirming incoming and outgoing reference cleanup", async () => {
-    const target = await collection(),
-      parent = await collection(),
-      child = await collection();
-    expect((await link(parent.id, target.id)).status).toBe(201);
-    expect((await link(target.id, child.id)).status).toBe(201);
-    const ordinary = await db.resource.create({
-      data: {
-        collectionId: target.id,
-        kind: "external_link",
-        url: "https://fixture-links.dev/keep",
-        position: 1,
-      },
-    });
-    await db.collectionShare.create({
-      data: { collectionId: target.id, userId: other.id, role: "contributor" },
-    });
-    const impact = await preview(target.id, "transfer");
-    expect(impact.referenceCount).toBe(2);
-    const transfer = (impactToken?: string) =>
-      api()
-        .post(`/api/v1/collections/${target.id}/transfer`)
-        .auth(owner.token, { type: "bearer" })
-        .send({ email: otherEmail, impactToken });
-    await transfer().expect(409);
-    await transfer((await preview(target.id)).token).expect(409);
-    await transfer(impact.token).expect(201);
-    expect((await db.collection.findUniqueOrThrow({ where: { id: target.id } })).hubId).toBe(
-      other.hubId,
-    );
-    expect(await db.resource.findUnique({ where: { id: ordinary.id } })).not.toBeNull();
-    expect(
-      await db.resource.count({
-        where: { collectionId: { in: [parent.id, target.id] }, kind: "collection_link" },
-      }),
-    ).toBe(0);
-    expect((await db.collection.findUniqueOrThrow({ where: { id: child.id } })).hubId).toBe(
-      owner.hubId,
-    );
   });
 
   it("rolls back deletion, references and sections if cleanup audit fails", async () => {

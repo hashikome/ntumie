@@ -1,3 +1,4 @@
+import { webServerConfig } from "@ntumie/config/web-server";
 import type {
   Collection,
   CollectionOutline,
@@ -11,8 +12,10 @@ import { type ApiPath, collectionPath, queryValue, withCursor } from "../lib/htt
 import { readerHref, readerView } from "../lib/reader-view";
 import { readShared, serverRead } from "../lib/server-api";
 import { readSession } from "../lib/session";
+import { CollectionEdit } from "./collection-edit";
 import { CollectionFeedback } from "./collection-feedback";
 import { Comments } from "./comments";
+import { DeleteCollection } from "./delete-collection";
 import type { ComposerRef } from "./discussion-composer";
 import { FocusOnOpen } from "./focus-on-open";
 import { FormNotice } from "./form-notice";
@@ -131,7 +134,7 @@ export async function CollectionReader({
     savedAt >= 0
       ? `Saved to ${savedSection ? `${savedSection.title || "Untitled section"} in ` : ""}${collection.title}`
       : null;
-  const discussionNotice = notice?.startsWith("comment") || notice === "comments-off";
+  const discussionNotice = notice?.startsWith("comment");
   // What "#" can point to: the sections, then the links, in the collection's order.
   const refs: ComposerRef[] = [
     ...outline.sections.map((section) => ({
@@ -150,6 +153,9 @@ export async function CollectionReader({
     ),
   ];
   const canEdit = Boolean(collection.capabilities?.canEdit);
+  // Editing is for those who can edit; anyone else asking for it reads the collection.
+  const editing = view.editing && canEdit && Boolean(signedIn);
+  const owner = Boolean(collection.capabilities?.canManage && signedIn);
   const discussionProps: DiscussionProps = {
     collectionId: id,
     returnTo,
@@ -168,12 +174,16 @@ export async function CollectionReader({
     <div className={`doc-reader${view.focus ? " is-focus" : ""}`} data-reader>
       <SectionSpy />
       <TitleRefresh
-        untitled={items.data.some(
-          (item) =>
-            item.kind === "external_link" &&
-            !item.title &&
-            Date.now() - Date.parse(item.createdAt) < 60_000,
-        )}
+        // The editor looks titles up itself, so a refresh never lands on a line being typed.
+        untitled={
+          !editing &&
+          items.data.some(
+            (item) =>
+              item.kind === "external_link" &&
+              !item.title &&
+              Date.now() - Date.parse(item.createdAt) < 60_000,
+          )
+        }
       />
       {!view.focus && (
         <nav className="rail side-menu card" aria-labelledby="rail-h">
@@ -206,14 +216,23 @@ export async function CollectionReader({
             id={id}
             view={view}
             canEdit={canEdit}
-            manageAccess={
-              collection.capabilities?.canManage && signedIn ? (
-                <ManageAccess
-                  collection={collection}
-                  ownerName={signedIn.name}
-                  ownerUsername={signedIn.username}
-                  returnTo={returnTo}
-                />
+            editing={editing}
+            ownerActions={
+              owner && signedIn ? (
+                <>
+                  <ManageAccess
+                    collection={collection}
+                    ownerName={signedIn.name}
+                    ownerUsername={signedIn.username}
+                    returnTo={returnTo}
+                  />
+                  <DeleteCollection
+                    id={id}
+                    title={collection.title}
+                    links={items.data.filter((item) => item.kind !== "heading").length}
+                    signInHref={`/sign-in?${new URLSearchParams({ returnTo })}`}
+                  />
+                </>
               ) : undefined
             }
             saved={outline.saved}
@@ -222,16 +241,38 @@ export async function CollectionReader({
           />
         </div>
         <article
-          className={`sheet${view.compact ? " dens-links" : ""}`}
+          className={`sheet${editing ? " editing" : view.compact ? " dens-links" : ""}`}
           aria-labelledby="collection-title"
         >
           <div className="doc">
-            <ReaderDocument
-              collection={collection}
-              outline={outline}
-              items={items.data}
-              view={view}
-            />
+            {editing ? (
+              <>
+                <noscript>
+                  <p className="held-note">
+                    <Icon name="pencil" />
+                    <span>
+                      Editing needs JavaScript. Turn it on to change this collection, or read it in{" "}
+                      <a href={readerHref(id, { ...view, editing: false })}>Detailed</a>.
+                    </span>
+                  </p>
+                </noscript>
+                <CollectionEdit
+                  collection={collection}
+                  outline={outline}
+                  items={items.data}
+                  view={view}
+                  origin={webServerConfig().publicOrigin}
+                  naming={notice === "collection-started"}
+                />
+              </>
+            ) : (
+              <ReaderDocument
+                collection={collection}
+                outline={outline}
+                items={items.data}
+                view={view}
+              />
+            )}
           </div>
         </article>
       </div>

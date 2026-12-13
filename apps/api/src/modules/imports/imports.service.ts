@@ -704,7 +704,6 @@ export class ImportsService {
           }
         }
       }
-      await this.resources.requireNonemptySections(collection.id);
       for (const { dest } of groups) await this.linkAncestors(user, draft, dest);
       destinations.set(
         collection.id,

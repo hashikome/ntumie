@@ -88,7 +88,6 @@ export async function PublicHub({
             <SlashFocus target="#hub-find" />
           </search>
           <PaginatedList
-            kind="collections"
             layout="hub"
             path={`/api/v1/hubs/${encodeURIComponent(hub.id)}`}
             initial={collections}

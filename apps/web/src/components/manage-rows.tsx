@@ -164,17 +164,12 @@ const collectionActionLabels: Record<ManagedCollectionAction, string> = {
   open: "View",
   edit: "Edit",
   add_link: "Add a link",
-  history: "History",
   share: "Share",
   delete: "Delete",
-  transfer: "Transfer ownership",
   hold: "Hold distribution",
   release: "Release hold",
 };
-export function managedCollectionsRows(
-  items: ManagedCollection[],
-  returnTo = "/manage/collections",
-): ManageRow[] {
+export function managedCollectionsRows(items: ManagedCollection[]): ManageRow[] {
   const ids = shortIds(items.map((item) => item.id));
   return items.map((c) => ({
     id: c.id,
@@ -185,7 +180,7 @@ export function managedCollectionsRows(
             label={`Actions for ${c.title ?? c.id}`}
             name={c.title ?? "Held collection"}
             options={c.availableActions.map((value) => ({
-              href: collectionActionPath(c.id, value, returnTo),
+              href: collectionActionPath(c.id, value),
               label: collectionActionLabels[value],
             }))}
           />

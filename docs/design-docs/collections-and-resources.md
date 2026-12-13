@@ -78,13 +78,12 @@ Resources carry no summary; heading descriptions are authored section context. T
 
 ## Sections (implemented)
 
-Owners and contributors use **Add section** from the collection’s **Edit** page, choose its first
-existing item and optionally add a description. **Edit section description**
-changes context with version checks and preserves drafts on errors or expired
-sessions. A section must contain at least one web link or collection reference;
-the backend rejects creation, removal, movement or reordering that would leave an
-empty section. Deleting a heading retains its items. See
-[ADR-0027](../engineering-decisions/0027-section-context-and-inline-details.md).
+Owners and contributors edit a collection in the reader's **Editing** mode: the title and
+description (contributors too), section titles and descriptions, notes and tags, each in place and
+saved on its own with version checks. A new section starts after the chosen line and takes the lines
+after it, or goes at the end; it may be empty, and readers, the outline and the side list show it once
+it holds a link. Deleting a heading keeps its items, which join the section above. See
+[ADR-0076](../engineering-decisions/0076-editing-in-place.md).
 
 The reader (`/c/<id>`) has no disclosures or open items: each link reads straight
 through, and links and sections are anchors (`#item-<id>`, `#section-<id>`); see

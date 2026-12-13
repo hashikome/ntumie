@@ -13,13 +13,6 @@ import {
 } from "../src/lib/http";
 
 describe("web HTTP boundary", () => {
-  it("preserves validated section editing destinations through sign-in", () => {
-    const id = "019a0000-0000-7000-8000-000000000001";
-    const base = `/c/${id}/sections`;
-    expect(safeReturn(base)).toBe(base);
-    expect(safeReturn(`${base}?section=${id}&unexpected=value`)).toBe(`${base}?section=${id}`);
-    expect(safeReturn(`${base}?section=bad-id`)).toBe(base);
-  });
   it("keeps the reader's view through sign-in and drops what it doesn't know", () => {
     const id = "019a0000-0000-7000-8000-000000000001";
     const base = `/c/${id}`;

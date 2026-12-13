@@ -28,12 +28,15 @@ export class CreateHeadingResourceDto implements CreateHeadingResourceRequest {
   @MaxLength(500)
   description?: string;
 
+  // Both or neither: without them the section starts empty at the end.
+  @ValidateIf((_object, value) => value !== undefined)
   @IsUUID()
-  firstItemId: string;
+  firstItemId?: string;
 
+  @ValidateIf((_object, value) => value !== undefined)
   @IsInt()
   @Min(1)
-  firstItemVersion: number;
+  firstItemVersion?: number;
 }
 // A reference's title is its target collection's title, never an input.
 export class CreateCollectionResourceDto implements CreateCollectionResourceRequest {

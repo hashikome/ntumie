@@ -45,7 +45,7 @@ export class CommentsService {
       held,
       // A link reader who wasn't added reads the discussion but can't write in it (prototype).
       linkOnly: access.viaLinkKey,
-      canComment: Boolean(viewer) && collection.commentsEnabled && !held && !access.viaLinkKey,
+      canComment: Boolean(viewer) && !held && !access.viaLinkKey,
     };
   }
 
@@ -164,7 +164,6 @@ export class CommentsService {
     return {
       data: {
         comments,
-        enabled: collection.commentsEnabled,
         canComment,
         canPin: owner && canComment,
         total,
@@ -379,7 +378,6 @@ export class CommentsService {
   ) {
     const collection = await this.collection(collectionId);
     const { moderator, held, linkOnly } = await this.viewerAccess(collection, user, token);
-    if (!collection.commentsEnabled) throw appError("comments_disabled");
     if (held) throw appError("collection_held");
     if (linkOnly) throw appError("comment_needs_access");
     const body = dto.body.trim();
@@ -527,7 +525,6 @@ export class CommentsService {
     if (!access.canRead) throw appError("not_found");
     if (!access.isOwner) throw new ForbiddenException("Forbidden");
     if (row.parentId || row.state !== "visible") throw appError("bad_request");
-    if (!collection.commentsEnabled) throw appError("comments_disabled");
     if (await this.policy.holdReason(collection)) throw appError("collection_held");
     const updated = await this.prisma.$transaction(async (tx) => {
       // One pin at a time per collection: two at once would both see nothing to replace.

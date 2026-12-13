@@ -16,7 +16,6 @@ import {
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import type { Request, Response } from "express";
 import { CurrentUser } from "src/common/decorators/current-user.decorator";
-import { CursorQueryDto } from "src/common/dto/cursor-query.dto";
 import { AuthGuard } from "src/common/guards/auth.guard";
 import { OptionalAuthGuard } from "src/common/guards/optional-auth.guard";
 import type { AuthUser } from "src/common/interfaces/auth-user.interface";
@@ -27,7 +26,6 @@ import { CollectionsService } from "./collections.service";
 import { CollectionImpactDto, CollectionImpactQuery } from "./dto/collection-impact.dto";
 import { CreateCollectionDto } from "./dto/create-collection.dto";
 import { AcceptInvitationDto, CreateShareDto, UpdateShareDto } from "./dto/create-share.dto";
-import { TransferCollectionDto } from "./dto/transfer-collection.dto";
 import { UpdateCollectionDto } from "./dto/update-collection.dto";
 
 @ApiTags("collections")
@@ -88,18 +86,6 @@ export class CollectionsController {
     @Query() query: CollectionImpactQuery,
   ) {
     return apiOk(await this.collectionsService.impact(id, user, query.action));
-  }
-
-  @ApiBearerAuth()
-  @UseGuards(AuthGuard)
-  @Get(":id/activity")
-  async activity(
-    @Param("id", new ParseUUIDPipe()) id: string,
-    @CurrentUser() user: AuthUser,
-    @Query() query: CursorQueryDto,
-  ) {
-    const result = await this.collectionsService.activity(id, user, query);
-    return apiOk(result.items, result.meta);
   }
 
   @UseGuards(AuthGuard)
@@ -163,17 +149,6 @@ export class CollectionsController {
     @CurrentUser() user: AuthUser,
   ) {
     return apiOk(await this.collectionsService.removeInvitation(id, user, invitationId));
-  }
-
-  @ApiBearerAuth()
-  @UseGuards(AuthGuard)
-  @Post(":id/transfer")
-  async transfer(
-    @Param("id", new ParseUUIDPipe()) id: string,
-    @CurrentUser() user: AuthUser,
-    @Body() dto: TransferCollectionDto,
-  ) {
-    return apiOk(await this.collectionsService.transfer(id, user, dto));
   }
 
   @ApiBearerAuth()

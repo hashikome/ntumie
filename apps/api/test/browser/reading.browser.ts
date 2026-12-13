@@ -3732,7 +3732,7 @@ describe("account shell and appearance", () => {
   }, 20000);
 });
 
-it("[critical] saves a first private link through email, preserves retries, then adds and renames without requiring JavaScript", async () => {
+it("[critical] saves a first private link through email, preserves retries, then adds another without requiring JavaScript", async () => {
   for (const js of [true, false]) {
     await prisma.requestBudget.deleteMany();
     const email = `first-link-${crypto.randomUUID()}@example.com`,
@@ -3825,52 +3825,22 @@ it("[critical] saves a first private link through email, preserves retries, then
         "href",
         `/h/${account.hub.id}`,
       );
-      // Editing is a mode in the reader's mode menu.
-      await page.getByRole("button", { name: /^View: / }).click();
-      await page.getByRole("link", { name: /^Editing/ }).click();
-      await browserExpect(page).toHaveURL(`${origin}/c/${id}/edit`);
-      await browserExpect(page.locator("h1")).toHaveText("Edit collection");
-      await page.getByLabel("Collection name", { exact: true }).fill("A useful little library");
-      await page
-        .getByLabel("Description", { exact: true })
-        .fill("Useful references for everyday projects.");
-      await browserExpect(page.getByLabel("Tags", { exact: true })).toHaveCount(0);
-      await browserExpect(page.locator(".tag-add")).toHaveCount(0);
-      if (js) {
-        for (const width of [390, 768, 1280, 1440]) {
-          await page.setViewportSize({ width, height: 900 });
-          expect(
-            await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-          ).toBe(true);
-          await page.screenshot({ path: `/tmp/collection-edit-page-${width}.png` });
-        }
-        await prisma.collection.update({
-          where: { id },
-          data: { description: "Changed elsewhere", version: { increment: 1 } },
-        });
-        await page.getByRole("button", { name: "Save changes", exact: true }).click();
-        await browserExpect(page.locator(".edit-form").getByRole("alert")).toContainText(
-          "changed elsewhere",
-        );
-        await browserExpect(page.getByLabel("Collection name", { exact: true })).toHaveValue(
-          "A useful little library",
-        );
-        expect((await prisma.collection.findUniqueOrThrow({ where: { id } })).title).toMatch(
-          /^Saved links, /,
-        );
-      }
-      // Saving again deliberately applies the draft over the latest version.
-      await page.getByRole("button", { name: "Save changes", exact: true }).click();
-      await browserExpect(page).toHaveURL(new RegExp(`/c/${id}(\\?|$)`));
-      await browserExpect(page.locator(".toast")).toContainText("Collection saved");
+      // Renaming happens in the reader's Editing mode (its own journey); here it is set directly.
+      await prisma.collection.update({
+        where: { id },
+        data: {
+          title: "A useful little library",
+          description: "Useful references for everyday projects.",
+          version: { increment: 1 },
+        },
+      });
+      await ready(page, `/c/${id}`);
       await browserExpect(page.locator("h1")).toHaveText("A useful little library");
       await browserExpect(page.locator(".doc-reader .lead")).toHaveText(
         "Useful references for everyday projects.",
       );
       await browserExpect(page.locator(".doc-reader .meta-row")).toHaveCount(0);
-      await page.getByRole("button", { name: /^View: / }).click();
-      await page.getByRole("link", { name: /^Editing/ }).click();
-      await page.getByRole("link", { name: "Add a link", exact: true }).click();
+      await ready(page, `/capture?collection=${id}`);
       await page.getByLabel("Link", { exact: true }).fill("https://fixture-links.dev/second");
       if (js) {
         await page.waitForTimeout(2100);
@@ -4083,6 +4053,11 @@ it("saves a link from the header into a section, and starts a collection in plac
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await browserExpect(page.locator("h1")).toHaveText(/^Saved links, \d{1,2} [A-Z][a-z]{2,3}$/);
     await browserExpect(page.locator(".toast")).toContainText("Collection started");
+    // It opens in Editing with its dated name selected, ready to be replaced.
+    await page.waitForURL(/[?&]mode=editing(&|$)/);
+    const named = page.getByRole("textbox", { name: "Collection name" });
+    await browserExpect(named).toBeFocused();
+    expect(await page.evaluate(() => getSelection()?.toString())).toMatch(/^Saved links, /);
     await browserExpect(page.locator(".doc-reader .res")).toContainText("fixture-links.dev/two");
     const started = page.url();
     // Escape closes the dialog and returns to the page it was opened from.
@@ -4779,20 +4754,6 @@ describe("collection discussion", () => {
           ).toBe(true);
           if (js) await page.screenshot({ path: `/tmp/collection-discussion-${width}.png` });
         }
-
-        const current = await request(app.getHttpServer())
-          .get(`/api/v1/collections/${id}`)
-          .auth(curator, { type: "bearer" })
-          .expect(200);
-        await request(app.getHttpServer())
-          .patch(`/api/v1/collections/${id}`)
-          .auth(curator, { type: "bearer" })
-          .send({ commentsEnabled: false, version: current.body.data.version })
-          .expect(200);
-        await page.reload();
-        await browserExpect(discussion).toContainText("Comments are turned off");
-        await browserExpect(page.getByLabel("Add to the discussion")).toHaveCount(0);
-        await browserExpect(discussion).toContainText("Start with the first section.");
       } finally {
         await close();
       }
@@ -4824,20 +4785,653 @@ describe("the reader's bar and Save", () => {
             .send({ title, visibility })
             .expect(201)
         ).body.data.id as string;
-      // Anyone who can read a collection can save it, a private one's owner included.
+      // A keeper's strip has no Save (prototype toolbar): their own collections are theirs already.
       await ready(page, `/c/${await make("Kept to myself", "private")}`);
-      await browserExpect(page.locator(".reader-strip .keep-ic")).toHaveCount(1);
+      await browserExpect(page.locator(".reader-strip .keep-ic")).toHaveCount(0);
       const published = await make("Saved from the reader", "public");
       await ready(page, `/c/${published}`);
-      await browserExpect(page.locator(".reader-strip .keep-ic")).toHaveCount(1);
+      await browserExpect(page.locator(".reader-strip .keep-ic")).toHaveCount(0);
       await browserExpect(page.locator(".bar .bar-page")).toHaveCount(1);
-      // Signed out, the wordmark goes home: a client navigation keeps none of the collection's bar.
+      // Signed out, a reader of a public collection is offered Save (it asks them to sign in first),
+      // and the wordmark goes home: a client navigation keeps none of the collection's bar.
       await page.context().clearCookies();
       await ready(page, `/c/${published}`);
+      await browserExpect(page.locator(".reader-strip .keep-ic")).toHaveCount(1);
       await browserExpect(page.locator(".bar .bar-page")).toHaveCount(1);
       await page.locator(".bar .wordmark").click();
       await page.waitForURL(`${origin}/`);
       await browserExpect(page.locator(".bar .bar-page")).toHaveCount(0);
+    } finally {
+      await close();
+    }
+  }, 60000);
+});
+
+describe("editing in place", () => {
+  type Account = { token: string; id: string; cookies: string[] };
+  let keeper: Account;
+  let helper: Account;
+  let reader: Account;
+  const shots = process.env.BROWSER_SHOTS_DIR;
+  const api = () => request(app.getHttpServer());
+  const account = async (name: string): Promise<Account> => {
+    const signed = await signInHubOwner(app.getHttpServer(), {
+      email: `${name.toLowerCase().replace(/\W+/g, "-")}-${crypto.randomUUID()}@example.com`,
+      name,
+    });
+    return {
+      token: signed.headers["set-auth-token"] as string,
+      id: signed.body.user.id,
+      cookies: signed.headers["set-cookie"] as unknown as string[],
+    };
+  };
+  beforeAll(async () => {
+    keeper = await account("Edit keeper");
+    helper = await account("Edit helper");
+    reader = await account("Edit reader");
+  });
+  const signInAs = async (page: Page, who: Account) => {
+    for (const raw of who.cookies) {
+      const [name, ...value] = raw.split(";")[0].split("=");
+      await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
+    }
+  };
+  const titles = new Map<string, string>();
+  const lookedUp = (url: string, title: string) =>
+    prisma.linkMetadata.upsert({
+      where: { url },
+      create: { url, title, state: "ready", fetchedAt: new Date() },
+      update: { title, state: "ready", fetchedAt: new Date() },
+    });
+  /** A private collection of the keeper's with these links (titled as a lookup would). */
+  const collection = async (title: string, links: string[]) => {
+    const id = (
+      await api()
+        .post("/api/v1/collections")
+        .auth(keeper.token, { type: "bearer" })
+        .send({ title, visibility: "private" })
+        .expect(201)
+    ).body.data.id as string;
+    const items: string[] = [];
+    for (const [position, linkTitle] of links.entries()) {
+      const url = `https://fixture-links.dev/edit/${crypto.randomUUID()}`;
+      const made = await api()
+        .post(`/api/v1/collections/${id}/resources/external`)
+        .auth(keeper.token, { type: "bearer" })
+        .send({ url, position })
+        .expect(201);
+      await lookedUp(url, linkTitle);
+      titles.set(url, linkTitle);
+      items.push(made.body.data.id);
+    }
+    return { id, items };
+  };
+  /** A heading before an item (its current version read first), or at the end. */
+  const heading = async (id: string, title: string, beforeId?: string) => {
+    const before = beforeId
+      ? await prisma.resource.findUniqueOrThrow({ where: { id: beforeId } })
+      : undefined;
+    return (
+      await api()
+        .post(`/api/v1/collections/${id}/resources/heading`)
+        .auth(keeper.token, { type: "bearer" })
+        .send({
+          title,
+          ...(before ? { firstItemId: before.id, firstItemVersion: Number(before.version) } : {}),
+        })
+        .expect(201)
+    ).body.data.id as string;
+  };
+  /** The collection's lines in order: link titles, and "# Section" for headings. */
+  const order = async (id: string) =>
+    (
+      await prisma.resource.findMany({ where: { collectionId: id }, orderBy: { position: "asc" } })
+    ).map((row) =>
+      row.kind === "heading"
+        ? `# ${row.titleOverride ?? ""}`
+        : (titles.get(row.url ?? "") ?? row.url),
+    );
+  const share = (collectionId: string, who: Account, role: "viewer" | "contributor") =>
+    prisma.collectionShare.create({ data: { collectionId, userId: who.id, role } });
+  const fits = (page: Page) => page.locator("#slash-menu [role=option] b");
+  const noOverflow = (page: Page) =>
+    page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+  it("names, describes, notes and tags a collection in place, opened from the mode menu", async () => {
+    const { id } = await collection("Garden reading", ["First page", "Second page"]);
+    const { page, close } = await freshPage();
+    try {
+      await signInAs(page, keeper);
+      await ready(page, `/c/${id}`);
+      // The mode menu offers Editing first, described, for those who can edit.
+      await page.locator(".reader-strip .mode-btn").click();
+      const modes = page.locator("#reader-mode .mode-item");
+      await browserExpect(modes).toHaveCount(3);
+      await browserExpect(modes.first()).toContainText("Editing");
+      await browserExpect(modes.first()).toContainText("Add, arrange and describe links");
+      await modes.first().click();
+      await page.waitForURL(new RegExp(`/c/${id}\\?mode=editing$`));
+      await browserExpect(page.locator(".reader-strip .mode-btn")).toHaveAttribute(
+        "aria-label",
+        "View: Editing",
+      );
+      // The title and description edit in place; Enter on the title goes to the description.
+      const title = page.getByRole("textbox", { name: "Collection name" });
+      await title.click();
+      await page.keyboard.press("ControlOrMeta+A");
+      await page.keyboard.type("Renamed in place");
+      await page.keyboard.press("Enter");
+      const about = page.getByRole("textbox", { name: "What this collection is for" });
+      await browserExpect(about).toBeFocused();
+      await page.keyboard.type("Books and pages for the beds.");
+      await about.blur();
+      await browserExpect
+        .poll(async () => prisma.collection.findUniqueOrThrow({ where: { id } }))
+        .toMatchObject({ title: "Renamed in place", description: "Books and pages for the beds." });
+      // A + beside a link opens a line under it; "/" lists the kinds that fit under a bare link.
+      await page.getByRole("button", { name: "Add a line below First page", exact: true }).click();
+      const line = page.getByRole("combobox", { name: "Add a line" });
+      await browserExpect(line).toBeFocused();
+      await browserExpect(line).toHaveAttribute(
+        "data-placeholder",
+        "Type / for a link, section, note or tag, or paste a link",
+      );
+      await page.keyboard.type("/");
+      await browserExpect(fits(page)).toHaveText(["Link", "Section", "Note", "Tag"]);
+      await page.keyboard.type("no");
+      await browserExpect(fits(page)).toHaveText(["Note"]);
+      await page.keyboard.press("Enter");
+      const note = page.getByRole("textbox", { name: "Note on First page" });
+      await browserExpect(note).toBeFocused();
+      await browserExpect(note).toHaveAttribute("data-placeholder", "Why it's here");
+      await page.keyboard.type("Start with the soil chapter.");
+      await note.blur();
+      await browserExpect
+        .poll(
+          async () =>
+            (
+              await prisma.resource.findFirst({
+                where: { collectionId: id },
+                orderBy: { position: "asc" },
+              })
+            )?.note,
+        )
+        .toBe("Start with the soil chapter.");
+      // Under a link with a note, the menu leaves Note out.
+      await page.getByRole("button", { name: "Add a line below First page", exact: true }).click();
+      await page.keyboard.type("/");
+      await browserExpect(fits(page)).toHaveText(["Link", "Section", "Tag"]);
+      // The tag field: comma or space makes a chip, Enter on empty saves.
+      await page.keyboard.type("tag");
+      await page.keyboard.press("Enter");
+      const tags = page.getByLabel("Tags for First page", { exact: true });
+      await browserExpect(tags).toBeFocused();
+      await page.keyboard.type("Soil, beds ");
+      const chips = page.locator(".tagfield .chip-t");
+      await browserExpect(chips).toHaveText(["soil", "beds"]);
+      // The field is a chips box: the page's field border stays off its input.
+      expect(await tags.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("0px");
+      await page.keyboard.type("compost");
+      await page.keyboard.press("Enter");
+      await browserExpect(chips).toHaveText(["soil", "beds", "compost"]);
+      await page.keyboard.press("Enter");
+      await browserExpect(page.locator(".tagfield")).toHaveCount(0);
+      const first = page.locator(".res").filter({ hasText: "First page" });
+      await browserExpect(first.locator(".tag-wrap .tag")).toHaveText(["soil", "beds", "compost"]);
+      await browserExpect(
+        page.getByRole("button", { name: "Move or remove First page", exact: true }),
+      ).toBeFocused();
+      const savedTags = async () =>
+        (
+          await prisma.resource.findFirstOrThrow({
+            where: { collectionId: id, note: { not: null } },
+            include: { tags: { include: { tag: true } } },
+          })
+        ).tags
+          .map(({ tag }) => tag.name)
+          .sort();
+      await browserExpect.poll(savedTags).toEqual(["beds", "compost", "soil"]);
+      // At most 8: a ninth says why it isn't added.
+      await page.getByRole("button", { name: "Add a line below First page", exact: true }).click();
+      await page.keyboard.type("/tag");
+      await page.keyboard.press("Enter");
+      await browserExpect(tags).toBeFocused();
+      await page.keyboard.type("one two three four five ");
+      await browserExpect(chips).toHaveCount(8);
+      await browserExpect(tags).toBeFocused();
+      await page.keyboard.type("seven,");
+      await browserExpect(page.locator(".toast")).toContainText("A link has at most 8 tags.");
+      await browserExpect(chips).toHaveCount(8);
+      await page.keyboard.press("Escape");
+      await browserExpect.poll(async () => (await savedTags()).length).toBe(8);
+      // A tag's × takes it off the link.
+      await first.getByRole("button", { name: "Remove the tag one", exact: true }).click();
+      await browserExpect.poll(async () => (await savedTags()).length).toBe(7);
+      // What was typed is there after a reload.
+      await page.reload();
+      await browserExpect(title).toHaveText("Renamed in place");
+      await browserExpect(about).toHaveText("Books and pages for the beds.");
+      await browserExpect(note).toHaveText("Start with the soil chapter.");
+      // Screens at desktop and phone, light and dark; nothing scrolls sideways.
+      for (const scheme of ["light", "dark"] as const) {
+        // Signed in, the account's appearance (a cookie set in Settings) chooses the theme.
+        await page.context().addCookies([{ name: "appearance", value: scheme, url: origin }]);
+        await page.reload();
+        await browserExpect(page.locator("html")).toHaveAttribute("data-theme", scheme);
+        for (const width of [1440, 390]) {
+          await page.setViewportSize({ width, height: 900 });
+          expect(await noOverflow(page)).toBe(true);
+          if (shots)
+            await page.screenshot({
+              path: `${shots}/editing-${width}-${scheme}.png`,
+              fullPage: true,
+            });
+        }
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+      // A click on a line selects it (a tag would filter, the title would open with Ctrl).
+      await first.locator(".res-site").click();
+      await browserExpect(first).toHaveClass(/\bsel\b/);
+      const handle = first.getByRole("button", { name: "Move or remove First page" });
+      await handle.click();
+      await browserExpect(page.getByRole("menu")).toBeVisible();
+      expect((await page.getByRole("menu").boundingBox())?.x ?? -1).toBeGreaterThanOrEqual(0);
+      expect(await noOverflow(page)).toBe(true);
+      if (shots) await page.screenshot({ path: `${shots}/editing-390-menu.png` });
+    } finally {
+      await close();
+    }
+  }, 90000);
+
+  it("adds a pasted link at the end, its title arriving after", async () => {
+    const { id } = await collection("Pasted links", ["Already here"]);
+    const { page, close } = await freshPage();
+    try {
+      await signInAs(page, keeper);
+      await ready(page, `/c/${id}?mode=editing`);
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+      const url = `https://fixture-links.dev/edit/pasted-${crypto.randomUUID()}`;
+      await page.evaluate((text) => navigator.clipboard.writeText(text), url);
+      const end = page.locator(".res-end .slash-line");
+      await end.click();
+      await browserExpect(end).toBeFocused();
+      await page.keyboard.press("ControlOrMeta+V");
+      const added = page.locator(".res").filter({ hasText: url });
+      await browserExpect(added).toBeVisible();
+      await browserExpect(added.locator(".res-desc")).toHaveText("Looking up the page…");
+      await browserExpect(
+        page.getByRole("button", { name: `Move or remove ${url}` }),
+      ).toBeFocused();
+      await browserExpect.poll(async () => (await order(id)).length).toBe(2);
+      expect((await order(id))[1]).toBe(url);
+      // The lookup finishes behind the page; the editor reads the title in.
+      await lookedUp(url, "A page that was pasted");
+      await browserExpect(
+        page.locator(".res-a", { hasText: "A page that was pasted" }),
+      ).toBeVisible({
+        timeout: 10000,
+      });
+      // The same link again says so.
+      await end.click();
+      await page.keyboard.type(url);
+      await page.keyboard.press("Enter");
+      await browserExpect(page.locator(".toast")).toContainText(
+        "That link is already in this collection.",
+      );
+      expect(await order(id)).toHaveLength(2);
+    } finally {
+      await close();
+    }
+  }, 60000);
+
+  it("adds a section in the middle, names and edits it, and keeps an empty one from readers", async () => {
+    const { id, items } = await collection("Sectioned", ["Alpha", "Beta", "Gamma"]);
+    const { page, close } = await freshPage();
+    try {
+      await signInAs(page, keeper);
+      await ready(page, `/c/${id}?mode=editing`);
+      await page.getByRole("button", { name: "Add a line below Alpha", exact: true }).click();
+      await page.keyboard.type("/sec");
+      await browserExpect(fits(page)).toHaveText(["Section"]);
+      await page.keyboard.press("Enter");
+      // The new section takes the lines after it; it is saved once named.
+      const draft = page.getByRole("textbox", { name: "New section title" });
+      await browserExpect(draft).toBeFocused();
+      await browserExpect(page.locator(".sec-empty")).toHaveCount(0);
+      expect(await order(id)).toEqual(["Alpha", "Beta", "Gamma"]);
+      await page.keyboard.type("Middle");
+      await page.keyboard.press("Enter");
+      await browserExpect.poll(() => order(id)).toEqual(["Alpha", "# Middle", "Beta", "Gamma"]);
+      await browserExpect(page.getByRole("textbox", { name: "What Middle is for" })).toBeFocused();
+      await page.keyboard.type("The ones in between.");
+      await page.getByRole("textbox", { name: "What Middle is for" }).blur();
+      await browserExpect
+        .poll(
+          async () =>
+            (await prisma.resource.findFirst({ where: { collectionId: id, kind: "heading" } }))
+              ?.sectionDescription,
+        )
+        .toBe("The ones in between.");
+      // At the top of a section without a description, the menu offers one.
+      await page.getByRole("textbox", { name: "What Middle is for" }).click();
+      await page.keyboard.press("ControlOrMeta+A");
+      await page.keyboard.press("Backspace");
+      await page.keyboard.press("Backspace");
+      await browserExpect(page.getByRole("textbox", { name: "What Middle is for" })).toHaveCount(0);
+      await browserExpect
+        .poll(
+          async () =>
+            (await prisma.resource.findFirst({ where: { collectionId: id, kind: "heading" } }))
+              ?.sectionDescription,
+        )
+        .toBeNull();
+      await page
+        .getByRole("button", { name: "Add a line at the top of Middle", exact: true })
+        .click();
+      await page.keyboard.type("/");
+      await browserExpect(fits(page)).toHaveText(["Link", "Section", "Section description"]);
+      await page.keyboard.press("Escape");
+      // A section's title edits in place.
+      const sectionTitle = page.getByRole("textbox", { name: "Section title: Middle" });
+      await sectionTitle.click();
+      await page.keyboard.press("ControlOrMeta+A");
+      await page.keyboard.type("Centre");
+      await sectionTitle.blur();
+      await browserExpect.poll(() => order(id)).toEqual(["Alpha", "# Centre", "Beta", "Gamma"]);
+      // An empty section: a hint in Editing, nothing for readers or the side list.
+      await heading(id, "Later");
+      expect(items).toHaveLength(3);
+      await page.reload();
+      const later = page.locator(".sec", {
+        has: page.getByRole("textbox", { name: "Section title: Later" }),
+      });
+      await browserExpect(later.locator(".sec-empty")).toHaveText(
+        "A section can't be empty: add a link to it.",
+      );
+      await ready(page, `/c/${id}`);
+      await browserExpect(page.locator(".doc h2")).toHaveText(["Centre"]);
+      await browserExpect(page.locator(".rail")).toContainText("Centre");
+      await browserExpect(page.locator(".rail")).not.toContainText("Later");
+      await browserExpect(page.locator(".byline")).toContainText("1 section");
+    } finally {
+      await close();
+    }
+  }, 60000);
+
+  it("moves links with Alt+arrows and the handle menu, and removes a section into the one above", async () => {
+    const { id, items } = await collection("Ordered", ["Ant", "Bee", "Cat"]);
+    await heading(id, "Second", items[2]);
+    const { page, close } = await freshPage();
+    try {
+      await signInAs(page, keeper);
+      await ready(page, `/c/${id}?mode=editing`);
+      const handle = page.getByRole("button", { name: "Move or remove Ant", exact: true });
+      await handle.focus();
+      await page.keyboard.press("Alt+ArrowDown");
+      await browserExpect.poll(() => order(id)).toEqual(["Bee", "Ant", "# Second", "Cat"]);
+      await browserExpect(page.locator(".toast")).toContainText("Moved down");
+      await browserExpect(handle).toBeFocused();
+      // Off the section's end, a link goes into the next one; each move reads the last one's versions.
+      await page.keyboard.press("Alt+ArrowDown");
+      await page.keyboard.press("Alt+ArrowDown");
+      await browserExpect.poll(() => order(id)).toEqual(["Bee", "# Second", "Cat", "Ant"]);
+      await browserExpect(page.locator(".edit-status")).toHaveCount(0);
+      await page.getByRole("button", { name: "Move or remove Ant", exact: true }).click();
+      const menu = page.getByRole("menu");
+      await browserExpect(menu.getByRole("menuitem")).toHaveText([
+        "Move up",
+        "Move down",
+        "Remove link",
+      ]);
+      await browserExpect(menu.getByRole("menuitem").first()).toBeFocused();
+      await menu.getByRole("menuitem", { name: "Move up" }).click();
+      await browserExpect.poll(() => order(id)).toEqual(["Bee", "# Second", "Ant", "Cat"]);
+      await page.reload();
+      await browserExpect(page.locator(".res-a")).toHaveText(["Bee", "Ant", "Cat"]);
+      // Removing a section keeps its links: they join the top.
+      await page
+        .getByRole("button", { name: "Move or remove the section Second", exact: true })
+        .click();
+      await browserExpect(menu.getByRole("menuitem").last()).toHaveText("Remove section");
+      await menu.getByRole("menuitem", { name: "Remove section" }).click();
+      await browserExpect(page.locator(".toast")).toContainText(
+        "Section removed; its links joined the top.",
+      );
+      await browserExpect.poll(() => order(id)).toEqual(["Bee", "Ant", "Cat"]);
+      // A link removed from its menu goes.
+      await page.getByRole("button", { name: "Move or remove Cat", exact: true }).click();
+      await menu.getByRole("menuitem", { name: "Remove link" }).click();
+      await browserExpect(page.locator(".toast")).toContainText("Removed Cat.");
+      await browserExpect.poll(() => order(id)).toEqual(["Bee", "Ant"]);
+      // Under another section, a removed section's links join that one, named.
+      await heading(id, "Upper", items[1]);
+      await heading(id, "Lower", items[0]);
+      expect(await order(id)).toEqual(["# Upper", "Bee", "# Lower", "Ant"]);
+      await page.reload();
+      await page
+        .getByRole("button", { name: "Move or remove the section Lower", exact: true })
+        .click();
+      await menu.getByRole("menuitem", { name: "Remove section" }).click();
+      await browserExpect(page.locator(".toast")).toContainText(
+        "Section removed; its links joined “Upper”.",
+      );
+      await browserExpect.poll(() => order(id)).toEqual(["# Upper", "Bee", "Ant"]);
+    } finally {
+      await close();
+    }
+  }, 60000);
+
+  it("drags lines onto lines and sections, and keeps a section's controls off its first link's", async () => {
+    const { id, items } = await collection("Dragged", ["Pea", "Quince", "Radish", "Sage"]);
+    await heading(id, "Box", items[2]);
+    const { page, close } = await freshPage();
+    try {
+      await signInAs(page, keeper);
+      await ready(page, `/c/${id}?mode=editing`);
+      expect(await order(id)).toEqual(["Pea", "Quince", "# Box", "Radish", "Sage"]);
+      const handleOf = (name: string) =>
+        page.getByRole("button", { name: `Move or remove ${name}`, exact: true });
+      const line = (name: string) => page.locator(".res").filter({ hasText: name });
+      // Onto a link inside a section: it lands before that link, not at the section's top.
+      await handleOf("Pea").dragTo(line("Sage"));
+      await browserExpect
+        .poll(() => order(id))
+        .toEqual(["Quince", "# Box", "Radish", "Pea", "Sage"]);
+      // Onto a section's title: it lands at the top of the section.
+      await handleOf("Sage").dragTo(page.getByRole("textbox", { name: "Section title: Box" }));
+      await browserExpect
+        .poll(() => order(id))
+        .toEqual(["Quince", "# Box", "Sage", "Radish", "Pea"]);
+      // Onto itself, nothing moves.
+      await handleOf("Radish").dragTo(line("Radish"));
+      await page.waitForTimeout(500);
+      expect(await order(id)).toEqual(["Quince", "# Box", "Sage", "Radish", "Pea"]);
+      await browserExpect(page.locator(".edit-status")).toHaveCount(0);
+      // A section's handle and + never sit on its first link's, at any width.
+      const apart = async () => {
+        const box = page.locator(".sec").first();
+        const mine = [box.locator(":scope > .sec-handle"), box.locator(":scope > .sec-add")];
+        const first = box.locator(".res").first();
+        const theirs = [first.locator(".handle"), first.locator(".add-after")];
+        for (const a of mine)
+          for (const b of theirs) {
+            const [p, q] = [await a.boundingBox(), await b.boundingBox()];
+            if (!p || !q) throw new Error("Expected the controls to be laid out");
+            const overlap =
+              p.x < q.x + q.width &&
+              q.x < p.x + p.width &&
+              p.y < q.y + q.height &&
+              q.y < p.y + p.height;
+            expect(overlap).toBe(false);
+          }
+      };
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await apart();
+        expect(await noOverflow(page)).toBe(true);
+      }
+      // The editor in its states, light and dark, desktop and phone.
+      if (shots)
+        for (const scheme of ["light", "dark"] as const) {
+          await page.context().addCookies([{ name: "appearance", value: scheme, url: origin }]);
+          for (const width of [1440, 390]) {
+            await page.setViewportSize({ width, height: 900 });
+            await page.reload();
+            await line("Quince").locator(".res-site").click();
+            await page.getByRole("textbox", { name: "Section title: Box" }).hover();
+            await page.screenshot({ path: `${shots}/states-${width}-${scheme}-selected.png` });
+            await page.getByRole("button", { name: "Add a line below Sage", exact: true }).click();
+            await page.keyboard.type("/");
+            await browserExpect(fits(page)).toHaveText([
+              "Link",
+              "Section",
+              "Section description",
+              "Note",
+              "Tag",
+            ]);
+            await page.screenshot({ path: `${shots}/states-${width}-${scheme}-slash.png` });
+            await page.keyboard.type("tag");
+            await page.keyboard.press("Enter");
+            await page.keyboard.type("herbs ");
+            await page.screenshot({ path: `${shots}/states-${width}-${scheme}-tags.png` });
+            await page.keyboard.press("Escape");
+          }
+        }
+    } finally {
+      await close();
+    }
+  }, 120000);
+
+  it("lets a contributor edit without the owner's actions, and gives a viewer the reader", async () => {
+    const { id } = await collection("Shared to edit", ["Shared page"]);
+    await share(id, helper, "contributor");
+    await share(id, reader, "viewer");
+    const contributor = await freshPage();
+    try {
+      await signInAs(contributor.page, helper);
+      await ready(contributor.page, `/c/${id}?mode=editing`);
+      const title = contributor.page.getByRole("textbox", { name: "Collection name" });
+      await title.click();
+      await contributor.page.keyboard.press("ControlOrMeta+A");
+      await contributor.page.keyboard.type("Renamed by a contributor");
+      await title.blur();
+      await browserExpect
+        .poll(async () => (await prisma.collection.findUniqueOrThrow({ where: { id } })).title)
+        .toBe("Renamed by a contributor");
+      await browserExpect(contributor.page.locator(".reader-strip .tb-actions")).toHaveCount(0);
+      for (const name of ["Manage access", "Delete collection"])
+        await browserExpect(
+          contributor.page.getByRole("button", { name, exact: true }),
+        ).toHaveCount(0);
+      await browserExpect(contributor.page.locator(".reader-strip .keep-ic")).toHaveCount(0);
+    } finally {
+      await contributor.close();
+    }
+    const viewer = await freshPage();
+    try {
+      await signInAs(viewer.page, reader);
+      await ready(viewer.page, `/c/${id}?mode=editing`);
+      await browserExpect(viewer.page.locator("h1")).toHaveText("Renamed by a contributor");
+      await browserExpect(viewer.page.locator(".sheet.editing")).toHaveCount(0);
+      await browserExpect(viewer.page.locator("[contenteditable]")).toHaveCount(0);
+      await browserExpect(
+        viewer.page.locator("#reader-mode .mode-item", { hasText: "Editing" }),
+      ).toHaveCount(0);
+    } finally {
+      await viewer.close();
+    }
+  }, 60000);
+
+  it("offers no Editing without JavaScript, and says it needs it", async () => {
+    const { id } = await collection("Read without script", ["Plain page"]);
+    const { page, close } = await freshPage(false);
+    try {
+      await signInAs(page, keeper);
+      await ready(page, `/c/${id}`);
+      await page.locator(".reader-strip .mode-btn").click();
+      const modes = page.locator("#reader-mode .mode-item");
+      await browserExpect(modes).toHaveCount(2);
+      await browserExpect(modes.first()).toContainText("Compact");
+      // Asked for anyway, Editing says it needs JavaScript (in <noscript>, which Playwright's
+      // script-off mode still parses as scripted, so the served page is read).
+      const asked = await page.request.get(`${origin}/c/${id}?mode=editing`);
+      expect(await asked.text()).toContain("Editing needs JavaScript.");
+    } finally {
+      await close();
+    }
+  }, 60000);
+
+  it("deletes a collection from the keeper's toolbar after asking", async () => {
+    const { id } = await collection("Soon gone", ["One", "Two"]);
+    const { page, close } = await freshPage();
+    try {
+      await signInAs(page, keeper);
+      await ready(page, `/c/${id}?mode=editing`);
+      await page
+        .locator(".reader-strip .tb-actions")
+        .getByRole("button", { name: "Delete collection", exact: true })
+        .click();
+      const dialog = page.getByRole("dialog", { name: "Delete “Soon gone”?" });
+      await browserExpect(dialog).toBeVisible();
+      await browserExpect(dialog.locator(".act-t")).toHaveText(
+        "It leaves your hub with its 2 links and its discussion. People you shared it with lose access. This can't be undone.",
+      );
+      // As the prototype's popup, its verb takes focus once it can act; there is no title band.
+      await browserExpect(
+        dialog.getByRole("button", { name: "Delete", exact: true }),
+      ).toBeFocused();
+      await browserExpect(dialog.getByText("Delete collection", { exact: true })).toHaveCount(0);
+      if (shots) await page.screenshot({ path: `${shots}/delete-1440.png` });
+      // Cancel keeps it.
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      await browserExpect(dialog).toBeHidden();
+      await page
+        .locator(".reader-strip .tb-actions")
+        .getByRole("button", { name: "Delete collection", exact: true })
+        .click();
+      await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+      await page.waitForURL(`${origin}/manage/collections?notice=collection-deleted`);
+      await browserExpect(page.locator(".toast")).toContainText("Collection deleted.");
+      expect(await prisma.collection.findUnique({ where: { id } })).toBeNull();
+    } finally {
+      await close();
+    }
+  }, 60000);
+
+  it("reloads after someone else's change and keeps saving", async () => {
+    const { id } = await collection("Raced", ["Contested page"]);
+    const { page, close } = await freshPage();
+    try {
+      await signInAs(page, keeper);
+      await ready(page, `/c/${id}?mode=editing`);
+      const title = page.getByRole("textbox", { name: "Collection name" });
+      await browserExpect(title).toHaveText("Raced");
+      // Another tab renames it behind the page.
+      const current = await prisma.collection.findUniqueOrThrow({ where: { id } });
+      await api()
+        .patch(`/api/v1/collections/${id}`)
+        .auth(keeper.token, { type: "bearer" })
+        .send({ title: "Changed elsewhere", version: Number(current.version) })
+        .expect(200);
+      await title.click();
+      await page.keyboard.press("End");
+      await page.keyboard.type(" here");
+      await title.blur();
+      await browserExpect(page.locator(".edit-status")).toHaveText(
+        "Someone else changed this collection. It has been reloaded.",
+      );
+      expect((await prisma.collection.findUniqueOrThrow({ where: { id } })).title).toBe(
+        "Changed elsewhere",
+      );
+      // The next change carries the current version and saves.
+      await title.click();
+      await page.keyboard.press("ControlOrMeta+A");
+      await page.keyboard.type("Settled title");
+      await title.blur();
+      await browserExpect
+        .poll(async () => (await prisma.collection.findUniqueOrThrow({ where: { id } })).title)
+        .toBe("Settled title");
+      await browserExpect(page.locator(".edit-status")).toHaveCount(0);
     } finally {
       await close();
     }
@@ -5170,94 +5764,6 @@ it("lays the reader out as the prototype: side list, sheet, discussion, and the 
     await close();
   }
 }, 30000);
-
-describe("activity and attribution", () => {
-  it("shows contributors and a History of who changed what, for contributors only", async () => {
-    const login = async (label: string, name: string) => {
-      const email = `${label}-${crypto.randomUUID()}@example.com`;
-      const res = await signInHubOwner(app.getHttpServer(), { email, name });
-      return { email, token: res.headers["set-auth-token"] as string };
-    };
-    const owner = await login("history-owner", "Hana Owner");
-    const editor = await login("history-editor", "Eli Editor");
-    const created = await request(app.getHttpServer())
-      .post("/api/v1/collections")
-      .auth(owner.token, { type: "bearer" })
-      .send({
-        visibility: "private",
-
-        title: "Shared guide",
-      })
-      .expect(201);
-    const id = created.body.data.id as string;
-    await request(app.getHttpServer())
-      .post(`/api/v1/collections/${id}/shares`)
-      .auth(owner.token, { type: "bearer" })
-      .send({ emails: [editor.email], role: "contributor" })
-      .expect(201);
-    const firstItem = await request(app.getHttpServer())
-      .post(`/api/v1/collections/${id}/resources/external`)
-      .auth(editor.token, { type: "bearer" })
-      .send({ url: "https://fixture-links.dev/history-section", position: 0 })
-      .expect(201);
-    await request(app.getHttpServer())
-      .post(`/api/v1/collections/${id}/resources/heading`)
-      .auth(editor.token, { type: "bearer" })
-      .send({
-        title: "Basics",
-        firstItemId: firstItem.body.data.id,
-        firstItemVersion: firstItem.body.data.version,
-      })
-      .expect(201);
-    // The owner acts last: the header still names the owner once.
-    const current = await request(app.getHttpServer())
-      .get(`/api/v1/collections/${id}`)
-      .auth(owner.token, { type: "bearer" });
-    await request(app.getHttpServer())
-      .patch(`/api/v1/collections/${id}`)
-      .auth(owner.token, { type: "bearer" })
-      .send({ description: "Notes for the team.", version: current.body.data.version })
-      .expect(200);
-    const { page, close } = await freshPage();
-    try {
-      await browserSignIn(page, editor.email, `/c/${id}`);
-      await browserExpect(page.locator("h1")).toHaveText("Shared guide");
-      // The bar: the people who keep it, their pictures, named in a menu.
-      const people = page.getByRole("button", { name: /^Contributors: / });
-      await browserExpect(people.locator(".avatar")).toHaveCount(2);
-      await people.click();
-      await browserExpect(page.locator("#reader-people")).toContainText("eli-editor");
-      await page.keyboard.press("Escape");
-      await page.screenshot({ path: "/tmp/attribution-header-desktop.png" });
-      await page.setViewportSize({ width: 390, height: 844 });
-      await page.screenshot({ path: "/tmp/attribution-header-mobile.png" });
-      await page.setViewportSize({ width: 1280, height: 800 });
-      await page.getByRole("button", { name: /^View: / }).click();
-      await page.getByRole("link", { name: /^Editing/ }).click();
-      await browserExpect(page.getByLabel("Collection name", { exact: true })).toHaveCount(0);
-      await browserExpect(page.getByRole("link", { name: "Reorder", exact: true })).toBeVisible();
-      await browserExpect(
-        page.getByRole("link", { name: "Add section", exact: true }),
-      ).toBeVisible();
-      await page.getByRole("link", { name: "History", exact: true }).click();
-      await browserExpect(page.locator("h1")).toHaveText("History");
-      const latest = page.locator(".history-list li").first();
-      await browserExpect(latest).toContainText("hana-owner");
-      await browserExpect(latest).toContainText("changed the collection's details");
-      const section = page.locator(".history-list li", { hasText: "added a section" });
-      await browserExpect(section).toContainText("eli-editor");
-      await browserExpect(section).toContainText("Basics");
-      await browserExpect(page.locator(".history-list")).toContainText("created the collection");
-      // Sharing is the owner's to see.
-      await browserExpect(page.locator(".history-list")).not.toContainText("shared the collection");
-      await page.screenshot({ path: "/tmp/attribution-history.png", fullPage: true });
-      await page.emulateMedia({ colorScheme: "dark" });
-      await page.screenshot({ path: "/tmp/attribution-history-dark.png", fullPage: true });
-    } finally {
-      await close();
-    }
-  }, 60000);
-});
 
 it("ships the designed Discover and hub page, with fake doors that record interest", async () => {
   await prisma.requestBudget.deleteMany();
@@ -6400,23 +6906,20 @@ it("uses action dialogs and owner collection operations with native fallback", a
         ).toHaveAttribute("href", `/c/${id}`);
         await browserExpect(
           dialog.getByRole("link", { name: "Edit", exact: true }),
-        ).toHaveAttribute("href", `/c/${id}/edit`);
-        await browserExpect(
-          dialog.getByRole("link", { name: "History", exact: true }),
-        ).toHaveAttribute("href", `/c/${id}/history`);
+        ).toHaveAttribute("href", `/c/${id}?mode=editing`);
         // Share opens the collection, whose bar holds the Share popup.
         await browserExpect(
           dialog.getByRole("link", { name: "Share", exact: true }),
         ).toHaveAttribute("href", `/c/${id}`);
         // Who can read it is set in the collection's Manage access, not from this dialog.
         await browserExpect(dialog.getByRole("link", { name: "Publish" })).toHaveCount(0);
-        const history = dialog.getByRole("link", { name: "History", exact: true });
+        const edit = dialog.getByRole("link", { name: "Edit", exact: true });
         // Keep the current document in place: disappearance must come from
         // selecting the action, not from the destination replacing the page.
-        await history.evaluate((link) => {
+        await edit.evaluate((link) => {
           link.addEventListener("click", (event) => event.preventDefault(), { once: true });
         });
-        await history.click();
+        await edit.click();
         await browserExpect(dialog).toHaveCount(0);
       }
       // The owner's Manage access popup sets who can read it.
@@ -6520,11 +7023,16 @@ it("uses action dialogs and owner collection operations with native fallback", a
       );
       await browserExpect(shared.getByRole("textbox")).not.toHaveValue(shown);
       await ready(page, `/manage/collections?q=${id}`);
+      // Delete opens the collection, whose keeper's toolbar holds the Delete popup.
       await chooseAction(page, "delete", page.locator(".ops-table tbody tr"));
-      await browserExpect(page.getByText(/This cannot be undone/)).toBeVisible();
-      await page.getByRole("button", { name: "Yes, delete", exact: true }).click();
-      await browserExpect(page.locator("h1")).toHaveText("Collections");
-      expect(await prisma.collection.findUnique({ where: { id } })).toBeNull();
+      await browserExpect(page).toHaveURL(new RegExp(`/c/${id}(\\?|$)`));
+      if (js) {
+        await page.getByRole("button", { name: "Delete collection", exact: true }).click();
+        const confirm = page.getByRole("dialog", { name: /^Delete “/ });
+        await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+        await browserExpect(page.locator("h1")).toHaveText("Collections");
+        expect(await prisma.collection.findUnique({ where: { id } })).toBeNull();
+      }
     } finally {
       await close();
     }
@@ -7056,7 +7564,7 @@ it("lets a signed-in link reader read and save a link-only collection, but not c
   }
 }, 45000);
 
-it("preserves private sharing destinations, returns Manage access to its collection after session expiry and resumes transfer, with and without JavaScript", async () => {
+it("preserves private sharing destinations, returns Manage access to its collection after session expiry, with and without JavaScript", async () => {
   for (const js of [true, false]) {
     await prisma.requestBudget.deleteMany();
     const email = `resume-owner-${crypto.randomUUID()}@example.com`;
@@ -7179,82 +7687,11 @@ it("preserves private sharing destinations, returns Manage access to its collect
       expect(
         (await page.context().cookies()).some((cookie) => cookie.name === "pending_action"),
       ).toBe(false);
-
-      await ready(page, `/c/${id}/actions?action=transfer`);
-      await page.getByLabel("New owner's email").fill(receiverEmail);
-      await expire();
-      await page.getByRole("button", { name: "Yes, transfer ownership", exact: true }).click();
-      await browserExpect(page.locator(".auth-lead")).toContainText("transfer this collection");
-      await verify();
-      await browserExpect(page).toHaveURL(`${origin}/manage/collections?notice=done`);
-      const transferred = await prisma.collection.findUniqueOrThrow({
-        where: { id },
-        include: { hub: true },
-      });
-      expect(transferred.hub.ownerUserId).toBe(receiver.body.user.id);
     } finally {
       await close();
     }
   }
 }, 120000);
-
-it("binds resumed collection commands to their account and rechecks current authority", async () => {
-  for (const js of [true, false]) {
-    for (const switchAccount of [true, false]) {
-      await prisma.requestBudget.deleteMany();
-      const email = `pending-owner-${crypto.randomUUID()}@example.com`;
-      const nextEmail = `pending-next-${crypto.randomUUID()}@example.com`;
-      const next = await signInHubOwner(app.getHttpServer(), { email: nextEmail });
-      const { page, close } = await freshPage(js);
-      try {
-        await browserSignIn(page, email, "/settings");
-        await browserExpect(page.locator("h1")).toHaveText("Settings");
-        const person = await prisma.user.findUniqueOrThrow({ where: { email } });
-        const hub = await prisma.withAuthority(() => ensurePersonalHub(prisma, person.id));
-        const collection = await prisma.collection.create({
-          data: {
-            hubId: hub.id,
-            title: "Pending authority",
-          },
-        });
-        await ready(page, `/c/${collection.id}/actions?action=delete`);
-        await prisma.session.updateMany({
-          where: { userId: person.id },
-          data: { expiresAt: new Date(0) },
-        });
-        await page.getByRole("button", { name: "Yes, delete", exact: true }).click();
-        await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
-        // Ownership changes while the command is waiting. The new owner could
-        // delete it, but must never inherit the previous account's pending action.
-        const nextHub = await prisma.hub.findUniqueOrThrow({
-          where: { ownerUserId: next.body.user.id },
-        });
-        await prisma.collection.update({
-          where: { id: collection.id },
-          data: { hubId: nextHub.id },
-        });
-        const verifyingEmail = switchAccount ? nextEmail : email;
-        // A new sign-in immediately follows the fixture's consumed code. Keep
-        // the real two-second resend guard, rather than submitting the old code.
-        await page.waitForTimeout(2100);
-        await page.getByLabel("Email", { exact: true }).fill(verifyingEmail);
-        await page.getByRole("button", { name: "Continue with email", exact: true }).click();
-        await browserExpect(page.locator("h1")).toHaveText("Check your email");
-        await page.getByLabel("Six-digit code").fill(await capturedCode(verifyingEmail));
-        await page.getByRole("button", { name: verifyCode }).click();
-        await browserExpect(page).toHaveURL(/\/manage\/collections(?:\?|$)/);
-        expect(await prisma.collection.count({ where: { id: collection.id } })).toBe(1);
-        expect(
-          (await page.context().cookies()).some((cookie) => cookie.name === "pending_action"),
-        ).toBe(false);
-        if (switchAccount) expect(new URL(page.url()).searchParams.has("notice")).toBe(false);
-        else expect(new URL(page.url()).searchParams.get("notice")).not.toBe("done");
-      } finally {
-        await close();
-      }
-    }
-  }
-}, 90000);
 
 it("offers checked shorter usernames without replacing a draft until chosen", async () => {
   const { page, close } = await freshPage();
@@ -7661,251 +8098,6 @@ it("invites, changes, removes and caps people and sets general access in Manage 
     }
   }
 }, 90000);
-
-describe("section authoring", () => {
-  for (const js of [true, false]) {
-    it(`creates sections, edits context and retains native disclosure behavior (${js})`, async () => {
-      const signed = await signInHubOwner(app.getHttpServer(), {
-        email: `section-author-${crypto.randomUUID()}@example.com`,
-        name: "Section author",
-      });
-      const token = signed.headers["set-auth-token"] as string;
-      const id = (
-        await request(app.getHttpServer())
-          .post("/api/v1/collections")
-          .auth(token, { type: "bearer" })
-          .send({
-            visibility: "private",
-            title: "A practical guide",
-          })
-          .expect(201)
-      ).body.data.id as string;
-      await prisma.resource.createMany({
-        data: Array.from({ length: 24 }, (_, position) => ({
-          collectionId: id,
-          kind: "external_link",
-          url: `https://fixture-links.dev/guide-${position}`,
-          position,
-        })),
-      });
-      const first = await prisma.resource.findFirstOrThrow({
-        where: { collectionId: id },
-        orderBy: { position: "asc" },
-      });
-      const { page, close } = await freshPage(js);
-      try {
-        for (const raw of signed.headers["set-cookie"] as unknown as string[]) {
-          const [name, ...value] = raw.split(";")[0].split("=");
-          await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
-        }
-        await ready(page, `/c/${id}/sections`);
-        await page.getByLabel("Section heading", { exact: true }).fill("Start here");
-        await page
-          .getByLabel("Section description (optional)")
-          .fill("Read the introduction.\nThen choose a reference.");
-        await page.getByLabel("Start section at").selectOption(`${first.id}:1`);
-        // Simulate a change in another client while preserving the typed draft.
-        await request(app.getHttpServer())
-          .patch(`/api/v1/collections/${id}/resources/${first.id}`)
-          .auth(token, { type: "bearer" })
-          .send({ version: 1, tags: ["start"] })
-          .expect(200);
-        await page.getByRole("button", { name: "Create section", exact: true }).click();
-        await browserExpect(page.locator("main").getByRole("alert")).toContainText(
-          "changed elsewhere",
-        );
-        await browserExpect(page.getByLabel("Section heading", { exact: true })).toHaveValue(
-          "Start here",
-        );
-        await browserExpect(page.getByLabel("Section description (optional)")).toHaveValue(
-          "Read the introduction.\nThen choose a reference.",
-        );
-        await page.getByRole("button", { name: "Create section", exact: true }).click();
-        await browserExpect(page.locator("h1")).toHaveText("A practical guide");
-        const group = page.locator(".doc-reader .sec");
-        const description = group.locator(".sec-about");
-        const row = page.locator(`#item-${first.id}`);
-        await browserExpect(description).toHaveText(
-          "Read the introduction.\nThen choose a reference.",
-        );
-        // Sections read straight through: context and links both show, the whole collection at once.
-        await browserExpect(description).toBeVisible();
-        await browserExpect(row).toBeVisible();
-        await browserExpect(page.locator(".doc-reader .res")).toHaveCount(24);
-        await browserExpect(group).toHaveCount(1);
-        await page.getByRole("button", { name: /^View: / }).click();
-        await page.getByRole("link", { name: /^Editing/ }).click();
-        await page.getByRole("link", { name: "Edit section description", exact: true }).click();
-        await browserExpect(page.getByLabel("Section description (optional)")).toHaveAttribute(
-          "maxlength",
-          "500",
-        );
-        await page
-          .getByLabel("Section description (optional)")
-          .fill("Updated context for this guide.");
-        await page.getByRole("button", { name: "Save description", exact: true }).click();
-        await browserExpect(page.locator(".sec-about, .section-description").first()).toHaveText(
-          "Updated context for this guide.",
-        );
-        await browserExpect(page.getByRole("dialog")).toHaveCount(0);
-        for (const width of [1280, 390]) {
-          await page.setViewportSize({ width, height: 800 });
-          await page.emulateMedia({ colorScheme: width === 390 ? "dark" : "light" });
-          await page.screenshot({
-            path: `/tmp/sections-${js}-${width}.png`,
-            animations: "disabled",
-          });
-          expect(
-            await page.locator("body").evaluate((el) => el.scrollWidth <= window.innerWidth),
-          ).toBe(true);
-        }
-      } finally {
-        await close();
-      }
-    }, 60000);
-  }
-});
-
-describe("reorder", () => {
-  for (const js of [true, false]) {
-    it(`moves items with native controls and preserves expired-session commands (${js})`, async () => {
-      await prisma.requestBudget.deleteMany();
-      const email = `reorder-${crypto.randomUUID()}@example.com`;
-      const signed = await signInHubOwner(app.getHttpServer(), { email, name: "Reorder author" });
-      const token = signed.headers["set-auth-token"] as string;
-      const id = (
-        await request(app.getHttpServer())
-          .post("/api/v1/collections")
-          .auth(token, { type: "bearer" })
-          .send({ title: "Ordered guide", visibility: "public" })
-          .expect(201)
-      ).body.data.id as string;
-      await prisma.resource.createMany({
-        data: Array.from({ length: 22 }, (_, position) => ({
-          collectionId: id,
-          kind: "external_link",
-          url: `https://fixture-links.dev/ordered-${position}`,
-          position,
-        })),
-      });
-      const rows = () =>
-        prisma.resource.findMany({ where: { collectionId: id }, orderBy: { position: "asc" } });
-      const original = await rows();
-      const { page, close } = await freshPage(js);
-      try {
-        await ready(page, `/c/${id}`);
-        await browserExpect(page.getByRole("link", { name: "Reorder", exact: true })).toHaveCount(
-          0,
-        );
-        // A reader's mode menu has no Editing; the owner's does.
-        await browserExpect(page.locator("#reader-mode a", { hasText: "Editing" })).toHaveCount(0);
-        await browserSignIn(page, email, `/c/${id}`);
-        await browserExpect(page.locator("#reader-mode a", { hasText: "Editing" })).toHaveCount(1);
-        await browserExpect(page.getByRole("link", { name: "Reorder", exact: true })).toHaveCount(
-          0,
-        );
-        await browserExpect(
-          page.getByRole("link", { name: "Add section", exact: true }),
-        ).toHaveCount(0);
-        await page.getByRole("button", { name: /^View: / }).click();
-        await page.getByRole("link", { name: /^Editing/ }).click();
-        await browserExpect(page.getByLabel("Collection name", { exact: true })).toBeVisible();
-        await browserExpect(
-          page.getByRole("link", { name: "Add a link", exact: true }),
-        ).toBeVisible();
-        for (const width of [1280, 390]) {
-          await page.setViewportSize({ width, height: 800 });
-          await page.screenshot({
-            path: `/tmp/collection-edit-${js}-${width}.png`,
-            fullPage: true,
-          });
-          expect(
-            await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-          ).toBe(true);
-        }
-        await page.setViewportSize({ width: 1280, height: 800 });
-        await page.getByRole("link", { name: "Reorder", exact: true }).click();
-        await browserExpect(page.locator("h1")).toHaveText("Reorder items");
-        await page
-          .locator(`#reorder-${original[1].id}`)
-          .getByRole("button", { name: "Move up", exact: true })
-          .click();
-        await browserExpect(page.getByRole("status")).toHaveText("Order saved.");
-        expect((await rows()).slice(0, 3).map((row) => row.id)).toEqual([
-          original[1].id,
-          original[0].id,
-          original[2].id,
-        ]);
-        if (js) {
-          await browserExpect(
-            page.locator(`#reorder-${original[2].id} .reorder-title`),
-          ).toHaveAttribute("draggable", "true");
-          await page.evaluate(() => window.scrollTo(0, 0));
-          await page
-            .locator(`#reorder-${original[2].id} .reorder-title`)
-            .dragTo(page.locator(`#reorder-${original[1].id}`));
-          await browserExpect.poll(async () => (await rows())[0].id).toBe(original[2].id);
-          await browserExpect(page.locator(".reorder-list > li").first()).toHaveAttribute(
-            "id",
-            `reorder-${original[2].id}`,
-          );
-        }
-        // Native moves can cross the visible page boundary without a partial reorder payload.
-        await page.getByRole("link", { name: "More items", exact: true }).click();
-        const boundary = (await rows())[20];
-        await page
-          .locator(`#reorder-${boundary.id}`)
-          .getByRole("button", { name: "Move up", exact: true })
-          .click();
-        await browserExpect(page.getByRole("status")).toHaveText("Order saved.");
-        expect((await rows())[19].id).toBe(boundary.id);
-        await page.getByRole("link", { name: "First items", exact: true }).click();
-        const current = await rows();
-        await browserExpect(page.locator(`#reorder-${current[1].id}`)).toBeVisible();
-        await prisma.session.updateMany({
-          where: { user: { email } },
-          data: { expiresAt: new Date(0) },
-        });
-        await page
-          .locator(`#reorder-${current[1].id}`)
-          .getByRole("button", { name: "Move up", exact: true })
-          .click();
-        await browserExpect(page.locator(".auth-lead")).toContainText("move this item");
-        await page.getByLabel("Email", { exact: true }).fill(email);
-        await page.getByRole("button", { name: "Continue with email", exact: true }).click();
-        await browserExpect(page.locator("h1")).toHaveText("Check your email");
-        await browserExpect(page.getByLabel("Six-digit code")).toBeVisible();
-        await page.getByLabel("Six-digit code").fill(await capturedCode(email));
-        await page.getByRole("button", { name: verifyCode }).click();
-        await browserExpect(page.locator("h1")).toHaveText("Reorder items");
-        expect((await rows())[0].id).toBe(current[1].id);
-        // A stale form reports the conflict; it never silently reapplies the move.
-        const stale = (await rows())[1];
-        await prisma.resource.update({
-          where: { id: stale.id },
-          data: { version: { increment: 1 } },
-        });
-        await page
-          .locator(`#reorder-${stale.id}`)
-          .getByRole("button", { name: "Move up", exact: true })
-          .click();
-        await browserExpect(page.locator("main").getByRole("alert")).toContainText(
-          "changed elsewhere",
-        );
-        expect((await rows())[1].id).toBe(stale.id);
-        for (const width of [1280, 390]) {
-          await page.setViewportSize({ width, height: 800 });
-          await page.screenshot({ path: `/tmp/reorder-${js}-${width}.png` });
-          expect(
-            await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-          ).toBe(true);
-        }
-      } finally {
-        await close();
-      }
-    }, 60000);
-  }
-});
 
 it("shows handle cooldown and retirement rules and recovers accounts through native forms", async () => {
   for (const js of [true, false]) {
@@ -9213,8 +9405,7 @@ it("saves collection URLs through Add a link for owners and contributors with an
           await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
         }
         for (const [index, destination] of [target, foreign].entries()) {
-          await ready(page, `/c/${source.id}/edit`);
-          await page.getByRole("link", { name: "Add a link", exact: true }).click();
+          await ready(page, `/capture?collection=${source.id}`);
           if (javascript)
             await browserExpect(page.locator("#sv-dest")).toHaveText("Software Engineering");
           else
@@ -9243,115 +9434,6 @@ it("saves collection URLs through Add a link for owners and contributors with an
     }
   }
 }, 180_000);
-
-it("confirms owner reference cleanup and refreshes changed impact with and without JavaScript", async () => {
-  for (const javascript of [true, false]) {
-    const signed = await signInHubOwner(app.getHttpServer(), {
-      email: `reference-preview-${crypto.randomUUID()}@example.com`,
-      name: "Reference owner",
-    });
-    const hub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: signed.body.user.id } });
-    const token = signed.headers["set-auth-token"] as string;
-    const recipientEmail = `reference-recipient-${crypto.randomUUID()}@example.com`;
-    const recipient = await signInHubOwner(app.getHttpServer(), {
-      email: recipientEmail,
-      name: "Recipient",
-    });
-    const { page, close } = await freshPage(javascript);
-    const create = (title: string) => prisma.collection.create({ data: { hubId: hub.id, title } });
-    try {
-      for (const raw of signed.headers["set-cookie"] as unknown as string[]) {
-        const [name, ...value] = raw.split(";")[0].split("=");
-        await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
-      }
-      for (const action of ["delete", "transfer"] as const) {
-        const target = await create("C programming"),
-          parent = await create("Software Engineering"),
-          extra = await create("Learning roadmap");
-        await prisma.resource.create({
-          data: {
-            collectionId: parent.id,
-            kind: "heading",
-            titleOverride: "C resources",
-            position: 0,
-          },
-        });
-        await request(app.getHttpServer())
-          .post(`/api/v1/collections/${parent.id}/resources/collection`)
-          .auth(token, { type: "bearer" })
-          .send({ linkedCollectionId: target.id, position: 1 })
-          .expect(201);
-        if (action === "transfer") {
-          await prisma.collectionShare.create({
-            data: {
-              collectionId: target.id,
-              userId: recipient.body.user.id,
-              role: "contributor",
-            },
-          });
-          await request(app.getHttpServer())
-            .post(`/api/v1/collections/${target.id}/resources/collection`)
-            .auth(token, { type: "bearer" })
-            .send({ linkedCollectionId: extra.id, position: 0 })
-            .expect(201);
-        }
-        await ready(page, `/c/${target.id}/actions?action=${action}`);
-        await browserExpect(page.getByRole("heading", { name: "What will change" })).toBeVisible();
-        await browserExpect(page.locator(".collection-impact-list")).toContainText(
-          "Software Engineering",
-        );
-        await browserExpect(page.locator(".collection-impact-list")).toContainText("C resources");
-        const confirm = action === "delete" ? "Yes, delete" : "Yes, transfer ownership";
-        if (action === "transfer") await page.getByLabel("New owner's email").fill(recipientEmail);
-        await page.getByRole("link", { name: "Keep collection", exact: true }).click();
-        expect(await prisma.collection.findUnique({ where: { id: target.id } })).not.toBeNull();
-        await ready(page, `/c/${target.id}/actions?action=${action}`);
-        if (action === "transfer") await page.getByLabel("New owner's email").fill(recipientEmail);
-        await request(app.getHttpServer())
-          .post(`/api/v1/collections/${extra.id}/resources/collection`)
-          .auth(token, { type: "bearer" })
-          .send({ linkedCollectionId: target.id, position: 0 })
-          .expect(201);
-        await page.getByRole("button", { name: confirm, exact: true }).click();
-        await browserExpect(
-          page.getByText(
-            "The collection or its references changed. Review the updated details before confirming again.",
-          ),
-        ).toBeVisible();
-        await browserExpect(page.locator(".collection-impact-list")).toContainText(
-          "Learning roadmap",
-        );
-        expect(await prisma.collection.findUnique({ where: { id: target.id } })).not.toBeNull();
-        if (action === "transfer") await page.getByLabel("New owner's email").fill(recipientEmail);
-        for (const width of [390, 768, 1280, 1440]) {
-          await page.setViewportSize({ width, height: 900 });
-          await page.screenshot({
-            path: `/tmp/collection-impact-${action}-${javascript}-${width}.png`,
-            fullPage: true,
-          });
-        }
-        await page.getByRole("button", { name: confirm, exact: true }).click();
-        await page.waitForURL(/\/manage\/collections\?notice=done/);
-        expect(
-          await prisma.resource.count({ where: { collectionId: { in: [parent.id, extra.id] } } }),
-        ).toBe(0);
-        expect(
-          await prisma.collection.count({ where: { id: { in: [parent.id, extra.id] } } }),
-        ).toBe(2);
-        if (action === "delete")
-          expect(await prisma.collection.findUnique({ where: { id: target.id } })).toBeNull();
-        else {
-          expect(
-            (await prisma.collection.findUniqueOrThrow({ where: { id: target.id } })).hubId,
-          ).not.toBe(hub.id);
-          expect(await prisma.resource.count({ where: { collectionId: target.id } })).toBe(0);
-        }
-      }
-    } finally {
-      await close();
-    }
-  }
-}, 60000);
 
 it("bounds import review tables and loads links by status", async () => {
   for (const javascript of [true, false]) {
@@ -9845,76 +9927,6 @@ it("keeps slow import uploads attributed to their visitors after proof expiry", 
     (await prisma.requestBudget.findUniqueOrThrow({ where: { key: key("127.0.0.1") } })).count,
   ).toBe(10);
   expect(await prisma.importDraft.count({ where: { userId: signed.body.user.id } })).toBe(1);
-}, 60000);
-
-it("transfers same-title collections at stable IDs before and after sign-in", async () => {
-  for (const javascript of [true, false]) {
-    await prisma.requestBudget.deleteMany();
-    const email = `title-owner-${crypto.randomUUID()}@example.com`;
-    const signed = await signInHubOwner(app.getHttpServer(), { email, name: "Owner" });
-    const recipientEmail = `title-recipient-${crypto.randomUUID()}@example.com`;
-    const recipient = await signInHubOwner(app.getHttpServer(), {
-      email: recipientEmail,
-      name: "Recipient",
-    });
-    const ownerHub = await prisma.hub.findUniqueOrThrow({
-      where: { ownerUserId: signed.body.user.id },
-    });
-    const recipientHub = await prisma.hub.findUniqueOrThrow({
-      where: { ownerUserId: recipient.body.user.id },
-    });
-    const target = await prisma.collection.create({
-      data: { hubId: ownerHub.id, title: "Same title" },
-    });
-    await prisma.collection.create({
-      data: { hubId: recipientHub.id, title: "Same title" },
-    });
-    await prisma.collectionShare.create({
-      data: {
-        collectionId: target.id,
-        userId: recipient.body.user.id,
-        role: "contributor",
-      },
-    });
-    const { page, close } = await freshPage(javascript);
-    const verify = async () => {
-      await page.getByLabel("Email", { exact: true }).fill(email);
-      await page.getByRole("button", { name: "Continue with email", exact: true }).click();
-      await browserExpect(page.locator("h1")).toHaveText("Check your email");
-      await browserExpect(page.getByLabel("Six-digit code")).toBeVisible();
-      await page.getByLabel("Six-digit code").fill(await capturedCode(email));
-      await page.getByRole("button", { name: verifyCode }).click();
-    };
-    try {
-      await ready(page, "/sign-in?returnTo=/manage/collections");
-      await verify();
-      await page.waitForURL(/\/manage\/collections$/);
-      await ready(page, `/c/${target.id}/actions?action=transfer`);
-      await page.getByLabel("New owner's email").fill(recipientEmail);
-      if (!javascript) {
-        await prisma.session.updateMany({
-          where: { user: { email } },
-          data: { expiresAt: new Date(0) },
-        });
-      }
-      await page.getByRole("button", { name: "Yes, transfer ownership", exact: true }).click();
-      if (!javascript) {
-        await browserExpect(page.locator(".auth-lead")).toContainText("transfer this collection");
-        await verify();
-      }
-      await page.waitForURL(/\/manage\/collections\?notice=done/);
-      expect((await prisma.collection.findUniqueOrThrow({ where: { id: target.id } })).hubId).toBe(
-        recipientHub.id,
-      );
-      expect(
-        await prisma.collection.count({ where: { hubId: recipientHub.id, title: "Same title" } }),
-      ).toBe(2);
-      await ready(page, `/c/${target.id}`);
-      await browserExpect(page.locator("h1")).toHaveText("Same title");
-    } finally {
-      await close();
-    }
-  }
 }, 60000);
 
 it("preserves capture input typed before hydration through preview and native save", async () => {

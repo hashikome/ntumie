@@ -31,7 +31,6 @@ export interface Collection {
   visibility: Visibility;
   /** The link-only key (`?k=`), for anyone who may read a link-only collection; null otherwise. */
   linkKey: string | null;
-  commentsEnabled: boolean;
   version: number;
   createdAt: IsoTimestamp;
   updatedAt: IsoTimestamp;
@@ -75,7 +74,6 @@ export interface CreateCollectionRequest {
 }
 
 export interface UpdateCollectionRequest {
-  commentsEnabled?: boolean;
   version: number;
   title?: string;
   description?: string;
@@ -131,10 +129,8 @@ export type ManagedCollectionAction =
   | "open"
   | "edit"
   | "add_link"
-  | "history"
   | "share"
   | "delete"
-  | "transfer"
   | "hold"
   | "release";
 
@@ -155,19 +151,14 @@ export interface CollectionImpactRequest {
 }
 
 export interface CollectionImpact {
-  action: "delete" | "transfer";
+  action: "delete";
   token: string;
   referenceCount: number;
   collections: {
     collectionId: string;
     title: string;
     referenceCount: number;
-    removedSections: { id: string; title: string }[];
   }[];
-}
-
-export interface TransferCollectionRequest extends CollectionImpactRequest {
-  email: string;
 }
 
 /**

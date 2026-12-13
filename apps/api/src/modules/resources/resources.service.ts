@@ -32,7 +32,6 @@ export class ResourcesService {
 
   async createExternal(collectionId: string, user: AuthUser, dto: CreateExternalResourceDto) {
     const collection = await this.requireWritableCollection(collectionId, user);
-    await this.ensurePositionAvailable(collection.id, dto.position);
 
     const url = savableLinkUrl(dto.url);
     const linkedCollectionId = await this.referenceTarget(collection, user, url);
@@ -44,6 +43,12 @@ export class ResourcesService {
       select: { id: true },
     });
     if (duplicate) throw appError("duplicate_resource");
+    // The editor adds a link between two lines: the rows from its position on move down one.
+    const taken = await this.prisma.resource.findUnique({
+      where: { collectionId_position: { collectionId, position: dto.position } },
+      select: { id: true },
+    });
+    if (taken) await this.openSlot(collectionId, dto.position);
     const saved = linkedCollectionId
       ? await this.insertReference(
           collection,
@@ -202,15 +207,17 @@ export class ResourcesService {
       where: { collectionId },
       orderBy: { position: "asc" },
     });
-    const index = rows.findIndex((row) => row.id === dto.firstItemId);
+    // Without a first item the section starts empty at the end; with one, it starts there and
+    // takes the lines after it (up to the next section).
+    if ((dto.firstItemId === undefined) !== (dto.firstItemVersion === undefined))
+      throw appError("bad_request");
+    const index =
+      dto.firstItemId === undefined
+        ? rows.length
+        : rows.findIndex((row) => row.id === dto.firstItemId);
+    if (index < 0) throw appError("bad_request");
     const first = rows[index];
-    if (!first || first.kind === ResourceKind.HEADING) throw appError("bad_request");
-    if (Number(first.version) !== dto.firstItemVersion) throw appError("version_conflict");
-    this.assertSectionOrder([
-      ...rows.slice(0, index),
-      { kind: ResourceKind.HEADING },
-      ...rows.slice(index),
-    ]);
+    if (first && Number(first.version) !== dto.firstItemVersion) throw appError("version_conflict");
     // Shift backwards to keep unique positions valid at every statement. Bump
     // versions so concurrent drafts cannot silently target a moved boundary.
     for (const row of rows.slice(index).reverse()) {
@@ -225,7 +232,7 @@ export class ResourcesService {
         kind: ResourceKind.HEADING,
         titleOverride: dto.title.trim(),
         sectionDescription: dto.description?.trim() || null,
-        position: first.position,
+        position: first ? first.position : (rows.at(-1)?.position ?? -1) + 1,
         addedByUserId: user.userId,
       },
     });
@@ -317,7 +324,11 @@ export class ResourcesService {
       throw appError("version_conflict");
     }
 
-    if (dto.description !== undefined && resource.kind !== ResourceKind.HEADING)
+    // A section's title and description belong to the heading alone.
+    if (
+      (dto.description !== undefined || dto.title !== undefined) &&
+      resource.kind !== ResourceKind.HEADING
+    )
       throw appError("bad_request");
     // Notes describe links; sections carry their own description instead.
     if (dto.note !== undefined && resource.kind === ResourceKind.HEADING)
@@ -336,6 +347,7 @@ export class ResourcesService {
         ...(dto.tags !== undefined
           ? { tags: { deleteMany: {}, ...(await itemTags(this.prisma, dto.tags)) } }
           : {}),
+        ...(dto.title !== undefined ? { titleOverride: dto.title.trim() } : {}),
         ...(dto.description !== undefined
           ? { sectionDescription: dto.description.trim() || null }
           : {}),
@@ -344,7 +356,6 @@ export class ResourcesService {
       },
     });
 
-    if (position !== resource.position) await this.requireNonemptySections(collectionId);
     await this.record(collection, user, "item.updated", saved.id);
     return this.resourceView(saved, await this.context([saved], user));
   }
@@ -359,8 +370,8 @@ export class ResourcesService {
       throw new NotFoundException("Resource not found");
     }
 
+    // A section's links stay where they are, so they join the section above (or the top).
     await this.prisma.resource.delete({ where: { id: resource.id, collectionId } });
-    await this.requireNonemptySections(collectionId);
     await this.record(collection, user, "item.removed", resource.id);
 
     return { id: resource.id, deleted: true };
@@ -478,30 +489,8 @@ export class ResourcesService {
       }
     });
 
-    await this.requireNonemptySections(collectionId);
     await this.record(collection, user, "items.reordered");
     return { reordered: true, count: dto.items.length };
-  }
-
-  private assertSectionOrder(rows: Array<{ kind: string }>) {
-    if (
-      rows.some(
-        (row, index) =>
-          row.kind === ResourceKind.HEADING &&
-          (!rows[index + 1] || rows[index + 1].kind === ResourceKind.HEADING),
-      )
-    )
-      throw appError("section_empty");
-  }
-
-  async requireNonemptySections(collectionId: string) {
-    this.assertSectionOrder(
-      await this.prisma.resource.findMany({
-        where: { collectionId },
-        orderBy: { position: "asc" },
-        select: { kind: true },
-      }),
-    );
   }
 
   private async requireWritableCollection(

@@ -37,6 +37,7 @@ import { clearCommentDraft, keepCommentDraft } from "../../../lib/comment-draft"
 import { completeSignIn } from "../../../lib/complete-sign-in";
 import { serverCookie } from "../../../lib/cookies";
 import { resourceSameTabCookie } from "../../../lib/device-preferences";
+import { collectionEditForm } from "../../../lib/edit-forms";
 import { formNavigationResponse } from "../../../lib/form-navigation";
 import {
   accountFlowCookie,
@@ -164,6 +165,7 @@ const operationLabels: Record<OperationCommand["action"], string> = {
   "sessions.revoke": "sign this account out everywhere",
   "collection.hold": "hold this collection",
   "collection.release": "release this collection",
+  "collection.restrict_access": "set this collection to Only people with access",
 };
 
 // Malformed optional metadata still reaches the API sanitizer and warning response.
@@ -587,15 +589,13 @@ async function commentForm(
       issued: Date.now(),
     });
   return back(
-    result.code === "comments_disabled"
-      ? "comments-off"
-      : result.status === 409
-        ? "conflict"
-        : result.status === 429
-          ? "limited"
-          : result.status === 400
-            ? "comment-empty"
-            : "comment-unavailable",
+    result.status === 409
+      ? "conflict"
+      : result.status === 429
+        ? "limited"
+        : result.status === 400
+          ? "comment-empty"
+          : "comment-unavailable",
   );
 }
 
@@ -1105,6 +1105,7 @@ const formHandlers: Record<string, FormHandler> = {
   "link-reset": linkResetForm,
   "collection-invite-open": collectionInviteOpenForm,
   "collection-invite-resume": collectionInviteResumeForm,
+  "collection-edit": collectionEditForm,
 };
 
 // A read setting from a form, Public unless it names another.

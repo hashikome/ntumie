@@ -147,7 +147,6 @@ export async function OwnedHub({
           />
         ) : (
           <PaginatedList
-            kind="collections"
             layout="rows"
             path={`/api/v1/hubs/${hubId}/collections`}
             initial={result.data}

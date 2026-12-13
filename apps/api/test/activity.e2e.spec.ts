@@ -43,7 +43,7 @@ describe("activity and attribution", () => {
     await app.close();
   });
 
-  it("records content changes and derives contributors, addedBy and history from them", async () => {
+  it("records content changes and derives contributors and addedBy from them", async () => {
     const created = await api()
       .post("/api/v1/collections")
       .auth(owner, { type: "bearer" })
@@ -113,64 +113,22 @@ describe("activity and attribution", () => {
     );
     expect(JSON.stringify(view.body)).not.toContain("Owner Person");
 
-    // Readers see items' adders; history is for contributors only.
+    // Readers see items' adders.
     const items = await api()
       .get(`/api/v1/collections/${id}/resources`)
       .auth(reader, { type: "bearer" })
       .expect(200);
     expect(items.body.data[0].addedBy.username).toBeString();
-    await api()
-      .get(`/api/v1/collections/${id}/activity`)
-      .auth(reader, { type: "bearer" })
-      .expect(403);
-    await api()
-      .get(`/api/v1/collections/${id}/activity`)
-      .auth(stranger, { type: "bearer" })
-      .expect(404);
 
-    // Removing an item keeps its history, without the item.
+    // Removing an item records who removed it.
     await api()
       .delete(`/api/v1/collections/${id}/resources/${section.body.data.id}`)
       .auth(editor, { type: "bearer" })
       .expect(200);
-    const history = await api()
-      .get(`/api/v1/collections/${id}/activity?limit=3`)
-      .auth(editor, { type: "bearer" })
-      .expect(200);
-    expect(history.body.data.map((e: { action: string }) => e.action)).toEqual([
-      "item.removed",
-      "collection.updated",
-      "item.section_added",
-    ]);
-    expect(history.body.data[0]).toMatchObject({
-      actor: { username: editorHandle },
-      item: null,
+    const removed = await prisma.auditLog.findFirstOrThrow({
+      where: { collectionId: id, action: "item.removed" },
     });
-    const next = await api()
-      .get(
-        `/api/v1/collections/${id}/activity?limit=3&cursor=${encodeURIComponent(history.body.meta.nextCursor)}`,
-      )
-      .auth(owner, { type: "bearer" })
-      .expect(200);
-    expect(next.body.data.map((e: { action: string }) => e.action)).toEqual([
-      "item.link_added",
-      "share.granted",
-      "share.granted",
-    ]);
-    expect(next.body.data[0].item).toMatchObject({ kind: "external_link" });
-    expect(next.body.data[1].target).not.toBeNull();
-
-    // Who has access is the owner's to see: an editor's history leaves out
-    // sharing entries and never names the reader.
-    const editorView = await api()
-      .get(`/api/v1/collections/${id}/activity?limit=100`)
-      .auth(editor, { type: "bearer" })
-      .expect(200);
-    const readerHub = await prisma.user.findUniqueOrThrow({ where: { email: readerEmail } });
-    expect(editorView.body.data.map((e: { action: string }) => e.action)).not.toContain(
-      "share.granted",
-    );
-    expect(JSON.stringify(editorView.body)).not.toContain(readerHub.username);
+    expect([removed.actorUserId, removed.resourceId]).toEqual([editorId, section.body.data.id]);
   });
 
   it("writes nothing when the change fails", async () => {

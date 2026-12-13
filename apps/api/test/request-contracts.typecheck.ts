@@ -3,7 +3,6 @@ import type * as Wire from "@ntumie/types";
 import type { CaptureDto, CaptureLinkDto } from "../src/modules/collections/dto/capture.dto";
 import type { CreateCollectionDto } from "../src/modules/collections/dto/create-collection.dto";
 import type { CreateShareDto } from "../src/modules/collections/dto/create-share.dto";
-import type { TransferCollectionDto } from "../src/modules/collections/dto/transfer-collection.dto";
 import type { UpdateCollectionDto } from "../src/modules/collections/dto/update-collection.dto";
 import type { CreateCommentDto, UpdateCommentDto } from "../src/modules/comments/dto/comment.dto";
 import type { CreateExportDto } from "../src/modules/exports/dto/create-export.dto";
@@ -38,7 +37,6 @@ export type RequestContractChecks = [
   Assert<Equal<CreateCollectionDto, Wire.CreateCollectionRequest>>,
   Assert<Equal<UpdateCollectionDto, Wire.UpdateCollectionRequest>>,
   Assert<Equal<CreateShareDto, Wire.CreateShareRequest>>,
-  Assert<Equal<TransferCollectionDto, Wire.TransferCollectionRequest>>,
   Assert<Equal<CaptureDto, Wire.CaptureRequest>>,
   Assert<Equal<CaptureLinkDto, Wire.CaptureLink>>,
   Assert<Equal<CreateExternalResourceDto, Wire.CreateExternalResourceRequest>>,

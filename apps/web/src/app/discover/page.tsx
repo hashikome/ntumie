@@ -191,7 +191,6 @@ function Newest({ items, nextCursor }: { items: Collection[]; nextCursor?: strin
     <section aria-labelledby="newest-title">
       <SectionHead id="newest-title" title="Newest collections" />
       <PaginatedList
-        kind="collections"
         layout="cards"
         path="/api/v1/discover"
         initial={items}
@@ -216,7 +215,6 @@ function Tagged({
       <TagFilter tag={tag} removeHref="/discover" />
       <SectionHead id="tagged-title" title={`Collections tagged “${tag}”`} />
       <PaginatedList
-        kind="collections"
         layout="cards"
         path={`/api/v1/discover?tag=${encodeURIComponent(tag)}`}
         initial={items}

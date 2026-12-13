@@ -30,7 +30,6 @@ export const apiErrors = {
   },
   recent_auth_required: { status: 403, message: "Sign in again to continue" },
   collection_held: { status: 403, message: "Collection distribution is restricted" },
-  comments_disabled: { status: 403, message: "Comments are turned off for this collection" },
   bad_request: { status: 400, message: "Invalid request" },
   link_not_public: {
     status: 400,
@@ -65,13 +64,7 @@ export const apiErrors = {
   email_conflict: { status: 409, message: "Email already exists" },
   duplicate_resource: { status: 409, message: "Link already exists in this collection" },
   position_conflict: { status: 409, message: "Position is already used in this collection" },
-  section_empty: { status: 409, message: "Each section must contain at least one item" },
   invalid_reorder: { status: 400, message: "Invalid resource order" },
-  invalid_transfer: { status: 400, message: "Invalid ownership transfer" },
-  transfer_requires_contributor: {
-    status: 400,
-    message: "Recipient must already be a contributor",
-  },
   invalid_import: { status: 400, message: "Invalid import" },
   hub_unavailable: { status: 400, message: "No hub available" },
 } as const;

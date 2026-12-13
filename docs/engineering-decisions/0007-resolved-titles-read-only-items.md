@@ -1,6 +1,6 @@
 # ADR-0007: Link titles are resolved, never typed; what belongs to an item is read-only
 
-**Status:** accepted; editable context amended by [ADR-0027](0027-section-context-and-inline-details.md)
+**Status:** accepted; a heading's text and description are editable ([ADR-0076](0076-editing-in-place.md))
 
 **Date:** 2026-10-07
 
@@ -23,8 +23,9 @@ and titles make a saved link no longer the thing that was saved.
 
 A link's title comes from its page, resolved by the server; no path that adds
 or edits a link accepts a title. What belongs to an item (a link's address and
-title, a reference's target, a heading's text) never changes after saving;
-people edit only what they add (tags, order, planned notes), and a wrong link is
+title, a reference's target) never changes after saving;
+people edit only what they add (tags, order, notes, a section's title and
+description), and a wrong link is
 removed and added again. How titles are found:
 [collections-and-resources.md](../design-docs/collections-and-resources.md).
 
@@ -35,7 +36,7 @@ removed and added again. How titles are found:
 
 ## Constraints to preserve
 
-- Add/edit DTOs have no title field for links or references; edits accept tags, position and heading-only descriptions (ADR-0027).
+- Add/edit DTOs have no title field for links or references; edits accept tags, notes, position, and a heading's title and description (ADR-0076).
 - Resolved titles never block a save; lookups run after commit.
 - Imports resolve titles like every other save (ADR-0012).
 

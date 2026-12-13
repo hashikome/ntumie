@@ -31,7 +31,9 @@ export function ReaderDocument({
 }) {
   const { id } = collection;
   const links = items.filter(isLink);
-  const sectionCount = items.length - links.length;
+  // A section is seen once it holds a link; an empty one waits in Editing.
+  const groups = groupBySection(items).filter((group) => !group.section || group.items.length);
+  const sectionCount = groups.filter((group) => group.section).length;
   const filtering = view.tags.length > 0 || Boolean(view.q);
   const match = matcher(view.tags, view.q);
   const shown = links.filter(match).length;
@@ -64,7 +66,6 @@ export function ReaderDocument({
     );
   };
   const headTags = view.allTags ? counts : counts.slice(0, 3);
-  const groups = groupBySection(items);
   return (
     <>
       <h1 id="collection-title">{collection.title}</h1>

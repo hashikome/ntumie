@@ -362,6 +362,52 @@ describe("service operator authority (HTTP)", () => {
       .expect(403);
   });
 
+  it("sets a collection to Only people with access past a hold and the people cap, its reason audited", async () => {
+    const crowded = await create(true),
+      held = await create(true);
+    const people = await Promise.all(["one", "two", "three"].map((n) => login(`restrict-${n}`)));
+    await as("post", `/api/v1/collections/${crowded.id}/shares`, owner)
+      .send({ emails: people.map((p) => p.email), role: "viewer" })
+      .expect(201);
+    // The owner can't: three people besides them is over the private cap.
+    await setVisibility(crowded.id, "private", 409);
+    const operationId = randomUUID();
+    const restricted = await command("collection.restrict_access", crowded.id, 0, {
+      operationId,
+    }).expect(201);
+    expect(restricted.body.data).toMatchObject({ state: "private", version: 0 });
+    const row = await prisma.collection.findUniqueOrThrow({ where: { id: crowded.id } });
+    expect(row.visibility).toBe("private");
+    expect(await prisma.collectionShare.count({ where: { collectionId: crowded.id } })).toBe(3);
+    const audit = await prisma.auditLog.findFirstOrThrow({
+      where: { collectionId: crowded.id, action: "collection.restrict_access" },
+    });
+    expect(audit).toMatchObject({
+      category: "operation",
+      reason: "spam",
+      beforeState: "public",
+      afterState: "private",
+      outcome: "success",
+      actorUserId: operator.id,
+    });
+    // A replay answers the same; a fresh command on a collection now out of view is not found.
+    const replay = await command("collection.restrict_access", crowded.id, 0, {
+      operationId,
+    }).expect(201);
+    expect(replay.body.data).toEqual(restricted.body.data);
+    await command("collection.restrict_access", crowded.id, 0).expect(404);
+    // A held collection is still the operator's to restrict.
+    await command("collection.hold", held.id, 0).expect(201);
+    await command("collection.restrict_access", held.id, 1).expect(201);
+    expect((await prisma.collection.findUniqueOrThrow({ where: { id: held.id } })).visibility).toBe(
+      "private",
+    );
+    const again = await command("collection.restrict_access", held.id, 1).expect(201);
+    expect(again.body.data.state).toBe("private");
+    // Owners have no such command.
+    await command("collection.restrict_access", held.id, 1, {}, owner).expect(403);
+  });
+
   it("returns bounded account profile evidence without credentials or client metadata", async () => {
     const target = await login("profile");
     const now = new Date();
@@ -766,7 +812,7 @@ describe("service operator authority (HTTP)", () => {
       >`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('audit_records', 'operator_audit', 'auth_audit')`,
     ).toEqual([]);
   });
-  it("keeps audit filters bound to IDs across renames, transfers and scope changes", async () => {
+  it("keeps audit filters bound to IDs across renames, hub moves and scope changes", async () => {
     const c = await create();
     const hub = await prisma.hub.findUniqueOrThrow({ where: { id: c.hubId } });
     const actor = await prisma.user.findUniqueOrThrow({ where: { id: operator.id } });
@@ -798,7 +844,7 @@ describe("service operator authority (HTTP)", () => {
       where: { id: hub.id },
       data: { handle: `renamed-${randomUUID().slice(-8)}` },
     });
-    // A transfer after an event cannot change that event's recorded hub.
+    // The collection moving hubs after an event cannot change that event's recorded hub.
     await as("post", "/api/v1/hubs", reader).send({}).expect(201);
     const recipientHub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: reader.id } });
     await prisma.collection.update({ where: { id: c.id }, data: { hubId: recipientHub.id } });

@@ -127,34 +127,6 @@ describe("bounded audit evidence (HTTP)", () => {
     expect(stored).not.toContain(email);
   });
 
-  it("retains the transfer evidence in both hubs without following later ownership", async () => {
-    const c = await create();
-    await as("post", `/api/v1/collections/${c.id}/shares`)
-      .send({ emails: [email], role: "contributor" })
-      .expect(201);
-    await as("post", `/api/v1/collections/${c.id}/transfer`).send({ email }).expect(201);
-    const destination = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: recipientId } });
-    const outgoing = await latest(c.id, "collection.transferred_out");
-    const incoming = await as(
-      "get",
-      `/api/v1/manage/audit?targetId=${c.id}&action=collection.transferred_in`,
-      recipientToken,
-    ).expect(200);
-    expect(outgoing).toMatchObject({
-      beforeState: hubId,
-      afterState: destination.id,
-      outcome: "success",
-    });
-    expect(incoming.body.data[0]).toMatchObject({
-      beforeState: outgoing.beforeState,
-      afterState: outgoing.afterState,
-      outcome: outgoing.outcome,
-    });
-    const before = await prisma.auditLog.count({ where: { collectionId: c.id } });
-    await setVisibility(c.id, "public", 403);
-    expect(await prisma.auditLog.count({ where: { collectionId: c.id } })).toBe(before);
-  });
-
   it("rolls back changes when audit persistence fails and never fabricates old effects", async () => {
     const c = await create();
     expect(await latest(c.id, "collection.created")).toMatchObject({

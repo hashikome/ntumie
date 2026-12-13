@@ -356,29 +356,33 @@ details, attribution, section authoring and reordering Built.
   narrow it, Find and Focus — lives in the address, so a view can be shared and
   works without JavaScript.
 - The bar shows the collection's title, Discussion, its contributors and
-  **Share**; the sheet's toolbar holds the mode menu (Detailed, Compact, and
-  Editing for owners and contributors), Save and Focus, plus **Manage access**
-  for the owner. The viewer’s main actions are Share and commenting.
-- **Edit** brings together collection details (owner only), the owner's **Add a
-  link** flow, section descriptions and creation, reordering, and a secondary
-  **History** link. Content tools follow backend capabilities; contributors
-  cannot change owner settings.
+  **Share**; a reader's toolbar holds the mode menu (Detailed, Compact), Save and
+  Focus; a keeper's holds **Manage access** and **Delete collection** (the
+  owner's), then the mode menu with **Editing** first, and Focus. The viewer’s
+  main actions are Share and commenting.
+- **Editing** (ADR-0076) changes the collection in place, for the owner and its
+  contributors: the title ("Name this collection") and description, section
+  titles and descriptions (500), a link's note ("Why it's here", 280) and its
+  tags (at most 8). The empty line at the end, or the + beside any line, adds a
+  link (pasted; its title comes from the page), a section, a section
+  description, a note or a tag; "/" lists only the kinds that fit there. A
+  handle drags a line, or opens Move up, Move down and Remove; Alt+↑/↓ moves it;
+  a link moves with its note and a section with its links. Every change saves on
+  its own, and a failed save says so with Retry. A collection started from Save a
+  link opens in Editing with its dated name selected. Editing needs JavaScript;
+  without it the mode menu offers Compact and Detailed. Contributors change the
+  title and description; the read setting, people and deleting are the owner's.
 - Sharing uses the common sharing page. The right column shows Contributors
   above Discussion, independently of the collection header while scrolling. The
   header shows up to three collection-tag chips, ranked by the number of items
   using each tag (highest first, alphabetical ties), then **+N tags** for the remaining
   stored tags; empty collections show no tags.
-- **Sections**: **Add section** starts at an existing item; owners and contributors
-  can add or edit its optional description. Descriptions stay visible when sections
-  collapse. Sections and link details expand inline, without dialogs. Reloading
-  opens sections by default and restores the item selected in the URL in view.
-  Only one item is expanded at a time; its ID stays in `?item=<id>`, and direct
-  item links open and scroll to the item. Backend rules prevent empty sections.
-  **Reorder** lets owners and contributors drag items or use Move up/Move down;
-  moves save immediately, and moving a section carries its items. Expanded item
-  bodies toggle on click while links retain navigation and text stays selectable.
-- Reorders and edits use version checks; a stale edit is rejected, never
-  silently overwritten.
+- **Sections**: a new section starts after the chosen line and takes the lines
+  after it, or goes at the end. A section may be empty while it is being built:
+  Editing marks it, and readers see it once it holds a link. Removing a section
+  keeps its links, which join the section above.
+- Edits and moves use version checks; a stale edit is rejected and the editor
+  reloads the collection and says so, never silently overwriting.
 - **Attribution** (ADR-0015): like commits and contributors on
   GitHub, every change is recorded as "who did what to which item". The
   collection shows its **creator** and a **Contributors** section with usernames
@@ -441,13 +445,11 @@ way around the paid requirement. Entitlements are not yet enforced.
   can ask for Can view or Can contribute; the owner answers in Manage › Access. The
   request always reads "sent", so it never reveals whether a private
   collection exists.
-- **Delete/transfer:** preview affected same-owner references and section headings
-  that would become empty; confirmed cleanup is atomic. Deletion removes incoming
-  references. Transfer removes incoming/outgoing references that would cross owners,
-  moving the collection to one of its contributors' hubs. The previous owner becomes
-  a contributor and the creator stays on record. Other collections and ordinary URLs
-  remain; changed impact requires fresh confirmation (ADR-0047). Hubs are never transferred; the chosen account email is fixed. The optional-hub design must handle a recipient without a
-  hub when collection transfer is implemented against it.
+- **Delete:** the owner deletes a collection from its toolbar (Delete collection),
+  after a preview of the same-owner references to it, which go with it; their
+  sections' headings stay. Other collections and ordinary URLs remain; a changed
+  impact requires fresh confirmation (ADR-0047). Collections and hubs are never
+  transferred.
 
 ### 1.6 Discover, Subscriptions And Your Home
 
@@ -510,8 +512,7 @@ Purpose: questions and answers next to the resources. Status: Built.
   owner; otherwise it is plain text.
 - Authors edit or delete their own comments; a question with replies keeps a
   placeholder.
-- The owner can turn comments off, leaving existing ones readable; a collection
-  on hold takes no new comments. Comments never grant access to anything.
+- A collection on hold takes no new comments. Comments never grant access to anything.
 
 ### 1.8 Notifications
 
@@ -745,15 +746,15 @@ publishes or deletes existing private content. See [assisted curation](docs/desi
 - Malformed import rows produce per-row errors, never silent partial
   corruption.
 - A link's title is never an input when saving or editing; its address, title,
-  target or section heading never changes after saving. Section descriptions are
-  editable context (ADR-0027). The planned owner-approved redirect workflow is the
+  target never changes after saving. Section titles and descriptions are
+  editable (ADR-0076). The planned owner-approved redirect workflow is the
   sole URL-update exception (ADR-0029), requiring a recorded explanation; generic
   PUT/PATCH URL editing stays unavailable.
 - References never inherit direct shares, link access or publication. A contributor
   can reference a readable collection in the source's hub, then tag, reorder or
   remove the reference without access to its target. Confirmed target deletion
-  removes the owner's incoming references and newly empty section headings;
-  deleting or transferring a source never deletes its targets.
+  removes the owner's incoming references and keeps their sections' headings;
+  deleting a source never deletes its targets.
 - Export expansion is one level deep and separately authorized, so cycles can't
   recurse and private content can't leak.
 - Verification sends nothing until the person chooses to; an interrupted action

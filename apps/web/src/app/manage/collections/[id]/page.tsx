@@ -68,6 +68,15 @@ export default async function Page({
             : "Stop access for everyone except the active owner, including shared links and direct shares. Linked collections keep their own access. The owner can correct the content. Nothing is deleted."
         }
       />
+      {c.visibility !== "private" && (
+        <OperationForm
+          action="collection.restrict_access"
+          targetId={id}
+          version={c.version}
+          label="Set to Only people with access"
+          consequence="Only the owner and the people they added can open it: it leaves Discover and the hub, and its link stops working. The owner can change it back. Nothing is deleted."
+        />
+      )}
       <p>
         <a href={`/manage/audit?${new URLSearchParams({ targetId: id })}`}>
           View this collection's operator history

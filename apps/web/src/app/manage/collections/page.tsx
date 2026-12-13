@@ -25,10 +25,6 @@ export default async function Page({
     "/manage/collections",
   );
   if (!result.ok) return <OperatorFailure error={result} />;
-  const returnQuery = new URLSearchParams(filters);
-  const cursor = queryValue(query.cursor);
-  if (cursor) returnQuery.set("cursor", cursor);
-  const returnTo = `/manage/collections${returnQuery.size ? `?${returnQuery}` : ""}`;
   return (
     <section className="reader ops-page ops-list-page">
       <h1>Collections</h1>
@@ -65,7 +61,7 @@ export default async function Page({
             <th scope="col">Updated</th>
           </tr>
         }
-        initial={managedCollectionsRows(result.data, returnTo)}
+        initial={managedCollectionsRows(result.data)}
         nextCursor={result.meta?.nextCursor}
         href={`/manage/collections?${filters}`}
         empty={

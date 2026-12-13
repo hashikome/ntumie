@@ -66,7 +66,6 @@ const collectionShape = {
   tags: strings,
   visibility,
   linkKey: nullableString,
-  commentsEnabled: bool,
   version: number,
   createdAt: iso,
   updatedAt: iso,

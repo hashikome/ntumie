@@ -76,13 +76,12 @@ lives in the linked design documents.
 
 - [0026-username-availability.md](0026-username-availability.md) — Lowercase usernames; hyphens affect spelling but not availability.
 
-- [0027-section-context-and-inline-details.md](0027-section-context-and-inline-details.md) — Bounded section descriptions, nonempty sections and native inline disclosures.
 
 - [0028-free-public-curation-paid-private-sharing.md](0028-free-public-curation-paid-private-sharing.md) — Free public collections and ordinary imports; paid private sharing, AI and DOCX; a free allowance of three private collections; access, analytics, API and AI constraints.
 
 - [0029-link-health-and-approved-redirects.md](0029-link-health-and-approved-redirects.md) — Paid monitoring, unavailable/recovery updates and explicit owner-approved URL redirects.
 
-- [0030-one-selected-item-in-the-url.md](0030-one-selected-item-in-the-url.md) — One expanded item, synchronized URL and direct-link scrolling; amends ADR-0027 global expansion.
+- [0030-one-selected-item-in-the-url.md](0030-one-selected-item-in-the-url.md) — One expanded item, synchronized URL and direct-link scrolling; amends the replaced ADR-0027's global expansion.
 
 - [0031-direct-disclosures-without-global-controls.md](0031-direct-disclosures-without-global-controls.md) — Remove global Expand/Collapse controls; direct disclosures and reload preserve the reading workflow.
 - [0032-relational-item-and-collection-tags.md](0032-relational-item-and-collection-tags.md) — Shared tag identities, item assignments and a transactionally maintained collection-tag relation.
@@ -156,3 +155,4 @@ lives in the linked design documents.
 - [0072 — The audit log leaves reads out](0072-audit-log-leaves-reads-out.md): routine reads are recorded but left out unless a request asks with `include=reads`; the Manage page never asks. Supersedes ADR-0021's all-events API default and its checkbox.
 - [0074 — Search runs in Postgres](0074-search-in-postgres.md): full-text search with trigram typo tolerance behind `SearchService`; in-hub search through the policy service; search text never logged or sent to analytics; when a dedicated engine is warranted.
 - [0075-three-read-settings-and-derived-link-keys.md](0075-three-read-settings-and-derived-link-keys.md) — One read setting (Public, Anyone with the link, Only people with access); link keys derived from a nonce, Reset link; a private collection free for up to 3 people.
+- [0076-editing-in-place.md](0076-editing-in-place.md) — Collections are edited in the reader; section titles are editable; a section may be empty and readers see it once it holds a link; contributors rename.

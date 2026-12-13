@@ -43,9 +43,7 @@ export interface CommentView {
 
 export interface CommentThreads {
   comments: CommentView[];
-  // Comments are switched on for this collection.
-  enabled: boolean;
-  // The viewer may post (signed in, has access, comments on, not on hold).
+  // The viewer may post (signed in, has access, not on hold).
   canComment: boolean;
   /** The collection's owner pins one question to the top. */
   canPin: boolean;

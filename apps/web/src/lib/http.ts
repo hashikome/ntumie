@@ -291,7 +291,7 @@ export function safeReturn(value: unknown): string {
     if (shareId && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(shareId))
       query.set("via", shareId);
     // The reader's view (lib/reader-view.ts): its mode, tags, words found, all tags and Focus.
-    for (const key of ["view", "q", "find", "tags", "focus"]) {
+    for (const key of ["mode", "view", "q", "find", "tags", "focus"]) {
       const value = parsed.searchParams.get(key);
       if (value && value.length <= 200) query.set(key, value);
     }
@@ -304,11 +304,6 @@ export function safeReturn(value: unknown): string {
     const composing = parsed.searchParams.get("compose") === "comment";
     if (composing) query.set("compose", "comment");
     return `${parsed.pathname}${query.size ? `?${query}` : ""}${composing ? "#comment-composer" : ""}`;
-  }
-  if (/^\/c\/[a-f0-9-]{36}\/reorder$/.test(parsed.pathname)) return parsed.pathname;
-  if (/^\/c\/[a-f0-9-]{36}\/sections$/.test(parsed.pathname)) {
-    const section = parsed.searchParams.get("section");
-    return section && isUuid(section) ? `${parsed.pathname}?section=${section}` : parsed.pathname;
   }
   if (isDraftPath(parsed.pathname)) return parsed.pathname;
   if (parsed.pathname === "/settings") {

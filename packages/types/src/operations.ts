@@ -17,11 +17,12 @@ export const operationActions = [
   "sessions.revoke",
   "collection.hold",
   "collection.release",
+  "collection.restrict_access",
 ] as const;
 export type OperationAction = (typeof operationActions)[number];
 export type AccountOperationAction = Exclude<
   OperationAction,
-  "collection.hold" | "collection.release"
+  "collection.hold" | "collection.release" | "collection.restrict_access"
 >;
 export interface OperationCommand {
   action: OperationAction;
@@ -88,6 +89,8 @@ export interface OperatorCollection {
   hubId: string;
   hubHandle: string | null;
   held: boolean;
+  /** Who can read it; the operator sees only collections public or on hold. */
+  visibility: import("./common.js").Visibility;
   version: number;
   reason: OperationReason | null;
   updatedAt: string | null;
@@ -147,6 +150,7 @@ export const operatorAuditActions = [
   "sessions.revoke",
   "collection.hold",
   "collection.release",
+  "collection.restrict_access",
   "invitation.create",
   "invitation.resend",
   "invitation.cancel",

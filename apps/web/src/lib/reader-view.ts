@@ -2,11 +2,13 @@ import type { Resource } from "@ntumie/types";
 import { queryValue } from "./http";
 
 // How a reader is looking at a collection, kept in its address so every control works without
-// JavaScript and a view can be shared: the mode (Detailed by default, or Compact), the tags that
-// narrow it (together, AND), the words found, Find open, all tags shown, and Focus.
+// JavaScript and a view can be shared: the mode (Detailed by default, Compact, or Editing for those
+// who can edit), the tags that narrow it (together, AND), the words found, Find open, all tags shown,
+// and Focus.
 export type ReaderView = {
   token?: string;
   compact: boolean;
+  editing: boolean;
   tags: string[];
   q: string;
   find: boolean;
@@ -25,6 +27,7 @@ export function readerView(query: Query): ReaderView {
   return {
     token: queryValue(query.k, 64),
     compact: queryValue(query.view) === "compact",
+    editing: queryValue(query.mode) === "editing",
     tags: [...new Set(tags)].slice(0, 10),
     q,
     find: queryValue(query.find) === "1" || Boolean(q),
@@ -38,7 +41,8 @@ export function readerHref(id: string, view: ReaderView, change: Partial<ReaderV
   const next = { ...view, ...change };
   const params = new URLSearchParams();
   if (next.token) params.set("k", next.token);
-  if (next.compact) params.set("view", "compact");
+  if (next.editing) params.set("mode", "editing");
+  else if (next.compact) params.set("view", "compact");
   for (const tag of next.tags) params.append("tag", tag);
   if (next.q) params.set("q", next.q);
   else if (next.find) params.set("find", "1");

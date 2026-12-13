@@ -5,15 +5,23 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   Min,
   ValidateIf,
 } from "class-validator";
 
-// Only what people add to an item is editable (tags, position, section context). What belongs
-// to it — a link's address and resolved title, a reference's target, a
-// heading's text — is fixed: to change it, remove the item and add it again.
+// What people add to an item is editable: tags, position, a link's note, and a section's title
+// and description. What a link or reference is — its address, resolved title or target — is
+// fixed: to change it, remove the item and add it again.
 export class UpdateResourceDto implements UpdateResourceRequest {
+  // A section's title (headings only).
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(255)
+  title?: string;
+
   @ValidateIf((_object, value) => value !== undefined)
   @IsString()
   @MaxLength(500)
