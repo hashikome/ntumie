@@ -46,7 +46,8 @@ export class CaptureService {
     if (!["first", "new"].includes(dto.destination) && !isUUID(dto.destination))
       throw appError("bad_request");
     const name = dto.collectionTitle?.trim() || null;
-    const description = dto.collectionDescription?.trim() || null;
+    const newSection = dto.newSectionTitle?.trim() || null;
+    if (newSection && dto.sectionId) throw appError("bad_request");
     const fingerprint = createHash("sha256")
       .update(
         JSON.stringify([
@@ -54,7 +55,7 @@ export class CaptureService {
           dto.destination,
           dto.sectionId ?? null,
           name,
-          description,
+          newSection,
           ...(!isUUID(dto.destination) && dto.visibility && dto.visibility !== "public"
             ? [dto.visibility]
             : []),
@@ -79,7 +80,11 @@ export class CaptureService {
           where: { collectionId: collection.id, id: resourceId },
         }));
       if (!saved) throw appError("not_found");
-      return { collectionId: collection.id, resourceId };
+      return {
+        collectionId: collection.id,
+        resourceId,
+        ...(receipt.alreadySaved ? { alreadySaved: true } : {}),
+      };
     }
     // Completed operations replay their immutable saved IDs even if an old URL
     // shape has since been retired. Only new saves validate current address rules.
@@ -114,7 +119,6 @@ export class CaptureService {
         dto.visibility ?? wireToken(remembered?.newCollectionVisibility ?? "public", visibilities);
       const collection = await this.collections.create(user, {
         title: name ?? (await this.defaultTitle(hub.id)),
-        ...(description ? { description } : {}),
         visibility,
       });
       if (dto.visibility !== undefined && dto.visibility !== remembered?.newCollectionVisibility)
@@ -151,7 +155,36 @@ export class CaptureService {
       select: { id: true },
     });
     let resourceId = existing?.id;
-    if (!resourceId) {
+    if (!resourceId && newSection) {
+      // A new section goes after the last one, holding the link.
+      const end =
+        ((
+          await this.prisma.resource.aggregate({
+            where: { collectionId: id },
+            _max: { position: true },
+          })
+        )._max.position ?? -1) + 1;
+      const heading = await this.prisma.resource.create({
+        data: {
+          collectionId: id,
+          kind: ResourceKind.HEADING,
+          titleOverride: newSection,
+          position: end,
+          addedByUserId: user.userId,
+        },
+      });
+      await this.resources.record(collection, user, "item.section_added", heading.id);
+      const saved = await this.resources.insertLink(
+        collection,
+        user,
+        link.url,
+        linkedCollectionId,
+        link.tags,
+        end + 1,
+        link.note,
+      );
+      resourceId = saved.id;
+    } else if (!resourceId) {
       // It lands at the end of its section, in the place of the heading that
       // follows; without a section, among the links before the first one.
       const next = headings[sectionAt + 1];
@@ -181,64 +214,82 @@ export class CaptureService {
         collectionId: id,
         fingerprint,
         resourceIds: [resourceId],
+        alreadySaved: Boolean(existing),
       },
     });
-    return { collectionId: id, resourceId };
+    return { collectionId: id, resourceId, ...(existing ? { alreadySaved: true } : {}) };
   }
 
   /**
-   * Where a link can be saved: the person's own collections, most recently
-   * updated first, each with its sections; and `here` first of all, even when
-   * it is someone else's collection they may add to.
+   * Where a link can be saved: every collection the person may write (their own, and those shared with
+   * them as a contributor), most recently updated first, with `here` first of all. Each says how many
+   * links it holds, whether the person's last save went there, and where in it they last saved.
    */
   async destinations(user: AuthUser, here?: string): Promise<CaptureDestination[]> {
-    const hub = await this.prisma.hub.findUnique({
-      where: { ownerUserId: user.userId },
-      select: { id: true },
+    const rows = await this.prisma.collection.findMany({
+      where: {
+        AND: [
+          availableCollections(user.userId),
+          {
+            OR: [
+              { hub: { ownerUserId: user.userId } },
+              { shares: { some: { userId: user.userId, role: "contributor" } } },
+            ],
+          },
+        ],
+      },
+      select: { id: true, title: true },
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     });
-    const own = hub
-      ? await this.prisma.collection.findMany({
-          where: { hubId: hub.id, ...availableCollections(user.userId) },
-          select: { id: true, title: true },
-          orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
-        })
-      : [];
-    const choices = [...own];
-    const at = choices.findIndex((row) => row.id === here);
-    if (at > 0) choices.unshift(...choices.splice(at, 1));
-    else if (at < 0 && here) {
-      const shared = await this.prisma.collection.findUnique({ where: { id: here } });
-      if (shared && (await this.policy.resolve(shared, user)).canWriteContent)
-        choices.unshift({ id: shared.id, title: shared.title });
-    }
-    const headings = await this.prisma.resource.findMany({
-      where: { collectionId: { in: choices.map((row) => row.id) }, kind: ResourceKind.HEADING },
-      select: { id: true, collectionId: true, titleOverride: true },
-      orderBy: { position: "asc" },
+    const at = rows.findIndex((row) => row.id === here);
+    if (at > 0) rows.unshift(...rows.splice(at, 1));
+    const ids = rows.map((row) => row.id);
+    const [items, receipts] = await Promise.all([
+      this.prisma.resource.findMany({
+        where: { collectionId: { in: ids } },
+        select: { id: true, collectionId: true, kind: true, titleOverride: true, position: true },
+        orderBy: { position: "asc" },
+      }),
+      // The newest save into each collection, newest first: the first is the last used.
+      this.prisma.captureReceipt.findMany({
+        where: { userId: user.userId, collectionId: { in: ids } },
+        select: { collectionId: true, resourceIds: true, createdAt: true },
+        orderBy: { createdAt: "desc" },
+        distinct: ["collectionId"],
+      }),
+    ]);
+    const lastUsed = [...receipts].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]
+      ?.collectionId;
+    return rows.map((row) => {
+      const own = items.filter((item) => item.collectionId === row.id);
+      const sections: CaptureDestination["sections"] = [];
+      for (const item of own)
+        if (item.kind === ResourceKind.HEADING)
+          sections.push({ id: item.id, title: item.titleOverride ?? "", links: 0 });
+        else if (sections.length) sections[sections.length - 1].links++;
+      const saved = receipts.find((receipt) => receipt.collectionId === row.id);
+      const link = saved && own.find((item) => item.id === saved.resourceIds[0]);
+      const heading = link
+        ? own
+            .filter((item) => item.kind === ResourceKind.HEADING && item.position < link.position)
+            .at(-1)
+        : undefined;
+      return {
+        id: row.id,
+        title: row.title,
+        here: row.id === here,
+        lastUsed: row.id === lastUsed,
+        links: own.filter((item) => item.kind !== ResourceKind.HEADING).length,
+        lastSection: link ? (heading?.id ?? "above") : null,
+        sections,
+      };
     });
-    return choices.map((row) => ({
-      id: row.id,
-      title: row.title,
-      here: row.id === here,
-      sections: headings
-        .filter((heading) => heading.collectionId === row.id)
-        .map((heading) => ({ id: heading.id, title: heading.titleOverride ?? "" })),
-    }));
   }
 
-  /** The name a new collection would get now (the save form offers it). */
-  async suggestedTitle(user: AuthUser) {
-    const hub = await this.prisma.hub.findUnique({
-      where: { ownerUserId: user.userId },
-      select: { id: true },
-    });
-    return this.defaultTitle(hub?.id ?? null);
-  }
-
-  // "Saved links, Oct 7", then "Saved links, Oct 7 (2)" … so a default name
+  // "Saved links, 7 Oct", then "Saved links, 7 Oct (2)" … so a default name
   // never repeats one already in the hub. Names people type may repeat.
   private async defaultTitle(hubId: string | null) {
-    const base = `Saved links, ${new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date())}`;
+    const base = `Saved links, ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date())}`;
     const taken = new Set(
       hubId
         ? (

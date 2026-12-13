@@ -1,4 +1,9 @@
-import type { CreateCollectionResourceRequest, CreateHeadingResourceRequest } from "@ntumie/types";
+import {
+  type CreateCollectionResourceRequest,
+  type CreateHeadingResourceRequest,
+  maxTagLength,
+  maxTags,
+} from "@ntumie/types";
 import {
   ArrayMaxSize,
   IsArray,
@@ -37,9 +42,9 @@ export class CreateCollectionResourceDto implements CreateCollectionResourceRequ
 
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(30)
+  @ArrayMaxSize(maxTags)
   @IsString({ each: true })
-  @MaxLength(80, { each: true })
+  @MaxLength(maxTagLength, { each: true })
   tags?: string[];
 
   @IsInt()

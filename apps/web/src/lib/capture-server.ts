@@ -71,18 +71,24 @@ export async function saveDraft(
     ...(draft.visibility ? { visibility: draft.visibility } : {}),
     ...(draft.sectionId ? { sectionId: draft.sectionId } : {}),
     ...(draft.collectionTitle ? { collectionTitle: draft.collectionTitle } : {}),
-    ...(draft.collectionDescription ? { collectionDescription: draft.collectionDescription } : {}),
+    ...(draft.newSectionTitle ? { newSectionTitle: draft.newSectionTitle } : {}),
   } satisfies CaptureRequest;
   const result = await formPost<CaptureResult>(request, "/api/v1/capture", body);
+  // A link already there adds nothing: back to the panel, which says where it is.
+  if (result.ok && result.data.alreadySaved) {
+    const kept = await draftCookie(draft).catch(() => null);
+    return redirectResponse(`${draftPath(draft)}?notice=already-saved`, [
+      ...extraCookies,
+      ...(kept ? [kept] : []),
+    ]);
+  }
+  const started = draft.start || !isUuid(draft.destination);
   if (result.ok)
     return redirectResponse(
-      // A started collection lands with its first link open and says so.
-      draft.start
-        ? `/c/${result.data.collectionId}?${new URLSearchParams({
-            item: result.data.resourceId,
-            notice: "collection-created",
-          })}`
-        : `/c/${result.data.collectionId}?notice=link-saved`,
+      // A new collection opens to be named; a link saved into one opens at the link (save.js).
+      started
+        ? `/c/${result.data.collectionId}?notice=collection-started`
+        : `/c/${result.data.collectionId}?saved=${result.data.resourceId}#item-${result.data.resourceId}`,
       // The collection is saved; a failed cleanup only leaves a draft that expires.
       [
         ...extraCookies,

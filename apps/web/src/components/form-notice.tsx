@@ -29,8 +29,7 @@ const messages: Record<string, string> = {
   "google-failed": "Google sign-in could not be completed. Try again or continue with email.",
   "order-saved": "Order saved.",
   "section-saved": "Section saved.",
-  "link-saved": "Link saved.",
-  "collection-created": "Collection created",
+  "collection-started": "Collection started. Name it, and say what it's for.",
   "link-not-public":
     "Use a public web address. Local, private and example addresses can't be opened by the people you share with.",
   "link-invalid":
@@ -100,8 +99,7 @@ const toasts = new Set([
   "soon-communities",
   "soon-partners",
   "soon-private_collections",
-  "link-saved",
-  "collection-created",
+  "collection-started",
   "collection-saved",
   "profile-saved",
   "done",

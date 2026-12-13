@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { publicOrigins } from "@ntumie/config/public-origins";
+import type { CaptureDestination } from "@ntumie/types";
 import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
@@ -21,18 +22,33 @@ describe("atomic link capture", () => {
     startedAt: Date.now(),
   });
   const link = (url: string) => ({ link: { url } });
+  const login = async () => {
+    const r = await signInWithCode(app.getHttpServer(), {
+      email: `capture-${randomUUID()}@example.com`,
+    });
+    return { id: r.body.user.id as string, token: r.headers["set-auth-token"] as string };
+  };
+  const destinationsOf = async (token: string, here?: string) =>
+    (
+      await request(app.getHttpServer())
+        .get(`/api/v1/capture/destinations${here ? `?here=${here}` : ""}`)
+        .auth(token, { type: "bearer" })
+        .expect(200)
+    ).body.data as CaptureDestination[];
+  const order = async (collectionId: string) =>
+    (
+      await prisma.resource.findMany({
+        where: { collectionId },
+        orderBy: { position: "asc" },
+        select: { id: true },
+      })
+    ).map((row) => row.id);
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = module.createNestApplication({ bodyParser: false });
     configureApp(app);
     await app.init();
     prisma = app.get(PrismaService);
-    const login = async () => {
-      const r = await signInWithCode(app.getHttpServer(), {
-        email: `capture-${randomUUID()}@example.com`,
-      });
-      return { id: r.body.user.id, token: r.headers["set-auth-token"] as string };
-    };
     owner = await login();
     other = await login();
   });
@@ -66,11 +82,27 @@ describe("atomic link capture", () => {
     const a = input("new"),
       created = await send(a).expect(201);
     const id = created.body.data.collectionId;
+    expect(created.body.data.alreadySaved).toBeUndefined();
+    const before = await order(id);
     const again = await send({
       ...input(id),
       ...link(`${a.link.url}?utm_source=test`),
     }).expect(201);
-    expect(again.body.data.resourceId).toBe(created.body.data.resourceId);
+    // A link already in the collection says so, and nothing is added or moved.
+    expect(again.body.data).toEqual({
+      collectionId: id,
+      resourceId: created.body.data.resourceId,
+      alreadySaved: true,
+    });
+    expect(await order(id)).toEqual(before);
+    // Even with a new section asked for: no heading is made for a link already there.
+    const sectioned = await send({
+      ...input(id),
+      ...link(a.link.url),
+      newSectionTitle: "Never made",
+    }).expect(201);
+    expect(sectioned.body.data.alreadySaved).toBe(true);
+    expect(await order(id)).toEqual(before);
     await prisma.collection.update({ where: { id }, data: { visibility: "public" } });
     await send({
       ...input(id),
@@ -100,8 +132,9 @@ describe("atomic link capture", () => {
     const body = {
       ...input("new"),
       link: { url, tags: ["Guide", "guide"], note: " Read first " },
-      collectionDescription: " Links worth keeping ",
     };
+    // A collection description is no longer part of a save: an unknown field is refused.
+    await send({ ...body, collectionDescription: "Links worth keeping" }).expect(400);
     const saved = await send(body).expect(201);
     const { collectionId, resourceId } = saved.body.data;
     const row = await prisma.resource.findUniqueOrThrow({
@@ -113,9 +146,6 @@ describe("atomic link capture", () => {
       null,
       ["guide"],
     ]);
-    expect(
-      (await prisma.collection.findUniqueOrThrow({ where: { id: collectionId } })).description,
-    ).toBe("Links worth keeping");
     // The address has a pending metadata lookup, requested in the same save.
     expect((await prisma.linkMetadata.findUniqueOrThrow({ where: { url } })).state).toBe("pending");
     expect((await send(body).expect(201)).body.data).toEqual(saved.body.data);
@@ -123,21 +153,28 @@ describe("atomic link capture", () => {
     await send({ ...input("new"), link: { url, title: "Typed" } }).expect(400);
 
     // A default name never repeats one already in the hub; a typed name is kept.
+    // The default is dated in en-GB, UTC: "Saved links, 13 Dec", then "(2)" and so on.
+    const fresh = await login();
+    const today = `Saved links, ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date())}`;
+    expect(today).toMatch(/^Saved links, \d{1,2} [A-Z][a-z]{2,3}$/);
+    const titles: string[] = [];
+    for (let n = 0; n < 3; n++) {
+      const made = (await send(input("new"), fresh.token).expect(201)).body.data.collectionId;
+      titles.push((await prisma.collection.findUniqueOrThrow({ where: { id: made } })).title);
+    }
+    expect(titles).toEqual([today, `${today} (2)`, `${today} (3)`]);
     const first = await prisma.collection.findUniqueOrThrow({ where: { id: collectionId } });
-    expect(first.title).toMatch(/^Saved links, [A-Z][a-z]{2} \d{1,2}(?: \(\d+\))?$/);
-    // The form offers the name a save would use, from the API.
-    const suggested = await request(app.getHttpServer())
-      .get("/api/v1/capture/suggested-name")
-      .auth(owner.token, { type: "bearer" })
-      .expect(200);
-    expect(suggested.body.data.title).not.toBe(first.title);
+    expect(first.title).toMatch(/^Saved links, \d{1,2} [A-Z][a-z]{2,3}(?: \(\d+\))?$/);
     const second = await send(input("new")).expect(201);
     const next = await prisma.collection.findUniqueOrThrow({
       where: { id: second.body.data.collectionId },
     });
     expect(next.title).not.toBe(first.title);
-    expect(next.title).toBe(suggested.body.data.title);
-    await request(app.getHttpServer()).get("/api/v1/capture/suggested-name").expect(401);
+    // The suggested-name endpoint is gone.
+    await request(app.getHttpServer())
+      .get("/api/v1/capture/suggested-name")
+      .auth(owner.token, { type: "bearer" })
+      .expect(404);
     const named = await send({ ...input("new"), collectionTitle: " Reading list " }).expect(201);
     expect(
       (await prisma.collection.findUniqueOrThrow({ where: { id: named.body.data.collectionId } }))
@@ -209,28 +246,216 @@ describe("atomic link capture", () => {
     await send({ ...input(elsewhere.collectionId), sectionId: one }).expect(409);
     await send({ ...input(id), sectionId: "not-an-id" }).expect(400);
   });
-  it("lists where a link can be saved: own collections with their sections, and a shared one only when here", async () => {
-    const destinations = (here?: string) =>
-      request(app.getHttpServer())
-        .get(`/api/v1/capture/destinations${here ? `?here=${here}` : ""}`)
-        .auth(owner.token, { type: "bearer" });
+  it("lists where a link can be saved: own collections, most recent first, with here first of all", async () => {
     await request(app.getHttpServer()).get("/api/v1/capture/destinations").expect(401);
     const older = (await send(input("new")).expect(201)).body.data.collectionId;
     const newer = (await send(input("new")).expect(201)).body.data.collectionId;
-    const listed = (await destinations().expect(200)).body.data as Array<{
-      id: string;
-      here: boolean;
-    }>;
+    const listed = await destinationsOf(owner.token);
     expect(listed.findIndex((row) => row.id === newer)).toBeLessThan(
       listed.findIndex((row) => row.id === older),
     );
-    const pinned = (await destinations(older).expect(200)).body.data;
+    const pinned = await destinationsOf(owner.token, older);
     expect(pinned[0]).toMatchObject({ id: older, here: true, sections: [] });
+    expect(pinned.filter((row) => row.here)).toHaveLength(1);
     // Someone else's collection, not shared: never offered, even when named.
     const theirs = (await send(input("new"), other.token).expect(201)).body.data.collectionId;
-    const refused = (await destinations(theirs).expect(200)).body.data as Array<{ id: string }>;
+    const refused = await destinationsOf(owner.token, theirs);
     expect(refused.some((row) => row.id === theirs)).toBe(false);
-    await destinations("not-an-id").expect(200);
+    expect((await destinationsOf(owner.token, "not-an-id")).some((row) => row.here)).toBe(false);
+  });
+
+  it("offers collections shared as a contributor, never as a reader or while held", async () => {
+    const sharer = await login(),
+      me = await login();
+    const make = async () =>
+      (await send(input("new"), sharer.token).expect(201)).body.data.collectionId as string;
+    const contributed = await make(),
+      read = await make(),
+      held = await make(),
+      unshared = await make();
+    await prisma.collectionShare.createMany({
+      data: [
+        { collectionId: contributed, userId: me.id, role: "contributor" },
+        { collectionId: read, userId: me.id, role: "viewer" },
+        { collectionId: held, userId: me.id, role: "contributor" },
+      ],
+    });
+    await prisma.collectionHold.create({
+      data: { collectionId: held, reason: "legal", actorUserId: sharer.id },
+    });
+    const mine = (await send(input("new"), me.token).expect(201)).body.data.collectionId;
+    // Offered without `here`: a contributor's share is a place to save.
+    const ids = (await destinationsOf(me.token)).map((row) => row.id);
+    expect(ids).toContain(contributed);
+    expect(ids).toContain(mine);
+    for (const absent of [read, held, unshared]) expect(ids).not.toContain(absent);
+    // Naming a reader's or held share as here does not make it a destination.
+    for (const absent of [read, held])
+      expect((await destinationsOf(me.token, absent)).map((row) => row.id)).not.toContain(absent);
+    expect((await destinationsOf(me.token, contributed))[0]).toMatchObject({
+      id: contributed,
+      here: true,
+    });
+    // The sharer still sees the held collection: their own holds don't hide it from them.
+    expect((await destinationsOf(sharer.token)).map((row) => row.id)).toContain(held);
+    // And a contributor can save into the one offered.
+    const saved = (await send(input(contributed), me.token).expect(201)).body.data;
+    expect(saved.collectionId).toBe(contributed);
+    expect((await destinationsOf(me.token)).find((row) => row.id === contributed)).toMatchObject({
+      lastUsed: true,
+      lastSection: "above",
+      links: 2,
+    });
+  });
+
+  it("says which collection was used last, where in it the last save went, and how many links each holds", async () => {
+    const me = await login();
+    const save = async (body: object) =>
+      (await send(body, me.token).expect(201)).body.data as {
+        collectionId: string;
+        resourceId: string;
+      };
+    const entry = async (id: string) =>
+      (await destinationsOf(me.token)).find((row) => row.id === id) as CaptureDestination;
+    // A collection with no capture into it: never saved there.
+    const made = (
+      await request(app.getHttpServer())
+        .post("/api/v1/collections")
+        .auth(me.token, { type: "bearer" })
+        .send({ title: "Made by hand" })
+        .expect(201)
+    ).body.data.id as string;
+    expect(await entry(made)).toMatchObject({
+      lastUsed: false,
+      lastSection: null,
+      links: 0,
+      sections: [],
+    });
+
+    const first = await save(input("new"));
+    const id = first.collectionId;
+    expect(await entry(id)).toMatchObject({
+      lastUsed: true,
+      lastSection: "above",
+      links: 1,
+      sections: [],
+    });
+    expect((await entry(made)).lastUsed).toBe(false);
+
+    // A new section goes after the last item and holds the link.
+    const second = await save({ ...input(id), newSectionTitle: "  Later  " });
+    const heading = await prisma.resource.findFirstOrThrow({
+      where: { collectionId: id, kind: "heading" },
+    });
+    expect(heading.titleOverride).toBe("Later");
+    expect(heading.addedByUserId).toBe(me.id);
+    expect(await order(id)).toEqual([first.resourceId, heading.id, second.resourceId]);
+    expect(
+      await prisma.auditLog.findMany({
+        where: { collectionId: id, action: "item.section_added" },
+        select: { resourceId: true, actorUserId: true },
+      }),
+    ).toEqual([{ resourceId: heading.id, actorUserId: me.id }]);
+    expect(await entry(id)).toMatchObject({
+      lastSection: heading.id,
+      links: 2,
+      sections: [{ id: heading.id, title: "Later", links: 1 }],
+    });
+
+    // A second new section goes after that one, again at the end.
+    const third = await save({ ...input(id), newSectionTitle: "Last" });
+    const last = await prisma.resource.findFirstOrThrow({
+      where: { collectionId: id, kind: "heading", titleOverride: "Last" },
+    });
+    expect(await order(id)).toEqual([
+      first.resourceId,
+      heading.id,
+      second.resourceId,
+      last.id,
+      third.resourceId,
+    ]);
+
+    // Saved into a section: that section; saved without one: above the sections.
+    await save({ ...input(id), sectionId: heading.id });
+    expect(await entry(id)).toMatchObject({
+      lastSection: heading.id,
+      links: 4,
+      sections: [
+        { id: heading.id, title: "Later", links: 2 },
+        { id: last.id, title: "Last", links: 1 },
+      ],
+    });
+    await save(input(id));
+    expect(await entry(id)).toMatchObject({ lastSection: "above", links: 5 });
+
+    // The newest save moves lastUsed; the earlier collection keeps where it was saved into.
+    const elsewhere = (await save(input("new"))).collectionId;
+    const listed = await destinationsOf(me.token);
+    expect(listed.filter((row) => row.lastUsed).map((row) => row.id)).toEqual([elsewhere]);
+    expect(listed.find((row) => row.id === id)).toMatchObject({
+      lastUsed: false,
+      lastSection: "above",
+    });
+  });
+
+  it("refuses a new section with a section chosen or a blank title, and keys replays on its title", async () => {
+    const id = (await send(input("new")).expect(201)).body.data.collectionId;
+    const sectioned = (await send({ ...input(id), newSectionTitle: "Reading" }).expect(201)).body
+      .data;
+    const headingId = (await order(id))[1];
+    const headings = () => prisma.resource.count({ where: { collectionId: id, kind: "heading" } });
+    await send({ ...input(id), newSectionTitle: "Another", sectionId: headingId }).expect(400);
+    await send({ ...input(id), newSectionTitle: "   " }).expect(400);
+    await send({ ...input(id), newSectionTitle: "x".repeat(256) }).expect(400);
+    expect(await headings()).toBe(1);
+    expect(sectioned.collectionId).toBe(id);
+
+    // The section title is part of the receipt: the same operation replays, a different title conflicts.
+    const body = { ...input(id), newSectionTitle: "Watch later" };
+    const saved = (await send(body).expect(201)).body.data;
+    expect(await headings()).toBe(2);
+    expect((await send(body).expect(201)).body.data).toEqual(saved);
+    expect(await headings()).toBe(2);
+    const conflict = await send({ ...body, newSectionTitle: "Watch soon" }).expect(409);
+    expect(conflict.body.error.code).toBe("conflict");
+    expect(await headings()).toBe(2);
+  });
+
+  it("caps a link's tags at eight when capturing and when editing", async () => {
+    const tags = (count: number) => Array.from({ length: count }, (_, n) => `cap-${n}`);
+    const refused = await send({
+      ...input("new"),
+      link: { url: `https://fixture-links.dev/${randomUUID()}`, tags: tags(9) },
+    }).expect(400);
+    expect(refused.body.error).toBeDefined();
+    const saved = (
+      await send({
+        ...input("new"),
+        link: { url: `https://fixture-links.dev/${randomUUID()}`, tags: tags(8) },
+      }).expect(201)
+    ).body.data;
+    const tagged = async () =>
+      (
+        await prisma.resource.findUniqueOrThrow({
+          where: { id: saved.resourceId },
+          include: { tags: { include: { tag: true } } },
+        })
+      ).tags
+        .map(({ tag }) => tag.name)
+        .sort();
+    expect(await tagged()).toEqual(tags(8).sort());
+    const patch = async (body: object, status: number) => {
+      const item = await prisma.resource.findUniqueOrThrow({ where: { id: saved.resourceId } });
+      await request(app.getHttpServer())
+        .patch(`/api/v1/collections/${saved.collectionId}/resources/${saved.resourceId}`)
+        .auth(owner.token, { type: "bearer" })
+        .send({ version: Number(item.version), ...body })
+        .expect(status);
+    };
+    await patch({ tags: [...tags(8), "one-too-many"] }, 400);
+    expect(await tagged()).toEqual(tags(8).sort());
+    await patch({ tags: ["edited", ...tags(7)] }, 200);
+    expect(await tagged()).toEqual(["edited", ...tags(7)].sort());
   });
   it("validates usable public links before sign-in and still requires a session to save", async () => {
     const preview = (url: string) =>

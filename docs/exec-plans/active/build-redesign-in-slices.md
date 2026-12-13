@@ -156,7 +156,7 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     After the commit, on the security review's findings: support mail keeps 5 a day of the
     20 (refused past it, `support_limit`), Contact support 3 a day per source, invitations the
     other 15 (`bb4da80`, `4d2f8ca`); told to Paul with step 4's brief.
-  - [ ] Step 4: Save a link and Start a collection signed in (prototype save.js). Build order:
+  - [x] (2026-12-13) Step 4: Save a link and Start a collection signed in (prototype save.js); verify green, API e2e 331, browser 121 pass, 2 skipped. Build order:
     (a) API: destinations are every collection the person may write (policy service, holds
     respected), each with its sections and link counts, marked "last used" from the newest
     capture receipt whose collection is still writable, and the section last saved into there
@@ -164,7 +164,8 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     section, holding the link; in the receipt fingerprint); a link already in the collection
     answers `alreadySaved` instead of silently returning it; the server always names a new
     collection (the dated default, en-GB "Saved links, 13 Dec", de-duplicated); tags stop at 8
-    (`maxTags`, `normalizeTags`, every DTO; ADR-0007 amended).
+    (`maxTags`, `normalizeTags`, every DTO; collections-and-resources and bulk-import design docs).
+    A replayed save answers `alreadySaved` as the first did (`capture_receipts.already_saved`).
     (b) Web: one Save a link panel as the prototype: the link with its preview and errors (the
     prototype's wording, example hosts named apart); the Collection field opening a step
     (Back, "Choose a collection", Find, New collection, You are here, Last used, the rest with
@@ -178,8 +179,9 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     "Collection started. Name it, and say what it's for." Every signed-in Start a collection
     opens the panel with New collection chosen.
     The landing in Editing comes with step 5, which builds Editing in the reader; until then a
-    new collection opens in the reader. The first hub's name ("<First>'s collections",
-    ADR-0069) waits for Paul's answer.
+    new collection opens in the reader. The first hub is named "<First>'s collections" and
+    nothing asks for a hub name first (Paul: "proceed, with the recommendations"; ADR-0069
+    amended). `icons.tsx` removed with the old form.
     Removed: the signed-in branch of `start-collection.tsx` and `/start` for signed-in people
     (redirect to the panel); `collectionDescription` (API, types, form, draft); the
     Name/description fields, the "who can see it" fieldset and the collection radios list in

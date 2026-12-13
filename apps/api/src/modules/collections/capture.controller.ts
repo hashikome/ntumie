@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Post, Query, UseGuards } from "@nestjs/common";
-import type { CaptureDestination, CollectionNameSuggestion } from "@ntumie/types";
+import type { CaptureDestination } from "@ntumie/types";
 import { isUUID } from "class-validator";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { AuthGuard } from "../../common/guards/auth.guard";
@@ -11,11 +11,6 @@ import { CaptureDto } from "./dto/capture.dto";
 @UseGuards(AuthGuard)
 export class CaptureController {
   constructor(private readonly capture: CaptureService) {}
-  @Get("suggested-name")
-  async suggestedName(@CurrentUser() user: AuthUser) {
-    return apiOk<CollectionNameSuggestion>({ title: await this.capture.suggestedTitle(user) });
-  }
-
   // `here`, when it names a collection, is the one the person is on.
   @Get("destinations")
   async destinations(@CurrentUser() user: AuthUser, @Query("here") here?: string) {

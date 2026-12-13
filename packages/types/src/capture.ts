@@ -12,16 +12,18 @@ export interface CaptureRequest {
   link: CaptureLink;
   /** A section (heading) of the destination collection; the link lands at its end. */
   sectionId?: string;
-  /** Name for a collection created by this save ("new" or a first capture); blank uses the dated default. */
+  /** A new section, after the last one, holding the link (instead of `sectionId`). */
+  newSectionTitle?: string;
+  /** Signed-out Start names its collection; Save a link never does (the dated default). */
   collectionTitle?: string;
-  /** Description for a collection created by this save. */
-  collectionDescription?: string;
   /** The read setting of a collection created by this save; remembered for the next one. */
   visibility?: import("./common.js").Visibility;
 }
 export interface CaptureResult {
   collectionId: string;
   resourceId: string;
+  /** The link was already in the collection: nothing was added. */
+  alreadySaved?: boolean;
 }
 /** A collection a link can be saved into, with its sections in order. */
 export interface CaptureDestination {
@@ -29,11 +31,13 @@ export interface CaptureDestination {
   title: string;
   /** The collection the person is on (`here` in the request). */
   here: boolean;
-  sections: Array<{ id: string; title: string }>;
-}
-/** The name a new collection gets when none is typed. */
-export interface CollectionNameSuggestion {
-  title: string;
+  /** The collection of the person's last save. */
+  lastUsed: boolean;
+  /** Links in the collection. */
+  links: number;
+  /** Where the person last saved into here: a section, "above" the sections, or null (never). */
+  lastSection: string | null;
+  sections: Array<{ id: string; title: string; links: number }>;
 }
 export interface LinkPreview {
   url: string;
@@ -45,6 +49,6 @@ export interface LinkPreview {
   status: "found" | "untitled" | "no_domain";
 }
 
-// Tags on links and collections: at most 30, each up to 80 characters.
-export const maxTags = 30;
+// Tags on links and collections: at most 8, each up to 80 characters (ADR-0007).
+export const maxTags = 8;
 export const maxTagLength = 80;

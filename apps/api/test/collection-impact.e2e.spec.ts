@@ -110,8 +110,9 @@ describe("owner collection reference lifecycle", () => {
     expect(await db.linkMetadata.findFirst({ where: { url } })).toBeNull();
     for (const alias of [`${origin}/c/${target.id}/`, url]) {
       const again = { ...body, operationId: randomUUID(), link: { url: alias, tags: [] } };
-      expect((await save(again).expect(201)).body.data).toEqual(result);
-      expect((await save(again).expect(201)).body.data).toEqual(result);
+      // An alias of a reference already there is the same link: nothing is added.
+      expect((await save(again).expect(201)).body.data).toEqual({ ...result, alreadySaved: true });
+      expect((await save(again).expect(201)).body.data).toEqual({ ...result, alreadySaved: true });
     }
     await db.collection.update({ where: { id: target.id }, data: { title: "Renamed target" } });
     const view = (

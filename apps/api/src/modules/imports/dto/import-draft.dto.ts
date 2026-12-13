@@ -1,4 +1,3 @@
-import type { Visibility } from "@ntumie/types";
 import {
   type ImportCreateRequest,
   type ImportDestinationUpdate,
@@ -8,6 +7,9 @@ import {
   type ImportSourceKind,
   importRowStatuses,
   importSourceKinds,
+  maxTagLength,
+  maxTags,
+  type Visibility,
 } from "@ntumie/types";
 import {
   ArrayMaxSize,
@@ -58,10 +60,10 @@ export class ImportRowDto extends ImportRevisionDto implements ImportRowUpdate {
   address?: string;
   @ValidateIf((_object, value) => value !== undefined)
   @IsArray()
-  @ArrayMaxSize(30)
+  @ArrayMaxSize(maxTags)
   @IsString({ each: true })
   @NotContains("\0", { each: true })
-  @MaxLength(80, { each: true })
+  @MaxLength(maxTagLength, { each: true })
   tags?: string[];
 }
 export class ImportDestinationDto extends ImportRevisionDto implements ImportDestinationUpdate {

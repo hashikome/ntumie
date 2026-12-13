@@ -16,7 +16,7 @@ import type {
 import {
   accountActions,
   interestFeatures,
-  maxDescriptionLength,
+  linkHostProblem,
   maxNoteLength,
   operationActions,
   operationReasons,
@@ -75,7 +75,14 @@ import { resendTiming } from "../../../lib/sign-in-flow";
 import { looksLikeEmail, maxSupportMessage, supportSentCookie } from "../../../lib/support";
 import { appearanceCookie } from "../../../lib/theme";
 import { dayBoundary } from "../../../lib/time";
-import { captureUrl, isDraftPath, isUuid, parseTags, publicHref } from "../../../lib/validation";
+import {
+  captureUrl,
+  isDraftPath,
+  isUuid,
+  parseTags,
+  publicHref,
+  withScheme,
+} from "../../../lib/validation";
 import type { VerificationPurpose } from "../../../lib/verification";
 
 export async function POST(request: Request, context: { params: Promise<{ action: string }> }) {
@@ -447,15 +454,17 @@ async function captureSaveForm(request: Request, form: URLSearchParams): Promise
     );
   // One link, its optional comma-separated tags and note (titles are
   // resolved from the page, never typed).
-  const url = captureUrl((form.get("url") ?? "").trim());
+  const url = captureUrl(withScheme((form.get("url") ?? "").trim()));
   if (!url) return back("link-invalid");
-  if (!publicHref(url, webServerConfig().publicOrigin)) return back("link-not-public");
+  if (!publicHref(url, webServerConfig().publicOrigin))
+    return back(
+      linkHostProblem(new URL(url).hostname) === "example" ? "link-example" : "link-not-public",
+    );
   const destination = form.get("destination") ?? "";
   if (!["first", "new"].includes(destination) && !isUuid(destination))
     return back("choose-destination");
   const fresh = !isUuid(destination);
-  // A new collection's form has no tags (r2-save, state 2).
-  const tags = fresh ? [] : parseTags(form.get("tags") ?? "");
+  const tags = parseTags(form.get("tags") ?? "");
   const note = (form.get("note") ?? "").trim().slice(0, maxNoteLength);
   const link: CaptureLink = {
     url,
@@ -464,41 +473,29 @@ async function captureSaveForm(request: Request, form: URLSearchParams): Promise
   };
   // Sections belong to the collection they were listed for; a collection
   // changed without JavaScript keeps the old list, so its choice is dropped.
+  const listed = !fresh && form.get("sectionsFor") === destination;
   const sectionId = form.get("sectionId") ?? "";
-  const section =
-    !fresh && isUuid(sectionId) && form.get("sectionsFor") === destination ? sectionId : undefined;
+  // A new section, named in the panel, goes after the last one; else a listed section, or above them.
+  const newSectionTitle = listed
+    ? (form.get("newSectionTitle") ?? "").trim().slice(0, 255) || undefined
+    : undefined;
+  const section = listed && !newSectionTitle && isUuid(sectionId) ? sectionId : undefined;
   const visibility = visibilityFrom(form.get("visibility"));
-  const collectionTitle = fresh
-    ? form.get("collectionTitle")?.trim().slice(0, 255) || undefined
-    : undefined;
-  const collectionDescription = fresh
-    ? form.get("collectionDescription")?.trim().slice(0, maxDescriptionLength) || undefined
-    : undefined;
   const same =
     previous &&
     JSON.stringify([
       previous.link,
       previous.destination,
       previous.sectionId,
-      previous.collectionTitle,
-      previous.collectionDescription,
+      previous.newSectionTitle,
       previous.visibility ?? "public",
-    ]) ===
-      JSON.stringify([
-        link,
-        destination,
-        section,
-        collectionTitle,
-        collectionDescription,
-        visibility,
-      ]);
+    ]) === JSON.stringify([link, destination, section, newSectionTitle, visibility]);
   const draft: CaptureDraft = {
     id,
     link,
     destination,
     ...(section ? { sectionId: section } : {}),
-    ...(collectionTitle ? { collectionTitle } : {}),
-    ...(collectionDescription ? { collectionDescription } : {}),
+    ...(newSectionTitle ? { newSectionTitle } : {}),
     visibility,
     issued: previous?.issued ?? Date.now(),
     operationId: same ? previous.operationId : previous ? randomUUID() : id,

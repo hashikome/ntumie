@@ -1,8 +1,9 @@
 import {
   type CaptureLink,
   type CaptureRequest,
-  maxDescriptionLength,
   maxNoteLength,
+  maxTagLength,
+  maxTags,
   type Visibility,
 } from "@ntumie/types";
 import { Type } from "class-transformer";
@@ -16,6 +17,7 @@ import {
   IsString,
   IsUrl,
   IsUUID,
+  Matches,
   MaxLength,
   Min,
   MinLength,
@@ -37,9 +39,9 @@ export class CaptureLinkDto implements CaptureLink {
 
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(30)
+  @ArrayMaxSize(maxTags)
   @IsString({ each: true })
-  @MaxLength(80, { each: true })
+  @MaxLength(maxTagLength, { each: true })
   tags?: string[];
 
   @IsOptional()
@@ -79,6 +81,7 @@ export class CaptureDto implements CaptureRequest {
 
   @IsOptional()
   @IsString()
-  @MaxLength(maxDescriptionLength)
-  collectionDescription?: string;
+  @Matches(/\S/)
+  @MaxLength(255)
+  newSectionTitle?: string;
 }

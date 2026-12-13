@@ -17,6 +17,11 @@ export function publicHref(value: string, origin: string) {
     : null;
 }
 
+// An address typed without its scheme gets https://, as Save a link accepts "garden.org/beds".
+export function withScheme(value: string) {
+  return value && !/^[a-z][a-z0-9+.-]*:/i.test(value) ? `https://${value}` : value;
+}
+
 // A savable link address: http(s), no credentials, no control characters,
 // at most 2048 characters. Returns the parsed href or null.
 export function captureUrl(value: unknown): string | null {

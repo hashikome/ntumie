@@ -560,7 +560,7 @@ describe("explore to resource: production browser journey", () => {
       await request(app.getHttpServer())
         .patch(`/api/v1/collections/${id}/resources/${resource.id}`)
         .auth(owner, { type: "bearer" })
-        .send({ version: 1, tags: Array.from({ length: 12 }, (_, i) => `topic-${i}`) })
+        .send({ version: 1, tags: Array.from({ length: 8 }, (_, i) => `topic-${i}`) })
         .expect(200);
       await request(app.getHttpServer())
         .post(`/api/v1/collections/${id}/comments`)
@@ -590,11 +590,11 @@ describe("explore to resource: production browser journey", () => {
           await browserExpect(
             page.getByRole("link", { name: /^https:\/\/fixture-links\.dev\/reader-polish/ }),
           ).toBeVisible();
-          // The head shows the three most used tags; "+9 tags" shows them all, without a script too.
+          // The head shows the three most used tags; "+5 tags" shows them all, without a script too.
           const head = page.locator(".meta-row .tags");
           await browserExpect(head.locator(".tag")).toHaveCount(3);
-          await page.getByRole("link", { name: "+9 tags", exact: true }).tap();
-          await browserExpect(head.locator(".tag")).toHaveCount(12);
+          await page.getByRole("link", { name: "+5 tags", exact: true }).tap();
+          await browserExpect(head.locator(".tag")).toHaveCount(8);
           // A tag narrows the collection and says so; Clear brings it all back.
           await head.getByRole("link", { name: "Show links tagged topic-3" }).tap();
           await browserExpect(
@@ -1081,7 +1081,8 @@ describe("explore to resource: production browser journey", () => {
         // get the ordinary not-found page; only its owner still sees it.
         await ready(page, `/@${emptyHandle}?view=public`);
         await browserExpect(page.locator("h1")).toHaveText(
-          session === otherCookie ? "Other reader" : "This hub isn't available.",
+          // A first hub is named for the first word of its owner's name.
+          session === otherCookie ? "Other's collections" : "This hub isn't available.",
         );
         await browserExpect(page.locator(".collection-item")).toHaveCount(0);
         await browserExpect(page.locator("body")).not.toContainText("Other private");
@@ -3797,8 +3798,8 @@ it("[critical] saves a first private link through email, preserves retries, then
         await page.reload();
         await page.getByRole("button", { name: "Create collection", exact: true }).click();
       }
-      await browserExpect(page.locator("h1")).toHaveText(/^Saved links, [A-Z][a-z]{2} \d{1,2}$/);
-      await browserExpect(page.locator(".toast")).toContainText("Collection created");
+      await browserExpect(page.locator("h1")).toHaveText(/^Saved links, \d{1,2} [A-Z][a-z]{2,3}$/);
+      await browserExpect(page.locator(".toast")).toContainText("Collection started");
       await browserExpect(page.locator(".doc-reader .byline")).toContainText("1 link");
       await browserExpect(page.locator(".doc-reader .res a").first()).toHaveAttribute("href", url);
       const account = await prisma.user.findUniqueOrThrow({
@@ -3878,7 +3879,7 @@ it("[critical] saves a first private link through email, preserves retries, then
           data: { expiresAt: new Date(0) },
         });
       }
-      await page.getByRole("button", { name: "Save link", exact: true }).click();
+      await page.getByRole("button", { name: "Save", exact: true }).click();
       if (js) {
         await browserExpect(page.locator("h1")).toHaveText("Verify your email to save this link");
         await page.getByLabel("Email", { exact: true }).fill(email);
@@ -3939,7 +3940,7 @@ it("[critical] saves a first private link through email, preserves retries, then
         await page.getByLabel("Six-digit code").fill(await capturedCode(email));
         await page.getByRole("button", { name: "Create collection", exact: true }).click();
         await browserExpect(page.locator("h1")).toHaveText("Returning reads");
-        await browserExpect(page.locator(".toast")).toContainText("Collection created");
+        await browserExpect(page.locator(".toast")).toContainText("Collection started");
         expect(await prisma.collection.count({ where: { hubId: account.hub.id } })).toBe(3);
       }
     } finally {
@@ -3984,7 +3985,6 @@ it("saves a link from the header into a section, and starts a collection in plac
   };
   const storing = await section("Storing data", "https://fixture-links.dev/storing", 0);
   await section("Caching", "https://fixture-links.dev/caching", 2);
-  const review = process.env.SAVE_REVIEW_DIR;
   const { page, close } = await freshPage();
   try {
     await browserSignIn(page, email, `/c/${id}`);
@@ -3996,86 +3996,65 @@ it("saves a link from the header into a section, and starts a collection in plac
     await page.waitForURL(new RegExp(`/capture\\?collection=${id}`));
     await browserExpect(page.locator("main h1")).toHaveText("Backend building blocks");
     const link = dialog.getByLabel("Link", { exact: true });
-    // Something that is not an address, or one others can't open, is refused.
+    await browserExpect(link).toHaveAttribute("placeholder", "Paste a link");
+    // Something that is not an address, or one others can't open, is refused under the link.
     await link.fill("example dot com");
     await link.blur();
-    await browserExpect(dialog.locator(".field-error")).toContainText("https://");
+    await browserExpect(dialog.locator(".sv-err")).toHaveText(
+      "That is not a full link. Start it with https://",
+    );
     await link.fill("http://localhost:8085/notebook/");
-    await browserExpect(dialog.locator(".field-error")).toContainText("public web address");
-    expect(await link.evaluate((el: HTMLInputElement) => el.validity.valid)).toBe(false);
+    await browserExpect(dialog.locator(".sv-err")).toContainText("not on the public web");
     await link.fill("https://fixture-links.dev/one");
-    await browserExpect(dialog.locator(".link-preview")).toContainText("fixture-links.dev");
+    await browserExpect(dialog.locator(".sv-err")).toHaveCount(0);
+    await browserExpect(dialog.locator(".sv-preview")).toContainText("fixture-links.dev");
     await browserExpect(dialog.getByLabel("Title", { exact: true })).toHaveCount(0);
-    const here = dialog.getByRole("radio", { name: /Backend building blocks/ });
-    await browserExpect(here).toBeChecked();
-    await browserExpect(
-      dialog.locator(".save-choice").filter({ hasText: "Backend building blocks" }),
-    ).toContainText("You are here");
-    // Three collections show at first, then all of them on request.
-    await browserExpect(dialog.locator(".save-choice:not(.save-choice-new)")).toHaveCount(3);
-    await dialog.getByRole("link", { name: "Show all 4 collections", exact: true }).click();
-    await browserExpect(dialog.locator(".save-choice:not(.save-choice-new)")).toHaveCount(4);
+    await browserExpect(dialog.locator("#sv-dest")).toHaveText("Backend building blocks");
     // The link lands at the end of the last section unless another is chosen.
-    const sectionField = dialog.getByLabel("Section", { exact: true });
-    await browserExpect(sectionField.locator("option:checked")).toHaveText("Caching");
-    await sectionField.selectOption({ label: "Storing data" });
-    await dialog.getByLabel("Tags (optional)", { exact: true }).fill("sql, Video");
-    await dialog.getByLabel("Note (optional)", { exact: true }).fill("Read the index chapter.");
-    if (review) {
-      await mkdir(review, { recursive: true });
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        // Field colours ease over 160 ms; let them settle before each picture.
-        await page.waitForTimeout(300);
-        for (const width of [1280, 390]) {
-          await page.setViewportSize({ width, height: width < 640 ? 844 : 1000 });
-          await page.screenshot({ path: join(review, `save-${scheme}-${width}.png`) });
-        }
-      }
-      await page.emulateMedia({ colorScheme: "light" });
-    }
-    // On a phone the collection is picked from a list over the sheet; it
-    // carries the same choice as the radios, and Escape closes only the list.
-    await page.setViewportSize({ width: 390, height: 844 });
-    await browserExpect(dialog.locator(".save-choices")).toBeHidden();
-    const picker = dialog.getByRole("button", { name: /Backend building blocks/ });
-    await browserExpect(picker).toContainText("You are here");
-    await picker.click();
-    const choices = dialog.getByRole("listbox", { name: "Save into" });
-    await browserExpect(choices).toBeVisible();
-    await browserExpect(choices.getByRole("option", { selected: true })).toContainText(
-      "Backend building blocks",
-    );
-    await browserExpect(choices.getByRole("option")).toHaveCount(5);
-    if (review)
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        await page.waitForTimeout(300);
-        await page.screenshot({ path: join(review, `save-picker-${scheme}-390.png`) });
-      }
-    await page.emulateMedia({ colorScheme: "light" });
+    const sectionField = dialog.locator("#sv-sec");
+    await browserExpect(sectionField).toHaveText("Caching");
+    await sectionField.click();
+    await dialog.getByRole("option", { name: /^Storing data/ }).click();
+    await browserExpect(sectionField).toHaveText("Storing data");
+    await browserExpect(sectionField).toBeFocused();
+    await dialog.getByRole("button", { name: "Add a note or tags", exact: true }).click();
+    await browserExpect(dialog.getByLabel("Note", { exact: true })).toBeFocused();
+    await dialog.getByLabel("Tags", { exact: true }).fill("sql, Video");
+    await dialog.getByLabel("Note", { exact: true }).fill("Read the index chapter.");
+    // Escape in a step closes only the step; the dialog and what was typed stay.
+    await dialog.locator("#sv-dest").click();
+    await browserExpect(dialog.getByRole("region", { name: "Choose a collection" })).toBeVisible();
     await page.keyboard.press("Escape");
-    await browserExpect(choices).toBeHidden();
+    await browserExpect(dialog.getByRole("region", { name: "Choose a collection" })).toHaveCount(0);
     await browserExpect(dialog).toBeVisible();
-    await picker.click();
-    await choices.getByRole("option", { name: "New collection…" }).click();
-    await browserExpect(dialog.getByLabel("Name", { exact: true })).toBeVisible();
-    await dialog.getByRole("button", { name: /New collection/ }).click();
-    await choices.getByRole("option", { name: /Backend building blocks/ }).click();
-    await browserExpect(dialog.locator('input[name="destination"]:checked')).toHaveValue(id);
-    await browserExpect(dialog.getByLabel("Tags (optional)", { exact: true })).toHaveValue(
-      "sql, Video",
+    // Another collection and back keeps the note and tags (the section starts again).
+    await dialog.locator("#sv-dest").click();
+    await dialog.getByRole("option", { name: "New collection", exact: true }).click();
+    await dialog.locator("#sv-aud").click();
+    await browserExpect(dialog.getByRole("heading", { name: "Who can read it?" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await browserExpect(dialog.getByRole("heading", { name: "Who can read it?" })).toHaveCount(0);
+    await browserExpect(dialog).toBeVisible();
+    await dialog.locator("#sv-dest").click();
+    await dialog.getByRole("option", { name: /^Backend building blocks/ }).click();
+    await browserExpect(dialog.getByLabel("Tags", { exact: true })).toHaveValue("sql, Video");
+    await browserExpect(dialog.getByLabel("Note", { exact: true })).toHaveValue(
+      "Read the index chapter.",
     );
-    await dialog.getByLabel("Section", { exact: true }).selectOption({ label: "Storing data" });
+    await sectionField.click();
+    await dialog.getByRole("option", { name: /^Storing data/ }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
-    await browserExpect(dialog.getByRole("button", { name: "Save link" })).toBeInViewport();
+    await browserExpect(dialog.getByRole("button", { name: "Save", exact: true })).toBeInViewport();
     await page.setViewportSize({ width: 1280, height: 900 });
-    await dialog.getByRole("button", { name: "Save link", exact: true }).click();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await browserExpect(dialog).toHaveCount(0);
     await page.waitForURL(new RegExp(`/c/${id}\\?`));
-    await browserExpect(page.locator(".toast")).toContainText("Link saved");
+    await browserExpect(page.locator(".toast")).toContainText(
+      "Saved to Storing data in Backend building blocks",
+    );
     const rows = await prisma.resource.findMany({
       where: { collectionId: id },
       orderBy: { position: "asc" },
@@ -4085,47 +4064,34 @@ it("saves a link from the header into a section, and starts a collection in plac
     expect(rows[saved - 2].id).toBe(storing);
     expect(rows[saved].note).toBe("Read the index chapter.");
     expect(rows[saved].tags.map(({ tag }) => tag.name).sort()).toEqual(["sql", "video"]);
-    // Choosing "New collection" names it in place; nothing else changes.
+    // Choosing "New collection" starts one in place: no name to type, it is named on the collection.
     await page.getByRole("banner").getByRole("link", { name: "Save a link", exact: true }).click();
     await browserExpect(dialog).toBeVisible();
     await dialog.getByLabel("Link", { exact: true }).fill("https://fixture-links.dev/two");
-    await dialog.locator(".save-choice-new").click();
-    for (const choice of await dialog.locator(".save-choice:not(.save-choice-new)").all())
-      await browserExpect(choice).toBeHidden();
-    await browserExpect(dialog.getByLabel("Section", { exact: true })).toBeHidden();
-    const name = dialog.getByLabel("Name", { exact: true });
-    await browserExpect(name).toHaveValue("");
-    await browserExpect(name).toHaveAttribute("placeholder", /^Saved links, /);
-    await dialog
-      .getByRole("button", { name: "Choose an existing collection instead", exact: true })
-      .click();
-    await browserExpect(here).toBeChecked();
-    await dialog.locator(".save-choice-new").click();
-    await name.fill("Database performance");
-    await dialog.getByLabel("Description (optional)", { exact: true }).fill("Faster queries.");
-    if (review) {
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        // Field colours ease over 160 ms; let them settle before each picture.
-        await page.waitForTimeout(300);
-        for (const width of [1280, 390]) {
-          await page.setViewportSize({ width, height: width < 640 ? 844 : 1000 });
-          await page.screenshot({ path: join(review, `save-new-${scheme}-${width}.png`) });
-        }
-      }
-      await page.emulateMedia({ colorScheme: "light" });
-      await page.setViewportSize({ width: 1280, height: 900 });
-    }
-    await dialog.getByRole("button", { name: "Create and save", exact: true }).click();
-    await browserExpect(page.locator("h1")).toHaveText("Database performance");
-    await browserExpect(page.locator(".doc-reader .lead")).toHaveText("Faster queries.");
+    await dialog.locator("#sv-dest").click();
+    await dialog.getByRole("option", { name: "New collection", exact: true }).click();
+    await browserExpect(dialog.locator("#sv-dest")).toHaveText("New collection");
+    await browserExpect(dialog.locator("#sv-sec")).toHaveCount(0);
+    await browserExpect(dialog.getByLabel("Name", { exact: true })).toHaveCount(0);
+    await browserExpect(dialog.locator("#sv-aud")).toHaveAttribute(
+      "aria-label",
+      "Who can read it: Public",
+    );
+    await browserExpect(dialog).toContainText(
+      "You'll name it and describe it on the collection itself.",
+    );
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await browserExpect(page.locator("h1")).toHaveText(/^Saved links, \d{1,2} [A-Z][a-z]{2,3}$/);
+    await browserExpect(page.locator(".toast")).toContainText("Collection started");
     await browserExpect(page.locator(".doc-reader .res")).toContainText("fixture-links.dev/two");
+    const started = page.url();
     // Escape closes the dialog and returns to the page it was opened from.
     await page.getByRole("banner").getByRole("link", { name: "Save a link", exact: true }).click();
     await browserExpect(dialog).toBeVisible();
     await page.keyboard.press("Escape");
     await browserExpect(dialog).toHaveCount(0);
-    await browserExpect(page.locator("h1")).toHaveText("Database performance");
+    await browserExpect(page.locator("h1")).toHaveText(/^Saved links, /);
+    expect(new URL(page.url()).pathname).toBe(new URL(started).pathname);
   } finally {
     await close();
   }
@@ -4139,25 +4105,472 @@ it("saves a link from the header into a section, and starts a collection in plac
         .context()
         .addCookies([{ name: cookie, value: value.join("="), url: origin }]);
     }
-    await ready(plain.page, `/capture?collection=${id}&all=1`);
+    await ready(plain.page, `/capture?collection=${id}`);
     await browserExpect(plain.page.locator("h1")).toHaveText("Save a link");
     await plain.page.getByLabel("Link", { exact: true }).fill("https://fixture-links.dev/three");
-    await plain.page.getByLabel("Section", { exact: true }).selectOption({ label: "Storing data" });
-    await plain.page.getByRole("radio", { name: "How the web reaches you" }).check();
-    if (review)
-      for (const width of [1280, 390]) {
-        await plain.page.setViewportSize({ width, height: 900 });
-        await plain.page.screenshot({
-          path: join(review, `save-plain-${width}.png`),
-          fullPage: true,
-        });
-      }
-    await plain.page.getByRole("button", { name: "Save link", exact: true }).click();
+    await plain.page
+      .getByLabel("Section in Backend building blocks", { exact: true })
+      .selectOption({ label: "Storing data" });
+    await plain.page.getByRole("radio", { name: /^How the web reaches you/ }).check();
+    await plain.page.getByRole("button", { name: "Save", exact: true }).click();
     await browserExpect(plain.page.locator("h1")).toHaveText("How the web reaches you");
+    await browserExpect(plain.page.locator(".toast")).toHaveText(
+      "Saved to How the web reaches you",
+    );
   } finally {
     await plain.close();
   }
 }, 60000);
+
+it("saves a link through its collection, section and audience steps, with its errors, with and without JavaScript", async () => {
+  const today = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(new Date());
+  const shots: string[] = [];
+  for (const js of [true, false]) {
+    await prisma.requestBudget.deleteMany();
+    // A fresh account each time, so the dated name of a new collection never needs " (2)".
+    const signed = await signInHubOwner(app.getHttpServer(), {
+      email: `save-steps-${js}-${crypto.randomUUID()}@example.com`,
+      name: "Step saver",
+    });
+    const token = signed.headers["set-auth-token"] as string;
+    const userId = signed.body.user.id as string;
+    const api = () => request(app.getHttpServer());
+    const make = async (title: string, as = token) =>
+      (
+        await api()
+          .post("/api/v1/collections")
+          .auth(as, { type: "bearer" })
+          .send({ title, visibility: "public" })
+          .expect(201)
+      ).body.data.id as string;
+    const addLink = async (collection: string, url: string, position: number) =>
+      (
+        await api()
+          .post(`/api/v1/collections/${collection}/resources/external`)
+          .auth(token, { type: "bearer" })
+          .send({ url, position })
+          .expect(201)
+      ).body.data as { id: string; version: number };
+    const addSection = async (collection: string, title: string, url: string, at: number) => {
+      const item = await addLink(collection, url, at);
+      await api()
+        .post(`/api/v1/collections/${collection}/resources/heading`)
+        .auth(token, { type: "bearer" })
+        .send({ title, firstItemId: item.id, firstItemVersion: item.version })
+        .expect(201);
+    };
+    await make("Old notes");
+    const herbs = await make("Kitchen herbs");
+    const garden = await make("Garden notes");
+    await addSection(garden, "Beds", `https://fixture-links.dev/beds-${js}`, 0);
+    await addSection(garden, "Shade", `https://fixture-links.dev/shade-${js}`, 2);
+    // Someone else's collection, shared with this person as a contributor, is a destination too.
+    const sharer = await signInHubOwner(app.getHttpServer(), {
+      email: `save-steps-sharer-${crypto.randomUUID()}@example.com`,
+      name: "Allotment owner",
+    });
+    const allotment = await make("Shared allotment", sharer.headers["set-auth-token"] as string);
+    await prisma.collectionShare.create({
+      data: { collectionId: allotment, userId, role: "contributor" },
+    });
+    const links = (collection: string) =>
+      prisma.resource.findMany({
+        where: { collectionId: collection },
+        orderBy: { position: "asc" },
+      });
+    const { page, close } = await freshPage(js);
+    try {
+      for (const raw of signed.headers["set-cookie"] as unknown as string[]) {
+        const [name, ...value] = raw.split(";")[0].split("=");
+        await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
+      }
+      const panel = page.locator(".sv-form");
+      const link = page.getByLabel("Link", { exact: true });
+      const save = page.getByRole("button", { name: "Save", exact: true });
+      const err = page.locator(".sv-err");
+      const dest = page.locator("#sv-dest");
+      const sec = page.locator("#sv-sec");
+      const q = page.locator("#sv-q");
+      const option = (name: string | RegExp) => page.getByRole("option", { name });
+
+      // Signed in, Start a collection opens the panel with New collection chosen.
+      await ready(page, "/start");
+      await browserExpect(page).toHaveURL(`${origin}/capture?new=1`);
+      await browserExpect(page.locator("h1")).toHaveText("Save a link");
+      if (js) {
+        await browserExpect(dest).toHaveText("New collection");
+        await browserExpect(page.locator("#sv-aud")).toHaveAttribute(
+          "aria-label",
+          "Who can read it: Public",
+        );
+      } else
+        await browserExpect(
+          page.getByRole("radio", { name: "New collection", exact: true }),
+        ).toBeChecked();
+      await browserExpect(page.getByLabel("Name", { exact: true })).toHaveCount(0);
+      await browserExpect(page.getByLabel(/^Description/)).toHaveCount(0);
+
+      // The collections offered: the person's own and the one shared with them to contribute to.
+      await ready(page, `/capture?collection=${garden}`);
+      if (js) {
+        await browserExpect(dest).toHaveText("Garden notes");
+        await dest.click();
+        const step = page.getByRole("region", { name: "Choose a collection" });
+        await browserExpect(step).toBeVisible();
+        await browserExpect(q).toBeFocused();
+        await browserExpect(q).toHaveAttribute("placeholder", "Find a collection");
+        await browserExpect(step.getByRole("option")).toHaveCount(5);
+        await browserExpect(step.getByRole("option").first()).toHaveText("New collection");
+        await browserExpect(option(/^Garden notes/)).toContainText("You are here");
+        await browserExpect(option(/^Garden notes/)).toHaveAttribute("aria-selected", "true");
+        await browserExpect(option(/^Kitchen herbs/)).toContainText("0 links");
+        await browserExpect(option(/^Shared allotment/)).toBeVisible();
+        // Searching narrows the list (New collection stays), and Enter takes the active option.
+        await q.pressSequentially("herb");
+        await browserExpect(step.getByRole("option")).toHaveCount(2);
+        await browserExpect(step.locator(".sv-opt.active")).toContainText("Kitchen herbs");
+        await q.press("Enter");
+        await browserExpect(step).toHaveCount(0);
+        await browserExpect(dest).toHaveText("Kitchen herbs");
+        await browserExpect(dest).toBeFocused();
+        // A collection without sections offers to start one.
+        await browserExpect(panel.locator(".sv-nosecs")).toContainText(
+          "No sections yet · + New section",
+        );
+        // Escape leaves the step without changing the choice.
+        await dest.click();
+        await q.press("ArrowDown");
+        await q.press("Escape");
+        await browserExpect(dest).toHaveText("Kitchen herbs");
+        await dest.click();
+        await option(/^Garden notes/).click();
+        await browserExpect(dest).toHaveText("Garden notes");
+        await browserExpect(sec).toHaveText("Shade");
+      } else {
+        for (const title of ["Garden notes", "Kitchen herbs", "Old notes", "Shared allotment"])
+          await browserExpect(
+            page.getByRole("radio", { name: new RegExp(`^${title}`) }),
+          ).toHaveCount(1);
+        await browserExpect(page.getByRole("radio", { name: /^Garden notes/ })).toBeChecked();
+        await browserExpect(
+          page.getByLabel("Section in Garden notes", { exact: true }).locator("option:checked"),
+        ).toHaveText("Shade");
+      }
+
+      // The link's errors, under the link.
+      if (js) {
+        // An empty field is refused, and typing a link clears the error at once.
+        await save.click();
+        await browserExpect(err).toHaveText("Paste the link you want to save.");
+        await browserExpect(link).toBeFocused();
+        await link.fill("https://fixture-links.dev/after-empty");
+        await browserExpect(err).toHaveCount(0);
+        await browserExpect(page.locator(".sv-preview")).toContainText("fixture-links.dev");
+        // A bad link says so on Save (Enter), before the field is left.
+        await link.fill("not a link");
+        await link.press("Enter");
+        await browserExpect(err).toHaveText("That is not a full link. Start it with https://");
+        await browserExpect(page).toHaveURL(`${origin}/capture?collection=${garden}`);
+        await link.fill("https://example.com/page");
+        await link.blur();
+        await browserExpect(err).toHaveText(
+          "That address is kept for examples and tests, so it can't be saved.",
+        );
+        await link.fill("http://192.168.1.4/router");
+        await browserExpect(err).toHaveText(
+          "That address is not on the public web, so the people you share with couldn't open it.",
+        );
+        await link.fill("http://localhost:8085/notebook/");
+        await browserExpect(err).toContainText("not on the public web");
+        await link.fill("not a link");
+        await browserExpect(err).toHaveText("That is not a full link. Start it with https://");
+        await save.click();
+        await browserExpect(page).toHaveURL(`${origin}/capture?collection=${garden}`);
+      } else {
+        for (const [typed, message] of [
+          ["not a link", "That is not a full link. Start it with https://"],
+          [
+            "https://example.com/page",
+            "That address is kept for examples and tests, so it can't be saved.",
+          ],
+          ["http://192.168.1.4/router", "not on the public web"],
+        ]) {
+          await link.fill(typed);
+          await save.click();
+          // Addresses never enter the address bar, so a refused one isn't kept.
+          await browserExpect(err).toContainText(message);
+        }
+      }
+      // A link without its scheme is taken as https://.
+      const bare = `fixture-links.dev/scheme-less-${js}`;
+      await link.fill(bare);
+      if (js) {
+        await browserExpect(err).toHaveCount(0);
+        await browserExpect(page.locator(".sv-preview")).toContainText("fixture-links.dev");
+        await browserExpect(sec).toHaveText("Shade");
+      }
+      await save.click();
+      await page.waitForURL(new RegExp(`/c/${garden}`));
+      await browserExpect(page.locator(".toast")).toContainText("Saved to Shade in Garden notes");
+      const bareRow = (await links(garden)).find(
+        (row) => row.url === `https://fixture-links.dev/scheme-less-${js}`,
+      );
+      if (!bareRow) throw new Error("The scheme-less link was not saved");
+      // It opens at the link: its anchor in the address, the toast's ?saved dropped once read.
+      expect(new URL(page.url()).hash).toBe(`#item-${bareRow.id}`);
+      await browserExpect(page.locator(`#item-${bareRow.id}`)).toHaveCount(1);
+      if (!js) expect(new URL(page.url()).searchParams.get("saved")).toBe(bareRow.id);
+
+      // The same link again says where it already is.
+      await ready(page, `/capture?collection=${garden}`);
+      await link.fill(`https://${bare}`);
+      await save.click();
+      await page.waitForURL(/\/capture\/[a-f0-9-]{36}\?notice=already-saved/);
+      await browserExpect(err).toHaveText("That link is already in Garden notes.");
+      await browserExpect(link).toHaveValue(`https://${bare}`);
+      expect((await links(garden)).filter((row) => row.url === `https://${bare}`)).toHaveLength(1);
+      if (js) {
+        // Another link clears it.
+        await link.fill(`https://fixture-links.dev/not-yet-saved-${js}`);
+        await browserExpect(err).toHaveCount(0);
+      }
+
+      // A new section, named in the panel, lands after the last one, holding the link.
+      await ready(page, `/capture?collection=${garden}`);
+      await link.fill(`https://fixture-links.dev/new-section-${js}`);
+      if (js) {
+        await sec.click();
+        const step = page.getByRole("region", { name: "Choose a section" });
+        await browserExpect(step.getByRole("option")).toHaveText([
+          "New section",
+          /^Beds\s*1 link/,
+          /^Shade\s*2 links/,
+          "Above the sections",
+        ]);
+        await option("New section").click();
+        const name = page.locator("#sv-secname");
+        await browserExpect(name).toBeFocused();
+        await browserExpect(name).toHaveAttribute("placeholder", "Name the new section");
+        // The × goes back to the section it would have used.
+        await page.getByRole("button", { name: "Keep the last section instead" }).click();
+        await browserExpect(sec).toHaveText("Shade");
+        // Typed in the step, the name becomes the new section, chosen with Enter.
+        // Pasted in at once, the name is still chosen with Enter.
+        await sec.click();
+        await q.fill("Zed");
+        await browserExpect(step.getByRole("option")).toHaveText(["New section “Zed”"]);
+        await q.press("Enter");
+        await browserExpect(name).toHaveValue("Zed");
+        await page.getByRole("button", { name: "Keep the last section instead" }).click();
+        await sec.click();
+        await q.pressSequentially("Further reading");
+        await browserExpect(step.getByRole("option")).toHaveText(["New section “Further reading”"]);
+        await q.press("Enter");
+        await browserExpect(name).toHaveValue("Further reading");
+        await browserExpect(name).toBeFocused();
+      } else {
+        await page.getByLabel("Or a new section", { exact: true }).fill("Further reading");
+      }
+      await save.click();
+      await page.waitForURL(new RegExp(`/c/${garden}`));
+      await browserExpect(page.locator(".toast")).toContainText(
+        "Saved to Further reading in Garden notes",
+      );
+      const after = await links(garden);
+      expect(after.at(-2)?.kind).toBe("heading");
+      expect(after.at(-2)?.titleOverride).toBe("Further reading");
+      expect(after.at(-1)?.url).toBe(`https://fixture-links.dev/new-section-${js}`);
+      expect(new URL(page.url()).hash).toBe(`#item-${after.at(-1)?.id}`);
+
+      // Into a contributor's collection, above its (absent) sections.
+      await ready(page, "/capture");
+      await link.fill(`https://fixture-links.dev/allotment-${js}`);
+      if (js) {
+        await dest.click();
+        await option(/^Shared allotment/).click();
+        await browserExpect(dest).toHaveText("Shared allotment");
+      } else await page.getByRole("radio", { name: /^Shared allotment/ }).check();
+      await save.click();
+      await page.waitForURL(new RegExp(`/c/${allotment}`));
+      await browserExpect(page.locator(".toast")).toContainText("Saved to Shared allotment");
+      expect((await links(allotment)).map((row) => row.url)).toEqual([
+        `https://fixture-links.dev/allotment-${js}`,
+      ]);
+
+      // New collection: who can read it is its own step; the collection is named by date.
+      await ready(page, "/capture");
+      await link.fill(`https://fixture-links.dev/private-${js}`);
+      if (js) {
+        await dest.click();
+        await option("New collection").click();
+        const pill = page.locator("#sv-aud");
+        await browserExpect(pill).toHaveAttribute("aria-label", "Who can read it: Public");
+        await browserExpect(panel).toContainText(
+          "You'll name it and describe it on the collection itself.",
+        );
+        await pill.click();
+        await browserExpect(page.getByRole("heading", { name: "Who can read it?" })).toBeFocused();
+        await page.getByRole("radio", { name: /^Only people with access/ }).check();
+        await page.getByRole("button", { name: "Done", exact: true }).click();
+        await browserExpect(pill).toHaveAttribute(
+          "aria-label",
+          "Who can read it: Only people with access",
+        );
+        await browserExpect(pill).toBeFocused();
+        // Save reads "Saving…" while the save is on its way.
+        let release!: () => void;
+        const held = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        await page.route(
+          "**/forms/capture-save",
+          async (route) => {
+            await held;
+            await route.fallback();
+          },
+          { times: 1 },
+        );
+        await save.click();
+        await browserExpect(
+          page.getByRole("button", { name: "Saving…", exact: true }),
+        ).toBeVisible();
+        release();
+      } else {
+        await page.getByRole("radio", { name: "New collection", exact: true }).check();
+        await page.getByLabel(readChoice("private")).check();
+        await save.click();
+      }
+      await browserExpect(page.locator("h1")).toHaveText(`Saved links, ${today}`);
+      await browserExpect(page).toHaveURL(/\/c\/[a-f0-9-]{36}/);
+      await browserExpect(page.locator(".toast")).toContainText(
+        "Collection started. Name it, and say what it's for.",
+      );
+      const started = await prisma.collection.findFirstOrThrow({
+        where: { title: `Saved links, ${today}`, hub: { ownerUserId: userId } },
+      });
+      expect(started.visibility).toBe("private");
+      expect(new URL(page.url()).pathname).toBe(`/c/${started.id}`);
+
+      if (js) {
+        // A page that can't be reached is said so, with a way to save it anyway.
+        const missing = "https://no-such-host.fixture-links.dev/page";
+        await page.route("**/api/v1/link-preview?**", (route) =>
+          new URL(route.request().url()).searchParams.get("url")?.startsWith(missing)
+            ? route.fulfill({
+                headers: apiResponseHeaders(),
+                json: { data: { url: missing, title: null, status: "no_domain" } },
+              })
+            : route.continue(),
+        );
+        await ready(page, `/capture?collection=${herbs}`);
+        await link.fill(missing);
+        await browserExpect(page.locator(".sv-preview")).toContainText("No preview");
+        await save.click();
+        const unreachable = page.locator("#sv-unreach");
+        await browserExpect(unreachable).toContainText("Not saved. The page could not be reached");
+        await browserExpect(page).toHaveURL(`${origin}/capture?collection=${herbs}`);
+        await unreachable.getByRole("button", { name: "Save without a preview" }).click();
+        await page.waitForURL(new RegExp(`/c/${herbs}`));
+        await browserExpect(page.locator(".toast")).toContainText("Saved to Kitchen herbs");
+        expect((await links(herbs)).map((row) => row.url)).toEqual([missing]);
+        await page.unroute("**/api/v1/link-preview?**");
+
+        // The panel at desktop and phone widths, light and dark, in its four states.
+        const shoot = async (state: string) => {
+          for (const scheme of ["light", "dark"] as const) {
+            // The page carries the account's appearance, so set the theme the way the picker does.
+            await page.emulateMedia({ colorScheme: scheme });
+            await page.evaluate((theme) => {
+              document.documentElement.dataset.theme = theme;
+            }, scheme);
+            for (const width of [1280, 390]) {
+              await page.setViewportSize({ width, height: width < 640 ? 844 : 900 });
+              // Field colours ease over 160 ms; let them settle before each picture.
+              await page.waitForTimeout(300);
+              const fits = await page.evaluate(() =>
+                [
+                  document.documentElement,
+                  document.querySelector("dialog.save-link-dialog"),
+                  document.querySelector(".sv-form"),
+                ].every((el) => !el || el.scrollWidth <= el.clientWidth),
+              );
+              expect({ state, scheme, width, fits }).toEqual({ state, scheme, width, fits: true });
+              // The fields line up with the heading, and the primary button sits clear of the corner.
+              const edges = await page.evaluate(() => {
+                const box = (selector: string) =>
+                  document.querySelector(selector)?.getBoundingClientRect();
+                const panel = box("dialog.save-link-dialog");
+                const heading = box("#save-link-title");
+                const element = document.querySelector<HTMLElement>(".sv-form");
+                const rect = element?.getBoundingClientRect();
+                // The panel's own space is the form's padding: its content starts inside it.
+                const form = rect && {
+                  left:
+                    rect.left +
+                    Number.parseFloat(getComputedStyle(element as HTMLElement).paddingLeft),
+                };
+                const primary = [
+                  ...document.querySelectorAll<HTMLElement>("dialog .sv-form .btn.primary"),
+                ]
+                  .find((el) => el.offsetParent)
+                  ?.getBoundingClientRect();
+                return {
+                  aligned: Math.abs((form?.left ?? 0) - (heading?.left ?? -99)) <= 1,
+                  inset: (form?.left ?? 0) - (panel?.left ?? 0),
+                  clear: !primary || (panel?.right ?? 0) - primary.right >= 16,
+                };
+              });
+              expect({ state, width, ...edges, inset: edges.inset >= 16 }).toEqual({
+                state,
+                width,
+                aligned: true,
+                inset: true,
+                clear: true,
+              });
+              const path = `/tmp/save-link-${state}-${scheme}-${width}.png`;
+              await page.screenshot({ path });
+              shots.push(path);
+            }
+          }
+          await page.emulateMedia({ colorScheme: "light" });
+          await page.evaluate(() => {
+            document.documentElement.dataset.theme = "light";
+          });
+          await page.setViewportSize({ width: 1280, height: 900 });
+        };
+        await ready(page, `/c/${garden}`);
+        await page
+          .getByRole("banner")
+          .getByRole("link", { name: "Save a link", exact: true })
+          .click();
+        const dialog = page.getByRole("dialog", { name: "Save a link" });
+        await browserExpect(dialog).toBeVisible();
+        await dialog.getByLabel("Link", { exact: true }).fill("https://fixture-links.dev/pictured");
+        await browserExpect(dialog.locator(".sv-preview b")).toHaveText("fixture-links.dev");
+        await shoot("form");
+        await dialog.locator("#sv-dest").click();
+        await shoot("collection-step");
+        await dialog.getByRole("option", { name: "New collection" }).click();
+        await dialog.locator("#sv-aud").click();
+        await shoot("audience-step");
+        await dialog.getByRole("button", { name: "Back" }).click();
+        await dialog.locator("#sv-dest").click();
+        await dialog.getByRole("option", { name: /^Garden notes/ }).click();
+        await dialog.locator("#sv-sec").click();
+        await dialog.getByRole("option", { name: "New section" }).click();
+        await dialog.locator("#sv-secname").fill("Tools");
+        await shoot("new-section");
+      }
+    } finally {
+      await close();
+    }
+  }
+  expect(shots).toHaveLength(16);
+}, 120000);
 
 it("shows collection descriptions and hub attribution without repeated separators or a nested main scroller", async () => {
   const { page, close } = await freshPage();
@@ -4957,10 +5370,19 @@ it("edits a hubless person's username and details without creating a hub", async
       expect((await page.goto(`${origin}/${username}`))?.status()).toBe(404);
       const saved = await prisma.user.findUniqueOrThrow({ where: { id: person.id } });
       expect(saved).toMatchObject({ username, name: "Rowan Reader" });
-      // ADR-0069: no hub to create; /hub leads to Start a collection, whose first collection brings it.
+      // ADR-0069: no hub to create; /hub leads to Start a collection (signed in, Save a link with New
+      // collection chosen), whose first collection brings it.
       await ready(page, "/hub");
-      await browserExpect(page).toHaveURL(`${origin}/start`);
-      await browserExpect(page.getByLabel("What is it about?")).toBeVisible();
+      await browserExpect(page).toHaveURL(`${origin}/capture?new=1`);
+      if (js)
+        await browserExpect(page.locator("#sv-aud")).toHaveAttribute(
+          "aria-label",
+          /^Who can read it: /,
+        );
+      else
+        await browserExpect(
+          page.getByRole("radio", { name: "New collection", exact: true }),
+        ).toBeChecked();
       expect(await prisma.hub.count({ where: { ownerUserId: person.id } })).toBe(0);
       await ready(page, "/settings");
       await browserExpect(
@@ -4996,13 +5418,17 @@ it("starts a collection signed in and lands in its reader", async () => {
   try {
     const email = `start-${crypto.randomUUID()}@example.com`;
     await browserSignIn(page, email, "/hub");
+    // Signed in, Start a collection is Save a link with New collection chosen: nothing to name yet.
     await ready(page, "/start");
+    await browserExpect(page).toHaveURL(`${origin}/capture?new=1`);
     await browserExpect(page.locator(".start-steps")).toHaveCount(0);
-    await page.getByLabel("What is it about?").fill("Starting a kitchen garden");
-    await page.getByLabel("First link", { exact: true }).fill("https://fixture-links.dev/garden-1");
-    await page.getByRole("button", { name: "Create collection", exact: true }).click();
-    await browserExpect(page.locator("h1")).toHaveText("Starting a kitchen garden");
-    await browserExpect(page.locator(".toast")).toContainText("Collection created");
+    await browserExpect(page.getByLabel("What is it about?")).toHaveCount(0);
+    await page.getByLabel("Link", { exact: true }).fill("https://fixture-links.dev/garden-1");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await browserExpect(page.locator("h1")).toHaveText(/^Saved links, \d{1,2} [A-Z][a-z]{2,3}$/);
+    await browserExpect(page.locator(".toast")).toContainText(
+      "Collection started. Name it, and say what it's for.",
+    );
     // The hub comes with the first collection.
     const user = await prisma.user.findUniqueOrThrow({ where: { email }, include: { hub: true } });
     if (!user.hub) throw new Error("Missing hub");
@@ -5034,22 +5460,30 @@ it("offers the three read settings on Start, with no cap on private collections"
         .auth(token, { type: "bearer" })
         .send({ title: `Private ${i}`, visibility: "private" })
         .expect(201);
+    // Signed in, Start opens Save a link at New collection; who can read it is its own step.
     await ready(page, "/start");
-    const choice = page.locator(".visibility-choice");
-    await browserExpect(choice.locator("legend")).toHaveText("Who can read it?");
-    await browserExpect(choice.locator('input[name="visibility"]')).toHaveCount(3);
+    await browserExpect(page).toHaveURL(`${origin}/capture?new=1`);
+    const pill = page.locator("#sv-aud");
+    await browserExpect(pill).toHaveAttribute("aria-label", "Who can read it: Public");
+    await pill.click();
+    await browserExpect(page.getByRole("heading", { name: "Who can read it?" })).toBeVisible();
+    await browserExpect(page.locator('input[name="sv-aud"]')).toHaveCount(3);
     for (const visibility of ["public", "link", "private"] as const)
-      await browserExpect(page.getByLabel(readChoice(visibility))).toBeEnabled();
-    await browserExpect(page.getByLabel(readChoice("public"))).toBeChecked();
-    await page.getByLabel("What is it about?").fill("Shared by link");
-    await page.getByLabel("First link", { exact: true }).fill("https://fixture-links.dev/by-link");
-    await page.getByLabel(readChoice("link")).check();
-    await page.getByRole("button", { name: "Create collection", exact: true }).click();
-    await browserExpect(page.locator("h1")).toHaveText("Shared by link");
+      await browserExpect(page.getByRole("radio", { name: readChoice(visibility) })).toBeEnabled();
+    await browserExpect(page.getByRole("radio", { name: readChoice("public") })).toBeChecked();
+    await page.getByRole("radio", { name: readChoice("link") }).check();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await browserExpect(pill).toHaveAttribute(
+      "aria-label",
+      "Who can read it: Anyone with the link",
+    );
+    await page.getByLabel("Link", { exact: true }).fill("https://fixture-links.dev/by-link");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await browserExpect(page.locator("h1")).toHaveText(/^Saved links, /);
     const user = await prisma.user.findUniqueOrThrow({ where: { email }, include: { hub: true } });
     if (!user.hub) throw new Error("Missing hub");
     const made = await prisma.collection.findFirstOrThrow({
-      where: { hubId: user.hub.id, title: "Shared by link" },
+      where: { hubId: user.hub.id, title: { startsWith: "Saved links, " } },
     });
     expect(made.visibility).toBe("link");
     expect(made.linkNonce).toBeTruthy();
@@ -8781,14 +9215,17 @@ it("saves collection URLs through Add a link for owners and contributors with an
         for (const [index, destination] of [target, foreign].entries()) {
           await ready(page, `/c/${source.id}/edit`);
           await page.getByRole("link", { name: "Add a link", exact: true }).click();
-          await browserExpect(
-            page.getByRole("radio", { name: /^Software Engineering/ }),
-          ).toBeChecked();
+          if (javascript)
+            await browserExpect(page.locator("#sv-dest")).toHaveText("Software Engineering");
+          else
+            await browserExpect(
+              page.getByRole("radio", { name: /^Software Engineering/ }),
+            ).toBeChecked();
           await page.getByLabel("Link", { exact: true }).fill(`${origin}/c/${destination.id}`);
           if (javascript)
-            await browserExpect(page.locator(".link-preview")).toContainText("Collection");
-          await page.getByRole("button", { name: "Save link", exact: true }).click();
-          await page.waitForURL(new RegExp(`/c/${source.id}`));
+            await browserExpect(page.locator(".sv-preview")).toContainText("Collection");
+          await page.getByRole("button", { name: "Save", exact: true }).click();
+          await page.waitForURL(new RegExp(`/c/${source.id}\\?saved=`), { waitUntil: "commit" });
           const rows = await prisma.resource.findMany({
             where: { collectionId: source.id },
             orderBy: { position: "asc" },
@@ -9264,7 +9701,7 @@ it("resumes submitted import corrections after sign-in with and without JavaScri
     await prisma.requestBudget.deleteMany();
     const email = `resume-import-${crypto.randomUUID()}@example.com`;
     const signed = await signInHubOwner(app.getHttpServer(), { email, name: "Importer" });
-    const tags = Array.from({ length: 30 }, (_, i) =>
+    const tags = Array.from({ length: 8 }, (_, i) =>
       i === 0 ? "research, notes" : i === 1 ? 'a "quoted" tag' : `${i}`.padEnd(80, "界"),
     );
     const csvTags = `"${tags.join(";").replaceAll('"', '""')}"`;
@@ -9521,7 +9958,7 @@ it("preserves capture input typed before hydration through preview and native sa
       const url = `${origin}/c/${destination.id}`;
       const field = page.getByLabel("Link", { exact: true });
       await field.fill(url);
-      const tags = page.getByLabel("Tags (optional)", { exact: true });
+      const tags = page.getByLabel("Tags (at most 8)", { exact: true });
       await tags.fill(hydrate ? "first, par" : "early, preserved");
       await tags.evaluate((el) => (el as HTMLInputElement).setSelectionRange(2, 5));
       expect(blocked).toBeGreaterThan(0);
@@ -9531,22 +9968,23 @@ it("preserves capture input typed before hydration through preview and native sa
       ).toBe(false);
       if (hydrate) {
         release();
-        await browserExpect(page.locator(".link-preview")).toContainText("Collection");
+        await browserExpect(page.locator(".sv-preview")).toContainText("Collection");
         await browserExpect(field).toHaveValue(url);
-        await browserExpect(tags).toBeFocused();
+        // Hydrated, the tags typed before the script ran stay, revealed, focused and selected.
+        const kept = page.getByLabel("Tags", { exact: true });
+        await browserExpect(kept).toHaveValue("first, par");
+        await browserExpect(kept).toBeFocused();
         expect(
-          await tags.evaluate((el) => [
+          await kept.evaluate((el) => [
             (el as HTMLInputElement).selectionStart,
             (el as HTMLInputElement).selectionEnd,
           ]),
         ).toEqual([2, 5]);
-        await tags.press("End");
-        await tags.pressSequentially("tial");
-        await browserExpect(tags).toHaveValue("first, partial");
+        await kept.press("End");
+        await kept.pressSequentially("tial");
+        await browserExpect(kept).toHaveValue("first, partial");
       }
-      await page
-        .getByRole("button", { name: "Save link", exact: true })
-        .click({ noWaitAfter: true });
+      await page.getByRole("button", { name: "Save", exact: true }).click({ noWaitAfter: true });
       await page.waitForURL(new RegExp(`/c/${collectionId}`), { waitUntil: "commit" });
       const resources = await prisma.resource.findMany({
         where: { collectionId },

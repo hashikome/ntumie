@@ -6,8 +6,9 @@ const lifetime = 4500;
 
 function dropNoticeFromUrl() {
   const url = new URL(window.location.href);
-  if (!url.searchParams.has("notice")) return;
+  if (!url.searchParams.has("notice") && !url.searchParams.has("saved")) return;
   url.searchParams.delete("notice");
+  url.searchParams.delete("saved");
   url.searchParams.delete("wait");
   // Null state lets Next.js sync its router (see item-disclosure.tsx).
   window.history.replaceState(null, "", url);

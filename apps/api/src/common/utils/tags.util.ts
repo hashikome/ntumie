@@ -1,5 +1,4 @@
-const MAX_TAGS = 30;
-const MAX_TAG_LENGTH = 80;
+import { maxTagLength as MAX_TAG_LENGTH, maxTags as MAX_TAGS } from "@ntumie/types";
 
 // Tag names are normalized before resolving shared catalogue IDs: trim, lowercase,
 // collapse internal whitespace, drop empties, dedup, and cap length and count.

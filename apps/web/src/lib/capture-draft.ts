@@ -1,11 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { recoveryPayloadLimit } from "@ntumie/config/action-recovery";
-import {
-  type CaptureLink,
-  maxDescriptionLength,
-  maxNoteLength,
-  type Visibility,
-} from "@ntumie/types";
+import { type CaptureLink, maxNoteLength, type Visibility } from "@ntumie/types";
 import { captureUrl, isUuid } from "./validation";
 
 export const draftTtl = 1800;
@@ -16,8 +11,10 @@ export interface CaptureDraft {
   destination: string;
   /** A heading of the destination; the link lands at the end of its section. */
   sectionId?: string;
+  /** A new section after the last one, holding the link. */
+  newSectionTitle?: string;
+  /** Start a collection (signed out) names it; Save a link never does. */
   collectionTitle?: string;
-  collectionDescription?: string;
   /** Who can read a collection this save creates. */
   visibility?: Visibility;
   /** Started from Start a collection (lives at /start/<id>, lands as created). */
@@ -70,9 +67,8 @@ export function openDraft(
       (draft.link.note !== undefined &&
         (typeof draft.link.note !== "string" || draft.link.note.length > maxNoteLength)) ||
       (draft.sectionId !== undefined && !isUuid(draft.sectionId)) ||
-      (draft.collectionDescription !== undefined &&
-        (typeof draft.collectionDescription !== "string" ||
-          draft.collectionDescription.length > maxDescriptionLength)) ||
+      (draft.newSectionTitle !== undefined &&
+        (typeof draft.newSectionTitle !== "string" || draft.newSectionTitle.length > 255)) ||
       (draft.visibility !== undefined &&
         !["public", "link", "private"].includes(draft.visibility)) ||
       (draft.start !== undefined && draft.start !== true) ||

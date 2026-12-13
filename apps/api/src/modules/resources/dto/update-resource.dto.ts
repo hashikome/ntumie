@@ -1,4 +1,4 @@
-import { maxNoteLength, type UpdateResourceRequest } from "@ntumie/types";
+import { maxNoteLength, maxTagLength, maxTags, type UpdateResourceRequest } from "@ntumie/types";
 import {
   ArrayMaxSize,
   IsArray,
@@ -27,9 +27,9 @@ export class UpdateResourceDto implements UpdateResourceRequest {
 
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(30)
+  @ArrayMaxSize(maxTags)
   @IsString({ each: true })
-  @MaxLength(80, { each: true })
+  @MaxLength(maxTagLength, { each: true })
   tags?: string[];
 
   @IsOptional()

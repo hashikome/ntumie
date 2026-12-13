@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { webServerConfig } from "@ntumie/config/web-server";
-import type { CaptureDestination, CollectionNameSuggestion } from "@ntumie/types";
+import type { CaptureDestination } from "@ntumie/types";
 import type { CaptureDraft } from "../lib/capture-draft";
 import { queryValue } from "../lib/http";
 import { serverRead } from "../lib/server-api";
@@ -8,15 +8,21 @@ import { readOwnProfileResult, readSession } from "../lib/session";
 import { isUuid } from "../lib/validation";
 import { Feedback } from "./feedback";
 import { FormNotice } from "./form-notice";
-import { LinkField } from "./link-field";
-import { NativeForm } from "./native-form";
-import { SaveLinkFields } from "./save-link-fields";
 import { SaveLinkFrame } from "./save-link-frame";
+import { SaveLinkPanel } from "./save-link-panel";
 
-// Save a link (r2-save): the link with its title, the collection (the one the
-// person is on first, marked "You are here"), its section, tags and a note; or
-// a new collection named in place. The same form is the /capture page and,
-// opened from the header, its dialog and phone sheet.
+// The link errors the save reports back, shown under the link (save.js's words).
+const linkErrors: Record<string, string> = {
+  "link-invalid": "That is not a full link. Start it with https://",
+  "link-not-public":
+    "That address is not on the public web, so the people you share with couldn't open it.",
+  "link-example": "That address is kept for examples and tests, so it can't be saved.",
+};
+
+// Save a link (the bar's +; prototype save.js), as the /capture page and, opened from the bar, its
+// dialog and phone sheet. Where it starts: the collection the person is on, else the one they last
+// saved into, else their most recently updated one; `?new=1` (every signed-in Start a collection) and
+// a person with no collection start at New collection.
 export async function SaveLinkForm({
   draft,
   query,
@@ -26,14 +32,12 @@ export async function SaveLinkForm({
   query: Record<string, string | string[] | undefined>;
   dialog?: boolean;
 }) {
-  // The collection the person is on; a retry keeps the one it was saving into.
   const target = queryValue(query.collection);
   const here = isUuid(target) ? target : undefined;
   const keep = isUuid(draft?.destination) ? draft.destination : here;
-  const [profile, session, suggestion, destinations] = await Promise.all([
+  const [profile, session, destinations] = await Promise.all([
     readOwnProfileResult(),
     readSession(),
-    serverRead<CollectionNameSuggestion>("/api/v1/capture/suggested-name"),
     serverRead<CaptureDestination[]>(
       `/api/v1/capture/destinations${keep ? `?${new URLSearchParams({ here: keep })}` : ""}`,
     ),
@@ -44,13 +48,16 @@ export async function SaveLinkForm({
     return <Feedback error={destinations} resetPath={path} />;
   const choices = destinations.ok ? destinations.data : [];
   const editable = here && choices.some((c) => c.id === here) ? here : undefined;
-  const id = draft?.id ?? randomUUID();
-  // Signed in with no collection yet, the first save starts one.
+  // With no collection yet, the first save starts one.
   const fresh = choices.length ? "new" : "first";
   const selected =
-    draft?.destination === "first" || draft?.destination === "new"
+    draft?.destination === "first" || draft?.destination === "new" || query.new === "1"
       ? fresh
-      : (draft?.destination ?? editable ?? (choices.length ? choices[0].id : fresh));
+      : (draft?.destination ??
+        editable ??
+        choices.find((c) => c.lastUsed)?.id ??
+        choices[0]?.id ??
+        fresh);
   const cancel = editable
     ? `/c/${editable}`
     : profile.ok
@@ -58,36 +65,35 @@ export async function SaveLinkForm({
         ? `/h/${profile.data.hubId}`
         : "/discover"
       : "/";
+  const notice = queryValue(query.notice);
+  const into = choices.find((c) => c.id === draft?.destination);
+  const error =
+    notice === "already-saved"
+      ? `That link is already in ${into?.title || "this collection"}.`
+      : notice
+        ? linkErrors[notice]
+        : undefined;
   return (
     <SaveLinkFrame dialog={dialog} cancel={cancel}>
-      <FormNotice code={queryValue(query.notice)} />
-      <NativeForm action="/forms/capture-save" className="save-link-form">
-        <input type="hidden" name="draftId" value={id} />
-        {editable && <input type="hidden" name="here" value={editable} />}
-        <SaveLinkFields
-          collections={choices}
-          here={editable}
-          selected={selected}
-          fresh={fresh}
-          all={query.all === "1"}
-          sectionId={draft?.sectionId}
-          tags={draft?.link.tags?.join(", ") ?? ""}
-          note={draft?.link.note ?? ""}
-          name={draft?.collectionTitle ?? queryValue(query.title, 255) ?? ""}
-          suggestion={suggestion.ok ? suggestion.data.title : ""}
-          description={draft?.collectionDescription ?? ""}
-          visibility={draft?.visibility ?? session?.newCollectionVisibility ?? "public"}
-          dialog={dialog}
-          cancel={cancel}
-        >
-          <LinkField
-            id="capture-url"
-            label="Link"
-            initial={draft?.link.url}
-            origin={webServerConfig().publicOrigin}
-          />
-        </SaveLinkFields>
-      </NativeForm>
+      {notice && !error && <FormNotice code={notice} />}
+      <SaveLinkPanel
+        key={notice ?? "fresh"}
+        draftId={draft?.id ?? randomUUID()}
+        here={editable}
+        collections={choices}
+        selected={selected}
+        fresh={fresh}
+        section={draft && isUuid(draft.destination) ? (draft.sectionId ?? "above") : undefined}
+        newSection={draft?.newSectionTitle}
+        url={draft?.link.url}
+        tags={draft?.link.tags?.join(", ") ?? ""}
+        note={draft?.link.note ?? ""}
+        visibility={draft?.visibility ?? session?.newCollectionVisibility ?? "public"}
+        error={error}
+        origin={webServerConfig().publicOrigin}
+        dialog={dialog}
+        cancel={cancel}
+      />
     </SaveLinkFrame>
   );
 }

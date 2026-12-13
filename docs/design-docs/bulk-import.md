@@ -200,7 +200,7 @@ error. Unsectioned resources precede sections. These rules preserve file order
 without inferred grouping or a second placement decision.
 
 Collection and section titles are at most 255 characters. Separate tags with
-semicolons (at most 30, each at most 80 characters); normal tag normalization
+semicolons (at most 8, each at most 80 characters); normal tag normalization
 applies. File-wide limits remain
 10 MB and 5,000 resources. UTF-8 BOMs, quoted commas, escaped quotes, CRLF and
 embedded newlines are supported. Blank records are ignored. Malformed quotes,

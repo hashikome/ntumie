@@ -441,6 +441,8 @@ model CaptureReceipt {
   operationId  String   @map("operation_id") @db.Uuid
   collectionId String   @map("collection_id") @db.Uuid
   fingerprint  String   @db.VarChar(64)
+  /// The link was already in the collection; a replay answers the same.
+  alreadySaved Boolean  @default(false) @map("already_saved")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@id([userId, operationId])

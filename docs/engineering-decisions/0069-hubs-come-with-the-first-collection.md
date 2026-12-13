@@ -19,8 +19,11 @@ most one per person, never transferred, with the same handle rules.
 - There is no standalone Create hub action on `/hub` or Settings; a hubless person's `/hub` goes to Start a collection.
   Places that offered it invite the person to **start a collection** instead and
   say that their hub comes with it.
-- The generated hub name and handle follow the existing rules (initial handle
-  from the username, editable immediately).
+- The generated hub is named "<First>'s collections", from the first word of the
+  person's display name (else their username), with its handle from the username;
+  both are editable immediately. Nothing asks for a hub name first: the first save
+  stays one step, as the collection itself is named in place (prototype save.js;
+  amended 13 December 2026, slice 2).
 - When the last collection leaves the hub (deleted or transferred away), the hub
   is **hidden**, never deleted. Its name, description, @handle and subscribers
   are kept. The next collection the person creates, by any path, uses the same

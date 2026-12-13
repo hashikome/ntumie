@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { accountUsername } from "../users/account-onboarding";
-import { ensurePersonalHub } from "./hub-onboarding";
+import { ensurePersonalHub, hubName } from "./hub-onboarding";
 
 const fakeUsers = (taken: string[] = []) =>
   ({
@@ -39,7 +39,7 @@ describe("separate account and hub defaults", () => {
     expect(await ensurePersonalHub(db, "u")).toMatchObject({
       ownerUserId: "u",
       handle: "john-beef-2",
-      name: "John Beef",
+      name: "John's collections",
     });
     expect((await ensurePersonalHub(db, "u")) === hub).toBe(true);
   });
@@ -60,4 +60,9 @@ it("trims a truncated hub stem before suffixing a colliding handle", async () =>
     },
   } as unknown as Parameters<typeof ensurePersonalHub>[0];
   expect(await ensurePersonalHub(db, "person")).toMatchObject({ handle: `${"a".repeat(54)}-2` });
+});
+
+it("names a first hub after the person's first name, else their handle", () => {
+  expect(hubName("Amina Juma", "amina")).toBe("Amina's collections");
+  expect(hubName("  ", "baraka-mwita")).toMatch(/^Baraka's collections$/);
 });

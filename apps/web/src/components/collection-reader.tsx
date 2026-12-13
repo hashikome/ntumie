@@ -23,6 +23,7 @@ import { ReaderSideList } from "./reader-side-list";
 import { ReaderToolbar } from "./reader-toolbar";
 import { SectionSpy } from "./section-spy";
 import { TitleRefresh } from "./title-refresh";
+import { Toast } from "./toast";
 
 export type CollectionReads = ReturnType<typeof startCollectionReads>;
 
@@ -120,6 +121,16 @@ export async function CollectionReader({
         saved: false,
       };
   const notice = queryValue(query.notice);
+  // Back from Save a link: "Saved to <section> in <collection>" (save.js), the link marked by its anchor.
+  const savedAt = items.data.findIndex((item) => item.id === queryValue(query.saved));
+  const savedSection =
+    savedAt >= 0
+      ? items.data.slice(0, savedAt).findLast((item) => item.kind === "heading")
+      : undefined;
+  const savedTo =
+    savedAt >= 0
+      ? `Saved to ${savedSection ? `${savedSection.title || "Untitled section"} in ` : ""}${collection.title}`
+      : null;
   const discussionNotice = notice?.startsWith("comment") || notice === "comments-off";
   // What "#" can point to: the sections, then the links, in the collection's order.
   const refs: ComposerRef[] = [
@@ -171,6 +182,7 @@ export async function CollectionReader({
       )}
       <div className="sheet-col">
         {!discussionNotice && <FormNotice code={notice} />}
+        {savedTo && <Toast message={savedTo} />}
         {collection.restriction && (
           <p className="held-note" role="status">
             <Icon name="lock" />

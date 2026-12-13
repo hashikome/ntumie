@@ -27,6 +27,15 @@ export function isPublicLinkHost(hostname: string): boolean {
   return !localSuffixes.some(under) && !reservedNames.some(under);
 }
 
+// Why a host can't be saved, for the form's words: kept for examples and tests (RFC 2606/6761), or not
+// on the public web at all. Null when it is a public host.
+export function linkHostProblem(hostname: string): "example" | "local" | null {
+  if (isPublicLinkHost(hostname)) return null;
+  const host = hostname.toLowerCase().replace(/\.$/, "");
+  const under = (suffix: string) => host === suffix || host.endsWith(`.${suffix}`);
+  return [...reservedNames, "test", "invalid", "example"].some(under) ? "example" : "local";
+}
+
 // Recognition is only a hint. The API resolves the address and authorizes any
 // conversion to an owner-scoped reference. Query strings never grant access.
 export function collectionAddress(value: string, origin: string): { id: string } | null {

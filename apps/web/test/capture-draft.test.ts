@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { openDraft, sealDraft } from "../src/lib/capture-draft";
-import { captureUrl, parseTags } from "../src/lib/validation";
+import { captureUrl, parseTags, withScheme } from "../src/lib/validation";
 
 const secret = "synthetic-capture-cookie-secret-32-chars";
 describe("private capture drafts", () => {
@@ -24,26 +24,48 @@ describe("private capture drafts", () => {
     expect(openDraft(sealed, id, secret, issued + 1800000)).toBeNull();
     expect(openDraft(sealed, id, secret, issued - 1)).toBeNull();
   });
-  it("keeps every tag, the note and the new collection of a large draft: the browser holds only a reference", () => {
+  it("keeps every tag, the note and the new section of a large draft: the browser holds only a reference", () => {
     const id = randomUUID();
     const draft = {
       id,
       operationId: randomUUID(),
       link: {
         url: `https://fixture-links.dev/${"a".repeat(600)}`,
-        tags: Array.from({ length: 30 }, (_, t) => `tag-${t}-${"b".repeat(30)}`),
+        tags: Array.from({ length: 8 }, (_, t) => `tag-${t}-${"b".repeat(70)}`),
         note: "Read the second part first.",
       },
       sectionId: randomUUID(),
-      collectionTitle: "Reading list",
-      collectionDescription: "What a reader will understand by the end",
+      newSectionTitle: "Further reading",
       issued: Date.now(),
-      destination: "new",
+      destination: randomUUID(),
     };
     const opened = openDraft(sealDraft(draft, secret), id, secret);
     expect(opened).toEqual(draft);
-    expect(opened?.collectionTitle).toBe("Reading list");
+    expect(opened?.newSectionTitle).toBe("Further reading");
+    // Signed-out Start names its new collection.
+    const named = {
+      id,
+      operationId: draft.operationId,
+      link: draft.link,
+      issued: draft.issued,
+      destination: "first",
+      collectionTitle: "Reading list",
+      start: true as const,
+    };
+    expect(openDraft(sealDraft(named, secret), id, secret)).toEqual(named);
+    expect(
+      openDraft(sealDraft({ ...draft, newSectionTitle: "s".repeat(256) }, secret), id, secret),
+    ).toBeNull();
     expect(parseTags(" video, , Beginner ,")).toEqual(["video", "Beginner"]);
+    // Tags are capped at 8.
+    expect(parseTags(Array.from({ length: 12 }, (_, t) => `t${t}`).join(","))).toHaveLength(8);
+  });
+  it("gives an address typed without its scheme https://, and leaves a scheme alone", () => {
+    expect(withScheme("garden.org/beds")).toBe("https://garden.org/beds");
+    expect(withScheme("http://garden.org")).toBe("http://garden.org");
+    expect(withScheme("javascript:alert(1)")).toBe("javascript:alert(1)");
+    expect(withScheme("")).toBe("");
+    expect(captureUrl(withScheme("garden.org/beds"))).toBe("https://garden.org/beds");
   });
   it("rejects executable schemes, credentials, controls and encoded overlong URLs", () => {
     for (const url of [

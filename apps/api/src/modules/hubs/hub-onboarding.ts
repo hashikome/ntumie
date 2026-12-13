@@ -3,6 +3,12 @@ import type { Prisma } from "../../generated/prisma/client";
 import { nameFromHandle } from "../users/account-onboarding";
 import { isReservedHandle } from "./handle";
 
+// A first hub is named "<First>'s collections" (prototype save.js), editable at once (ADR-0069).
+export function hubName(displayName: string, username: string) {
+  const first = (displayName.trim() || nameFromHandle(username)).split(/\s+/)[0];
+  return `${first}'s collections`;
+}
+
 export async function ensurePersonalHub(
   db: Pick<Prisma.TransactionClient, "hub" | "user" | "hubHandleReservation">,
   userId: string,
@@ -24,7 +30,7 @@ export async function ensurePersonalHub(
       data: {
         ownerUserId: userId,
         handle,
-        name: name ?? (person.name.trim() || nameFromHandle(person.username)),
+        name: name ?? hubName(person.name, person.username),
       },
     });
   }

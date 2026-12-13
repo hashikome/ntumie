@@ -158,7 +158,7 @@ Reference destinations are authorized independently, never with the source token
 
 Optional item labels use a normalized-name `tags` catalogue (UUIDv7 identities,
 unique names) and `item_tags(item_id, tag_id, position)` assignments. Normalization
-trims/collapses whitespace, lowercases, deduplicates and caps item tags at 30 names
+trims/collapses whitespace, lowercases, deduplicates and caps item tags at 8 names
 of at most 80 characters. The API still accepts/returns names as `string[]`;
 database IDs are an internal relationship, never an authorization shortcut.
 
