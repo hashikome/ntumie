@@ -3,9 +3,7 @@ import type { HandleAvailability, Profile } from "@ntumie/types";
 import { createContext, type MouseEvent, type RefObject, useContext } from "react";
 export type Draft = {
   username: string;
-  showOwner: boolean;
   displayName: string;
-  bio: string;
   timeZone: string;
   hubName: string;
   handle: string;

@@ -419,7 +419,7 @@ Last login is persisted at successful sign-in, never inferred from retained sess
 ### Account profile evidence
 
 `GET /operations/accounts/:id` returns `OperatorAccountDetail`: the summary plus
-bio, image, account updated time, suspension reason/date, `sessionsAsOf` and
+image, account updated time, suspension reason/date, `sessionsAsOf` and
 `activeSessions`. Each session contains only id, createdAt, expiresAt, verifiedAt
 and current (whether it is the requesting operator's session). The newest 100
 unexpired sessions are returned; `sessions` remains the total at sessionsAsOf.
@@ -429,7 +429,7 @@ stay null, and none of these dates is called last login. See
 
 The Accounts table shows Account (name and username), Email, Role,
 Status, Member since, Last login and Sessions. Clicking a row opens detail; permitted action buttons
-appear at the bottom of that page. Hub, bio, suspension details and individual
+appear at the bottom of that page. Hub, suspension details and individual
 session dates are on the detail page. All reads retain operator/cookie authority,
 no-store responses and account.read audit recording.
 

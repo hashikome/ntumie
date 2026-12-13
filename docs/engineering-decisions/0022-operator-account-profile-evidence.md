@@ -16,8 +16,8 @@ Keep the paginated account summary lightweight. Expose username and the existing
 identity, verification, role, status, joined date, hub and active-session count.
 Exact full-user-ID search supports the Audit Log-to-Accounts workflow.
 
-The existing operator-only account detail endpoint additionally returns public
-bio/image, account updated time, persisted suspension reason/date, and the newest
+The existing operator-only account detail endpoint additionally returns the
+image, account updated time, persisted suspension reason/date, and the newest
 100 unexpired sessions with IDs, creation, expiry, verification time and whether
 the session is the requesting operator's current session. One `sessionsAsOf`
 instant defines both the count and returned sessions. The total count remains

@@ -67,24 +67,13 @@ Display, routes and data: [people-and-hubs.md](../design-docs/people-and-hubs.md
 - [ADR-0001](0001-drive-tenancy-model.md), [ADR-0002](0002-immutable-identities.md),
   [ADR-0017](0017-hubs-are-entities-with-members.md)
 
-## Public relationship amendment — 2026-10-08
+## Public relationship amendment — 2026-12-13
 
-The visibility preference controls the public relationship, not profile-name
-visibility: `Hub.showOwner` defaults true. The hub owns this setting; no
-visibility preference is stored on User, because disclosure describes the hub’s
-public relationship (a user-level name preference came first). Opt-out suppresses
-the hub's owner reference/name in public responses, and a comment author's name
-links to their hub only when that hub is public and shows its owner. Self-service
-access and authorization remain unchanged. Contributors remain ordinary contributors; deciding
-whether to expose a collection's contributor list is deferred.
-
-
-## Personal bio addition — 2026-10-08
-
-People may describe themselves with an optional public 500-character plain-text
-bio stored on User. It is edited in Profile settings, available without a hub,
-and independent of hub description and ownership visibility. With no person page,
-no public surface shows it; operators see it in Manage's account detail.
+A public hub names its owner, with no setting to hide it, and a comment author's
+name links to their hub whenever it is public. The earlier `Hub.showOwner` setting
+and the optional personal bio were retired with the redesign (Paul, 13 December
+2026: "if they are not in the new design then we retire them"); neither is in the
+locked prototype. Self-service access and authorization are unchanged.
 
 
 ## Import and bookmark boundary amendment — 2026-10-09

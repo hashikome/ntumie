@@ -58,8 +58,6 @@ export async function OwnedHub({
           name: profile.hubName ?? "Your hub",
           handle: profile.handle,
           description: profile.hubDescription,
-          owner: profile.showOwner ? { username: profile.username } : null,
-          ownerName: profile.showOwner ? profile.displayName : null,
         }}
         actions={
           <>
@@ -264,29 +262,20 @@ function HubBand({
     name: string;
     handle: string | null;
     description: string | null;
-    owner: { username: string } | null;
-    ownerName: string | null;
   };
   actions: React.ReactNode;
   /** Saves across its published collections, when there are any. */
   stats?: number;
 }) {
-  const ownerName = hub.ownerName?.trim();
   return (
     <section className="brand-band page-band hub-band" aria-labelledby="hub-title">
       <div className="band-identity">
         <HubMark hubId={hub.id} size={64} />
         <div>
           <h1 id="hub-title">{hub.name}</h1>
-          {/* The handle is the hub's; "by Name" only when the owner shows it. */}
+          {/* The hub by its handle, never "by" a person (prototype). */}
           <p className="band-handle">
             {hub.handle && <span className="person-handle">@{hub.handle}</span>}
-            {ownerName && hub.owner && (
-              <>
-                {" by "}
-                <span className="person-name">{ownerName}</span>
-              </>
-            )}
           </p>
         </div>
       </div>

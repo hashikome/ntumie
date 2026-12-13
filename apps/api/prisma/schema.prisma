@@ -19,7 +19,6 @@ model User {
   username               String    @unique @db.VarChar(20)
   selfDeactivated        Boolean   @default(false) @map("self_deactivated")
   name                   String    @db.VarChar(255)
-  bio                    String?   @db.VarChar(500)
   timeZone               String?   @map("time_zone") @db.VarChar(100)
   // Last explicit published/private choice for a new collection; null means
   // the published default (ADR-0067 plan, remembered visibility).
@@ -65,7 +64,6 @@ model User {
 
 model Hub {
   handleChangedAt          DateTime? @map("handle_changed_at") @db.Timestamptz(6)
-  showOwner                Boolean   @default(true) @map("show_owner")
   id                       String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
   ownerUserId              String    @unique @map("owner_user_id") @db.Uuid
   handle                   String    @unique @db.VarChar(60)

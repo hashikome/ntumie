@@ -82,23 +82,6 @@ export default function SettingsProfileFields() {
         </div>
       </div>
       <div className="settings-field">
-        <label htmlFor="bio">Bio</label>
-        <div className="settings-field-control">
-          <textarea
-            id="bio"
-            name="bio"
-            rows={4}
-            maxLength={500}
-            defaultValue={draft.bio}
-            onChange={edit}
-            aria-describedby="bio-help"
-          />
-          <p className="field-help" id="bio-help">
-            A little about you, shown on your public profile. Up to 500 characters.
-          </p>
-        </div>
-      </div>
-      <div className="settings-field">
         <label htmlFor="time-zone">Timezone</label>
         <div className="settings-field-control">
           <SettingsTimezone value={draft.timeZone} onChange={edit} />

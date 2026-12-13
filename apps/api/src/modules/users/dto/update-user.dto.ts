@@ -1,14 +1,6 @@
 import type { UpdateProfileRequest } from "@ntumie/types";
 import { Transform } from "class-transformer";
-import {
-  IsBoolean,
-  IsOptional,
-  IsString,
-  Matches,
-  MaxLength,
-  MinLength,
-  ValidateIf,
-} from "class-validator";
+import { IsOptional, IsString, Matches, MaxLength, MinLength, ValidateIf } from "class-validator";
 import { normalizeUsername, USERNAME_MAX, USERNAME_MIN } from "../username";
 
 // Identity fields (user UUID and email) are deliberately absent. The global
@@ -21,15 +13,6 @@ export class UpdateUserDto implements UpdateProfileRequest {
   @MinLength(USERNAME_MIN)
   @MaxLength(USERNAME_MAX)
   username?: string;
-
-  @ValidateIf((_object, value) => value !== undefined)
-  @IsBoolean()
-  showOwner?: boolean;
-
-  @ValidateIf((_object, value) => value !== undefined)
-  @IsString()
-  @MaxLength(500)
-  bio?: string;
 
   @IsOptional()
   @IsString()

@@ -2970,27 +2970,15 @@ describe("account shell and appearance", () => {
         await prisma.collection.create({
           data: { hubId: hub.id, title: "A published shelf", published: true },
         });
-        const toggle = page.getByRole("switch", {
-          name: "Show owner",
-          exact: true,
-        });
         await page.getByLabel("Full name", { exact: true }).fill("Named Owner");
         if (!js) await page.getByRole("button", { name: "Save changes", exact: true }).click();
         await settingsSection(page, "Hub");
-        await browserExpect(toggle).toBeChecked();
         await page.getByLabel("Hub name", { exact: true }).fill("Independent Hub");
-        await toggle.uncheck();
         if (js)
           await browserExpect(page.locator(".profile-save-status.success")).toContainText("Saved");
         else await page.getByRole("button", { name: "Save changes", exact: true }).click();
         await ready(page, "/settings?section=hub");
-        await browserExpect(toggle).not.toBeChecked();
-        // Settings mounts sections on first use; open Profile to read its saved name.
-        await settingsSection(page, "Profile");
-        await browserExpect(page.locator("#display-name")).toHaveValue("Named Owner");
-        expect((await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).showOwner).toBe(
-          false,
-        );
+        await browserExpect(page.getByRole("switch", { name: "Show owner" })).toHaveCount(0);
         for (const path of [`/h/${hub.id}`, `/@${hub.handle}`, `/h/${hub.id}?view=public`]) {
           await ready(page, path);
           await browserExpect(page.locator("h1")).toHaveText("Independent Hub");
@@ -2999,24 +2987,7 @@ describe("account shell and appearance", () => {
         // There are no person profile pages.
         const profile = await page.goto(`${origin}/${user.username}`);
         expect(profile?.status()).toBe(404);
-        await ready(page, "/settings?section=hub");
-        await toggle.check();
-        if (js)
-          await browserExpect(page.locator(".profile-save-status.success")).toContainText("Saved");
-        else await page.getByRole("button", { name: "Save changes", exact: true }).click();
-        await ready(page, "/settings?section=hub");
-        await browserExpect(toggle).toBeChecked();
-        if (js) {
-          await page.screenshot({ path: "/tmp/attribution-settings-desktop.png", fullPage: true });
-          await page.emulateMedia({ colorScheme: "dark" });
-          await page.screenshot({ path: "/tmp/attribution-settings-dark.png", fullPage: true });
-          await page.setViewportSize({ width: 390, height: 844 });
-          await page.screenshot({ path: "/tmp/attribution-settings-mobile.png", fullPage: true });
-          expect(
-            await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-          ).toBe(true);
-        }
-        // Visitors see the hub by its handle only (prototype), whichever way the switch is set.
+        // Visitors see the hub by its handle only (prototype).
         await ready(page, `/h/${hub.id}?view=public`);
         await browserExpect(page.locator(".banner-by")).toHaveText(`@${hub.handle}`);
         await browserExpect(page.locator("main")).not.toContainText("Named Owner");
@@ -3303,7 +3274,8 @@ describe("account shell and appearance", () => {
         ).toBeVisible();
         await browserExpect(page.locator("h1")).toHaveText(account.hub?.name ?? "Your hub");
         await browserExpect(page.locator(".band-handle")).toContainText(`@${handle}`);
-        await browserExpect(page.locator(".band-handle")).toContainText("Mina Reader");
+        // The hub by its handle only, never "by" its owner (prototype).
+        await browserExpect(page.locator(".band-handle")).not.toContainText("Mina Reader");
         await browserExpect(page.locator(".hub-band .band-lead")).toHaveText(
           "A small library of useful references.",
         );
@@ -4947,15 +4919,13 @@ it("edits a hubless person's username and details without creating a hub", async
         js ? "255" : "20",
       );
       await page.getByLabel("Username", { exact: true }).fill(username.toUpperCase());
-      const bio = "Reader and curious builder.\nI write about <useful> things.";
-      await page.getByLabel("Bio", { exact: true }).fill(bio);
       if (!js) await page.getByRole("button", { name: "Save changes", exact: true }).click();
       await browserExpect(page.locator(".profile-save-status.success")).toContainText("Saved");
       await page.screenshot({ path: `/tmp/people-settings-hubless-${js}.png`, fullPage: true });
-      // There is no profile page; the saved username and bio stay in Settings.
+      // There is no profile page; the saved username stays in Settings.
       expect((await page.goto(`${origin}/${username}`))?.status()).toBe(404);
       const saved = await prisma.user.findUniqueOrThrow({ where: { id: person.id } });
-      expect(saved).toMatchObject({ username, name: "Rowan Reader", bio });
+      expect(saved).toMatchObject({ username, name: "Rowan Reader" });
       // ADR-0069: no hub to create; /hub leads to Start a collection, whose first collection brings it.
       await ready(page, "/hub");
       await browserExpect(page).toHaveURL(`${origin}/start`);
@@ -4965,7 +4935,7 @@ it("edits a hubless person's username and details without creating a hub", async
       await browserExpect(
         page.getByRole("switch", { name: "Show owner", exact: true }),
       ).toHaveCount(0);
-      await browserExpect(page.getByLabel("Bio", { exact: true })).toHaveValue(bio);
+      await browserExpect(page.getByLabel("Bio", { exact: true })).toHaveCount(0);
       // A hub whose collections are all gone stays, hidden (ADR-0069).
       const hub = await prisma.hub.create({
         data: { ownerUserId: person.id, handle: username, name: "Rowan's reading" },
@@ -6855,7 +6825,6 @@ it("adopts a hub created in another tab during a profile save while preserving n
           name: "Newly created hub",
           handle: `sync-${crypto.randomUUID().slice(0, 8)}`,
           description: "Created in another tab",
-          showOwner: false,
         },
       });
       if (newerEdit) await name.fill("Newer profile name");
@@ -6870,9 +6839,6 @@ it("adopts a hub created in another tab during a profile save while preserving n
       await browserExpect(page.getByLabel("Description", { exact: true })).toHaveValue(
         hub.description ?? "",
       );
-      await browserExpect(
-        page.getByRole("switch", { name: "Show owner", exact: true }),
-      ).not.toBeChecked();
       await browserExpect(page.locator(".hub-id")).toHaveText(hub.id);
       await page.getByLabel("Hub name", { exact: true }).fill("Updated after mounting");
       await browserExpect(page.locator(".profile-save-status.success")).toContainText("Saved");
@@ -6880,7 +6846,6 @@ it("adopts a hub created in another tab during a profile save while preserving n
       expect(updated.name).toBe("Updated after mounting");
       expect(updated.handle).toBe(hub.handle);
       expect(updated.description).toBe(hub.description);
-      expect(updated.showOwner).toBe(false);
       expect((await prisma.user.findUniqueOrThrow({ where: { id: person.id } })).name).toBe(
         newerEdit ? "Newer profile name" : "Earlier profile name",
       );
@@ -9468,7 +9433,7 @@ it("loads Settings sections on demand and preserves unvisited fields and failed 
     const hub = await prisma.withAuthority(() => ensurePersonalHub(prisma, person.id));
     await prisma.hub.update({
       where: { id: hub.id },
-      data: { name: "Keep this hub", description: "Unvisited hub description", showOwner: true },
+      data: { name: "Keep this hub", description: "Unvisited hub description" },
     });
     await ready(page, "/settings");
     const before = await page.evaluate(() => performance.timeOrigin);
@@ -9483,7 +9448,6 @@ it("loads Settings sections on demand and preserves unvisited fields and failed 
     const preserved = await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } });
     expect(preserved.name).toBe("Keep this hub");
     expect(preserved.description).toBe("Unvisited hub description");
-    expect(preserved.showOwner).toBe(true);
     await page.route("**/forms/profile-save", (route) =>
       route.fulfill({
         status: 503,
@@ -9491,29 +9455,29 @@ it("loads Settings sections on demand and preserves unvisited fields and failed 
         body: JSON.stringify({ ok: false, code: "unavailable" }),
       }),
     );
-    await page.getByLabel("Bio", { exact: true }).fill("Keep this failed draft");
+    await page.getByLabel("Full name", { exact: true }).fill("Keep this failed draft");
     await browserExpect(page.locator(".form-notice.error")).toContainText("couldn't confirm");
     await settingsSection(page, "Hub");
     await browserExpect(page.getByLabel("Hub name", { exact: true })).toHaveValue("Keep this hub");
     await page.getByLabel("Hub name", { exact: true }).fill("Keep this hub draft too");
-    await browserExpect(page.locator("#bio")).toHaveValue("Keep this failed draft");
+    await browserExpect(page.locator("#display-name")).toHaveValue("Keep this failed draft");
     await settingsSection(page, "On this device");
     await browserExpect(page.locator('form[action="/forms/theme"]')).toBeVisible();
-    await browserExpect(page.locator("#bio")).toHaveValue("Keep this failed draft");
+    await browserExpect(page.locator("#display-name")).toHaveValue("Keep this failed draft");
     await page.goBack();
     await browserExpect(page.getByLabel("Hub name", { exact: true })).toHaveValue(
       "Keep this hub draft too",
     );
-    await browserExpect(page.locator("#bio")).toHaveValue("Keep this failed draft");
+    await browserExpect(page.locator("#display-name")).toHaveValue("Keep this failed draft");
     await settingsSection(page, "Profile");
-    await browserExpect(page.getByLabel("Bio", { exact: true })).toHaveValue(
+    await browserExpect(page.getByLabel("Full name", { exact: true })).toHaveValue(
       "Keep this failed draft",
     );
     await browserExpect(page.locator(".form-notice.error")).toContainText("couldn't confirm");
     await page.unroute("**/forms/profile-save");
     await page.getByRole("button", { name: "Retry", exact: true }).click();
     await browserExpect
-      .poll(async () => (await prisma.user.findUniqueOrThrow({ where: { id: person.id } })).bio)
+      .poll(async () => (await prisma.user.findUniqueOrThrow({ where: { id: person.id } })).name)
       .toBe("Keep this failed draft");
     await browserExpect
       .poll(async () => (await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).name)
@@ -9535,7 +9499,7 @@ it("loads Settings sections on demand and preserves unvisited fields and failed 
     await browserExpect
       .poll(async () => (await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).name)
       .toBe("Direct hub entry");
-    expect((await prisma.user.findUniqueOrThrow({ where: { id: person.id } })).bio).toBe(
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: person.id } })).name).toBe(
       "Keep this failed draft",
     );
     for (const width of [390, 1280]) {

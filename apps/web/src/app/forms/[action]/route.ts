@@ -647,19 +647,16 @@ async function profileSaveForm(request: Request, form: URLSearchParams): Promise
     username = form.get("username")?.trim().toLowerCase() ?? "";
   const hubFields = form.has("hubName")
     ? {
-        showOwner: form.get("showOwner") === "on",
         hubName: form.get("hubName")?.trim() ?? "",
         hubDescription: form.get("hubDescription") ?? "",
       }
     : {};
-  const bio = form.get("bio") ?? "";
   const body = (
     handleOnly
       ? { handle: form.get("handle")?.trim().toLowerCase() ?? "" }
       : {
           displayName,
           username,
-          bio,
           ...(form.has("timeZone") ? { timeZone: form.get("timeZone") || null } : {}),
           ...hubFields,
         }
@@ -667,7 +664,6 @@ async function profileSaveForm(request: Request, form: URLSearchParams): Promise
   if (
     !handleOnly &&
     (displayName.length > 255 ||
-      bio.length > 500 ||
       !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(username) ||
       username.length < 3 ||
       username.length > 20)

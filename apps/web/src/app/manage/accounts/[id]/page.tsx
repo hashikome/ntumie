@@ -50,8 +50,6 @@ export default async function Page({
         </dd>
         <dt>Hub</dt>
         <dd>{a.hub ? <a href={`/h/${a.hub.id}`}>{a.hub.name}</a> : "No hub"}</dd>
-        <dt>Bio</dt>
-        <dd>{a.bio || "Not provided"}</dd>
         <dt>Role</dt>
         <dd>{a.admin ? "Admin" : a.operator ? "Operator" : "Member"}</dd>
         <dt>Status</dt>

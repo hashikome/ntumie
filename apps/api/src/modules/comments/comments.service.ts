@@ -319,7 +319,7 @@ export class CommentsService {
       // The collection's hub (its owner is the Owner) and each author's own hub, in one read.
       this.prisma.hub.findMany({
         where: { OR: [{ id: collection.hubId }, { ownerUserId: { in: ids } }] },
-        select: { id: true, ownerUserId: true, showOwner: true, publishedCollectionCount: true },
+        select: { id: true, ownerUserId: true, publishedCollectionCount: true },
       }),
       this.prisma.collectionShare.findMany({
         where: {
@@ -333,11 +333,10 @@ export class CommentsService {
     ]);
     const contributorIds = new Set(contributors.map((share) => share.userId));
     const hub = hubs.find((row) => row.id === collection.hubId);
-    // A name links to its hub only where that hub is public and shows its owner, so a comment never
-    // reveals who runs a hub that keeps that private.
+    // A name links to its hub whenever that hub is public.
     const hubOf = new Map(
       hubs
-        .filter((row) => row.showOwner && row.publishedCollectionCount > 0)
+        .filter((row) => row.publishedCollectionCount > 0)
         .map((row) => [row.ownerUserId, row.id]),
     );
     return new Map(
@@ -349,10 +348,7 @@ export class CommentsService {
           hubId: hubOf.get(person.id) ?? null,
           role:
             hub?.ownerUserId === person.id
-              ? // A hub that hides its owner never names them as its owner.
-                hub.showOwner
-                ? "owner"
-                : "contributor"
+              ? "owner"
               : contributorIds.has(person.id)
                 ? "contributor"
                 : null,

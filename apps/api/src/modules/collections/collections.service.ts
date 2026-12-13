@@ -551,8 +551,8 @@ export class CollectionsService {
           handle: hub.handle,
           name: hub.name,
           description: hub.description,
-          owner: hub.showOwner ? { userId: hub.owner.id, username: hub.owner.username } : null,
-          ownerName: hub.showOwner ? hub.owner.name.trim() || null : null,
+          owner: { userId: hub.owner.id, username: hub.owner.username },
+          ownerName: hub.owner.name.trim() || null,
           publishedCollectionCount: hub.publishedCollectionCount,
           collectionSaves: saves.get(hub.id) ?? 0,
         },
@@ -678,10 +678,7 @@ export class CollectionsService {
       hub &&
       (await this.prisma.hub.findFirst({
         where: { id: hub.id, owner: { accountState: "active" } },
-        select: {
-          showOwner: true,
-          owner: { select: { id: true, username: true, name: true } },
-        },
+        select: { owner: { select: { id: true, username: true, name: true } } },
       }));
     if (!hub || !visible) throw new NotFoundException("Hub not found");
     const [collections, publishedCollectionCount, saves] = await Promise.all([
@@ -700,10 +697,8 @@ export class CollectionsService {
         id: hub.id,
         handle: hub.handle,
         name: hub.name,
-        owner: visible.showOwner
-          ? { userId: visible.owner.id, username: visible.owner.username }
-          : null,
-        ownerName: visible.showOwner ? visible.owner.name.trim() || null : null,
+        owner: { userId: visible.owner.id, username: visible.owner.username },
+        ownerName: visible.owner.name.trim() || null,
         description: hub.description,
         publishedCollectionCount,
         collectionSaves: saves.get(hub.id) ?? 0,

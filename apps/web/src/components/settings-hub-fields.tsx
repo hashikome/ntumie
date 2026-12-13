@@ -111,27 +111,6 @@ export default function SettingsHubFields() {
             </div>
           </div>
           <div className="settings-field">
-            <label htmlFor="show-owner">Show owner</label>
-            <div className="settings-field-control">
-              <div className="settings-toggle-control">
-                <input
-                  id="show-owner"
-                  name="showOwner"
-                  type="checkbox"
-                  // biome-ignore lint/a11y/useAriaPropsForRole: Native checkbox exposes checked state, including without JavaScript.
-                  role="switch"
-                  defaultChecked={draft.showOwner}
-                  onChange={edit}
-                  aria-describedby="show-owner-help"
-                />
-                <span className="settings-toggle-track" aria-hidden="true" />
-              </div>
-              <p className="field-help" id="show-owner-help">
-                Show the owner on this hub and link to this hub from their profile.
-              </p>
-            </div>
-          </div>
-          <div className="settings-field">
             <label htmlFor="hub-description">Description</label>
             <textarea
               id="hub-description"

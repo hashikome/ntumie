@@ -57,7 +57,6 @@ export class UsersService {
     const data: {
       name?: string;
       username?: string;
-      bio?: string | null;
       timeZone?: string | null;
     } = {};
     if (dto.timeZone !== undefined) {
@@ -86,10 +85,6 @@ export class UsersService {
       data.name = dto.displayName;
     }
 
-    if (dto.bio !== undefined) data.bio = dto.bio.trim() || null;
-
-    if (dto.showOwner !== undefined) await this.hubs.updateShowOwner(user.id, dto.showOwner);
-
     // The handle lives on the hub; validated + uniqueness-checked there.
     if (dto.handle) {
       await this.hubs.updateHandle(user.id, dto.handle);
@@ -112,7 +107,6 @@ export class UsersService {
         handleChangedAt: true,
         name: true,
         description: true,
-        showOwner: true,
         collectionCount: true,
       },
     });
@@ -120,9 +114,7 @@ export class UsersService {
       id: user.id,
       username: user.username,
       displayName: user.name,
-      bio: user.bio,
       timeZone: user.timeZone,
-      showOwner: hub?.showOwner ?? null,
       handle: hub?.handle ?? null,
       handleChangeAvailableAt: handleChangeAvailableAt(hub?.handleChangedAt),
       hubId: hub?.id ?? null,

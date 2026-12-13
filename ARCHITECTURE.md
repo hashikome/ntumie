@@ -81,7 +81,7 @@ ref/               disposable, git-ignored implementation context
 | `hubs` | one-hub-per-user ownership + handle management (`HubsService`), collection access policy — owner → direct share → link → published independently for each collection (`CollectionPolicyService`) |
 | `email` (`apps/api/src/email`) | encrypted PostgreSQL outbox, BullMQ relay/worker, capture/Resend providers, signed delivery webhooks and cleanup |
 | `sharing` | canonical previews (`site`, `hub`, `collection`), share entries and reported opens at `/share`; creator/resource-owner analytics and admin metadata obey existing access boundaries |
-| `users` | self-service profile at `/profile` (username, full name, bio, optional hub identity, name visibility); there is no public person endpoint |
+| `users` | self-service profile at `/profile` (username, full name, optional hub identity); there is no public person endpoint |
 | `collections` | collection CRUD, Save a link (`/capture`), publish/unpublish, link + direct sharing, ownership transfer, saves, `/discover`, public hub pages + handle resolution (`/hubs/by-handle/:handle`), `/me/{shared,saved,people}`, the immutable ID lookup (`GET /collections/:id`) |
 | `resources` | items (links with server-resolved titles, same-owner collection references, headings), tags, reorder with version checks, public-address rule, link preview |
 | `imports` | private reviewed bookmarks/CSV/TXT drafts, shared metadata lookups and owner-authorized batched commits |
@@ -98,7 +98,7 @@ ref/               disposable, git-ignored implementation context
 
 ```txt
 User            — global identity (better-auth). userId immutable; name (the
-                  full name), username and bio editable; account email fixed (ADR-0041).
+                  full name) and username editable; account email fixed (ADR-0041).
                   Private timeZone preference is nullable (Automatic/device); explicit
                   IANA choices persist across devices (ADR-0045).
                   Avatars use the backend Gravatar/generated projection; stored vendor

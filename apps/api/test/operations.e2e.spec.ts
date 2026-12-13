@@ -355,7 +355,6 @@ describe("service operator authority (HTTP)", () => {
 
   it("returns bounded account profile evidence without credentials or client metadata", async () => {
     const target = await login("profile");
-    await prisma.user.update({ where: { id: target.id }, data: { bio: "Profile fixture" } });
     const now = new Date();
     const secret = `session-secret-${randomUUID()}`;
     await prisma.session.createMany({
@@ -378,7 +377,6 @@ describe("service operator authority (HTTP)", () => {
     const response = await as("get", `/api/v1/operations/accounts/${target.id}`).expect(200);
     const profile = response.body.data;
     expect(profile).toMatchObject({
-      bio: "Profile fixture",
       lastLoginAt: (
         await prisma.user.findUniqueOrThrow({ where: { id: target.id } })
       ).lastLoginAt?.toISOString(),

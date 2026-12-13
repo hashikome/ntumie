@@ -75,7 +75,6 @@ export interface OperatorAccountSession {
   current: boolean;
 }
 export interface OperatorAccountDetail extends OperatorAccount {
-  bio: string | null;
   image: string | null;
   updatedAt: string;
   suspensionReason: string | null;

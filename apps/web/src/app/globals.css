@@ -681,19 +681,8 @@ main:focus-visible {
   column-gap: 0.3rem;
   color: inherit;
 }
-.person-name {
-  color: var(--color-ink);
-  font-weight: 550;
-}
 .person-handle {
   color: var(--color-muted);
-}
-a.person:hover {
-  text-decoration: none;
-}
-a.person:hover .person-name,
-a.person:hover .person-handle:only-child {
-  color: var(--color-link);
 }
 .row-badge {
   font-size: 0.75rem;
@@ -2072,10 +2061,6 @@ main:has(> .band-page) {
   border-radius: 6px;
 }
 
-.band-lead.person-bio {
-  margin-top: 0;
-  max-width: 52ch;
-}
 .band-identity {
   display: flex;
   align-items: center;
@@ -2732,7 +2717,7 @@ button.switch[aria-checked="true"]::after {
 .start-prompt {
   background: var(--color-primary-soft);
 }
-/* Alone (the owner's empty hub), it keeps the width it has beside the bio hint. */
+/* Alone (the owner's empty hub), it keeps a reading width. */
 .band-body > .start-prompt {
   max-width: 46rem;
 }
@@ -3731,13 +3716,6 @@ main .ops-filters select {
   .settings-content {
     padding: 1.25rem;
   }
-}
-
-.person-bio {
-  max-width: 65ch;
-  margin-top: 1rem;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .audit-filters > label {

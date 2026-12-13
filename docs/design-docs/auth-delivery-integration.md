@@ -104,11 +104,8 @@ Mailbox verification and the library's unproven-account protection stay enabled.
 The optional `name` on code verification is a trimmed, nonempty display name
 (up to 255 characters), used only at first account creation. Existing users'
 profiles are unchanged by sign-in. `PATCH /profile` accepts the account's full
-name (`displayName`), `username` and optional public `bio` (plain text,
-at most 500 characters; blank clears it, omission preserves it). When a hub exists, it also accepts
-its name (`hubName`), handle, description (`hubDescription`) and `showOwner`.
-`showOwner` belongs only to the Hub model; the settings response returns null
-for this field when no hub exists. Profile edits
+name (`displayName`) and `username`. When a hub exists, it also accepts its name
+(`hubName`), handle and description (`hubDescription`). Profile edits
 never create a hub or edit credentials.
 Hub handles are editable under ADR-0043. Renames
 require 30 days between successful changes; retired spellings cannot be reused

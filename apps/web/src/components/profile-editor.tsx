@@ -28,9 +28,7 @@ function draftOf(profile: Profile): Draft {
   return {
     username: profile.username,
     displayName: profile.displayName,
-    bio: profile.bio ?? "",
     timeZone: profile.timeZone ?? "",
-    showOwner: profile.showOwner ?? false,
     hubName: profile.hubName ?? "",
     handle: profile.handle ?? "",
     hubDescription: profile.hubDescription ?? "",
@@ -40,9 +38,7 @@ function sameDraft(a: Draft, b: Draft) {
   return (
     a.username === b.username &&
     a.displayName === b.displayName &&
-    a.bio === b.bio &&
     a.timeZone === b.timeZone &&
-    a.showOwner === b.showOwner &&
     a.hubName === b.hubName &&
     a.handle === b.handle &&
     a.hubDescription === b.hubDescription
@@ -55,11 +51,7 @@ function readDraft(form: HTMLFormElement, previous: Draft): Draft {
   return {
     username: value("username"),
     displayName: value("displayName"),
-    bio: value("bio"),
     timeZone: value("timeZone"),
-    showOwner: form.querySelector('[name="showOwner"]')
-      ? data.get("showOwner") === "on"
-      : previous.showOwner,
     hubName: value("hubName"),
     handle: form.querySelector<HTMLInputElement>('[name="handle"]')?.value ?? previous.handle,
     hubDescription: value("hubDescription"),
@@ -241,11 +233,9 @@ export function ProfileEditor({ profile, theme }: { profile: Profile; theme: The
             : {
                 username: submitted.username,
                 displayName: submitted.displayName,
-                bio: submitted.bio,
                 timeZone: submitted.timeZone,
                 ...(saved.hubId
                   ? {
-                      showOwner: submitted.showOwner ? "on" : "",
                       hubName: submitted.hubName,
                       hubDescription: submitted.hubDescription,
                     }
@@ -424,14 +414,13 @@ export function ProfileEditor({ profile, theme }: { profile: Profile; theme: The
             <input type="hidden" name="section" value={section} />
             {section !== "profile" &&
               !visited.has("profile") &&
-              (["username", "displayName", "bio", "timeZone"] as const).map((name) => (
+              (["username", "displayName", "timeZone"] as const).map((name) => (
                 <input key={name} type="hidden" name={name} value={draft[name]} />
               ))}
             {section !== "hub" && !visited.has("hub") && saved.hubId && (
               <>
                 <input type="hidden" name="hubName" value={draft.hubName} />
                 <input type="hidden" name="hubDescription" value={draft.hubDescription} />
-                <input type="hidden" name="showOwner" value={draft.showOwner ? "on" : ""} />
               </>
             )}
 

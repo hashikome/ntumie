@@ -226,7 +226,6 @@ export class OperationsService {
         (await this.prisma.user.findUniqueOrThrow({
           where: { id },
           select: {
-            bio: true,
             image: true,
             updatedAt: true,
             suspensionReason: true,
@@ -247,7 +246,6 @@ export class OperationsService {
       if (!account || !details) return null;
       return {
         ...account,
-        bio: details.bio,
         image: details.image,
         updatedAt: details.updatedAt.toISOString(),
         suspensionReason: details.suspensionReason,

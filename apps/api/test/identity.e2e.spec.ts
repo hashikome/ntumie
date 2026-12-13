@@ -114,10 +114,9 @@ describe("Identity & profile (e2e)", () => {
     const edited = await request(app.getHttpServer())
       .patch("/api/v1/profile")
       .set("Authorization", `Bearer ${bearer}`)
-      .send({ displayName: "Updated name", bio: "Updated bio" })
+      .send({ displayName: "Updated name" })
       .expect(200);
     expect(edited.body.data.displayName).toBe("Updated name");
-    expect(edited.body.data.bio).toBe("Updated bio");
     expect(edited.body.data.id).toBe(before.data.id);
     expect(edited.body.data.email).toBe(email);
     const again = await signInWithCode(app.getHttpServer(), { email });

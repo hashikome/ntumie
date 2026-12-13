@@ -72,16 +72,6 @@ export class HubsService {
     });
   }
 
-  async updateShowOwner(userId: string, showOwner: boolean) {
-    const hub = await this.prisma.hub.findUnique({ where: { ownerUserId: userId } });
-    if (!hub) throw new NotFoundException("Hub not found");
-    if (hub.showOwner === showOwner) return;
-    await this.prisma.hub.update({
-      where: { id: hub.id, ownerUserId: userId },
-      data: { showOwner },
-    });
-  }
-
   async updateDescription(userId: string, rawDescription: string) {
     if (rawDescription.length > 5000) throw new BadRequestException("Invalid hub description");
     const description = rawDescription.trim() || null;

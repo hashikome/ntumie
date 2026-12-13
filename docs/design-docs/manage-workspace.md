@@ -131,8 +131,7 @@ bottom, followed by the selected operation's consequence/reason form, without a
 chooser dialog. Member since and Last login use viewer-local timestamps to seconds; Sessions is a count.
 
 Account detail places the username beneath the name as plain text; its
-metadata rows begin User ID, Email, Hub, followed by the existing profile facts
-(including the bio).
+metadata rows begin User ID, Email, Hub, followed by the existing profile facts.
 
 Account detail uses compact metadata spacing and links the hub name to `/h/{hubId}` without displaying its handle or ID. Longer profiles and session lists retain normal page scrolling.
 

@@ -112,9 +112,8 @@ followed. See [hub home and subscriptions](hub-home-and-following.md).
 - Person references in the API are `PersonRef { userId, username }`; hub
   references carry their own id, name and handle. There is no public person
   endpoint. Public hub responses include the owner reference.
-- `Hub.showOwner` (default true) controls the public person/hub relationship.
-  Opting out removes the hub owner reference and name from public API responses,
-  and comment authors' names stop linking to that hub. Email and saved
+- A public hub names its owner (their reference and full name), and a comment
+  author's name links to their hub whenever it is public. Email and saved
   collections remain private.
 
 ## Settings and account entry points
@@ -129,23 +128,11 @@ their own section.
 
 ## Public hub connection
 
-Settings labels the preference **Show owner**. When enabled, the hub's owner
-reference appears in public hub responses, and a comment author's name links to
-their hub when it has published collections. When disabled, the hub keeps its own
-name and `@handle` without owner attribution, and comments show the author's
-username as plain text. The signed-in account menu still links privately to the
-person's hub. A hidden public relationship never means the person has no hub or
-should create another. Contributor lists and immutable content authorship are
-unaffected.
-
-## Personal bio
-
-User.bio is optional plain text, independent of the hub description. Profile
-settings offers a 500-character textarea beneath Username. Both autosave and
-native forms persist it without creating a hub. The API trims outer whitespace
-and stores blank input as null; omitted updates preserve it. Non-string and
-overlong input is rejected. No public page shows it; operators see it in Manage's
-account detail.
+A public hub's API response carries its owner reference; its page shows the hub by
+its name and `@handle`. A comment author's name links to their hub when it has
+published collections. There is no setting for it and no personal bio: a person is
+their picture, name and username beside what they write, and their hub is their
+public face.
 
 ## Private display preferences
 

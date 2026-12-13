@@ -413,7 +413,7 @@ describe("Hub handles (e2e)", () => {
     expect(cleared.body.data.hubDescription).toBeNull();
     expect((await prisma.hub.findUniqueOrThrow({ where: { id } })).description).toBeNull();
   });
-  it("controls the public hub connection in both directions without hiding profile names", async () => {
+  it("names the hub's owner on its public page, apart from the hub's own name", async () => {
     const signed = await signInHubOwner(app.getHttpServer(), {
       email: `attribution-${crypto.randomUUID()}@example.com`,
       name: "Owner Attribution",
@@ -428,38 +428,31 @@ describe("Hub handles (e2e)", () => {
       .get("/api/v1/profile")
       .auth(token, { type: "bearer" })
       .expect(200);
-    expect(initial.body.data.showOwner).toBe(true);
     const { hubId, handle, username, id: userId } = initial.body.data;
     const created = await request(app.getHttpServer())
       .post("/api/v1/collections")
       .auth(token, { type: "bearer" })
       .send({ title: "Attribution references", published: true })
       .expect(201);
-    for (const invalid of [null, "false", 0]) await patch({ showOwner: invalid }).expect(400);
-    for (const enabled of [false, true]) {
-      const saved = await patch({ showOwner: enabled }).expect(200);
-      expect(saved.body.data.showOwner).toBe(enabled);
-      expect(saved.body.data.displayName).toBe("Owner Attribution");
-      const unchanged = await patch({ hubName: "Independent Hub" }).expect(200);
-      expect(unchanged.body.data.showOwner).toBe(enabled);
-      for (const path of [`/api/v1/hubs/${hubId}`, `/api/v1/hubs/by-handle/${handle}`]) {
-        const result = await request(app.getHttpServer()).get(path).expect(200);
-        expect(result.body.data.hub).toMatchObject({
-          name: "Independent Hub",
-          handle,
-          ownerName: enabled ? "Owner Attribution" : null,
-          owner: enabled ? { userId, username } : null,
-        });
-        expect(result.body.data.collections[0].hub.ownerName).toBeUndefined();
-      }
-      const discover = await request(app.getHttpServer())
-        .get("/api/v1/discover?limit=100")
-        .expect(200);
-      expect(
-        discover.body.data.find((item: { id: string }) => item.id === created.body.data.id).hub
-          .ownerName,
-      ).toBeUndefined();
+    const saved = await patch({ hubName: "Independent Hub" }).expect(200);
+    expect(saved.body.data.displayName).toBe("Owner Attribution");
+    for (const path of [`/api/v1/hubs/${hubId}`, `/api/v1/hubs/by-handle/${handle}`]) {
+      const result = await request(app.getHttpServer()).get(path).expect(200);
+      expect(result.body.data.hub).toMatchObject({
+        name: "Independent Hub",
+        handle,
+        ownerName: "Owner Attribution",
+        owner: { userId, username },
+      });
+      expect(result.body.data.collections[0].hub.ownerName).toBeUndefined();
     }
+    const discover = await request(app.getHttpServer())
+      .get("/api/v1/discover?limit=100")
+      .expect(200);
+    expect(
+      discover.body.data.find((item: { id: string }) => item.id === created.body.data.id).hub
+        .ownerName,
+    ).toBeUndefined();
     await patch({ displayName: "   " }).expect(200);
     const blank = await request(app.getHttpServer()).get(`/api/v1/hubs/${hubId}`).expect(200);
     expect(blank.body.data.hub.ownerName).toBeNull();

@@ -194,9 +194,9 @@ private collection in one transaction. A failed save leaves no empty hub.
 ## Account and appearance
 
 Settings has Profile, Hub, Notifications and On this device sections, plus Security at
-`/settings/security`. Profile edits username, full name and bio; email and
+`/settings/security`. Profile edits username and full name; email and
 member-since are read-only. Hub
-edits name, **Show owner**, description and handle, and shows its immutable ID.
+edits name, description and handle, and shows its immutable ID.
 Handle has availability feedback and Save handle when eligible; a 30-day
 cooldown shows a read-only value and the next eligible date. Retired handles are
 never reusable. Shared UUID links survive renaming (ADR-0043). Usernames remain freely editable.
@@ -207,8 +207,7 @@ Missing hubs show a first-save action instead of empty required fields.
 Only the selected section loads initially. Opening another section loads its
 controls while retaining previous drafts. Timezone choices load when the picker
 is focused; the saved selection is visible immediately.
-Hub.showOwner controls the public ownership connection; authorization is
-unchanged.
+A public hub names its owner; authorization is unchanged.
 
 External resources open in new tabs by default, keeping the collection available
 while the reader explores another site. On this device offers **Open external

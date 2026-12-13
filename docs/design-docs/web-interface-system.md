@@ -257,7 +257,7 @@ Collections and Audit Log each present one backend-scoped view without context t
 For service operators, `/manage` is an account table searchable by exact user ID or username, email and hub handle fragments.
 Columns are Account (name and username), Email, Role, Status, Member
 since, Last login and Sessions.
-Email verification is on account detail, alongside hub, bio, suspension
+Email verification is on account detail, alongside hub, suspension
 evidence and session start/verification/expiry dates, without IP or user agent.
 Session counts include only unexpired sessions; they are not historical last-login evidence.
 Each account groups its name and username in the Account column; immutable
@@ -334,15 +334,13 @@ a compact horizontal row. The active section sits in a rounded, bordered panel
 using the canvas surface and shared panel radius, matching the collection and
 discussion containers. Navigation stays unboxed beside it, with a surface fill
 for the selected section. Fields use whitespace rather than separator lines. Necessary helper text sits
-beneath its control, including public-view links and Show owner behavior.
+beneath its control, including public-view links.
 Sign out lives only in the account menu; Appearance lives in Settings → On this device.
 
-Profile starts with Email address, then Full name, Username, Bio and Member since. Bio is optional public plain text,
-limited to 500 characters, with help beneath the textarea.
-Hub starts with Hub ID, then Hub name, Handle, Show owner
-and Description last. The description aligns with the input column and has a
+Profile starts with Email address, then Full name, Username and Member since.
+Hub starts with Hub ID, then Hub name, Handle and Description last. The description aligns with the input column and has a
 readable multiline height. Without a hub, the Hub section shows first-save
-guidance. **Show owner** edits `Hub.showOwner`; no visibility field lives on User.
+guidance.
 Notifications contains invitation delivery information; future notification
 preferences also belong here. On this device contains the off-by-default
 **Open external resources in the same tab** switch and an explicit **Save preference**
@@ -396,7 +394,7 @@ URL. Settings has no picture preview or provider instructions; a secondary
 question below the profile fields links to `/help/profile-picture`. Help explains creating/updating Gravatar
 with the account email, public visibility, optional use, generated fallback and
 the update delay. Missing images never imply a missing provider account. No photo
-upload UI, embedded editor or automatic name/bio import is introduced.
+upload UI, embedded editor or automatic name import is introduced.
 
 Appearance is a validated, HttpOnly, SameSite cookie containing only `light`,
 `dark` or `system`. Server rendering sets the root attribute, and CSS semantic
@@ -653,10 +651,10 @@ collection-list rows use whitespace without decorative separators. Exact values 
   label and the accepted answer a green Answer marker. Native anchor jumps may
   scroll the document; the footer follows the content.
 - People appear by username as plain text; a comment author's name links to
-  their hub only when that hub is public and shows its owner. The API carries
+  their hub whenever that hub is public. The API carries
   `PersonRef { userId, username }`, including for contributors without a hub.
-  `Hub.showOwner` controls hub owner credit; access-management lists retain the
-  invited person's name and email.
+  A public hub names its owner; access-management lists retain the invited
+  person's name and email.
 - Comments read TikTok-style: "username · Contributor" (a Contributor pill), the body, then the age leading the actions — "53m  Reply  Edit" —
   as now, 53m, 23h, 2d, then a date ("Oct 7"); the exact time is on hover.
 - Discovery is `GET /api/v1/discover` (web `/discover`).
