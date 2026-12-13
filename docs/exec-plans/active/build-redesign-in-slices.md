@@ -155,6 +155,15 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   it's you" itself (a passkey bound to account.ntumie.link, else password, authenticator code and an
   emailed code Ntumie never sees); each product's passkeys are its own (Ntumie's stay on ntumie.link).
   Nothing changes in what Ntumie calls.
+  Superseded (Paul, 13 December 2026, relayed by auth; workspace sign-in-service.md "Settings",
+  0ba46e1): no account center. Ntumie's own Settings change the account through the sign-in service
+  (Your account, Sign-in and security), reusing auth's approved account screens without their bar or
+  address. Confirm it's you is always two (`confirm/start`); a change needs a flow that proved two
+  things within 10 minutes, else flow-expired, then Confirm it's you inside the change's popup and a
+  retry. Endpoints: `methods`, `name`, `email/change` (+ `/confirm`), `setup/passkey/*`,
+  `setup/password`, `setup/totp/*`, `remove` (never the last way in), `account/leave` (after Ntumie's
+  own checks and data deletion), `person`. No account/link, one-time link or leave hook. Prototype
+  these two Settings pages in Ntumie's prototype first (Paul asked).
   Auth sends the sign-in emails (confirm, reset, the admin's invitation) in Ntumie's look and words,
   from Ntumie's address; the service answers "sent", never a code (Paul, 8 December 2026). Hub and
   moderator invitations stay Ntumie's.
