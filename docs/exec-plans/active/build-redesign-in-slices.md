@@ -284,6 +284,17 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   experience instead of an account page moved into Settings.
   Date/Author: 2026-12-13 / Paul.
 
+- Decision: slice 2 follows the prototype where the gap map found it disagreeing with the code or docs:
+  the third read setting is "Only people with access"; the link-only key is kept encrypted and shown to
+  readers again; a private collection is free for up to 3 people (Upgrade fake door); invitations reach
+  addresses with no account; section titles edit in place, contributors edit title and description, an
+  empty section is allowed while editing, 8 tags; export for keepers and contributors; Shared with me lists
+  only people added, link readers save but don't comment; Manage access is a popup in slice 2. Collection
+  transfer, the activity endpoint and comments on/off go; the operator's unpublish becomes "Only people with
+  access". Build order: bio and Show owner, read settings, Manage access, Save a link, Editing, Export.
+  Rationale: build exactly what the prototype shows; pre-deployment, nothing to keep compatible.
+  Date/Author: 2026-12-13 / Paul ("proceed as recommended").
+
 ## Outcomes & Retrospective
 
 None yet.
@@ -360,21 +371,32 @@ Someone who keeps a collection starts it, saves links into it from anywhere, edi
 reader, decides who can read it, shares it with people, and exports it. Built on `slice-2`; each step
 ends with `bun run verify`, the browser tests and a commit; finish-work closes the slice before slice 3.
 
-0. **Gap map.** Before building, compare each piece with the locked prototype
-   (`prototypes/ntumie-redesign/h-document/`: app.js's editing, share and access popups, save.js, the
-   Export popup) and today's code, and refine the steps below with what each control does by role.
-1. **Three read settings.** Public, Anyone with the link, People added: one setting per collection,
-   chosen when it starts and changed from Share (the prototype's `READ`), on the API's own field over
-   today's `published` + `linkSharingEnabled`; Reset link from Share. ADR-0028 and ADR-0025 replaced
-   explicitly.
-2. **Start a collection signed in** and **Save a link** (the bar's +; save.js): link, collection,
-   section, note or tags, Save; a new collection from the same dialog.
-3. **Editing in place.** The reader's Editing mode: sections, links, notes, tags, order, delete; the
-   keeper's toolbar (Manage access, delete, export, analytics).
-4. **Manage access.** Invite by email as Reader or Contributor with a message; the people list with
-   role changes and remove; the read setting and Reset link; at `/c/<id>/access` and as the popup.
-5. **Export one collection.** PDF, Word or Markdown, as the prototype's Export popup.
-6. **Finish.** finish-work in full; fast-forward `main` locally; no push (complete version rule).
+0. **Gap map** (done 13 December; `ref/slice-2-gap-map.md`, git-ignored). Paul's decisions on it are in the
+   Decision Log ("proceed as recommended").
+1. **Retire the bio and "Show owner"**, one migration.
+2. **Three read settings:** Public, Anyone with the link, Only people with access (the prototype's `READ`),
+   one field over today's `published` + `linkSharingEnabled`; the link-only address `?k=<key>` with its key
+   kept encrypted, so readers can copy it again and Reset link (in Share) makes a new one; Start a collection
+   signed out takes the three settings. The data migration maps published → Public, link sharing on →
+   Anyone with the link, the rest → Only people with access (run with Paul's go at the time). ADR-0028 and
+   ADR-0025 replaced explicitly; SECURITY.md's link-token rule replaced by a decision record.
+3. **Manage access** (the popup): invite by email as Reader or Contributor with a message, an address with no
+   account included (an invitation, accepted at sign-up; its email designed in the prototype first); the
+   people list with role changes and remove; a private collection is free for up to 3 people, the owner
+   included, with an Upgrade fake door at the limit; making a collection private with more asks to remove
+   people first. Shared with me lists only people added; link readers save but don't comment.
+4. **Save a link and Start a collection signed in** (the bar's +; save.js): Start is Save a link with New
+   collection chosen; the collection opens in Editing with a dated name to replace. Destinations include
+   collections shared with you as contributor, a new section, Save without a preview.
+5. **Editing in place** in the reader and the keeper's toolbar (Manage access, delete, export): section titles
+   edit in place, contributors edit the title and description, a section may be empty while editing, at most
+   8 tags (ADR-0007 and PRODUCT.md amended).
+6. **Export one collection:** PDF, Word or Markdown, as the prototype's Export popup, for keepers and
+   contributors.
+7. **Finish.** finish-work in full; fast-forward `main` locally; no push (complete version rule).
+
+Later slices' parts stay out until their slice: the toolbar's Analytics (slice 6), "Delete both" and
+hub-wide access with managers (slice 3), Manage › Access as a page (slice 3).
 
 Removed in slice 2, each in the step that replaces it:
 - `/c/[id]/edit` and its components
@@ -388,6 +410,11 @@ Removed in slice 2, each in the step that replaces it:
 - the profile's bio: its field, `users.bio` (migration), API and tests
 - the hub's "Show owner": its setting, `hubs.show_owner` (migration), API and tests; a comment's
   author links to their hub whenever it's public
+- collection transfer (`POST :id/transfer`), reachable only from `/c/[id]/actions`
+- the collection activity endpoint (`GET :id/activity`), used only by `/history`
+- comments on/off (`collections.comments_enabled`, the `comments_disabled` answer), set only on `/edit`
+- the operator's "unpublish": it sets the collection to Only people with access, its reason logged
+- remembered link shares (`source = 'link'` rows), with `recordLinkAccess`
 
 ## Concrete Steps
 
