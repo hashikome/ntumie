@@ -3,6 +3,7 @@ import type { IsoTimestamp, PersonRef } from "./envelope.js";
 export const auditActions = [
   "collection.published",
   "collection.unpublished",
+  "collection.visibility_changed",
   "collection.deleted",
   "collection.transferred_out",
   "collection.transferred_in",
@@ -11,6 +12,7 @@ export const auditActions = [
   "link.enabled",
   "link.rotated",
   "link.disabled",
+  "link.reset",
   "hub.handle_changed",
   "hub.name_changed",
   "audit.read",

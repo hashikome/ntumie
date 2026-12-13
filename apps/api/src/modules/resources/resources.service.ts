@@ -236,10 +236,10 @@ export class ResourcesService {
   async getByCollection(
     collectionId: string,
     viewer: AuthUser | null,
-    shareToken: string | undefined,
+    linkKey: string | undefined,
     query: CursorQueryDto,
   ) {
-    await this.requireReadableCollection(collectionId, viewer, shareToken);
+    await this.requireReadableCollection(collectionId, viewer, linkKey);
 
     const limit = query.limit ?? 20;
     const cursor = query.cursor ? decodeCursor<{ p: number }>(query.cursor) : null;
@@ -293,9 +293,9 @@ export class ResourcesService {
     collectionId: string,
     resourceId: string,
     viewer: AuthUser | null,
-    shareToken?: string,
+    linkKey?: string,
   ): Promise<WireResource> {
-    const collection = await this.requireReadableCollection(collectionId, viewer, shareToken);
+    const collection = await this.requireReadableCollection(collectionId, viewer, linkKey);
     const resource = await this.prisma.resource.findFirst({
       where: { id: resourceId, collectionId, collection: { hubId: collection.hubId } },
     });
@@ -522,7 +522,7 @@ export class ResourcesService {
   private async requireReadableCollection(
     collectionId: string,
     viewer: AuthUser | null,
-    shareToken: string | undefined,
+    linkKey: string | undefined,
   ): Promise<Collection> {
     const collection = await this.prisma.collection.findUnique({
       where: { id: collectionId },
@@ -530,10 +530,7 @@ export class ResourcesService {
     if (!collection) {
       throw new NotFoundException("Collection not found");
     }
-    const access = await this.policy.requireRead(collection, viewer, shareToken);
-    if (access.viaLinkToken && viewer) {
-      await this.policy.recordLinkAccess(collection.id, viewer.userId);
-    }
+    await this.policy.requireRead(collection, viewer, linkKey);
     return collection;
   }
 

@@ -1,7 +1,14 @@
 "use client";
-import { type CaptureDestination, maxDescriptionLength, maxNoteLength } from "@ntumie/types";
+
+import {
+  type CaptureDestination,
+  maxDescriptionLength,
+  maxNoteLength,
+  type Visibility,
+} from "@ntumie/types";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { PlusIcon } from "./icons";
+import { ReadSettingChoice } from "./read-setting-choice";
 import { SaveLinkDismiss } from "./save-link-frame";
 
 type SaveChoice = CaptureDestination;
@@ -28,9 +35,7 @@ export function SaveLinkFields({
   name,
   suggestion,
   description,
-  published,
-  privateText,
-  privateFull,
+  visibility,
   dialog,
   cancel,
 }: {
@@ -47,9 +52,7 @@ export function SaveLinkFields({
   /** The name the API gives when none is typed. */
   suggestion: string;
   description: string;
-  published: boolean;
-  privateText: string;
-  privateFull: boolean;
+  visibility: Visibility;
   dialog: boolean;
   cancel: string;
 }) {
@@ -181,33 +184,12 @@ export function SaveLinkFields({
                 placeholder="What a reader will understand by the end"
               />
             </div>
-            <fieldset className="visibility-choice">
-              <legend>Who can see it</legend>
-              <label className="choice-card">
-                <input type="radio" name="published" value="true" defaultChecked={published} />
-                <span>
-                  <b>Published</b>
-                  <small>Anyone can find it on Discover and read it.</small>
-                </span>
-              </label>
-              <label className="choice-card">
-                <input
-                  type="radio"
-                  name="published"
-                  value="false"
-                  defaultChecked={!published}
-                  disabled={privateFull}
-                />
-                <span>
-                  <b>Private</b>
-                  <small>{privateText}</small>
-                </span>
-              </label>
+            <ReadSettingChoice value={visibility}>
               <p className="field-help">
                 We will remember your choice for the next new collection. Add sections whenever you
                 are ready.
               </p>
-            </fieldset>
+            </ReadSettingChoice>
             {collections.length > 0 && enhanced && (
               <button type="button" className="save-more" onClick={() => choose(existing)}>
                 Choose an existing collection instead

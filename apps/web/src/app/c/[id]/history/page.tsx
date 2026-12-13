@@ -23,6 +23,10 @@ function sentence(entry: ActivityEntry): ReactNode {
       return "published the collection";
     case "collection.unpublished":
       return "unpublished the collection";
+    case "collection.visibility_changed":
+      return "changed who can read the collection";
+    case "link.reset":
+      return "reset the collection's link";
     case "collection.transferred_out":
     case "collection.transferred_in":
       return <>transferred the collection to {target}</>;

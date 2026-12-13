@@ -7,6 +7,7 @@ import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
 import { signInWithCode } from "./fixtures/sign-in";
+import { setVisibility } from "./fixtures/visibility";
 
 // First collection creation establishes hub ownership atomically.
 describe("Hub tenancy (e2e)", () => {
@@ -40,20 +41,21 @@ describe("Hub tenancy (e2e)", () => {
     const res = await request(app.getHttpServer())
       .post("/api/v1/collections")
       .set("Authorization", `Bearer ${ownerBearer}`)
-      .send({ title: "Unpublished", published: false })
+      .send({ title: "Private", visibility: "private" })
       .expect(201);
-    const body = res.body as { data: { hubId: string; published: boolean } };
+    const body = res.body as { data: { hubId: string; visibility: string; linkKey: null } };
     expect(body.data.hubId).toBeTruthy();
-    expect(body.data.published).toBe(false);
+    expect(body.data.visibility).toBe("private");
+    expect(body.data.linkKey).toBeNull();
   });
 
-  it("hides an unpublished collection from strangers but serves it via share token", async () => {
+  it("hides a private collection from strangers and serves a link-only one via its key", async () => {
     const server = app.getHttpServer();
 
     const created = await request(server)
       .post("/api/v1/collections")
       .set("Authorization", `Bearer ${ownerBearer}`)
-      .send({ title: "Secret", published: false })
+      .send({ title: "Secret", visibility: "private" })
       .expect(201);
     const collectionId = (created.body as { data: { id: string } }).data.id;
 
@@ -63,34 +65,33 @@ describe("Hub tenancy (e2e)", () => {
       .send({ url: `https://fixture-links.dev/secret-${sfx}`, position: 0 })
       .expect(201);
 
-    // Stranger cannot read an unpublished collection (404: cannot know it exists).
+    // Stranger cannot read a private collection (404: cannot know it exists).
     await request(server).get(`/api/v1/collections/${collectionId}/resources`).expect(404);
 
-    // Owner enables link sharing and shares the minted token.
-    const share = await request(server)
-      .put(`/api/v1/collections/${collectionId}/link-sharing`)
-      .set("Authorization", `Bearer ${ownerBearer}`)
-      .send({ enabled: true })
-      .expect(200);
-    const token = (share.body as { data: { token: string } }).data.token;
+    // Owner makes it link-only and shares its key.
+    const share = await setVisibility(server, ownerBearer, collectionId, "link");
+    const token = (share.body as { data: { linkKey: string } }).data.linkKey;
+    expect(token).toBeTruthy();
+    // Link-only is not listed: the key alone opens it.
+    await request(server).get(`/api/v1/collections/${collectionId}/resources`).expect(404);
 
     // Anyone with the token can now read it.
     const viaToken = await request(server)
-      .get(`/api/v1/collections/${collectionId}/resources?s=${token}`)
+      .get(`/api/v1/collections/${collectionId}/resources?k=${token}`)
       .expect(200);
     expect((viaToken.body as { data: unknown[] }).data.length).toBe(1);
 
     // A wrong token is rejected.
-    await request(server).get(`/api/v1/collections/${collectionId}/resources?s=wrong`).expect(404);
+    await request(server).get(`/api/v1/collections/${collectionId}/resources?k=wrong`).expect(404);
   });
 
-  it("lists a published collection on the public explore listing", async () => {
+  it("lists a public collection on the public explore listing", async () => {
     const server = app.getHttpServer();
 
     await request(server)
       .post("/api/v1/collections")
       .set("Authorization", `Bearer ${ownerBearer}`)
-      .send({ title: "Published", published: true })
+      .send({ title: "Published", visibility: "public" })
       .expect(201);
 
     const res = await request(server).get("/api/v1/discover?limit=50").expect(200);
@@ -109,7 +110,7 @@ describe("Hub tenancy (e2e)", () => {
     const created = await request(server)
       .post("/api/v1/collections")
       .set("Authorization", bearer)
-      .send({ title: "Private", published: false })
+      .send({ title: "Private", visibility: "private" })
       .expect(201);
     const id = created.body.data.id as string;
     for (const path of [`/api/v1/collections/${id}`, `/api/v1/collections/${id}/resources`])

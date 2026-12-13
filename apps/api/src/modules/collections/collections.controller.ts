@@ -8,7 +8,6 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
-  Put,
   Query,
   Req,
   Res,
@@ -22,13 +21,12 @@ import { AuthGuard } from "src/common/guards/auth.guard";
 import { OptionalAuthGuard } from "src/common/guards/optional-auth.guard";
 import type { AuthUser } from "src/common/interfaces/auth-user.interface";
 import { conditionalGetHit } from "src/common/utils/etag.util";
+import { linkKeyFrom } from "src/common/utils/link-key.util";
 import { apiOk } from "src/common/utils/response.util";
-import { shareTokenFrom } from "src/common/utils/token.util";
 import { CollectionsService } from "./collections.service";
 import { CollectionImpactDto, CollectionImpactQuery } from "./dto/collection-impact.dto";
 import { CreateCollectionDto } from "./dto/create-collection.dto";
 import { CreateShareDto } from "./dto/create-share.dto";
-import { SetLinkSharingDto } from "./dto/set-link-sharing.dto";
 import { TransferCollectionDto } from "./dto/transfer-collection.dto";
 import { UpdateCollectionDto } from "./dto/update-collection.dto";
 
@@ -36,15 +34,6 @@ import { UpdateCollectionDto } from "./dto/update-collection.dto";
 @Controller("api/v1/collections")
 export class CollectionsController {
   constructor(private readonly collectionsService: CollectionsService) {}
-
-  @ApiBearerAuth()
-  // Literal route: declared before every :id route. Signed out, it reports
-  // the free limit with nothing used (Start a collection shows it).
-  @UseGuards(OptionalAuthGuard)
-  @Get("private-allowance")
-  async privateAllowance(@CurrentUser() user: AuthUser | null) {
-    return apiOk(await this.collectionsService.privateAllowance(user));
-  }
 
   @UseGuards(AuthGuard)
   @Post()
@@ -74,29 +63,12 @@ export class CollectionsController {
     return apiOk(await this.collectionsService.remove(id, user, dto));
   }
 
+  // Reset link: a new key for a link-only collection; the old link stops working.
   @ApiBearerAuth()
   @UseGuards(AuthGuard)
-  @Post(":id/publish")
-  async publish(@Param("id", new ParseUUIDPipe()) id: string, @CurrentUser() user: AuthUser) {
-    return apiOk(await this.collectionsService.setPublished(id, user, true));
-  }
-
-  @ApiBearerAuth()
-  @UseGuards(AuthGuard)
-  @Post(":id/unpublish")
-  async unpublish(@Param("id", new ParseUUIDPipe()) id: string, @CurrentUser() user: AuthUser) {
-    return apiOk(await this.collectionsService.setPublished(id, user, false));
-  }
-
-  @ApiBearerAuth()
-  @UseGuards(AuthGuard)
-  @Put(":id/link-sharing")
-  async setLinkSharing(
-    @Param("id", new ParseUUIDPipe()) id: string,
-    @CurrentUser() user: AuthUser,
-    @Body() dto: SetLinkSharingDto,
-  ) {
-    return apiOk(await this.collectionsService.setLinkSharing(id, user, dto));
+  @Post(":id/link/reset")
+  async resetLink(@Param("id", new ParseUUIDPipe()) id: string, @CurrentUser() user: AuthUser) {
+    return apiOk(await this.collectionsService.resetLink(id, user));
   }
 
   @ApiBearerAuth()
@@ -164,8 +136,13 @@ export class CollectionsController {
   @ApiBearerAuth()
   @UseGuards(AuthGuard)
   @Post(":id/save")
-  async save(@Param("id", new ParseUUIDPipe()) id: string, @CurrentUser() user: AuthUser) {
-    return apiOk(await this.collectionsService.save(id, user));
+  async save(
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: AuthUser,
+    @Req() req: Request,
+    @Headers("x-link-key") headerKey?: string,
+  ) {
+    return apiOk(await this.collectionsService.save(id, user, linkKeyFrom(headerKey, req)));
   }
 
   @ApiBearerAuth()
@@ -181,10 +158,10 @@ export class CollectionsController {
   async outline(
     @Param("id", new ParseUUIDPipe()) id: string,
     @CurrentUser() user: AuthUser | null,
-    @Headers("x-share-token") headerToken?: string,
+    @Headers("x-link-key") headerKey?: string,
     @Req() req?: Request,
   ) {
-    return apiOk(await this.collectionsService.outline(id, user, shareTokenFrom(headerToken, req)));
+    return apiOk(await this.collectionsService.outline(id, user, linkKeyFrom(headerKey, req)));
   }
 
   // The immutable collection ID resolves current ownership and authorization.
@@ -193,11 +170,11 @@ export class CollectionsController {
   async getById(
     @Param("id", new ParseUUIDPipe()) id: string,
     @CurrentUser() user: AuthUser | null,
-    @Headers("x-share-token") headerToken?: string,
+    @Headers("x-link-key") headerKey?: string,
     @Req() req?: Request,
     @Res({ passthrough: true }) res?: Response,
   ) {
-    const data = await this.collectionsService.getById(id, user, shareTokenFrom(headerToken, req));
+    const data = await this.collectionsService.getById(id, user, linkKeyFrom(headerKey, req));
     if (conditionalGetHit(req, res, data.etag, data.lastModified)) {
       return;
     }

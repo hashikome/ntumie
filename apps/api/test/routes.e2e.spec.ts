@@ -43,7 +43,7 @@ describe("Collection routes (e2e)", () => {
     const collection = await request(server)
       .post("/api/v1/collections")
       .set("Authorization", `Bearer ${bearer}`)
-      .send({ title: "E2E Collection", published: true })
+      .send({ title: "E2E Collection", visibility: "public" })
       .expect(201);
     const created = (collection.body as { data: { id: string; hubId: string } }).data;
     collectionId = created.id;
@@ -60,7 +60,7 @@ describe("Collection routes (e2e)", () => {
     await app.close();
   });
 
-  it("lists resources of a published collection unauthenticated", async () => {
+  it("lists resources of a public collection unauthenticated", async () => {
     const res = await request(app.getHttpServer())
       .get(`/api/v1/collections/${collectionId}/resources`)
       .expect(200);
@@ -121,11 +121,11 @@ describe("Collection routes (e2e)", () => {
       .expect(400);
   });
 
-  it("hides an unpublished collection id from anonymous readers with 404", async () => {
+  it("hides a private collection id from anonymous readers with 404", async () => {
     const priv = await request(app.getHttpServer())
       .post("/api/v1/collections")
       .set("Authorization", `Bearer ${bearer}`)
-      .send({ published: false, title: "Private" })
+      .send({ visibility: "private", title: "Private" })
       .expect(201);
     const privId = (priv.body as { data: { id: string } }).data.id;
 

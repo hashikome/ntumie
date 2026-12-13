@@ -174,8 +174,9 @@ export function hubPath(handle: string): string {
 export function collectionPath(id: string): ApiPath {
   return `/api/v1/collections/${encodeURIComponent(id)}`;
 }
-export function permalink(id: string, token?: string): string {
-  return `/c/${encodeURIComponent(id)}${token ? `?s=${encodeURIComponent(token)}` : ""}`;
+/** A collection's address; a link-only collection's carries its key (`?k=`). */
+export function permalink(id: string, linkKey?: string | null): string {
+  return `/c/${encodeURIComponent(id)}${linkKey ? `?k=${encodeURIComponent(linkKey)}` : ""}`;
 }
 export function queryValue(value: string | string[] | undefined, max = 4096): string | undefined {
   return typeof value === "string" && value.length <= max ? value : undefined;
@@ -283,9 +284,9 @@ export function safeReturn(value: unknown): string {
   const path = safeDocumentReturn(value);
   const parsed = new URL(path, "http://local.invalid");
   if (/^\/c\/[a-f0-9-]{36}$/.test(parsed.pathname)) {
-    const token = parsed.searchParams.get("s");
+    const key = parsed.searchParams.get("k");
     const query = new URLSearchParams();
-    if (token && /^[A-Za-z0-9_-]{1,512}$/.test(token)) query.set("s", token);
+    if (key && /^[A-Za-z0-9_-]{1,64}$/.test(key)) query.set("k", key);
     const shareId = parsed.searchParams.get("via");
     if (shareId && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(shareId))
       query.set("via", shareId);
@@ -309,13 +310,7 @@ export function safeReturn(value: unknown): string {
     const section = parsed.searchParams.get("section");
     return section && isUuid(section) ? `${parsed.pathname}?section=${section}` : parsed.pathname;
   }
-  if (/^\/c\/[a-f0-9-]{36}\/access$/.test(parsed.pathname)) {
-    // A link made after a sign-in comes back here to be shown once.
-    const token = parsed.searchParams.get("s");
-    return token && /^[A-Za-z0-9_-]{1,512}$/.test(token)
-      ? `${parsed.pathname}?s=${token}`
-      : parsed.pathname;
-  }
+  if (/^\/c\/[a-f0-9-]{36}\/access$/.test(parsed.pathname)) return parsed.pathname;
   if (isDraftPath(parsed.pathname)) return parsed.pathname;
   if (parsed.pathname === "/settings") {
     const section = parsed.searchParams.get("section");

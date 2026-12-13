@@ -7,7 +7,7 @@ import { apiOk } from "src/common/utils/response.util";
 import { DiscoverSearchQueryDto, HubSearchQueryDto } from "./dto/discover-search.dto";
 import { SearchService } from "./search.service";
 
-// Public search over Discover (published collections and public hubs).
+// Public search over Discover (public collections and public hubs).
 @ApiTags("discover")
 @Controller("api/v1/discover/search")
 export class SearchController {

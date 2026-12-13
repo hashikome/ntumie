@@ -19,7 +19,7 @@ describe("share event client helpers", () => {
     const id = crypto.randomUUID();
     const params = new URLSearchParams({
       via: id,
-      s: "secret",
+      k: "secret",
       utm_source: "WhatsApp",
       utm_medium: "social",
       message: "private",
@@ -30,7 +30,7 @@ describe("share event client helpers", () => {
       utm_medium: "social",
     });
     expect(safeReturn(`/c/${id}?${params}`)).toBe(
-      `/c/${id}?s=secret&via=${id}&utm_source=WhatsApp&utm_medium=social`,
+      `/c/${id}?k=secret&via=${id}&utm_source=WhatsApp&utm_medium=social`,
     );
     expect(safeReturn(`/c/${id}?share_id=${id}`)).toBe(`/c/${id}`);
     expect(safeReturn(`/c/${id}?via=bad&utm_source=${"x".repeat(257)}`)).toBe(`/c/${id}`);

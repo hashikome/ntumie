@@ -20,9 +20,9 @@ model User {
   selfDeactivated        Boolean   @default(false) @map("self_deactivated")
   name                   String    @db.VarChar(255)
   timeZone               String?   @map("time_zone") @db.VarChar(100)
-  // Last explicit published/private choice for a new collection; null means
-  // the published default (ADR-0067 plan, remembered visibility).
-  newCollectionPublished Boolean?  @map("new_collection_published")
+  // The last read setting chosen for a new collection (public, link, private);
+  // null means Public. Checked in SQL.
+  newCollectionVisibility String?  @map("new_collection_visibility") @db.VarChar(16)
   email                  String    @unique @db.VarChar(255)
   twoFactorEnabled       Boolean   @default(false) @map("two_factor_enabled")
   emailVerified          Boolean   @default(false) @map("email_verified")
@@ -70,9 +70,9 @@ model Hub {
   name                     String    @default("My hub") @db.VarChar(255)
   description              String?
   // Maintained by the collections_hub_counts trigger (ADR-0069): a hub with no
-  // collections is hidden; it is public only with a published collection.
+  // collections is hidden; it is public only with a public collection.
   collectionCount          Int       @default(0) @map("collection_count")
-  publishedCollectionCount Int       @default(0) @map("published_collection_count")
+  publicCollectionCount    Int       @default(0) @map("public_collection_count")
   createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
 
@@ -90,10 +90,11 @@ model Collection {
   hubId              String   @map("hub_id") @db.Uuid
   title              String   @db.VarChar(255)
   description        String?
-  published          Boolean  @default(true)
-  linkSharingEnabled Boolean  @default(false) @map("link_sharing_enabled")
+  // Who can read it: public, link (anyone with ?k=<key>) or private (people added). Checked in SQL.
+  visibility         String   @default("public") @db.VarChar(16)
+  // The link key is derived from it with the server secret; Reset link replaces it.
+  linkNonce          String?  @map("link_nonce") @db.VarChar(32)
   commentsEnabled    Boolean  @default(true) @map("comments_enabled")
-  shareTokenHash     String?  @map("share_token_hash") @db.VarChar(255)
   creatorUserId      String?  @map("creator_user_id") @db.Uuid
   version            BigInt   @default(1)
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -110,7 +111,7 @@ model Collection {
   saves            CollectionSave[]
   comments         CollectionComment[]
 
-  @@index([published, updatedAt(sort: Desc)], map: "idx_collections_published_updated_at")
+  @@index([visibility, updatedAt(sort: Desc)], map: "idx_collections_visibility_updated_at")
   @@map("collections")
 }
 
@@ -156,7 +157,6 @@ model CollectionShare {
   collectionId String   @map("collection_id") @db.Uuid
   userId       String   @map("user_id") @db.Uuid
   role         String   @db.VarChar(16)
-  source       String   @db.VarChar(16)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
 
@@ -172,6 +172,9 @@ model CollectionSave {
   collectionId String   @map("collection_id") @db.Uuid
   userId       String   @map("user_id") @db.Uuid
   savedAt      DateTime @default(now()) @map("saved_at") @db.Timestamptz(6)
+  // Saved through a link-only collection's key: the nonce in force then. The save stays open only
+  // while that link still works (ADR-0075).
+  linkNonce    String?  @map("link_nonce") @db.VarChar(32)
 
   collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   user       User       @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
@@ -610,7 +613,7 @@ model ImportFolder {
   headingId          String?        @map("heading_id") @db.Uuid
   referenceId        String?        @map("reference_id") @db.Uuid
   manual             Boolean        @default(false)
-  published          Boolean        @default(true)
+  visibility         String         @default("public") @db.VarChar(16)
   jobState           String         @default("review") @map("job_state") @db.VarChar(16)
   jobRows            String[]       @default([]) @map("job_rows") @db.Uuid
   jobRequestedAt     DateTime?      @map("job_requested_at") @db.Timestamptz(6)

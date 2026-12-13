@@ -7,6 +7,7 @@ import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
 import { signInWithCode } from "./fixtures/sign-in";
+import { setVisibility } from "./fixtures/visibility";
 
 describe("section context and membership", () => {
   let app: INestApplication, db: PrismaService;
@@ -25,7 +26,7 @@ describe("section context and membership", () => {
       await api()
         .post("/api/v1/collections")
         .auth(token, { type: "bearer" })
-        .send({ title: "A sectioned guide", published: true })
+        .send({ title: "A sectioned guide", visibility: "public" })
         .expect(201)
     ).body.data;
   }
@@ -202,10 +203,7 @@ describe("section context and membership", () => {
       });
     }
     expect(page.body.meta.nextCursor).toBeNull();
-    await api()
-      .post(`/api/v1/collections/${c.id}/unpublish`)
-      .auth(owner.token, { type: "bearer" })
-      .expect(201);
+    await setVisibility(app.getHttpServer(), owner.token, c.id, "private");
     await api().get(path).expect(404);
   });
   it("reorders sparse positions, advances versions, and rejects stale full snapshots", async () => {

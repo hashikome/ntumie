@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from "node:crypto";
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import type {
   CollectionOutline,
@@ -38,10 +37,10 @@ import { applyCollectionImpact, collectionImpact } from "./collection-impact";
 import { CollectionImpactDto } from "./dto/collection-impact.dto";
 import { CreateCollectionDto } from "./dto/create-collection.dto";
 import { CreateShareDto } from "./dto/create-share.dto";
-import { SetLinkSharingDto } from "./dto/set-link-sharing.dto";
 import { TransferCollectionDto } from "./dto/transfer-collection.dto";
 import { UpdateCollectionDto } from "./dto/update-collection.dto";
-import { privateAllowance, requirePrivateRoom } from "./private-allowance";
+import { linkKey, newLinkNonce, visibleLinkKey } from "./link-key";
+import { requirePrivateRoom } from "./private-room";
 
 @Injectable()
 export class CollectionsService {
@@ -61,42 +60,34 @@ export class CollectionsService {
     return this.createInHub(user, hubId, dto);
   }
 
-  // How many free private collections this person has used, for the
-  // visibility choice on every screen that offers it.
-  async privateAllowance(user: AuthUser | null) {
-    if (!user) return privateAllowance(this.prisma, null);
-    const hub = await this.prisma.hub.findUnique({
-      where: { ownerUserId: user.userId },
-      select: { id: true },
-    });
-    return privateAllowance(this.prisma, hub?.id ?? null);
-  }
-
   async update(id: string, user: AuthUser, dto: UpdateCollectionDto) {
     const collection = await this.requireCollection(id);
     await this.policy.requireManage(collection, user);
 
-    if (dto.published === true) await this.policy.requireUnrestricted(collection);
+    const visibility = dto.visibility ?? collection.visibility;
+    // A held collection can't be opened to more readers.
+    if (visibility !== "private" && visibility !== collection.visibility)
+      await this.policy.requireUnrestricted(collection);
     if (Number(dto.version) !== Number(collection.version)) {
       throw appError("version_conflict");
     }
 
     // Details that shape the collection's content make its owner a contributor
-    // (ADR-0015); publishing is recorded on its own.
+    // (ADR-0015); the read setting is recorded on its own.
     const detailsChanged =
       (dto.title !== undefined && dto.title !== collection.title) ||
       (dto.description !== undefined && dto.description !== collection.description) ||
       (dto.commentsEnabled !== undefined && dto.commentsEnabled !== collection.commentsEnabled);
     const events: AuditEvent[] = [
       ...(detailsChanged ? [{ action: "collection.updated" as const }] : []),
-      ...(dto.published === undefined || dto.published === collection.published
+      ...(visibility === collection.visibility
         ? []
         : [
             {
-              action: dto.published ? "collection.published" : "collection.unpublished",
+              action: "collection.visibility_changed",
               effect: {
-                beforeState: collection.published ? "published" : "unpublished",
-                afterState: dto.published ? "published" : "unpublished",
+                beforeState: collection.visibility,
+                afterState: visibility,
                 outcome: "success",
               },
             } as const,
@@ -107,15 +98,18 @@ export class CollectionsService {
         where: { id: collection.id, hubId: collection.hubId },
       });
       if (current.version !== collection.version) throw appError("version_conflict");
-      if (dto.published === false && current.published)
-        await requirePrivateRoom(tx, collection.hubId);
+      if (visibility === "private" && current.visibility !== "private")
+        await requirePrivateRoom(tx, collection.id);
       return tx.collection.update({
         include: collectionTags,
         where: { id: collection.id, hubId: collection.hubId, version: collection.version },
         data: {
           title: dto.title ?? collection.title,
           description: dto.description ?? collection.description,
-          published: dto.published ?? collection.published,
+          visibility,
+          // The nonce outlives a change of setting, so Undo restores the same link.
+          linkNonce:
+            visibility === "link" ? (current.linkNonce ?? newLinkNonce()) : current.linkNonce,
           commentsEnabled: dto.commentsEnabled ?? collection.commentsEnabled,
           version: { increment: 1 },
         },
@@ -145,93 +139,20 @@ export class CollectionsService {
     return { id, deleted: true };
   }
 
-  async setPublished(id: string, user: AuthUser, published: boolean) {
+  // Reset link: a new key; the old link stops working (prototype: no confirm, a toast).
+  async resetLink(id: string, user: AuthUser) {
     const collection = await this.requireCollection(id);
     await this.policy.requireManage(collection, user);
-    if (published) await this.policy.requireUnrestricted(collection);
-    const event: AuditEvent = {
-      action: published ? "collection.published" : "collection.unpublished",
-    };
-    const saved = await this.mutateOwned(collection, user, event, async (tx) => {
-      const current = await tx.collection.findUniqueOrThrow({ where: { id } });
-      if (!published && current.published) await requirePrivateRoom(tx, collection.hubId);
-      event.effect = {
-        beforeState: current.published ? "published" : "unpublished",
-        afterState: published ? "published" : "unpublished",
-        outcome: current.published === published ? "no_change" : "success",
-      };
-      return tx.collection.update({
-        include: collectionTags,
-        where: { id: collection.id },
-        data: { published, version: { increment: 1 } },
-      });
-    });
-    return this.toPublicCollection(saved);
-  }
-
-  async setLinkSharing(id: string, user: AuthUser, dto: SetLinkSharingDto) {
-    const collection = await this.requireCollection(id);
-    await this.policy.requireManage(collection, user);
-
-    if (!dto.enabled) {
-      // Disabling clears the token so an old link can never be resurrected.
-      const event: AuditEvent = { action: "link.disabled" };
-      await this.mutateOwned(collection, user, event, async (tx) => {
-        const current = await tx.collection.findUniqueOrThrow({ where: { id } });
-        event.effect = {
-          beforeState: current.linkSharingEnabled ? "enabled" : "disabled",
-          afterState: "disabled",
-          outcome: current.linkSharingEnabled || current.shareTokenHash ? "success" : "no_change",
-        };
-        return tx.collection.update({
-          include: collectionTags,
-          where: { id: collection.id },
-          data: {
-            linkSharingEnabled: false,
-            shareTokenHash: null,
-            version: { increment: 1 },
-          },
-        });
-      });
-      return { collectionId: collection.id, linkSharingEnabled: false };
-    }
-
     await this.policy.requireUnrestricted(collection);
-    let token: string | undefined;
-    const event: AuditEvent = { action: dto.rotate ? "link.rotated" : "link.enabled" };
-    await this.mutateOwned(collection, user, event, async (tx) => {
-      const current = await tx.collection.findUniqueOrThrow({
-        where: { id: collection.id, hubId: collection.hubId },
-      });
-      // Decide from locked state: ordinary enable must never restore a
-      // token invalidated by a concurrent rotation or disable.
-      let shareTokenHash = current.shareTokenHash;
-      if (!shareTokenHash || dto.rotate === true) {
-        token = randomBytes(24).toString("base64url");
-        shareTokenHash = createHash("sha256").update(token).digest("hex");
-      }
-      event.effect = {
-        beforeState: current.linkSharingEnabled ? "enabled" : "disabled",
-        afterState: "enabled",
-        outcome: !current.linkSharingEnabled || token ? "success" : "no_change",
-      };
-      return tx.collection.update({
+    const linkNonce = newLinkNonce();
+    await this.mutateOwned(collection, user, { action: "link.reset" }, (tx) =>
+      tx.collection.update({
         include: collectionTags,
-        where: { id: collection.id },
-        data: {
-          linkSharingEnabled: true,
-          shareTokenHash,
-          version: { increment: 1 },
-        },
-      });
-    });
-
-    return {
-      collectionId: collection.id,
-      linkSharingEnabled: true,
-      // Raw token is shown once, only when freshly minted.
-      ...(token ? { token, queryParam: `?s=${token}` } : {}),
-    };
+        where: { id: collection.id, hubId: collection.hubId },
+        data: { linkNonce, version: { increment: 1 } },
+      }),
+    );
+    return { collectionId: collection.id, linkKey: linkKey(collection.id, linkNonce) };
   }
 
   async createShare(id: string, user: AuthUser, dto: CreateShareDto) {
@@ -253,22 +174,18 @@ export class CollectionsService {
       const previous = await tx.collectionShare.findUnique({
         where: { collectionId_userId: { collectionId: id, userId: target.id } },
       });
+      if (!previous) await requirePrivateRoom(tx, collection.id, 1);
       event.effect = {
-        beforeState: previous ? `${previous.source}_${previous.role}` : "none",
+        beforeState: previous ? `direct_${previous.role}` : "none",
         afterState: `direct_${role}`,
-        outcome: previous?.source === "direct" && previous.role === role ? "no_change" : "success",
+        outcome: previous?.role === role ? "no_change" : "success",
       };
       return tx.collectionShare.upsert({
         where: {
           collectionId_userId: { collectionId: collection.id, userId: target.id },
         },
-        update: { role, source: "direct" },
-        create: {
-          collectionId: collection.id,
-          userId: target.id,
-          role,
-          source: "direct",
-        },
+        update: { role },
+        create: { collectionId: collection.id, userId: target.id, role },
       });
     });
 
@@ -284,7 +201,7 @@ export class CollectionsService {
         where: { collectionId_userId: { collectionId: id, userId: targetUserId } },
       });
       event.effect = {
-        beforeState: previous ? `${previous.source}_${previous.role}` : "none",
+        beforeState: previous ? `direct_${previous.role}` : "none",
         afterState: "none",
         outcome: previous ? "success" : "no_change",
       };
@@ -306,12 +223,9 @@ export class CollectionsService {
     return shares.map((share) => ({
       userId: share.userId,
       displayName: share.user.name,
-      // Display names are not unique, so direct shares echo back the email the
-      // owner shared with. Link-source viewers never gave the owner their
-      // email, so it is not exposed for them.
-      email: share.source === "direct" ? share.user.email : null,
+      // Display names are not unique, so shares echo back the email the owner shared with.
+      email: share.user.email,
       role: wireToken(share.role, ["viewer", "contributor"]),
-      source: wireToken(share.source, ["direct", "link"]),
     }));
   }
 
@@ -367,8 +281,6 @@ export class CollectionsService {
           where: { id, hubId: collection.hubId },
         });
         await applyCollectionImpact(tx, current, user.userId, "transfer", dto.impactToken);
-        // A private collection uses the recipient's allowance.
-        if (!current.published) await requirePrivateRoom(tx, recipientHub.id);
         await recordAudit(tx, {
           hubId: recipientHub.id,
           actorUserId: user.userId,
@@ -392,13 +304,8 @@ export class CollectionsService {
         // Give the previous owner contributor access on this collection (their shared/).
         await tx.collectionShare.upsert({
           where: { collectionId_userId: { collectionId: collection.id, userId: previousOwnerId } },
-          update: { role: "contributor", source: "direct" },
-          create: {
-            collectionId: collection.id,
-            userId: previousOwnerId,
-            role: "contributor",
-            source: "direct",
-          },
+          update: { role: "contributor" },
+          create: { collectionId: collection.id, userId: previousOwnerId, role: "contributor" },
         });
       },
     );
@@ -410,21 +317,16 @@ export class CollectionsService {
     };
   }
 
-  async save(id: string, user: AuthUser) {
+  // Anyone who can read a collection can save it, a link reader included (prototype).
+  async save(id: string, user: AuthUser, linkKey?: string) {
     const collection = await this.requireCollection(id);
-    await this.policy.requireRead(collection, user);
-    if (!collection.published || !(await this.policy.resolve(collection, null)).canRead) {
-      throw appError("collection_not_published");
-    }
+    const access = await this.policy.requireRead(collection, user, linkKey);
+    // Read through the key alone: the save keeps the link's nonce, and opens only while it works.
+    const linkNonce = access.viaLinkKey ? collection.linkNonce : null;
     await this.prisma.collectionSave.upsert({
-      where: {
-        collectionId_userId: {
-          collectionId: collection.id,
-          userId: user.userId,
-        },
-      },
-      update: {},
-      create: { collectionId: collection.id, userId: user.userId },
+      where: { collectionId_userId: { collectionId: collection.id, userId: user.userId } },
+      update: { linkNonce },
+      create: { collectionId: collection.id, userId: user.userId, linkNonce },
     });
     return { collectionId: collection.id, saved: true };
   }
@@ -442,15 +344,12 @@ export class CollectionsService {
       include: { collection: { include: { ...collectionTags, hub: hubListing } } },
       orderBy: { createdAt: "desc" },
     });
-    // Link-sourced access is valid only while link sharing stays enabled.
-    return shares
-      .filter((s) => s.source === "direct" || s.collection.linkSharingEnabled)
-      .map((s) => ({
-        ...this.toPublicCollection(s.collection),
-        hub: s.collection.hub,
-        shareRole: wireToken(s.role, ["viewer", "contributor"]),
-        shareSource: wireToken(s.source, ["direct", "link"]),
-      }));
+    // Shared with me lists only collections people were added to (prototype).
+    return shares.map((s) => ({
+      ...this.toPublicCollection(s.collection),
+      hub: s.collection.hub,
+      shareRole: wireToken(s.role, ["viewer", "contributor"]),
+    }));
   }
 
   async listSaved(user: AuthUser): Promise<SavedCollection[]> {
@@ -459,15 +358,27 @@ export class CollectionsService {
       include: { collection: { include: { ...collectionTags, hub: hubListing } } },
       orderBy: { savedAt: "desc" },
     });
-    // Dormant handling: an unpublished save stays listed but marked
-    // unavailable, and revives when the collection is republished.
+    // Dormant handling: a save the person can no longer read (made private, held, its link reset)
+    // stays listed but unavailable, and revives when it opens again. The policy decides; a save made
+    // through a link presents the key of the nonce it kept.
+    const access = await this.policy.resolveMany(
+      saves.map((s) => s.collection),
+      user,
+    );
     return Promise.all(
       saves.map(async (s) => {
         const available =
-          s.collection.published && (await this.policy.resolve(s.collection, null)).canRead;
+          Boolean(access.get(s.collection.id)?.canRead) ||
+          Boolean(
+            s.linkNonce &&
+              (await this.policy.resolve(s.collection, user, linkKey(s.collection.id, s.linkNonce)))
+                .canRead,
+          );
         return {
           ...this.toPublicCollection(s.collection),
-          ...(available ? { hub: s.collection.hub } : { description: null, tags: [] }),
+          ...(available
+            ? { hub: s.collection.hub }
+            : { description: null, tags: [], linkKey: null }),
           savedAt: s.savedAt.toISOString(),
           available,
         };
@@ -476,7 +387,7 @@ export class CollectionsService {
   }
 
   async discover(query: CursorQueryDto, tag?: string) {
-    return this.listPublishedCollections(query, {
+    return this.listPublicCollections(query, {
       ...(tag ? { tags: { some: { tag: { name: tag.trim().toLowerCase() } } } } : {}),
     });
   }
@@ -486,13 +397,13 @@ export class CollectionsService {
     const [popular, hubs, newest, tags] = await Promise.all([
       this.discoverPopular(3),
       this.discoverHubs(4, "popular"),
-      this.listPublishedCollections({ limit: 4 } as CursorQueryDto, {}),
+      this.listPublicCollections({ limit: 4 } as CursorQueryDto, {}),
       this.popularTags(6),
     ]);
     return { popular, hubs, newest: newest.items, tags };
   }
 
-  // Popular this month: published collections by saves in the last 30 days,
+  // Popular this month: public collections by saves in the last 30 days,
   // then the latest update. Only collections someone saved in that window.
   async discoverPopular(limit: number) {
     const ranked = await this.prisma.$queryRaw<Array<{ id: string }>>`
@@ -503,7 +414,7 @@ export class CollectionsService {
       JOIN hubs h ON h.id = c.hub_id
       JOIN users u ON u.id = h.owner_user_id AND u.account_state = 'active'
       LEFT JOIN collection_holds hold ON hold.collection_id = c.id AND hold.active
-      WHERE c.published AND hold.collection_id IS NULL
+      WHERE c.visibility = 'public' AND hold.collection_id IS NULL
       GROUP BY c.id, c.updated_at
       ORDER BY COUNT(*) DESC, c.updated_at DESC, c.id DESC
       LIMIT ${limit}
@@ -511,22 +422,22 @@ export class CollectionsService {
     return this.listingsInOrder(ranked.map(({ id }) => id));
   }
 
-  // Hubs worth following: public hubs (a published collection, an active
+  // Hubs worth following: public hubs (a public collection, an active
   // owner) by saves of their collections in the last 30 days, or newest first.
   async discoverHubs(limit: number, order: "popular" | "newest"): Promise<HubCard[]> {
     const rows = await this.prisma.$queryRaw<Array<{ id: string }>>`
       SELECT h.id
       FROM hubs h
       JOIN users u ON u.id = h.owner_user_id AND u.account_state = 'active'
-      WHERE h.published_collection_count > 0
+      WHERE h.public_collection_count > 0
       ORDER BY
         ${
           order === "newest"
             ? Prisma.sql`h.created_at DESC`
             : Prisma.sql`(SELECT COUNT(*) FROM collection_saves cs
-                JOIN collections c ON c.id = cs.collection_id AND c.published
+                JOIN collections c ON c.id = cs.collection_id AND c.visibility = 'public'
                 WHERE c.hub_id = h.id AND cs.saved_at > now() - interval '30 days') DESC,
-              h.published_collection_count DESC`
+              h.public_collection_count DESC`
         },
         h.id DESC
       LIMIT ${limit}
@@ -548,21 +459,21 @@ export class CollectionsService {
           handle: hub.handle,
           name: hub.name,
           description: hub.description,
-          publishedCollectionCount: hub.publishedCollectionCount,
+          publicCollectionCount: hub.publicCollectionCount,
           collectionSaves: saves.get(hub.id) ?? 0,
         },
       ];
     });
   }
 
-  // Tags most used across published collections active in the last 90 days
+  // Tags most used across public collections active in the last 90 days
   // (PRODUCT §1.6); private content never contributes.
   async popularTags(limit: number): Promise<PopularTag[]> {
     const rows = await this.prisma.$queryRaw<Array<{ name: string; collections: number }>>`
       SELECT t.name, COUNT(*)::int AS collections
       FROM collection_tags ct
       JOIN tags t ON t.id = ct.tag_id
-      JOIN collections c ON c.id = ct.collection_id AND c.published
+      JOIN collections c ON c.id = ct.collection_id AND c.visibility = 'public'
       JOIN hubs h ON h.id = c.hub_id
       JOIN users u ON u.id = h.owner_user_id AND u.account_state = 'active'
       LEFT JOIN collection_holds hold ON hold.collection_id = c.id AND hold.active
@@ -574,13 +485,13 @@ export class CollectionsService {
     return rows;
   }
 
-  // Saves across each hub's published collections.
+  // Saves across each hub's public collections.
   private async hubSaves(hubIds: string[]) {
     if (!hubIds.length) return new Map<string, number>();
     const rows = await this.prisma.$queryRaw<Array<{ hub_id: string; saves: number }>>`
       SELECT c.hub_id, COUNT(*)::int AS saves
       FROM collection_saves cs
-      JOIN collections c ON c.id = cs.collection_id AND c.published
+      JOIN collections c ON c.id = cs.collection_id AND c.visibility = 'public'
       WHERE c.hub_id IN (${Prisma.join(hubIds.map((id) => Prisma.sql`${id}::uuid`))})
       GROUP BY c.hub_id
     `;
@@ -597,7 +508,7 @@ export class CollectionsService {
     return this.toListings(rows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)));
   }
 
-  // Guides worth following: published collections ranked by how complete a
+  // Guides worth following: public collections ranked by how complete a
   // guide they are, then by saves, then by the latest update. Completeness is
   // one point each for a description, two or more sections, three or more
   // links, no empty section, notes on at least half the links, and a fetched
@@ -615,7 +526,7 @@ export class CollectionsService {
                  AND btrim(coalesce(m.description, '')) <> ''
                ) AS described
         FROM resources r
-        JOIN collections c ON c.id = r.collection_id AND c.published
+        JOIN collections c ON c.id = r.collection_id AND c.visibility = 'public'
         LEFT JOIN link_metadata m ON m.url = r.url
       ), stats AS (
         SELECT collection_id,
@@ -635,7 +546,7 @@ export class CollectionsService {
       JOIN hubs h ON h.id = c.hub_id
       JOIN users u ON u.id = h.owner_user_id AND u.account_state = 'active'
       LEFT JOIN collection_holds hold ON hold.collection_id = c.id AND hold.active
-      WHERE c.published AND hold.collection_id IS NULL AND s.links > 0
+      WHERE c.visibility = 'public' AND hold.collection_id IS NULL AND s.links > 0
       ORDER BY
         (btrim(coalesce(c.description, '')) <> '')::int
           + (s.sections >= 2)::int
@@ -676,16 +587,16 @@ export class CollectionsService {
         select: { owner: { select: { id: true } } },
       }));
     if (!hub || !visible) throw new NotFoundException("Hub not found");
-    const [collections, publishedCollectionCount, saves] = await Promise.all([
-      this.listPublishedCollections(query, { hubId: hub.id }),
+    const [collections, publicCollectionCount, saves] = await Promise.all([
+      this.listPublicCollections(query, { hubId: hub.id }),
       this.prisma.collection.count({
-        where: { hubId: hub.id, published: true, ...availableCollections() },
+        where: { hubId: hub.id, visibility: "public", ...availableCollections() },
       }),
       this.hubSaves([hub.id]),
     ]);
-    // ADR-0069: a hub is public only while it has a published collection; until
+    // ADR-0069: a hub is public only while it has a public collection; until
     // then only its owner can open it, and everyone else gets not found.
-    if (!publishedCollectionCount && viewer?.userId !== visible.owner.id)
+    if (!publicCollectionCount && viewer?.userId !== visible.owner.id)
       throw new NotFoundException("Hub not found");
     return {
       hub: {
@@ -693,7 +604,7 @@ export class CollectionsService {
         handle: hub.handle,
         name: hub.name,
         description: hub.description,
-        publishedCollectionCount,
+        publicCollectionCount,
         collectionSaves: saves.get(hub.id) ?? 0,
         createdAt: hub.createdAt.toISOString(),
         updatedAt: hub.updatedAt.toISOString(),
@@ -719,12 +630,12 @@ export class CollectionsService {
 
     const isOwner = viewer !== null && (await this.hubs.isOwner(hubId, viewer.userId));
 
-    // The owner sees every collection; everyone else sees the published subset.
+    // The owner sees every collection; everyone else sees the public subset.
     const page = await this.listCollectionsKeyset(query, {
       hubId,
       ...(isOwner
         ? availableCollections(viewer?.userId)
-        : { published: true, ...availableCollections() }),
+        : { visibility: "public", ...availableCollections() }),
     });
     if (!isOwner || !viewer) return page;
     // The owner's rows show who else shapes each collection.
@@ -773,43 +684,39 @@ export class CollectionsService {
     );
   }
 
-  async getById(id: string, viewer: AuthUser | null, shareToken?: string) {
+  async getById(id: string, viewer: AuthUser | null, linkKey?: string) {
     const collection = await this.requireCollection(id);
-    return this.readCollectionView(collection, viewer, shareToken);
+    return this.readCollectionView(collection, viewer, linkKey);
   }
 
   // The reader's map (CollectionOutline). Reading the collection proves access
   // to it; everything else shown is public or the viewer's own.
-  async outline(
-    id: string,
-    viewer: AuthUser | null,
-    shareToken?: string,
-  ): Promise<CollectionOutline> {
+  async outline(id: string, viewer: AuthUser | null, linkKey?: string): Promise<CollectionOutline> {
     const collection = await this.requireCollection(id);
-    const access = await this.policy.requireRead(collection, viewer, shareToken);
+    const access = await this.policy.requireRead(collection, viewer, linkKey);
     const hub = await this.prisma.hub.findFirst({
       where: { id: collection.hubId, owner: { accountState: "active" } },
-      select: { id: true, handle: true, name: true, publishedCollectionCount: true },
+      select: { id: true, handle: true, name: true, publicCollectionCount: true },
     });
-    const visible = Boolean(hub && (access.isOwner || hub.publishedCollectionCount > 0));
+    const visible = Boolean(hub && (access.isOwner || hub.publicCollectionCount > 0));
     const siblings = visible
       ? await this.prisma.collection.findMany({
           where: {
             hubId: collection.hubId,
             ...(access.isOwner
               ? availableCollections(viewer?.userId)
-              : { OR: [{ id }, { published: true, ...availableCollections() }] }),
+              : { OR: [{ id }, { visibility: "public", ...availableCollections() }] }),
           },
-          select: { id: true, title: true, published: true },
+          select: { id: true, title: true, visibility: true },
           orderBy: [{ createdAt: "asc" }, { id: "asc" }],
           take: 100,
         })
-      : [{ id: collection.id, title: collection.title, published: collection.published }];
+      : [{ id: collection.id, title: collection.title, visibility: collection.visibility }];
     if (!siblings.some((row) => row.id === id))
       siblings.push({
         id: collection.id,
         title: collection.title,
-        published: collection.published,
+        visibility: collection.visibility,
       });
     const [headings, saved] = await Promise.all([
       this.prisma.resource.findMany({
@@ -827,29 +734,30 @@ export class CollectionsService {
         id: row.id,
         title: row.title,
         current: row.id === id,
-        published: row.published,
+        visibility: wireToken(row.visibility, ["public", "link", "private"]),
       })),
       sections: headings.map((heading) => ({ id: heading.id, title: heading.titleOverride ?? "" })),
       saved: saved > 0,
     };
   }
 
-  // Resolving a share address must not remember a link grant or assemble content.
-  async getShareContext(id: string, viewer: AuthUser | null, shareToken?: string) {
+  // The address to share: anyone who may read a link-only collection gets its link (prototype);
+  // a private one opens only for people with access.
+  async getShareContext(id: string, viewer: AuthUser | null, linkKey?: string) {
     const collection = await this.requireCollection(id);
-    const access = await this.policy.requireRead(collection, viewer, shareToken);
-    // Owner/direct access does not prove that a submitted token is still valid.
-    const recipient = await this.policy.resolve(collection, null, shareToken);
-    const token = !collection.published && recipient.viaLinkToken ? shareToken : undefined;
-    const recipientAccess: ShareDescriptor["access"] = recipient.canRead
-      ? collection.published
+    const access = await this.policy.requireRead(collection, viewer, linkKey);
+    // What a recipient of the address gets, by the policy (holds and the owner's account included).
+    const key = visibleLinkKey(collection);
+    const recipient = await this.policy.resolve(collection, null, key ?? undefined);
+    const recipientAccess: ShareDescriptor["access"] = !recipient.canRead
+      ? "restricted"
+      : collection.visibility === "public"
         ? "public"
-        : "link"
-      : "restricted";
+        : "link";
     return {
       id: collection.id,
       title: collection.title,
-      token,
+      linkKey: recipient.canRead ? key : null,
       access: recipientAccess,
       canManageAccess: access.canManage,
     };
@@ -858,12 +766,9 @@ export class CollectionsService {
   private async readCollectionView(
     collection: CollectionWithTags,
     viewer: AuthUser | null,
-    shareToken?: string,
+    linkKey?: string,
   ) {
-    const access = await this.policy.requireRead(collection, viewer, shareToken);
-    if (access.viaLinkToken && viewer) {
-      await this.policy.recordLinkAccess(collection.id, viewer.userId);
-    }
+    const access = await this.policy.requireRead(collection, viewer, linkKey);
 
     const reason = access.isOwner ? await this.policy.holdReason(collection) : null;
     const creator = collection.creatorUserId
@@ -913,7 +818,6 @@ export class CollectionsService {
       throw appError("invalid_cursor");
     const shares: Prisma.CollectionShareWhereInput = {
       collection: { hubId },
-      OR: [{ source: "direct" }, { source: "link", collection: { linkSharingEnabled: true } }],
     };
     const rows = await this.prisma.user.findMany({
       where: { shares: { some: shares }, ...(cursor ? { id: { lt: cursor.id } } : {}) },
@@ -1075,7 +979,7 @@ export class CollectionsService {
 
   private async createInHub(user: AuthUser, hubId: string, dto: CreateCollectionDto) {
     const saved = await this.prisma.$transaction(async (tx) => {
-      if (dto.published === false) await requirePrivateRoom(tx, hubId);
+      const visibility = dto.visibility ?? "public";
       const created = await tx.collection.create({
         include: collectionTags,
         data: {
@@ -1085,23 +989,23 @@ export class CollectionsService {
           creatorUserId: user.userId,
           title: dto.title,
           description: dto.description,
-          published: dto.published ?? true,
+          visibility,
+          linkNonce: visibility === "link" ? newLinkNonce() : null,
         },
       });
       const event = { hubId, actorUserId: user.userId, collectionId: created.id };
       await recordAudit(tx, { ...event, action: "collection.created" });
-      if (created.published) await recordAudit(tx, { ...event, action: "collection.published" });
       return created;
     });
     return this.toPublicCollection(saved);
   }
 
-  private async listPublishedCollections(
+  private async listPublicCollections(
     query: CursorQueryDto,
     extraWhere: Prisma.CollectionWhereInput,
   ) {
     return this.listCollectionsKeyset(query, {
-      published: true,
+      visibility: "public",
       ...availableCollections(),
       ...extraWhere,
     });
@@ -1203,8 +1107,9 @@ export class CollectionsService {
       title: collection.title,
       description: collection.description,
       tags: collection.tags.map(({ tag }) => tag.name),
-      published: collection.published,
-      linkSharingEnabled: collection.linkSharingEnabled,
+      visibility: wireToken(collection.visibility, ["public", "link", "private"]),
+      // Only callers that may read the collection build this view, so they may copy its link.
+      linkKey: visibleLinkKey(collection),
       commentsEnabled: collection.commentsEnabled,
       version: Number(collection.version),
       createdAt: collection.createdAt.toISOString(),

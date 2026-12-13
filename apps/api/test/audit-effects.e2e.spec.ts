@@ -17,7 +17,7 @@ describe("bounded audit evidence (HTTP)", () => {
   async function create() {
     const result = await as("post", "/api/v1/collections")
       .send({
-        published: false,
+        visibility: "private",
         title: "Private title never captured",
       })
       .expect(201);
@@ -51,47 +51,46 @@ describe("bounded audit evidence (HTTP)", () => {
     await app?.close();
   });
 
+  async function setVisibility(collectionId: string, visibility: string, status = 200) {
+    const current = await prisma.collection.findUniqueOrThrow({ where: { id: collectionId } });
+    return as("patch", `/api/v1/collections/${collectionId}`)
+      .send({ visibility, version: Number(current.version) })
+      .expect(status);
+  }
+
   it("records actual states, no-ops and source changes without capturing content or tokens", async () => {
     const c = await create();
-    await as("post", `/api/v1/collections/${c.id}/publish`).expect(201);
-    expect(await latest(c.id, "collection.published")).toMatchObject({
-      beforeState: "unpublished",
-      afterState: "published",
+    await setVisibility(c.id, "public");
+    expect(await latest(c.id, "collection.visibility_changed")).toMatchObject({
+      beforeState: "private",
+      afterState: "public",
       outcome: "success",
     });
-    await as("post", `/api/v1/collections/${c.id}/publish`).expect(201);
-    expect(await latest(c.id, "collection.published")).toMatchObject({
-      beforeState: "published",
-      afterState: "published",
-      outcome: "no_change",
-    });
-    const current = await prisma.collection.findUniqueOrThrow({ where: { id: c.id } });
-    await as("patch", `/api/v1/collections/${c.id}`)
-      .send({ published: false, version: Number(current.version) })
-      .expect(200);
-    expect((await latest(c.id, "collection.unpublished")).beforeState).toBe("published");
-    const link = await as("put", `/api/v1/collections/${c.id}/link-sharing`)
-      .send({ enabled: true })
-      .expect(200);
-    expect(await latest(c.id, "link.enabled")).toMatchObject({
-      beforeState: "disabled",
-      afterState: "enabled",
+    // The same setting again is no change and records nothing.
+    const before = await prisma.auditLog.count({ where: { collectionId: c.id } });
+    await setVisibility(c.id, "public");
+    expect(await prisma.auditLog.count({ where: { collectionId: c.id } })).toBe(before);
+    await setVisibility(c.id, "link");
+    expect(await latest(c.id, "collection.visibility_changed")).toMatchObject({
+      beforeState: "public",
+      afterState: "link",
       outcome: "success",
     });
-    await as("put", `/api/v1/collections/${c.id}/link-sharing`).send({ enabled: true }).expect(200);
-    expect((await latest(c.id, "link.enabled")).outcome).toBe("no_change");
-    await as("put", `/api/v1/collections/${c.id}/link-sharing`)
-      .send({ enabled: true, rotate: true })
-      .expect(200);
-    expect(await latest(c.id, "link.rotated")).toMatchObject({
-      beforeState: "enabled",
-      afterState: "enabled",
-      outcome: "success",
-    });
-    await as("put", `/api/v1/collections/${c.id}/link-sharing`)
-      .send({ enabled: false })
-      .expect(200);
-    expect((await latest(c.id, "link.disabled")).afterState).toBe("disabled");
+    const first = await as("get", `/api/v1/collections/${c.id}`).expect(200);
+    const reset = await as("post", `/api/v1/collections/${c.id}/link/reset`).expect(201);
+    expect(reset.body.data.linkKey).not.toBe(first.body.data.linkKey);
+    expect((await latest(c.id, "link.reset")).action).toBe("link.reset");
+    await setVisibility(c.id, "private");
+    expect((await latest(c.id, "collection.visibility_changed")).beforeState).toBe("link");
+    // Changing the setting no longer records the old publish actions.
+    expect(
+      await prisma.auditLog.count({
+        where: {
+          collectionId: c.id,
+          action: { in: ["collection.published", "collection.unpublished"] },
+        },
+      }),
+    ).toBe(0);
     await as("post", `/api/v1/collections/${c.id}/shares`)
       .send({ email, role: "viewer" })
       .expect(201);
@@ -120,21 +119,11 @@ describe("bounded audit evidence (HTTP)", () => {
     });
     await as("delete", `/api/v1/collections/${c.id}/shares/${recipientId}`).expect(200);
     expect((await latest(c.id, "share.revoked")).outcome).toBe("no_change");
-    await prisma.collectionShare.create({
-      data: { collectionId: c.id, userId: recipientId, role: "viewer", source: "link" },
-    });
-    await as("post", `/api/v1/collections/${c.id}/shares`)
-      .send({ email, role: "viewer" })
-      .expect(201);
-    expect(await latest(c.id, "share.granted")).toMatchObject({
-      beforeState: "link_viewer",
-      afterState: "direct_viewer",
-      outcome: "success",
-    });
     const rows = await prisma.auditLog.findMany({ where: { collectionId: c.id } });
     const stored = JSON.stringify(rows);
     expect(stored).not.toContain(c.title);
-    expect(stored).not.toContain(link.body.data.token);
+    expect(stored).not.toContain(first.body.data.linkKey);
+    expect(stored).not.toContain(reset.body.data.linkKey);
     expect(stored).not.toContain(email);
   });
 
@@ -162,7 +151,7 @@ describe("bounded audit evidence (HTTP)", () => {
       outcome: outgoing.outcome,
     });
     const before = await prisma.auditLog.count({ where: { collectionId: c.id } });
-    await as("post", `/api/v1/collections/${c.id}/publish`).expect(403);
+    await setVisibility(c.id, "public", 403);
     expect(await prisma.auditLog.count({ where: { collectionId: c.id } })).toBe(before);
   });
 
@@ -180,17 +169,17 @@ describe("bounded audit evidence (HTTP)", () => {
       `CREATE TRIGGER test_fail_hub_audit BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION test_fail_hub_audit()`,
     );
     try {
-      await as("post", `/api/v1/collections/${c.id}/publish`).expect(500);
+      await setVisibility(c.id, "public", 500);
     } finally {
       await prisma.$executeRawUnsafe("DROP TRIGGER test_fail_hub_audit ON audit_logs");
       await prisma.$executeRawUnsafe("DROP FUNCTION test_fail_hub_audit()");
     }
-    expect((await prisma.collection.findUniqueOrThrow({ where: { id: c.id } })).published).toBe(
-      false,
+    expect((await prisma.collection.findUniqueOrThrow({ where: { id: c.id } })).visibility).toBe(
+      "private",
     );
     expect(
       await prisma.auditLog.count({
-        where: { collectionId: c.id, action: "collection.published" },
+        where: { collectionId: c.id, action: "collection.visibility_changed" },
       }),
     ).toBe(0);
   });
@@ -235,7 +224,7 @@ describe("bounded audit evidence (HTTP)", () => {
 
   it("searches displayed audit content before pagination and binds search to the cursor", async () => {
     const c = await create();
-    await as("post", `/api/v1/collections/${c.id}/publish`).expect(201);
+    await setVisibility(c.id, "public");
     const actor = await prisma.user.findUniqueOrThrow({ where: { id: actorId } });
     const first = await as("get", `/api/v1/manage/audit?limit=1&q=${actor.username}`).expect(200);
     expect(first.body.meta.auditFilters.q).toBe(actor.username);
@@ -253,9 +242,9 @@ describe("bounded audit evidence (HTTP)", () => {
       target.body.data.every((row: { collectionId: string }) => row.collectionId === c.id),
     ).toBe(true);
     for (const term of [
-      "Publish collection",
+      "Change who can read",
       "Succeeded",
-      "Unpublished → Published",
+      "Only people with access → Public",
       c.id.split("-").at(-1) ?? c.id,
     ]) {
       const found = await as("get", `/api/v1/manage/audit?q=${encodeURIComponent(term)}`).expect(

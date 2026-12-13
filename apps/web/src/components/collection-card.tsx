@@ -1,5 +1,6 @@
 import { type Collection, searchMarkEnd, searchMarkStart } from "@ntumie/types";
 import { permalink } from "../lib/http";
+import { readSettings } from "../lib/read-settings";
 import { plural } from "../lib/words";
 import { Avatar } from "./avatar";
 import { HubMark } from "./hub-mark";
@@ -97,8 +98,8 @@ export function OwnedCollectionRow({ item }: { item: Collection }) {
         </a>
         {item.description && <span className="owned-row-description">{item.description}</span>}
         <span className="owned-row-meta">
-          <span className={`visibility-pill${item.published ? " is-published" : ""}`}>
-            {item.published ? "Published" : item.linkSharingEnabled ? "Link sharing on" : "Private"}
+          <span className={`visibility-pill${item.visibility === "public" ? " is-published" : ""}`}>
+            {readSettings[item.visibility].label}
           </span>
           <span>
             Updated <Updated at={item.updatedAt} />

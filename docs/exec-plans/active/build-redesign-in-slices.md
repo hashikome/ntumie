@@ -28,7 +28,7 @@ applied migration never rewritten without Paul's go at the time.
 | # | Slice | Needs | Deletes (each on its own line in the slice's plan) |
 |---|---|---|---|
 | 1 | **Reading**: the frame, the reader, discussion, Share, a hub's page as visitors see it, Landing, About, Help, Privacy, Terms, and the ntumie. account with @ntumie and its guides | nothing | the `/share` page; person profiles and `/people/[id]`; the legacy token aliases |
-| 2 | **Keeping a collection**: three read settings (Public, Anyone with the link, People added), Start a collection signed in, Save a link, editing in place, Manage access, Export | 1 | `/c/[id]/edit`, `/sections`, `/reorder`, `/history`, `/actions`; publish/unpublish; the private allowance |
+| 2 | **Keeping a collection**: three read settings (Public, Anyone with the link, Only people with access), Start a collection signed in, Save a link, editing in place, Manage access, Export | 1 | `/c/[id]/edit`, `/sections`, `/reorder`, `/history`, `/actions`; publish/unpublish; the private allowance |
 | 3 | **Hubs**: several hubs per person with owners, managers and editors; Start a hub; the hub switcher; Your home; the hub's Manage (Overview, Collections, Comments, Access, People, Profile with Hide and Delete hub, Audit log); transfer | 2 | `/hub`; the four-tile hub mark; the one-hub rule (AGENTS.md, ADR-0001, 0017, 0018, 0069, 0014 replaced explicitly) |
 | 4 | **Sign-in on Zitadel**: sign in and create an account (passkey first, password, authenticator), Settings › Sign-in and security, the ntumie. account's invitation, deactivate and delete in auth | auth's sign-in model (open, below) | better-auth, email-code sign-in, Google, recovery codes and their tables |
 | 5 | **Running the service**: the team (one Admin, Managers, Moderators), Reports, Hubs, Holds, Accounts, the service's Audit log | 3, 4 | operator and admin grants; the hold-reason list; the operator lifecycle actions |
@@ -124,6 +124,12 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     is updated with the release of the complete version (it describes what's live, linking pushed
     commits only).
 - [ ] Slice 2 Keeping a collection.
+  - [x] (2026-12-13) Step 1: bio and Show owner retired (`a89eb08`); no public hub response names
+    its owner (`88674d9`).
+  - [ ] Step 2: three read settings (ADR-0075). Code and migration written; tests being migrated.
+    Commit waits for Paul's go on the migration (it deletes remembered link shares; `?s=` links stop
+    working). Docs left for finish-work's docs stage: PRODUCT.md §1.5 and capabilities, design docs
+    tenancy-and-access, sharing, monetization, collections-and-resources (publishing, allowance).
 - [ ] Slice 3 Hubs.
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace
   `plans/shared-identity/tasks/sign-in-service.md`, with 07cb2ac, 11f6340, 7de69be, 30fff23 (Ntumie's API joins `auth-signin-ntumie`) and 8d25c44 (auth emails codes and links;

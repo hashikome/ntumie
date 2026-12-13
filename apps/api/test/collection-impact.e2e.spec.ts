@@ -20,7 +20,7 @@ describe("owner collection reference lifecycle", () => {
         hubId: actor.hubId,
         title: `Collection ${randomUUID()}`,
 
-        published: true,
+        visibility: "public",
       },
     });
   }
@@ -77,7 +77,7 @@ describe("owner collection reference lifecycle", () => {
     expect((await link(a.id, a.id, 1)).status).toBe(400);
     expect((await link(a.id, foreign.id, 1)).status).toBe(404);
     await db.collectionShare.create({
-      data: { collectionId: a.id, userId: other.id, role: "contributor", source: "direct" },
+      data: { collectionId: a.id, userId: other.id, role: "contributor" },
     });
     expect((await link(a.id, foreign.id, 1, other.token)).status).toBe(404);
     const sameOwner = await collection();
@@ -128,7 +128,7 @@ describe("owner collection reference lifecycle", () => {
       .send({ url, position: 1 })
       .expect(409);
     await db.collectionShare.create({
-      data: { collectionId: source.id, userId: other.id, role: "contributor", source: "direct" },
+      data: { collectionId: source.id, userId: other.id, role: "contributor" },
     });
     const second = await collection();
     const contributed = {
@@ -151,9 +151,9 @@ describe("owner collection reference lifecycle", () => {
     const source = await collection(),
       foreign = await collection(other),
       hidden = await collection();
-    await db.collection.update({ where: { id: hidden.id }, data: { published: false } });
+    await db.collection.update({ where: { id: hidden.id }, data: { visibility: "private" } });
     await db.collectionShare.create({
-      data: { collectionId: source.id, userId: other.id, role: "contributor", source: "direct" },
+      data: { collectionId: source.id, userId: other.id, role: "contributor" },
     });
     const origin = publicOrigins(process.env).webOrigin;
     for (const [position, id] of [foreign.id, hidden.id, source.id, randomUUID()].entries()) {
@@ -274,7 +274,7 @@ describe("owner collection reference lifecycle", () => {
       },
     });
     await db.collectionShare.create({
-      data: { collectionId: target.id, userId: other.id, role: "contributor", source: "direct" },
+      data: { collectionId: target.id, userId: other.id, role: "contributor" },
     });
     const impact = await preview(target.id, "transfer");
     expect(impact.referenceCount).toBe(2);

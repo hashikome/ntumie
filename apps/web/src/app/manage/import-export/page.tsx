@@ -9,6 +9,7 @@ import { NativeForm } from "../../../components/native-form";
 import { OperatorFailure } from "../../../components/operator-failure";
 import { OperatorTableRegion } from "../../../components/operator-table-region";
 import { queryValue } from "../../../lib/http";
+import { readSettings } from "../../../lib/read-settings";
 import { serverRead } from "../../../lib/server-api";
 import { readSession } from "../../../lib/session";
 export const metadata: Metadata = { title: "Import · Manage" };
@@ -38,7 +39,7 @@ export default async function Page({
       <h1>{review ? "Review collections" : "New import"}</h1>
       <p className="meta import-intro">
         {review
-          ? "Review a collection, choose whether to publish it, then import its ready links."
+          ? "Review a collection, choose who can read it, then import its ready links."
           : "Bring bookmarks or a file of links into your collections. Review them before saving."}
       </p>
 
@@ -72,12 +73,8 @@ export default async function Page({
                         : `${c.counts.ready} ready · ${c.counts.failed} need attention · ${c.counts.imported} imported`}
                   {" · "}
                   {c.saved
-                    ? c.published
-                      ? "Published"
-                      : "Unpublished"
-                    : c.published
-                      ? "Publish on import"
-                      : "Keep unpublished"}
+                    ? readSettings[c.visibility].label
+                    : `${readSettings[c.visibility].label} when imported`}
                 </span>
                 {c.targetCollectionId && <a href={`/c/${c.targetCollectionId}`}>View collection</a>}
                 {!["queued", "running"].includes(c.jobState) && (

@@ -1,4 +1,4 @@
-// Addresses carry private things: a share link's token (`?s=`), an invitation's
+// Addresses carry private things: a link-only collection's key (`?k=`), an invitation's
 // one-time token (`#token=`), what someone searched (`?q=`), a link's title
 // (`/capture?title=`). Analytics keeps an address's path and only parameters
 // that say which view it was, never what someone typed or holds. Help's "Was this helpful?"

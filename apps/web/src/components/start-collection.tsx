@@ -7,12 +7,7 @@ import { readSession } from "../lib/session";
 import { FormNotice } from "./form-notice";
 import { LinkField } from "./link-field";
 import { NativeForm } from "./native-form";
-import {
-  PrivateLimitHelp,
-  privateAllowanceText,
-  privateLeft,
-  readPrivateAllowance,
-} from "./private-allowance";
+import { ReadSettingChoice } from "./read-setting-choice";
 import { StartSteps } from "./start-steps";
 
 // Start a collection (replaces "Save your first link"): one idea, its first
@@ -25,12 +20,10 @@ export async function StartCollection({
   draft?: CaptureDraft;
   query: Record<string, string | string[] | undefined>;
 }) {
-  const [session, allowance] = await Promise.all([readSession(), readPrivateAllowance()]);
+  const session = await readSession();
   const id = draft?.id ?? randomUUID();
   const first = draft?.link;
-  // At the limit Private can't be chosen (the API would refuse it anyway).
-  const full = Boolean(session) && privateLeft(allowance) === 0;
-  const published = full || (draft?.published ?? session?.newCollectionPublished ?? true);
+  const visibility = draft?.visibility ?? session?.newCollectionVisibility ?? "public";
   const title = draft?.collectionTitle ?? queryValue(query.title, 255) ?? "";
   return (
     <section className="auth-column start-collection" aria-labelledby="start-title">
@@ -76,34 +69,11 @@ export async function StartCollection({
             placeholder="Why this link is worth reading"
           />
         </div>
-        <fieldset className="visibility-choice">
-          <legend>Who can see it</legend>
-          <label className="choice-card">
-            <input type="radio" name="published" value="true" defaultChecked={published} />
-            <span>
-              <b>Published</b>
-              <small>Anyone can find it on Discover and read it.</small>
-            </span>
-          </label>
-          <label className="choice-card">
-            <input
-              type="radio"
-              name="published"
-              value="false"
-              defaultChecked={!published}
-              disabled={full}
-            />
-            <span>
-              <b>Private</b>
-              <small>{privateAllowanceText(allowance, Boolean(session))}</small>
-            </span>
-          </label>
-        </fieldset>
+        <ReadSettingChoice value={visibility} />
         <button type="submit" className="button primary auth-submit">
           {session ? "Create collection" : "Continue"}
         </button>
       </NativeForm>
-      {full && <PrivateLimitHelp returnTo={draft ? `/start/${draft.id}` : "/start"} />}
       {!session && (
         <p className="auth-foot">Have an account already? You sign in on the next step.</p>
       )}

@@ -28,12 +28,12 @@ export class ShareTargetDto {
 
 export class ShareQueryDto extends ShareTargetDto {
   @ApiPropertyOptional({
-    description: "Collection access token; x-share-token header takes precedence",
+    description: "A link-only collection's key; the x-link-key header takes precedence",
   })
   @IsOptional()
   @IsString()
   @MaxLength(512)
-  s?: string;
+  k?: string;
 }
 
 export class ShareRequestDto extends ShareTargetDto {
@@ -138,12 +138,12 @@ export class ShareDetailQueryDto {
   scope?: "mine" | "service";
 
   @ApiPropertyOptional({
-    description: "Explicit collection access token; never restored from stored history",
+    description: "A link-only collection's key; never restored from stored history",
   })
   @IsOptional()
   @IsString()
   @MaxLength(512)
-  s?: string;
+  k?: string;
 }
 
 export class ShareOpenDto extends ShareTargetDto {

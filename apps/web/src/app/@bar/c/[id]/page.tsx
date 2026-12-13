@@ -22,7 +22,7 @@ export default async function CollectionBar({
 }) {
   const { id } = await params;
   if (!isUuid(id)) return null;
-  const token = queryValue((await searchParams).s, 512);
+  const token = queryValue((await searchParams).k, 64);
   const path = collectionPath(id);
   const [result, outlineResult, session] = await Promise.all([
     readShared<Collection>(path, token),
@@ -33,9 +33,10 @@ export default async function CollectionBar({
   const collection = result.data;
   const people = collection.contributors?.people ?? [];
   const names = people.map((person) => person.username).join(", ");
-  const shareable = collection.published || collection.capabilities?.canManage || Boolean(token);
-  // A collection read through its link shares that link; a private one only its address.
-  const linkOnly = !collection.published && collection.linkSharingEnabled;
+  // Share is for everyone, except on a private collection you don't own (prototype). A link-only
+  // collection shares its link, which the API gives anyone who may read it.
+  const shareable = collection.visibility !== "private" || collection.capabilities?.canManage;
+  const linkKey = collection.visibility === "link" ? collection.linkKey : null;
   return (
     <div className="bar-page">
       {outlineResult.ok && (
@@ -111,15 +112,15 @@ export default async function CollectionBar({
       {shareable && (
         <SharePopup
           title={collection.title}
-          url={`${webServerConfig().publicOrigin}${permalink(id, linkOnly ? token : undefined)}`}
+          url={`${webServerConfig().publicOrigin}${permalink(id, linkKey)}`}
           text={`${collection.title}, a collection on ntumie.`}
           target={session ? { kind: "collection", id } : undefined}
-          token={linkOnly ? token : undefined}
-          apps={collection.published || Boolean(linkOnly && token)}
+          token={linkKey ?? undefined}
+          apps={collection.visibility !== "private"}
           note={
-            collection.published
+            collection.visibility === "public"
               ? undefined
-              : linkOnly && token
+              : collection.visibility === "link"
                 ? "Anyone with this link can read it."
                 : "Only people with access can open this link."
           }

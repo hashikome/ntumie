@@ -21,8 +21,8 @@ export const kitchenGarden = {
   description:
     "What to grow, where, and how to keep it growing, in the order a first season needs.",
   tags: ["gardening", "vegetables", "compost"],
-  published: true,
-  linkSharingEnabled: false,
+  visibility: "public",
+  linkKey: null,
   commentsEnabled: true,
   version: 1,
   createdAt: updatedAt,

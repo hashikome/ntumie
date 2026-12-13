@@ -42,7 +42,7 @@ describe("atomic link capture", () => {
   afterAll(async () => {
     await app.close();
   });
-  it("concurrent first saves create one published collection and replay creates no duplicates", async () => {
+  it("concurrent first saves create one public collection and replay creates no duplicates", async () => {
     const a = input(),
       b = input();
     const [one, two] = await Promise.all([send(a).expect(201), send(b).expect(201)]);
@@ -52,8 +52,8 @@ describe("atomic link capture", () => {
     const collection = await prisma.collection.findUniqueOrThrow({
       where: { id: one.body.data.collectionId },
     });
-    expect(collection.published).toBe(true);
-    expect(collection.linkSharingEnabled).toBe(false);
+    expect(collection.visibility).toBe("public");
+    expect(collection.linkNonce).toBeNull();
     const replay = await send(a).expect(201);
     expect(replay.body.data).toEqual(one.body.data);
     await send({ ...a, ...link("https://different.fixture-links.dev") }).expect(409);
@@ -71,10 +71,10 @@ describe("atomic link capture", () => {
       ...link(`${a.link.url}?utm_source=test`),
     }).expect(201);
     expect(again.body.data.resourceId).toBe(created.body.data.resourceId);
-    await prisma.collection.update({ where: { id }, data: { published: true } });
+    await prisma.collection.update({ where: { id }, data: { visibility: "public" } });
     await send({
       ...input(id),
-      ...link("https://fixture-links.dev/explicit-published-choice"),
+      ...link("https://fixture-links.dev/explicit-public-choice"),
     }).expect(201);
   });
   it("rolls back new collection and resource when receipt persistence fails, then permits retry", async () => {
@@ -361,7 +361,7 @@ describe("atomic link capture", () => {
   });
 });
 
-it("accepts an unpublished creation choice while ordinary creation defaults to published", async () => {
+it("accepts a private or link-only creation choice while ordinary creation defaults to public", async () => {
   const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = module.createNestApplication({ bodyParser: false });
   configureApp(app);
@@ -380,12 +380,36 @@ it("accepts an unpublished creation choice while ordinary creation defaults to p
           operationId: randomUUID(),
           startedAt: Date.now(),
           destination: "first",
-          published: false,
+          visibility: "private",
           link: { url: `https://fixture-links.dev/${randomUUID()}` },
         })
         .expect(201)
     ).body.data;
     await api().get(`/api/v1/collections/${first.collectionId}`).expect(404);
+    const linked = (
+      await api()
+        .post("/api/v1/capture")
+        .auth(token, { type: "bearer" })
+        .send({
+          operationId: randomUUID(),
+          startedAt: Date.now(),
+          destination: "new",
+          visibility: "link",
+          link: { url: `https://fixture-links.dev/${randomUUID()}` },
+        })
+        .expect(201)
+    ).body.data;
+    await api().get(`/api/v1/collections/${linked.collectionId}`).expect(404);
+    const own = (
+      await api()
+        .get(`/api/v1/collections/${linked.collectionId}`)
+        .auth(token, { type: "bearer" })
+        .expect(200)
+    ).body.data;
+    // Asserted field by field: toMatchObject would write the matcher into `own`.
+    expect(own.visibility).toBe("link");
+    expect(typeof own.linkKey).toBe("string");
+    await api().get(`/api/v1/collections/${linked.collectionId}?k=${own.linkKey}`).expect(200);
     const created = (
       await api()
         .post("/api/v1/collections")
@@ -393,7 +417,7 @@ it("accepts an unpublished creation choice while ordinary creation defaults to p
         .send({ title: "Default public" })
         .expect(201)
     ).body.data;
-    expect(created.published).toBe(true);
+    expect(created).toMatchObject({ visibility: "public", linkKey: null });
     await api().get(`/api/v1/collections/${created.id}`).expect(200);
   } finally {
     await app.close();

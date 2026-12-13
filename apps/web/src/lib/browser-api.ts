@@ -8,7 +8,7 @@ export async function browserRead<T>(path: ApiPath, signal: AbortSignal, token?:
     credentials: "include",
     timeout: 10000,
     signal,
-    headers: token ? { "x-share-token": token } : undefined,
+    headers: token ? { "x-link-key": token } : undefined,
   });
 }
 

@@ -7,6 +7,7 @@ import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
 import { signInWithCode } from "./fixtures/sign-in";
+import { setVisibility } from "./fixtures/visibility";
 
 describe("Independent collection resources (e2e)", () => {
   let app: INestApplication<App>;
@@ -24,7 +25,7 @@ describe("Independent collection resources (e2e)", () => {
     const res = await request(app.getHttpServer())
       .post("/api/v1/collections")
       .set("Authorization", `Bearer ${bearer}`)
-      .send({ title, published: false })
+      .send({ title, visibility: "private" })
       .expect(201);
     return (res.body as { data: { id: string } }).data.id;
   };
@@ -81,10 +82,7 @@ describe("Independent collection resources (e2e)", () => {
     const a = await createCollection(alice, "source"),
       b = await createCollection(bob, "destination");
     await link(alice, a, b).expect(404);
-    await request(app.getHttpServer())
-      .post(`/api/v1/collections/${b}/publish`)
-      .auth(bob, { type: "bearer" })
-      .expect(201);
+    await setVisibility(app.getHttpServer(), bob, b, "public");
     await link(alice, a, b).expect(404);
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${b}/shares`)
@@ -135,18 +133,12 @@ describe("Independent collection resources (e2e)", () => {
       .auth(bob, { type: "bearer" })
       .send({ items: [{ resourceId: reference.body.data.id, position: 0, version: 1 }] })
       .expect(200);
-    await request(app.getHttpServer())
-      .post(`/api/v1/collections/${a}/publish`)
-      .auth(alice, { type: "bearer" })
-      .expect(201);
+    await setVisibility(app.getHttpServer(), alice, a, "public");
     await request(app.getHttpServer()).get(`/api/v1/collections/${b}`).expect(404);
-    const shared = await request(app.getHttpServer())
-      .put(`/api/v1/collections/${a}/link-sharing`)
-      .auth(alice, { type: "bearer" })
-      .send({ enabled: true })
-      .expect(200);
+    const shared = await setVisibility(app.getHttpServer(), alice, a, "link");
+    // A's link key never opens another collection.
     await request(app.getHttpServer())
-      .get(`/api/v1/collections/${b}?s=${shared.body.data.token}`)
+      .get(`/api/v1/collections/${b}?k=${shared.body.data.linkKey}`)
       .expect(404);
   });
 
@@ -183,7 +175,7 @@ describe("Independent collection resources (e2e)", () => {
     await request(app.getHttpServer())
       .patch(`/api/v1/collections/${source}`)
       .auth(owner, { type: "bearer" })
-      .send({ published: true, version: current.body.data.version })
+      .send({ visibility: "public", version: current.body.data.version })
       .expect(200);
     const anonymous = await request(app.getHttpServer())
       .get(`/api/v1/collections/${source}/resources`)

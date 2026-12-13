@@ -3,7 +3,7 @@ import type { NextFunction, Request, Response } from "express";
 // CORS grants browser reads, never authentication. CSRF checks remain separate.
 export function browserCors(webOrigin: string) {
   const methods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"];
-  const headers = ["content-type", "x-share-token", "idempotency-key"];
+  const headers = ["content-type", "x-link-key", "idempotency-key"];
   return (req: Request, res: Response, next: NextFunction) => {
     res.vary("Origin");
     const origin = req.headers.origin;

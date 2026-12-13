@@ -2,9 +2,9 @@
 import { webServerConfig } from "@ntumie/config/web-server";
 import type {
   CreateShareRequest,
-  LinkSharingResult,
-  SetLinkSharingRequest,
+  LinkResetResult,
   TransferCollectionRequest,
+  UpdateCollectionRequest,
 } from "@ntumie/types";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -25,16 +25,12 @@ export async function collectionOperation(
   if (!isUuid(id)) return { error: "Invalid collection." };
   const base: ApiPath = `/api/v1/collections/${id}`;
   let path = base;
-  let method: "POST" | "DELETE" | "PUT" = "POST";
+  let method: "POST" | "DELETE" | "PATCH" = "POST";
   let body: Record<string, unknown> = {};
   const impactToken = String(data.get("impactToken") ?? "");
   if (["delete", "transfer"].includes(action) && !/^[a-f0-9]{64}$/.test(impactToken))
     return { error: "Reload this page to review what will change." };
   switch (action) {
-    case "publish":
-    case "unpublish":
-      path = `${base}/${action}`;
-      break;
     case "delete":
       body = { impactToken };
       method = "DELETE";
@@ -63,20 +59,24 @@ export async function collectionOperation(
       method = "DELETE";
       break;
     }
-    case "enable_link":
-    case "rotate_link":
-    case "disable_link":
-      path = `${base}/link-sharing`;
-      method = "PUT";
-      body = {
-        enabled: action !== "disable_link",
-        ...(action === "rotate_link" ? { rotate: true } : {}),
-      } satisfies SetLinkSharingRequest;
+    case "set_visibility": {
+      const visibility = String(data.get("visibility") ?? "");
+      const version = Number(data.get("version"));
+      if (visibility !== "public" && visibility !== "link" && visibility !== "private")
+        return { error: "Choose who can read it." };
+      if (!Number.isInteger(version) || version < 1)
+        return { error: "Reload this page and try again." };
+      method = "PATCH";
+      body = { visibility, version } satisfies UpdateCollectionRequest;
+      break;
+    }
+    case "reset_link":
+      path = `${base}/link/reset`;
       break;
     default:
       return { error: "Choose an available action." };
   }
-  const result = await formPost<LinkSharingResult>(
+  const result = await formPost<Partial<LinkResetResult>>(
     new Request(webServerConfig().publicOrigin, { headers: incoming }),
     path,
     body,
@@ -85,22 +85,15 @@ export async function collectionOperation(
   );
   if (!result.ok && result.status === 401) {
     const target = safeReturn(
-      action === "delete" || action === "transfer"
-        ? "/manage/collections"
-        : action === "publish" || action === "unpublish"
-          ? `/c/${id}`
-          : `/c/${id}/access`,
+      action === "delete" || action === "transfer" ? "/manage/collections" : `/c/${id}/access`,
     );
     const labels: Record<string, string> = {
-      publish: "publish this collection",
-      unpublish: "unpublish this collection",
       delete: "delete this collection",
       transfer: "transfer this collection",
       grant: "grant access to this collection",
       revoke: "remove access to this collection",
-      enable_link: "create a share link",
-      rotate_link: "replace the share link",
-      disable_link: "turn off link access",
+      set_visibility: "change who can read this collection",
+      reset_link: "reset this collection's link",
     };
     await keepPendingAction({
       path,
@@ -109,7 +102,6 @@ export async function collectionOperation(
       target,
       label: labels[action],
       issued: Date.now(),
-      ...(method === "PUT" ? { result: "collection-link" as const } : {}),
     });
     redirect(`/sign-in?returnTo=${encodeURIComponent(target)}`);
   }
@@ -124,24 +116,12 @@ export async function collectionOperation(
           ? "This action is no longer available to you."
           : result.code === "collection_held"
             ? "Distribution is on hold. Contact support for review."
-            : result.code === "private_allowance_reached"
-              ? action === "transfer"
-                ? "They have no free private collections left. Publish it first, or ask them to make one of theirs public."
-                : "You have used your free private collections. Make another collection public first."
-              : "The action could not be completed. Check the details and current access, then try again.",
-    };
-  if (result.data.token)
-    return {
-      link: `${webServerConfig().publicOrigin}/c/${id}?s=${encodeURIComponent(result.data.token)}`,
-      token: result.data.token,
+            : result.code === "private_people_limit"
+              ? "Free plans share a private collection with up to 3 people, you included. Remove people first."
+              : result.code === "version_conflict"
+                ? "This collection changed since you opened it. Reload and try again."
+                : "The action could not be completed. Check the details and current access, then try again.",
     };
   if (action === "delete" || action === "transfer") redirect("/manage/collections?notice=done");
-  if (!["publish", "unpublish"].includes(action)) redirect(`/c/${id}/access?notice=done`);
-  redirect(
-    `/c/${id}/actions?${new URLSearchParams({
-      action,
-      notice: "done",
-      returnTo: safeDocumentReturn(data.get("returnTo") ?? `/c/${id}`),
-    })}`,
-  );
+  redirect(`/c/${id}/access?notice=done`);
 }

@@ -10,12 +10,6 @@ import { Feedback } from "./feedback";
 import { FormNotice } from "./form-notice";
 import { LinkField } from "./link-field";
 import { NativeForm } from "./native-form";
-import {
-  PrivateLimitHelp,
-  privateAllowanceText,
-  privateLeft,
-  readPrivateAllowance,
-} from "./private-allowance";
 import { SaveLinkFields } from "./save-link-fields";
 import { SaveLinkFrame } from "./save-link-frame";
 
@@ -36,10 +30,9 @@ export async function SaveLinkForm({
   const target = queryValue(query.collection);
   const here = isUuid(target) ? target : undefined;
   const keep = isUuid(draft?.destination) ? draft.destination : here;
-  const [profile, session, allowance, suggestion, destinations] = await Promise.all([
+  const [profile, session, suggestion, destinations] = await Promise.all([
     readOwnProfileResult(),
     readSession(),
-    readPrivateAllowance(),
     serverRead<CollectionNameSuggestion>("/api/v1/capture/suggested-name"),
     serverRead<CaptureDestination[]>(
       `/api/v1/capture/destinations${keep ? `?${new URLSearchParams({ here: keep })}` : ""}`,
@@ -58,7 +51,6 @@ export async function SaveLinkForm({
     draft?.destination === "first" || draft?.destination === "new"
       ? fresh
       : (draft?.destination ?? editable ?? (choices.length ? choices[0].id : fresh));
-  const full = privateLeft(allowance) === 0;
   const cancel = editable
     ? `/c/${editable}`
     : profile.ok
@@ -84,9 +76,7 @@ export async function SaveLinkForm({
           name={draft?.collectionTitle ?? queryValue(query.title, 255) ?? ""}
           suggestion={suggestion.ok ? suggestion.data.title : ""}
           description={draft?.collectionDescription ?? ""}
-          published={full || (draft?.published ?? session?.newCollectionPublished ?? true)}
-          privateText={privateAllowanceText(allowance, Boolean(session))}
-          privateFull={full}
+          visibility={draft?.visibility ?? session?.newCollectionVisibility ?? "public"}
           dialog={dialog}
           cancel={cancel}
         >
@@ -98,7 +88,6 @@ export async function SaveLinkForm({
           />
         </SaveLinkFields>
       </NativeForm>
-      {full && <PrivateLimitHelp returnTo={path} />}
     </SaveLinkFrame>
   );
 }

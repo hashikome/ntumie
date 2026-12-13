@@ -158,7 +158,7 @@ function Everything({ overview }: { overview: DiscoverOverview }) {
             ))}
           </ul>
         ) : (
-          <p className="empty">No published collections yet.</p>
+          <p className="empty">No public collections yet.</p>
         )}
       </section>
     </>
@@ -252,7 +252,7 @@ function Hubs({ hubs, order }: { hubs: HubCardData[]; order: "popular" | "newest
           ))}
         </ul>
       ) : (
-        <p className="empty">No hubs have published a collection yet.</p>
+        <p className="empty">No hub has a public collection yet.</p>
       )}
     </section>
   );

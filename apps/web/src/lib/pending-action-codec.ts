@@ -12,8 +12,6 @@ export interface PendingAction {
   label: string;
   /** Notice shown after a successful replay (defaults to "done"). */
   success?: string;
-  /** Preserve the one-time token returned by a resumed collection link change. */
-  result?: "collection-link";
   /** Fragment to land on after the replay, e.g. the discussion. */
   anchor?: string;
   /** Fingerprint of the account it belongs to; it replays only for them. */

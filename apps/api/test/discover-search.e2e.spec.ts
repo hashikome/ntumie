@@ -41,12 +41,12 @@ describe("Discover search (e2e)", () => {
     });
     const token = login.headers["set-auth-token"] as string;
     const userId = login.body.user.id as string;
-    const create = async (title: string, description?: string, published = true) =>
+    const create = async (title: string, description?: string, isPublic = true) =>
       (
         await request(app.getHttpServer())
           .post("/api/v1/collections")
           .auth(token, { type: "bearer" })
-          .send({ title, description, published })
+          .send({ title, description, visibility: isPublic ? "public" : "private" })
           .expect(201)
       ).body.data.id as string;
     return { token, userId, create };
@@ -56,7 +56,7 @@ describe("Discover search (e2e)", () => {
     await prisma.collectionTag.create({ data: { collectionId, tagId: created.id, itemCount: 1 } });
   };
 
-  it("finds published collections by title, description, tag and prefix, best match first", async () => {
+  it("finds public collections by title, description, tag and prefix, best match first", async () => {
     const soil = word("soilword");
     const me = await owner();
     const byTitle = await me.create(`Living ${soil} at home`);
@@ -118,7 +118,7 @@ describe("Discover search (e2e)", () => {
     if (hiddenHub)
       await prisma.hub.update({ where: { id: hiddenHub.id }, data: { name: `${hubWord} empty` } });
     const result = (await search({ q: hubWord }).expect(200)).body.data;
-    // Only a hub with a published collection is public.
+    // Only a hub with a public collection is public.
     expect(result.hubs.map((card: { id: string }) => card.id)).toEqual([hub.id]);
     const byHandle = (await search({ q: hub.handle.split("-")[0] ?? hub.handle }).expect(200)).body
       .data;

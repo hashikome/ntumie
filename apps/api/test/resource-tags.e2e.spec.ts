@@ -8,6 +8,7 @@ import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
 import { itemTags } from "../src/modules/resources/item-tags";
 import { signInWithCode } from "./fixtures/sign-in";
+import { setVisibility } from "./fixtures/visibility";
 
 describe("collection resource tag summary", () => {
   let app: INestApplication<App>;
@@ -32,7 +33,7 @@ describe("collection resource tag summary", () => {
     const created = await request(app.getHttpServer())
       .post("/api/v1/collections")
       .auth(token, { type: "bearer" })
-      .send({ published: false, title: "Unicode tags" })
+      .send({ visibility: "private", title: "Unicode tags" })
       .expect(201);
     const input = `İ${"a".repeat(77)} b`;
     expect(input.length).toBe(80);
@@ -59,7 +60,7 @@ describe("collection resource tag summary", () => {
       const response = await request(app.getHttpServer())
         .post("/api/v1/collections")
         .auth(token, { type: "bearer" })
-        .send({ title, published: false })
+        .send({ title, visibility: "private" })
         .expect(201);
       return response.body.data.id as string;
     };
@@ -115,10 +116,7 @@ describe("collection resource tag summary", () => {
     const expected = ["shared", "alpha", "late-page", "reference-tag"];
     expect((await read().expect(200)).body.data.tags).toEqual(expected);
     await request(app.getHttpServer()).get(`/api/v1/collections/${id}`).expect(404);
-    await request(app.getHttpServer())
-      .post(`/api/v1/collections/${id}/publish`)
-      .auth(token, { type: "bearer" })
-      .expect(201);
+    await setVisibility(app.getHttpServer(), token, id, "public");
     const publicView = await request(app.getHttpServer())
       .get(`/api/v1/collections/${id}`)
       .expect(200);
@@ -174,7 +172,7 @@ describe("collection resource tag summary", () => {
     const created = await request(app.getHttpServer())
       .post("/api/v1/collections")
       .auth(login.headers["set-auth-token"], { type: "bearer" })
-      .send({ published: false, title: "Sync" })
+      .send({ visibility: "private", title: "Sync" })
       .expect(201);
     const id = created.body.data.id as string;
     const rows = await Promise.all(

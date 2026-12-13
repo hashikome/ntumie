@@ -6,12 +6,9 @@ import { FormNotice } from "../../../../components/form-notice";
 import { ImportRefresh } from "../../../../components/import-refresh";
 import { ImportRows } from "../../../../components/import-review";
 import { OperatorFailure } from "../../../../components/operator-failure";
-import {
-  privateAllowanceText,
-  readPrivateAllowance,
-} from "../../../../components/private-allowance";
 import { type ApiPath, queryValue } from "../../../../lib/http";
 import { importStatusLabels } from "../../../../lib/import-presentation";
+import { readSettings, visibilityOrder } from "../../../../lib/read-settings";
 import { serverRead } from "../../../../lib/server-api";
 import { readSession } from "../../../../lib/session";
 import { isUuid } from "../../../../lib/validation";
@@ -76,8 +73,6 @@ export default async function Page({
   const collection = draft.collections.find((c) => c.id === collectionId);
   if (!collection) notFound();
   const working = ["queued", "running"].includes(collection.jobState);
-  // A private import uses one of the free private collections.
-  const allowance = collection.saved ? null : await readPrivateAllowance();
   const total = Object.values(draft.counts).reduce((sum, n) => sum + n, 0);
   return (
     <section className="reader ops-page ops-list-page import-page import-review-page">
@@ -92,25 +87,23 @@ export default async function Page({
         ) : (
           <div className="import-publication">
             <label>
-              Publish when imported
+              Who can read it when imported
               <select
-                name="published"
+                name="visibility"
                 form="import-collection"
-                defaultValue={String(collection.published)}
+                defaultValue={collection.visibility}
                 disabled={working}
               >
-                <option value="true">Yes</option>
-                <option value="false">No</option>
+                {visibilityOrder.map((setting) => (
+                  <option key={setting} value={setting}>
+                    {readSettings[setting].label}
+                  </option>
+                ))}
               </select>
             </label>
-            {allowance && (
-              <p className="field-help">
-                {privateAllowanceText(allowance, true).replace(/^Only you\. /, "Private: ")}
-              </p>
-            )}
             <button
               form="import-collection"
-              aria-label="Save publishing choice"
+              aria-label="Save who can read it"
               formAction="/forms/import-publication"
               className="button"
               type="submit"

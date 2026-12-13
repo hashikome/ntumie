@@ -1,4 +1,5 @@
 import type { CaptureDraft } from "../lib/capture-draft";
+import { readSettings } from "../lib/read-settings";
 
 const labels = ["Your collection", "Your email", "Confirm"] as const;
 
@@ -42,7 +43,7 @@ export function DraftSummary({ draft }: { draft: CaptureDraft }) {
       </svg>
       <span>
         <b>{draft.collectionTitle ?? "Your new collection"}</b>
-        <span>1 link · {draft.published === false ? "Private" : "Published"}</span>
+        <span>1 link · {readSettings[draft.visibility ?? "public"].label}</span>
       </span>
       <a href={`/start/${draft.id}`}>
         Edit<span className="sr-only"> your collection</span>

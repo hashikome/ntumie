@@ -16,7 +16,7 @@ export const EDGE_BYPASS_COOKIES = ["better-auth", "appearance", "resource_same_
 
 // Cloudflare's own bot/load-balancing cookies never affect rendering.
 const edgeCookie = /^(?:__cf_bm|cf_clearance|_cfuvid|__cflb|__cfruid|__cfseq-[\w-]+)$/;
-// Share tokens (s), owner previews (view), router payloads (_rsc) and anything
+// Link keys (k), owner previews (view), router payloads (_rsc) and anything
 // unknown stay private.
 const publicQuery = new Set(["cursor", "item", "cc", "rt", "rc", "via", "notice", "compose"]);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -47,7 +47,7 @@ describe("activity and attribution", () => {
     const created = await api()
       .post("/api/v1/collections")
       .auth(owner, { type: "bearer" })
-      .send({ published: false, title: "Guide" })
+      .send({ visibility: "private", title: "Guide" })
       .expect(201);
     const id = created.body.data.id as string;
     for (const [email, role] of [
@@ -177,7 +177,7 @@ describe("activity and attribution", () => {
     const created = await api()
       .post("/api/v1/collections")
       .auth(owner, { type: "bearer" })
-      .send({ published: false, title: "Fails" })
+      .send({ visibility: "private", title: "Fails" })
       .expect(201);
     const id = created.body.data.id as string;
     const url = `https://fixture-links.dev/act-dup-${randomUUID()}`;
@@ -194,7 +194,7 @@ describe("activity and attribution", () => {
       .expect((res) => expect(res.status).toBeGreaterThanOrEqual(400));
     expect(await prisma.auditLog.count({ where: { collectionId: id } })).toBe(before);
   });
-  it("counts only direct and active remembered link grants in People", async () => {
+  it("counts only people added in People; opening a link never adds anyone", async () => {
     const account = await signInWithCode(app.getHttpServer(), {
       email: `access-owner-${randomUUID()}@example.com`,
       name: "Access owner",
@@ -205,7 +205,7 @@ describe("activity and attribution", () => {
       const created = await api()
         .post("/api/v1/collections")
         .auth(token, { type: "bearer" })
-        .send({ published: false, title: "Private access fixture" })
+        .send({ visibility: i === 0 ? "link" : "private", title: "Private access fixture" })
         .expect(201);
       ids.push(created.body.data.id);
     }
@@ -219,51 +219,26 @@ describe("activity and attribution", () => {
         .send({ email, role: "viewer" })
         .expect(201);
     }
-    const link = await api()
-      .put(`/api/v1/collections/${ids[0]}/link-sharing`)
-      .auth(token, { type: "bearer" })
-      .send({ enabled: true })
-      .expect(200);
-    for (const visitor of [reader, stranger]) {
-      await api()
-        .get(`/api/v1/collections/${ids[0]}`)
-        .auth(visitor, { type: "bearer" })
-        .set("x-share-token", link.body.data.token)
-        .expect(200);
-    }
     const people = async () =>
       (await api().get("/api/v1/me/people").auth(token, { type: "bearer" }).expect(200)).body
         .data as Array<{ userId: string; collectionCount: number }>;
     const before = await people();
-    expect(before.map((p) => p.collectionCount).sort()).toEqual([1, 1, 2]);
-    await api()
-      .put(`/api/v1/collections/${ids[0]}/link-sharing`)
+    expect(before.map((p) => p.collectionCount)).toEqual([1, 1]);
+    const owned = await api()
+      .get(`/api/v1/collections/${ids[0]}`)
       .auth(token, { type: "bearer" })
-      .send({ enabled: false })
       .expect(200);
-    expect(
-      await prisma.collectionShare.count({ where: { collectionId: ids[0], source: "link" } }),
-    ).toBe(2);
     for (const visitor of [reader, stranger]) {
       await api()
         .get(`/api/v1/collections/${ids[0]}`)
         .auth(visitor, { type: "bearer" })
-        .expect(404);
+        .set("x-link-key", owned.body.data.linkKey)
+        .expect(200);
     }
-    const after = await people();
-    expect(after.map((p) => p.collectionCount)).toEqual([1, 1]);
-    expect(after.map((p) => p.userId).sort()).toEqual(
-      before
-        .filter((p) => p.userId === editorId || p.collectionCount === 2)
-        .map((p) => p.userId)
-        .sort(),
-    );
-    await api()
-      .put(`/api/v1/collections/${ids[0]}/link-sharing`)
-      .auth(token, { type: "bearer" })
-      .send({ enabled: true })
-      .expect(200);
+    expect(await prisma.collectionShare.count({ where: { collectionId: ids[0] } })).toBe(1);
     expect(await people()).toEqual(before);
+    // Without the key the stranger is a stranger again.
+    await api().get(`/api/v1/collections/${ids[0]}`).auth(stranger, { type: "bearer" }).expect(404);
   });
 
   it("scopes People to the authenticated owner, deduplicates grants and binds cursors to the hub", async () => {
@@ -277,7 +252,7 @@ describe("activity and attribution", () => {
       const created = await api()
         .post("/api/v1/collections")
         .auth(token, { type: "bearer" })
-        .send({ published: false, title: "Private people fixture" })
+        .send({ visibility: "private", title: "Private people fixture" })
         .expect(201);
       ids.push(created.body.data.id);
       for (const email of [editorEmail, readerEmail])

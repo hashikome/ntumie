@@ -16,9 +16,9 @@ Share is one reusable popup (`share-popup.tsx`) opened in place: the sharing app
 phones, the phone's own share sheet. Targets are typed (`site`, `hub`,
 `collection`) and carry immutable IDs; never take arbitrary share URLs or titles
 from query parameters. Copied addresses are `/`, `/h/{hubId}` or
-`/c/{collectionId}`. Public collection URLs omit tokens; explicit private access
-URLs retain their collection token and grant no new permission. A collection
-owner's access controls live on their own page, `/c/<id>/access`.
+`/c/{collectionId}`; a link-only collection's carries its key, `?k=<key>`, which
+the API gives anyone who may read it (ADR-0075) and which grants no new
+permission. The read setting and Reset link live in Share.
 
 Earlier choice: one `/share` page with ShareAction/ShareScreen components and a
 contextual return link, also serving person profiles at `/people/{userId}`. The

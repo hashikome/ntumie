@@ -33,7 +33,7 @@ export function startCollectionReads(
   query: Record<string, string | string[] | undefined>,
 ) {
   const path = collectionPath(id);
-  const token = queryValue(query.s, 512);
+  const token = queryValue(query.k, 64);
   const replyTo = queryValue(query.rt),
     replyCursor = queryValue(query.rc);
   const replyQuery =
@@ -113,7 +113,7 @@ export async function CollectionReader({
     : {
         hub: null,
         collections: [
-          { id, title: collection.title, current: true, published: collection.published },
+          { id, title: collection.title, current: true, visibility: collection.visibility },
         ],
         sections: [],
         saved: false,
@@ -195,7 +195,7 @@ export async function CollectionReader({
             canEdit={canEdit}
             canManage={Boolean(collection.capabilities?.canManage)}
             saved={outline.saved}
-            savable={collection.published && outlineResult.ok}
+            savable={outlineResult.ok}
             signedIn={Boolean(signedIn)}
           />
         </div>

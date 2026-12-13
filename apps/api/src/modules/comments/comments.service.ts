@@ -38,14 +38,14 @@ export class CommentsService {
 
   private async viewerAccess(collection: Collection, viewer: AuthUser | null, token?: string) {
     const access = await this.policy.requireRead(collection, viewer, token);
-    if (access.viaLinkToken && viewer)
-      await this.policy.recordLinkAccess(collection.id, viewer.userId);
     const held = Boolean(await this.policy.holdReason(collection));
     return {
       moderator: access.canWriteContent,
       owner: Boolean(viewer) && access.isOwner,
       held,
-      canComment: Boolean(viewer) && collection.commentsEnabled && !held,
+      // A link reader who wasn't added reads the discussion but can't write in it (prototype).
+      linkOnly: access.viaLinkKey,
+      canComment: Boolean(viewer) && collection.commentsEnabled && !held && !access.viaLinkKey,
     };
   }
 
@@ -319,12 +319,11 @@ export class CommentsService {
       // The collection's hub (its owner is the Owner) and each author's own hub, in one read.
       this.prisma.hub.findMany({
         where: { OR: [{ id: collection.hubId }, { ownerUserId: { in: ids } }] },
-        select: { id: true, ownerUserId: true, publishedCollectionCount: true },
+        select: { id: true, ownerUserId: true, publicCollectionCount: true },
       }),
       this.prisma.collectionShare.findMany({
         where: {
           collectionId: collection.id,
-          source: "direct",
           role: "contributor",
           userId: { in: ids },
         },
@@ -335,9 +334,7 @@ export class CommentsService {
     const hub = hubs.find((row) => row.id === collection.hubId);
     // A name links to its hub whenever that hub is public.
     const hubOf = new Map(
-      hubs
-        .filter((row) => row.publishedCollectionCount > 0)
-        .map((row) => [row.ownerUserId, row.id]),
+      hubs.filter((row) => row.publicCollectionCount > 0).map((row) => [row.ownerUserId, row.id]),
     );
     return new Map(
       users.map((person): [string, CommentAuthor] => [
@@ -381,9 +378,10 @@ export class CommentsService {
     dto: CreateCommentDto,
   ) {
     const collection = await this.collection(collectionId);
-    const { moderator, held } = await this.viewerAccess(collection, user, token);
+    const { moderator, held, linkOnly } = await this.viewerAccess(collection, user, token);
     if (!collection.commentsEnabled) throw appError("comments_disabled");
     if (held) throw appError("collection_held");
+    if (linkOnly) throw appError("comment_needs_access");
     const body = dto.body.trim();
     if (!body) throw appError("bad_request");
     // Only questions name a section or attach an item; replies inherit theirs.

@@ -70,14 +70,13 @@ describe("self-service account lifecycle", () => {
       data: { ownerUserId: owner.id, handle: `lifecycle-${crypto.randomUUID().slice(0, 8)}` },
     });
     const collection = await prisma.collection.create({
-      data: { hubId: hub.id, title: "Lifecycle", published: true },
+      data: { hubId: hub.id, title: "Lifecycle", visibility: "public" },
     });
     await prisma.collectionShare.create({
       data: {
         collectionId: collection.id,
         userId: reader.id,
         role: "contributor",
-        source: "direct",
       },
     });
     const policy = new CollectionPolicyService(prisma as unknown as PrismaService);

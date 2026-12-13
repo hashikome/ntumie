@@ -74,7 +74,7 @@ describe("the ntumie. account on deploy", () => {
       orderBy: { id: "asc" },
     });
     expect(guides.map((g) => g.title)).toEqual(officialGuides.map((g) => g.title));
-    expect(guides.every((g) => g.published)).toBe(true);
+    expect(guides.every((g) => g.visibility === "public")).toBe(true);
     const first = guides[0].resources;
     expect(first[0]).toMatchObject({ kind: "heading", titleOverride: "Your first collection" });
     expect(first[1]).toMatchObject({

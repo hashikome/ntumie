@@ -77,14 +77,16 @@ administrator database credentials; migrations get their own `DATABASE_URL_FILE`
 
 ## Tokens And Secrets
 
-- UUIDv7 identifiers are not secrets. Share links use separately generated,
-  hashed, rotatable tokens. The existing read contract accepts `?s=<token>`;
-  scrub query strings from logs/telemetry and prevent referrer leakage on the
-  web. Auth verification challenges are expiring and purpose-bound; consuming
+- UUIDv7 identifiers are not secrets. A link-only collection's key (`?k=`) is
+  derived from the collection's id and a per-collection nonce with the server
+  secret, never stored; Reset link replaces the nonce (ADR-0075). The key is
+  returned only to callers who may read the collection, compared in constant
+  time, and kept out of logs, telemetry and caches (allowlisted query parameters
+  only) and referrers (`strict-origin`) on the web. Auth verification challenges are expiring and purpose-bound; consuming
   proof requires POST, never a state-changing GET. Do not conflate share-link
   reads with the one-time auth challenge lifecycle.
-- Share-link rotation and disabling take effect immediately, including for
-  link-derived shared/ access.
+- Reset link and a change of read setting take effect immediately; opening a
+  link never grants a share.
 - Application secrets reach services through deployment-secret `_FILE`
   inputs; never logged, never baked into images, never committed.
 

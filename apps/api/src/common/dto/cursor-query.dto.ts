@@ -13,10 +13,10 @@ export class CursorQueryDto {
   @Max(100)
   limit?: number = 20;
 
-  // Browser-friendly share token (?s=<token>); read directly by controllers.
+  // A link-only collection's key (?k=<key>); read directly by controllers.
   // Whitelisted here so the global forbidNonWhitelisted pipe does not reject
-  // share links on token-accepting read routes.
+  // link-only addresses on key-accepting read routes.
   @IsOptional()
   @IsString()
-  s?: string;
+  k?: string;
 }

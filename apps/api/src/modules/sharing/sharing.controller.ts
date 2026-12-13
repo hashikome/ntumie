@@ -19,8 +19,8 @@ import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { AuthGuard } from "../../common/guards/auth.guard";
 import { OptionalAuthGuard } from "../../common/guards/optional-auth.guard";
 import type { AuthUser } from "../../common/interfaces/auth-user.interface";
+import { linkKeyFrom } from "../../common/utils/link-key.util";
 import { apiOk } from "../../common/utils/response.util";
-import { shareTokenFrom } from "../../common/utils/token.util";
 import type { OperatorRequest } from "../operations/operations.service";
 import {
   ShareAnalyticsQueryDto,
@@ -40,43 +40,43 @@ export class SharingController {
   @Get("resolve")
   @UseGuards(OptionalAuthGuard)
   @Header("Cache-Control", "private, no-store")
-  @Header("Vary", "Cookie, Authorization, X-Share-Token")
+  @Header("Vary", "Cookie, Authorization, X-Link-Key")
   @ApiOperation({ summary: "Preview a canonical sharing descriptor without creating a record" })
   @ApiHeader({
-    name: "x-share-token",
+    name: "x-link-key",
     required: false,
-    description: "Explicit collection access token",
+    description: "A link-only collection's key",
   })
   async resolve(
     @Query() query: ShareQueryDto,
     @CurrentUser() viewer: AuthUser | null,
     @Req() request: Request,
-    @Headers("x-share-token") headerToken?: string,
+    @Headers("x-link-key") headerKey?: string,
   ) {
-    return apiOk(await this.sharing.resolve(query, viewer, this.token(headerToken, request)));
+    return apiOk(await this.sharing.resolve(query, viewer, this.token(headerKey, request)));
   }
 
   @Post()
   @UseGuards(AuthGuard)
   @Header("Cache-Control", "private, no-store")
-  @Header("Vary", "Cookie, Authorization, X-Share-Token")
+  @Header("Vary", "Cookie, Authorization, X-Link-Key")
   @ApiOperation({
     summary:
       "Create a private share entry and return the complete object; does not send or grant access",
   })
   @ApiHeader({
-    name: "x-share-token",
+    name: "x-link-key",
     required: false,
-    description: "Explicit collection access token; never stored",
+    description: "A link-only collection's key; never stored",
   })
   async create(
     @Body() body: ShareRequestDto,
     @CurrentUser() viewer: AuthUser,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
-    @Headers("x-share-token") headerToken?: string,
+    @Headers("x-link-key") headerKey?: string,
   ) {
-    const entry = await this.sharing.create(body, viewer, this.token(headerToken, request));
+    const entry = await this.sharing.create(body, viewer, this.token(headerKey, request));
     response.setHeader("Location", `/api/v1/share/${entry.id}`);
     return apiOk(entry);
   }
@@ -95,21 +95,21 @@ export class SharingController {
   @Get()
   @UseGuards(AuthGuard)
   @Header("Cache-Control", "private, no-store")
-  @Header("Vary", "Cookie, Authorization, X-Share-Token")
+  @Header("Vary", "Cookie, Authorization, X-Link-Key")
   @ApiOperation({ summary: "Search your own sharing history; always returns a paginated list" })
   async list(
     @Query() query: ShareListQueryDto,
     @Req() request: OperatorRequest,
-    @Headers("x-share-token") headerToken?: string,
+    @Headers("x-link-key") headerKey?: string,
   ) {
-    const result = await this.sharing.list(query, request, this.token(headerToken, request));
+    const result = await this.sharing.list(query, request, this.token(headerKey, request));
     return apiOk(result.items, result.meta);
   }
 
   @Post(":id/opens")
   @UseGuards(OptionalAuthGuard)
   @Header("Cache-Control", "private, no-store")
-  @Header("Vary", "Cookie, Authorization, X-Share-Token")
+  @Header("Vary", "Cookie, Authorization, X-Link-Key")
   @ApiOperation({
     summary: "Report a loaded resource; idempotent by eventId, without granting access",
   })
@@ -119,13 +119,13 @@ export class SharingController {
     @CurrentUser() viewer: AuthUser | null,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
-    @Headers("x-share-token") headerToken?: string,
+    @Headers("x-link-key") headerKey?: string,
   ) {
     const { warnings, ...result } = await this.sharing.recordOpen(
       id,
       body,
       viewer,
-      this.token(headerToken, request),
+      this.token(headerKey, request),
     );
     response.status(result.created ? 201 : 200);
     return { ...apiOk(result), warnings };
@@ -134,19 +134,19 @@ export class SharingController {
   @Get(":id")
   @UseGuards(AuthGuard)
   @Header("Cache-Control", "private, no-store")
-  @Header("Vary", "Cookie, Authorization, X-Share-Token")
+  @Header("Vary", "Cookie, Authorization, X-Link-Key")
   @ApiOperation({ summary: "Read one of your share entries with current resource access" })
   async get(
     @Param("id", ParseUUIDPipe) id: string,
     @Query() query: ShareDetailQueryDto,
     @Req() request: OperatorRequest,
-    @Headers("x-share-token") headerToken?: string,
+    @Headers("x-link-key") headerKey?: string,
   ) {
-    return apiOk(await this.sharing.get(id, query, request, this.token(headerToken, request)));
+    return apiOk(await this.sharing.get(id, query, request, this.token(headerKey, request)));
   }
 
-  private token(headerToken: string | undefined, request: Request) {
-    const token = shareTokenFrom(headerToken, request);
+  private token(headerKey: string | undefined, request: Request) {
+    const token = linkKeyFrom(headerKey, request);
     if (token !== undefined && (typeof token !== "string" || token.length > 512))
       throw new BadRequestException();
     return token;

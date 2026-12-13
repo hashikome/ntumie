@@ -42,12 +42,6 @@ export async function completeSignIn(
       false,
       pending.method ?? "POST",
     );
-    if (replay.ok && pending.result === "collection-link" && replay.data?.token) {
-      const destination = new URL(pending.target, "http://local.invalid");
-      destination.searchParams.set("s", replay.data.token);
-      destination.searchParams.set("notice", "done");
-      return finish(destination.pathname + destination.search);
-    }
     const lifecycle = /^\/api\/v1\/collections\/([a-f0-9-]{36})(\/transfer)?$/.exec(pending.path);
     if (
       !replay.ok &&

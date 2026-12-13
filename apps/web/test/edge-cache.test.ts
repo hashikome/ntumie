@@ -35,7 +35,7 @@ describe("edge cache eligibility", () => {
     ])
       expect(edgeCacheable("GET", path, {})).toBe(true);
     for (const path of [
-      `/c/${id}?s=token`,
+      `/c/${id}?k=token`,
       `/h/${id}?view=public`,
       `/c/${id}?_rsc=abc`,
       `/c/${id}?other=1`,

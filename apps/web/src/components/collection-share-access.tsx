@@ -1,4 +1,7 @@
+import { webServerConfig } from "@ntumie/config/web-server";
 import type { Collection, CollectionShareView } from "@ntumie/types";
+import { permalink } from "../lib/http";
+import { readSettings, visibilityOrder } from "../lib/read-settings";
 import { serverRead } from "../lib/server-api";
 import { CollectionOperationForm } from "./collection-operation-form";
 
@@ -53,40 +56,43 @@ export async function CollectionShareAccess({ id, returnTo }: { id: string; retu
           </label>
         </CollectionOperationForm>
       )}
-      <h2>Link access</h2>
-      {c.linkSharingEnabled ? (
+      <h2>General access</h2>
+      <CollectionOperationForm
+        title={c.title}
+        returnTo={returnTo}
+        id={id}
+        action="set_visibility"
+        label="Save"
+      >
+        <input type="hidden" name="version" value={c.version} />
+        <label>
+          Who can read it
+          <select name="visibility" defaultValue={c.visibility}>
+            {visibilityOrder.map((setting) => (
+              <option key={setting} value={setting}>
+                {readSettings[setting].label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </CollectionOperationForm>
+      <p className="field-help">{readSettings[c.visibility].line}</p>
+      {c.visibility === "link" && c.linkKey && (
         <>
-          <p>Link access is on. Replacing the link stops the previous link from working.</p>
+          <p>
+            Anyone with this link can read it:{" "}
+            <code>{`${webServerConfig().publicOrigin}${permalink(id, c.linkKey)}`}</code>
+          </p>
           {!c.restriction && (
             <CollectionOperationForm
               title={c.title}
               returnTo={returnTo}
               id={id}
-              action="rotate_link"
-              label="Replace share link"
+              action="reset_link"
+              label="Reset link"
             />
           )}
-          <CollectionOperationForm
-            title={c.title}
-            returnTo={returnTo}
-            id={id}
-            action="disable_link"
-            label="Turn off link access"
-          />
         </>
-      ) : !c.restriction ? (
-        <>
-          <p>Allow anyone with the generated link to read this collection.</p>
-          <CollectionOperationForm
-            title={c.title}
-            returnTo={returnTo}
-            id={id}
-            action="enable_link"
-            label="Create share link"
-          />
-        </>
-      ) : (
-        <p>Sharing is on hold.</p>
       )}
     </>
   );

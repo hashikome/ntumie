@@ -29,8 +29,8 @@ const toEntry = ({ id, collectionId, collectionTitle, title }: HubSearchEntry) =
   title,
 });
 
-// Search over what the public can read: published collections and public hubs
-// (a published collection, an active owner, no active hold). Postgres full-text
+// Search over what the public can read: public collections and public hubs
+// (a public collection, an active owner, no active hold). Postgres full-text
 // search ranked by ts_rank_cd (title A, description B), with pg_trgm word
 // similarity for typos and tag-prefix matches, then saves and recency.
 // Discover and the reader depend on this module only, so a dedicated engine
@@ -201,7 +201,7 @@ export class SearchService {
         JOIN hubs h ON h.id = c.hub_id
         JOIN users u ON u.id = h.owner_user_id AND u.account_state = 'active'
         LEFT JOIN collection_holds hold ON hold.collection_id = c.id AND hold.active
-        WHERE c.published AND hold.collection_id IS NULL
+        WHERE c.visibility = 'public' AND hold.collection_id IS NULL
           AND (public.collection_search_vector(c.title, c.description) @@ q.tsq
                OR q.text <% lower(c.title)
                OR ${tagMatch})
@@ -245,12 +245,12 @@ export class SearchService {
         FROM hubs h
         CROSS JOIN q
         JOIN users u ON u.id = h.owner_user_id AND u.account_state = 'active'
-        WHERE h.published_collection_count > 0
+        WHERE h.public_collection_count > 0
           AND (public.hub_search_vector(h.name, h.handle, h.description) @@ q.tsq
                OR q.text <% lower(h.name))
         ORDER BY ts_rank_cd(public.hub_search_vector(h.name, h.handle, h.description), q.tsq)
                  + 0.5 * word_similarity(q.text, lower(h.name)) DESC,
-                 h.published_collection_count DESC, h.id DESC
+                 h.public_collection_count DESC, h.id DESC
         OFFSET ${offset} LIMIT ${limit}
       `;
     });

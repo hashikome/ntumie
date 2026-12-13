@@ -21,7 +21,7 @@ export default async function Page({
     return <CollectionFeedback error={failure("not_found", 404)} returnTo={permalink(id)} />;
   const query = await searchParams;
   const reads = startCollectionReads(id, query);
-  const result = await readShared<Collection>(collectionPath(id), queryValue(query.s, 512));
+  const result = await readShared<Collection>(collectionPath(id), queryValue(query.k, 64));
   if (!result.ok)
     return <CollectionFeedback error={result} returnTo={sourcePath(permalink(id), query)} />;
   return (
@@ -30,7 +30,7 @@ export default async function Page({
         shareId={queryValue(query.via)}
         kind="collection"
         resourceId={id}
-        token={queryValue(query.s, 512)}
+        token={queryValue(query.k, 64)}
       />
       <CollectionReader collection={result.data} query={query} reads={reads} />
     </>

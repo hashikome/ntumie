@@ -6,7 +6,7 @@ import {
 } from "../src/lib/analytics-privacy";
 
 test("an address keeps its path and view, never what someone typed or holds", () => {
-  expect(analyticsAddress("https://ntumie.link/c/abc?s=share-token")).toBe(
+  expect(analyticsAddress("https://ntumie.link/c/abc?k=share-token")).toBe(
     "https://ntumie.link/c/abc",
   );
   expect(analyticsAddress("https://ntumie.link/invitations/accept#token=one-time")).toBe(
@@ -28,10 +28,10 @@ test("an address keeps its path and view, never what someone typed or holds", ()
 
 test("every address in an event is cleaned, including clicked links", () => {
   const clean = privateFreeProperties({
-    $current_url: "https://ntumie.link/c/abc?s=share-token",
+    $current_url: "https://ntumie.link/c/abc?k=share-token",
     $referrer: "https://ntumie.link/discover?q=secret",
     $initial_referrer: "https://ntumie.link/invitations/accept#token=one-time",
-    $elements_chain: 'a:attr__href="/c/abc?s=share-token"nth-child="1"',
+    $elements_chain: 'a:attr__href="/c/abc?k=share-token"nth-child="1"',
     feature: "subscriptions",
     count: 2,
   });
@@ -44,11 +44,11 @@ test("every address in an event is cleaned, including clicked links", () => {
 test("person updates and nested first-visit details are cleaned too", () => {
   const clean = privateFreeEvent({
     event: "$pageview",
-    properties: { $current_url: "https://ntumie.link/c/abc?s=share-token" },
+    properties: { $current_url: "https://ntumie.link/c/abc?k=share-token" },
     $set: { $current_url: "https://ntumie.link/discover?q=secret" },
     $set_once: {
       $initial_current_url: "https://ntumie.link/invitations/accept#token=one-time",
-      $initial_person_info: { u: "https://ntumie.link/c/abc?s=share-token", r: "$direct" },
+      $initial_person_info: { u: "https://ntumie.link/c/abc?k=share-token", r: "$direct" },
     },
   });
   expect(JSON.stringify(clean)).not.toMatch(/share-token|secret|one-time/);

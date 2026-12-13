@@ -8,6 +8,7 @@ import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
 import { signInWithCode } from "./fixtures/sign-in";
+import { setVisibility } from "./fixtures/visibility";
 
 // Collects binary bodies (pdf/docx/zip) that supertest would otherwise drop.
 function binaryParser(res: SupertestResponse, callback: (err: null, body: Buffer) => void) {
@@ -35,7 +36,7 @@ describe("Export (e2e)", () => {
     const res = await request(app.getHttpServer())
       .post("/api/v1/collections")
       .set("Authorization", `Bearer ${bearer}`)
-      .send({ title, published: false })
+      .send({ title, visibility: "private" })
       .expect(201);
     return (res.body as { data: { id: string } }).data.id;
   };
@@ -212,10 +213,7 @@ describe("Export (e2e)", () => {
       .auth(bearer, { type: "bearer" })
       .send({ linkedCollectionId: target, position: 0 })
       .expect(201);
-    await request(app.getHttpServer())
-      .post(`/api/v1/collections/${source}/publish`)
-      .auth(bearer, { type: "bearer" })
-      .expect(201);
+    await setVisibility(app.getHttpServer(), bearer, source, "public");
     for (const expand of [false, true]) {
       const md = (
         await exportAs({ format: "markdown", collectionIds: [source], expand }, otherBearer).expect(

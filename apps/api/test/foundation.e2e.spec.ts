@@ -41,7 +41,7 @@ describe("Foundation conventions (e2e)", () => {
       .set("Authorization", `Bearer ${bearer}`)
       .send({
         title: "Fnd Collection",
-        published: true,
+        visibility: "public",
       })
       .expect(201);
     collectionId = (collection.body as { data: { id: string } }).data.id;

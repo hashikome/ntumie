@@ -23,7 +23,7 @@ export function readerView(query: Query): ReaderView {
     .filter((tag) => tag && tag.length <= 64);
   const q = (queryValue(query.q, 200) ?? "").trim();
   return {
-    token: queryValue(query.s, 512),
+    token: queryValue(query.k, 64),
     compact: queryValue(query.view) === "compact",
     tags: [...new Set(tags)].slice(0, 10),
     q,
@@ -37,7 +37,7 @@ export function readerView(query: Query): ReaderView {
 export function readerHref(id: string, view: ReaderView, change: Partial<ReaderView> = {}) {
   const next = { ...view, ...change };
   const params = new URLSearchParams();
-  if (next.token) params.set("s", next.token);
+  if (next.token) params.set("k", next.token);
   if (next.compact) params.set("view", "compact");
   for (const tag of next.tags) params.append("tag", tag);
   if (next.q) params.set("q", next.q);

@@ -1,17 +1,17 @@
-import { createHash } from "node:crypto";
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { AuthUser } from "src/common/interfaces/auth-user.interface";
 import { PrismaService } from "src/database/prisma.service";
 import { Collection, Resource } from "src/generated/prisma/client";
 import { appError } from "../../common/errors/app-exception";
 import { recentlyVerifiedViewer } from "../../common/verified-viewer";
+import { acceptsLinkKey } from "../collections/link-key";
 import { availableCollections } from "./availability";
 
 export interface CollectionAccess {
   canRead: boolean;
   canWriteContent: boolean; // resources, tags (owner or direct contributor)
-  canManage: boolean; // imports, publish, share, delete, settings (owner only)
-  viaLinkToken: boolean; // access came from a presented share token
+  canManage: boolean; // imports, read setting, share, delete, settings (owner only)
+  viaLinkKey: boolean; // access came only from a presented link key (not added, not public)
   isOwner: boolean; // the viewer owns the hub holding this collection
 }
 
@@ -19,11 +19,11 @@ const NO_ACCESS: CollectionAccess = {
   canRead: false,
   canWriteContent: false,
   canManage: false,
-  viaLinkToken: false,
+  viaLinkKey: false,
   isOwner: false,
 };
 
-// Collection access is independent: owner, direct grant, active link, publication.
+// Collection access is independent: owner, direct share, a link-only collection's key, public.
 @Injectable()
 export class CollectionPolicyService {
   constructor(private readonly prisma: PrismaService) {}
@@ -31,25 +31,19 @@ export class CollectionPolicyService {
   async resolve(
     collection: Collection,
     viewer: AuthUser | null,
-    shareToken?: string,
+    linkKey?: string,
   ): Promise<CollectionAccess> {
-    return (
-      (await this.resolveBatch([collection], viewer, shareToken)).get(collection.id) ?? NO_ACCESS
-    );
+    return (await this.resolveBatch([collection], viewer, linkKey)).get(collection.id) ?? NO_ACCESS;
   }
 
   // Results live only for this operation. Every call checks current account,
-  // ownership, hold and share state; source tokens never enter batch resolution.
+  // ownership, hold and share state; link keys never enter batch resolution.
   // A read's session resolution moments ago already proved the account active.
   async resolveMany(collections: Collection[], viewer: AuthUser | null) {
     return this.resolveBatch(collections, viewer);
   }
 
-  private async resolveBatch(
-    collections: Collection[],
-    viewer: AuthUser | null,
-    shareToken?: string,
-  ) {
+  private async resolveBatch(collections: Collection[], viewer: AuthUser | null, linkKey?: string) {
     const result = new Map(collections.map((collection) => [collection.id, NO_ACCESS]));
     if (!collections.length) return result;
     if (
@@ -86,34 +80,30 @@ export class CollectionPolicyService {
       viewer && sharedIds.length
         ? await this.prisma.collectionShare.findMany({
             where: { collectionId: { in: sharedIds }, userId: viewer.userId },
-            select: { collectionId: true, role: true, source: true },
+            select: { collectionId: true, role: true },
           })
         : [];
     const byId = new Map(shares.map((share) => [share.collectionId, share]));
-    const hash = shareToken ? createHash("sha256").update(shareToken).digest("hex") : undefined;
     for (const collection of available) {
       if (owned.has(collection.hubId)) {
         result.set(collection.id, {
           canRead: true,
           canWriteContent: true,
           canManage: true,
-          viaLinkToken: false,
+          viaLinkKey: false,
           isOwner: true,
         });
         continue;
       }
       const share = byId.get(collection.id);
-      const direct = share?.source === "direct";
-      const remembered = share?.source === "link" && collection.linkSharingEnabled;
-      const viaLinkToken = Boolean(
-        hash && collection.linkSharingEnabled && collection.shareTokenHash === hash,
-      );
-      if (direct || remembered || viaLinkToken || collection.published)
+      const isPublic = collection.visibility === "public";
+      const keyed = acceptsLinkKey(collection, linkKey);
+      if (share || keyed || isPublic)
         result.set(collection.id, {
           canRead: true,
-          canWriteContent: direct && share.role === "contributor",
+          canWriteContent: share?.role === "contributor",
           canManage: false,
-          viaLinkToken,
+          viaLinkKey: !share && !isPublic && keyed,
           isOwner: false,
         });
     }
@@ -167,9 +157,9 @@ export class CollectionPolicyService {
   async requireRead(
     collection: Collection,
     viewer: AuthUser | null,
-    shareToken?: string,
+    linkKey?: string,
   ): Promise<CollectionAccess> {
-    const access = await this.resolve(collection, viewer, shareToken);
+    const access = await this.resolve(collection, viewer, linkKey);
     if (!access.canRead) {
       // Prefer 404 over 403 for resources the caller cannot know exist.
       throw new NotFoundException("Collection not found");
@@ -191,21 +181,5 @@ export class CollectionPolicyService {
       throw new ForbiddenException("Forbidden");
     }
     return access;
-  }
-
-  // When a signed-in non-owner opens a valid share link, remember it under their
-  // shared/ surface against that collection only. Never overwrite an
-  // existing (e.g. direct) share.
-  async recordLinkAccess(collectionId: string, userId: string): Promise<void> {
-    const existing = await this.prisma.collectionShare.findUnique({
-      where: { collectionId_userId: { collectionId, userId } },
-      select: { collectionId: true },
-    });
-    if (existing) {
-      return;
-    }
-    await this.prisma.collectionShare.create({
-      data: { collectionId, userId, role: "viewer", source: "link" },
-    });
   }
 }

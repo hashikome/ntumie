@@ -9,7 +9,7 @@ import {
 } from "./dto/discover-query.dto";
 import { GuidesQueryDto } from "./dto/guides-query.dto";
 
-// Product-wide public discovery surface: published collections only.
+// Product-wide public discovery surface: public collections only.
 // Literal routes are declared before any parameter route.
 @ApiTags("discover")
 @Controller("api/v1/discover")

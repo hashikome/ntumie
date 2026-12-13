@@ -7,6 +7,7 @@ import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
 import { signInWithCode } from "./fixtures/sign-in";
+import { setVisibility } from "./fixtures/visibility";
 
 describe("canonical sharing descriptors (HTTP)", () => {
   let app: INestApplication, db: PrismaService;
@@ -31,15 +32,19 @@ describe("canonical sharing descriptors (HTTP)", () => {
         .join("; "),
     };
   }
-  async function enable(rotate = false) {
+  // Makes the private guide link-only (the same key while it stays so); reset gives it a new key.
+  async function enable(reset = false) {
+    const key = (await setVisibility(app.getHttpServer(), owner.token, privateId, "link")).body.data
+      .linkKey as string;
+    if (!reset) return key;
     return (
       await api()
-        .put(`/api/v1/collections/${privateId}/link-sharing`)
+        .post(`/api/v1/collections/${privateId}/link/reset`)
         .auth(owner.token, { type: "bearer" })
-        .send({ enabled: true, rotate })
-        .expect(200)
-    ).body.data.token as string;
+        .expect(201)
+    ).body.data.linkKey as string;
   }
+  const disable = () => setVisibility(app.getHttpServer(), owner.token, privateId, "private");
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = module.createNestApplication({ bodyParser: false });
@@ -52,20 +57,19 @@ describe("canonical sharing descriptors (HTTP)", () => {
     admin = await account();
     await db.adminGrant.create({ data: { userId: admin.id, invitationId: randomUUID() } });
     await db.operatorGrant.create({ data: { userId: operator.id, authority: "test" } });
-    for (const published of [true, false]) {
+    for (const isPublic of [true, false]) {
       const c = (
         await api()
           .post("/api/v1/collections")
           .auth(owner.token, { type: "bearer" })
           .send({
-            title: published ? "Public guide" : "Private guide",
-
-            published,
+            title: isPublic ? "Public guide" : "Private guide",
+            visibility: isPublic ? "public" : "private",
           })
           .expect(201)
       ).body.data;
       hubId = c.hubId;
-      if (published) publicId = c.id;
+      if (isPublic) publicId = c.id;
       else privateId = c.id;
     }
   });
@@ -85,12 +89,12 @@ describe("canonical sharing descriptors (HTTP)", () => {
       `${endpoint("site")}&url=https://outside.invalid`,
       `${endpoint("site")}&name=Forged`,
       `${endpoint("site")}&returnTo=/manage`,
-      `${endpoint("collection", privateId)}&s=a&s=b`,
+      `${endpoint("collection", privateId)}&k=a&k=b`,
     ])
       await api().get(path).expect(400);
     await api()
       .get(endpoint("collection", privateId))
-      .set("x-share-token", "a".repeat(513))
+      .set("x-link-key", "a".repeat(513))
       .expect(400);
     for (const kind of ["hub", "collection"])
       expect((await api().get(endpoint(kind, randomUUID())).expect(404)).body.error.code).toBe(
@@ -123,7 +127,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
         capabilities: { canManageAccess: false },
       });
       expect(response.headers["cache-control"]).toBe("private, no-store");
-      expect(response.headers.vary).toContain("X-Share-Token");
+      expect(response.headers.vary).toContain("X-Link-Key");
       expect(JSON.stringify(response.body)).not.toContain(owner.email);
     }
     await api()
@@ -528,39 +532,39 @@ describe("canonical sharing descriptors (HTTP)", () => {
     await db.operatorGrant.create({ data: { userId: operator.id, authority: "test" } });
   });
 
-  it("never stores a private bearer token or lets tracking IDs bypass token rotation", async () => {
+  it("never stores a link key or lets tracking IDs bypass a link reset", async () => {
     const token = await enable();
     const entry = (
       await api()
         .post("/api/v1/share")
         .auth(reader.token, { type: "bearer" })
-        .set("x-share-token", token)
+        .set("x-link-key", token)
         .send({ kind: "collection", id: privateId })
         .expect(201)
     ).body.data;
     const stored = await db.shareEntry.findUniqueOrThrow({ where: { id: entry.id } });
     expect(JSON.stringify(stored)).not.toContain(token);
     const url = new URL(entry.resource.url);
-    expect(url.searchParams.get("s")).toBe(token);
+    expect(url.searchParams.get("k")).toBe(token);
     expect(url.searchParams.get("via")).toBe(entry.id);
     const body = { kind: "collection", id: privateId, eventId: randomUUID() };
     await api().post(`/api/v1/share/${entry.id}/opens`).send(body).expect(404);
     await api()
       .post(`/api/v1/share/${entry.id}/opens`)
-      .set("x-share-token", token)
+      .set("x-link-key", token)
       .send(body)
       .expect(201);
     await enable(true);
     await api()
       .post(`/api/v1/share/${entry.id}/opens`)
-      .set("x-share-token", token)
+      .set("x-link-key", token)
       .send({ ...body, eventId: randomUUID() })
       .expect(404);
     const refreshed = (
       await api()
         .get(`/api/v1/share/${entry.id}`)
         .auth(reader.token, { type: "bearer" })
-        .set("x-share-token", token)
+        .set("x-link-key", token)
         .expect(200)
     ).body.data;
     expect(refreshed.resource).toBeNull();
@@ -568,6 +572,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
     expect(
       await db.collectionShare.count({ where: { collectionId: privateId, userId: reader.id } }),
     ).toBe(0);
+    await disable();
   });
 
   it("enforces direct and owner access without a service-operator bypass", async () => {
@@ -604,7 +609,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
       .expect(200);
   });
 
-  it("returns only valid explicit private tokens, strips public tokens, and writes no grants", async () => {
+  it("returns a link-only collection's current key, strips keys elsewhere, and writes no grants", async () => {
     const token = await enable(true);
     const before = await db.collection.findUniqueOrThrow({ where: { id: privateId } });
     const grants = await db.collectionShare.count({ where: { collectionId: privateId } });
@@ -612,22 +617,23 @@ describe("canonical sharing descriptors (HTTP)", () => {
     const link = (
       await api()
         .get(endpoint("collection", privateId))
-        .set("x-share-token", token)
+        .set("x-link-key", token)
         .auth(reader.token, { type: "bearer" })
         .expect(200)
     ).body.data;
     expect(link.access).toBe("link");
-    expect(link.url).toBe(`${origin()}/c/${privateId}?s=${encodeURIComponent(token)}`);
+    expect(link.url).toBe(`${origin()}/c/${privateId}?k=${encodeURIComponent(token)}`);
     expect(link.capabilities.canManageAccess).toBe(false);
     expect(await db.collectionShare.count({ where: { collectionId: privateId } })).toBe(grants);
     expect(await db.auditLog.count()).toBe(audits);
     expect(await db.collection.findUniqueOrThrow({ where: { id: privateId } })).toEqual(before);
     await api()
-      .get(`${endpoint("collection", privateId)}&s=${encodeURIComponent(token)}`)
+      .get(`${endpoint("collection", privateId)}&k=${encodeURIComponent(token)}`)
       .expect(200);
+    // The header takes precedence over the query.
     await api()
-      .get(`${endpoint("collection", privateId)}&s=${encodeURIComponent(token)}`)
-      .set("x-share-token", "invalid")
+      .get(`${endpoint("collection", privateId)}&k=${encodeURIComponent(token)}`)
+      .set("x-link-key", "invalid")
       .expect(404);
     for (const [kind, id] of [
       ["site", undefined],
@@ -637,40 +643,35 @@ describe("canonical sharing descriptors (HTTP)", () => {
       const data = (
         await api()
           .get(endpoint(kind as string, id))
-          .set("x-share-token", token)
+          .set("x-link-key", token)
           .expect(200)
       ).body.data;
       expect(data.url).not.toContain(token);
       expect(data.access).toBe("public");
     }
     const replacement = await enable(true);
-    await api().get(endpoint("collection", privateId)).set("x-share-token", token).expect(404);
+    await api().get(endpoint("collection", privateId)).set("x-link-key", token).expect(404);
+    // The owner presenting the old key gets the current link, never the stale one.
     const stale = (
       await api()
         .get(endpoint("collection", privateId))
         .auth(owner.token, { type: "bearer" })
-        .set("x-share-token", token)
+        .set("x-link-key", token)
         .expect(200)
     ).body.data;
-    expect(stale.access).toBe("restricted");
-    expect(stale.url).not.toContain(token);
-    const current = (
+    expect(stale.access).toBe("link");
+    expect(stale.url).toBe(`${origin()}/c/${privateId}?k=${encodeURIComponent(replacement)}`);
+    await disable();
+    await api().get(endpoint("collection", privateId)).set("x-link-key", replacement).expect(404);
+    const closed = (
       await api()
         .get(endpoint("collection", privateId))
         .auth(owner.token, { type: "bearer" })
-        .set("x-share-token", replacement)
+        .set("x-link-key", replacement)
         .expect(200)
     ).body.data;
-    expect(current.access).toBe("link");
-    await api()
-      .put(`/api/v1/collections/${privateId}/link-sharing`)
-      .auth(owner.token, { type: "bearer" })
-      .send({ enabled: false })
-      .expect(200);
-    await api()
-      .get(endpoint("collection", privateId))
-      .set("x-share-token", replacement)
-      .expect(404);
+    expect(closed.access).toBe("restricted");
+    expect(closed.url).toBe(`${origin()}/c/${privateId}`);
   });
 
   it("hides held collections and inactive identities and does not imply a held link is public", async () => {

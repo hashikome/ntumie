@@ -7,7 +7,9 @@ import type {
   ImportSourceKind,
 } from "@ntumie/types";
 import { appError } from "../../common/errors/app-exception";
+import { wireToken } from "../../common/utils/wire-token";
 import type { ImportDraft, ImportFolder, ImportRow, Prisma } from "../../generated/prisma/client";
+import { visibilities } from "../collections/dto/visibility";
 
 type Db = Pick<Prisma.TransactionClient, "linkMetadata" | "resource" | "collection">;
 export type LoadedDraft = ImportDraft & { folders: ImportFolder[]; rows: ImportRow[] };
@@ -33,7 +35,7 @@ export async function importState(db: Db, draft: LoadedDraft) {
     }),
     db.collection.findMany({
       where: { id: { in: ids }, hubId: draft.hubId },
-      select: { id: true, title: true, published: true },
+      select: { id: true, title: true, visibility: true },
     }),
     db.resource.findMany({
       where: {
@@ -166,8 +168,11 @@ export async function importState(db: Db, draft: LoadedDraft) {
         for (const row of group) groupCounts[row.status]++;
         return {
           id: folder.id,
-          published:
-            targets.find((c) => c.id === folder.targetCollectionId)?.published ?? folder.published,
+          visibility: wireToken(
+            targets.find((c) => c.id === folder.targetCollectionId)?.visibility ??
+              folder.visibility,
+            visibilities,
+          ),
           title: targets.find((c) => c.id === folder.targetCollectionId)?.title ?? folder.newTitle,
           counts: groupCounts,
           references: draft.folders

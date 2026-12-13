@@ -97,11 +97,11 @@ it("reuses a read's session proof of an active viewer and re-checks everyone els
       accountState: "inactive",
     },
   });
-  const published = await prisma.collection.create({
-    data: { hubId, title: "Published", published: true },
+  const publicRow = await prisma.collection.create({
+    data: { hubId, title: "Public", visibility: "public" },
   });
-  expect((await policy.resolve(published, { userId: inactive.id })).canRead).toBe(false);
-  expect((await policy.resolve(published, null)).canRead).toBe(true);
+  expect((await policy.resolve(publicRow, { userId: inactive.id })).canRead).toBe(false);
+  expect((await policy.resolve(publicRow, null)).canRead).toBe(true);
 });
 
 it("bounds reference reads independently of page size", async () => {
@@ -181,25 +181,29 @@ it("checks mixed grants, holds, suspension and revocation afresh for each batch"
   });
   const viewer = { userId: visitor.id };
   const records = await Promise.all(
-    ["private", "public", "contributor", "viewer", "remembered", "disabled", "held"].map((title) =>
-      prisma.collection.create({
-        data: {
-          hubId,
-          title,
-          published: title === "public" || title === "held",
-          linkSharingEnabled: title === "remembered",
-          shareTokenHash: title === "remembered" ? "a".repeat(64) : null,
-        },
-      }),
+    ["private", "public", "contributor", "viewer", "added-link", "keyless-link", "held"].map(
+      (title) =>
+        prisma.collection.create({
+          data: {
+            hubId,
+            title,
+            visibility: title.endsWith("link")
+              ? "link"
+              : title === "public" || title === "held"
+                ? "public"
+                : "private",
+            linkNonce: title.endsWith("link") ? "a".repeat(32) : null,
+          },
+        }),
     ),
   );
-  const [privateRow, publicRow, contributor, reader, remembered, disabled, held] = records;
+  // Batches never take a link key: a link-only collection opens here only for people added.
+  const [privateRow, publicRow, contributor, reader, addedLink, keylessLink, held] = records;
   await prisma.collectionShare.createMany({
-    data: [contributor, reader, remembered, disabled, held].map((row) => ({
+    data: [contributor, reader, addedLink, held].map((row) => ({
       collectionId: row.id,
       userId: visitor.id,
       role: row.id === contributor.id || row.id === held.id ? "contributor" : "viewer",
-      source: row.id === remembered.id || row.id === disabled.id ? "link" : "direct",
     })),
   });
   await prisma.collectionHold.create({
@@ -225,27 +229,23 @@ it("checks mixed grants, holds, suspension and revocation afresh for each batch"
     false,
     false,
   ]);
-  expect(
-    [...batch.value.values()].every((access) => !access.canManage && !access.viaLinkToken),
-  ).toBe(true);
+  expect([...batch.value.values()].every((access) => !access.canManage && !access.viaLinkKey)).toBe(
+    true,
+  );
   expect(
     [...(await policy.resolveMany(records, owner)).values()].every((access) => access.canManage),
   ).toBe(true);
   expect(
     [...(await policy.resolveMany(records, null)).values()].filter((access) => access.canRead),
   ).toHaveLength(1);
-  await prisma.collection.update({ where: { id: publicRow.id }, data: { published: false } });
-  await prisma.collection.update({
-    where: { id: remembered.id },
-    data: { linkSharingEnabled: false },
-  });
-  await prisma.collectionShare.delete({
-    where: { collectionId_userId: { collectionId: contributor.id, userId: visitor.id } },
+  await prisma.collection.update({ where: { id: publicRow.id }, data: { visibility: "private" } });
+  await prisma.collectionShare.deleteMany({
+    where: { collectionId: { in: [contributor.id, addedLink.id] }, userId: visitor.id },
   });
   const revoked = await policy.resolveMany(records, viewer);
-  expect([publicRow, contributor, remembered].every((row) => !revoked.get(row.id)?.canRead)).toBe(
-    true,
-  );
+  expect(
+    [publicRow, contributor, addedLink, keylessLink].every((row) => !revoked.get(row.id)?.canRead),
+  ).toBe(true);
   await prisma.user.update({ where: { id: visitor.id }, data: { accountState: "suspended" } });
   expect(
     [...(await policy.resolveMany(records, viewer)).values()].every((access) => !access.canRead),
@@ -274,7 +274,7 @@ it("redacts foreign, missing and unreadable references in lists and expanded exp
     data: { hubId, title: "Reference permissions" },
   });
   const privateTarget = await prisma.collection.create({
-    data: { hubId, title: "Private target", published: false },
+    data: { hubId, title: "Private target", visibility: "private" },
   });
   const publicTarget = await prisma.collection.create({
     data: { hubId, title: "Readable target" },

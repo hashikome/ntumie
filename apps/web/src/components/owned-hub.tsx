@@ -209,7 +209,7 @@ function SavedRows({ items, returnTo }: { items: SavedCollection[]; returnTo: st
             {item.description && <span className="owned-row-description">{item.description}</span>}
             <span className="owned-row-meta">
               <span className={`visibility-pill${item.available ? " is-published" : ""}`}>
-                {item.available ? "Published" : "Currently unavailable"}
+                {item.available ? "Available" : "Currently unavailable"}
               </span>
               {item.available ? (
                 <span>
@@ -264,7 +264,7 @@ function HubBand({
     description: string | null;
   };
   actions: React.ReactNode;
-  /** Saves across its published collections, when there are any. */
+  /** Saves across its public collections, when there are any. */
   stats?: number;
 }) {
   return (

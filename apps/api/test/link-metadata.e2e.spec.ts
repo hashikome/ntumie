@@ -26,7 +26,7 @@ describe("link metadata", () => {
     const created = await request(app.getHttpServer())
       .post("/api/v1/collections")
       .auth(token, { type: "bearer" })
-      .send({ published: false, title: "Metadata" })
+      .send({ visibility: "private", title: "Metadata" })
       .expect(201);
     collectionId = created.body.data.id;
   });
@@ -67,7 +67,7 @@ describe("link metadata", () => {
     const other = await request(app.getHttpServer())
       .post("/api/v1/collections")
       .auth(token, { type: "bearer" })
-      .send({ published: false, title: "Second" })
+      .send({ visibility: "private", title: "Second" })
       .expect(201);
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${other.body.data.id}/resources/external`)
@@ -127,7 +127,7 @@ describe("link metadata", () => {
     const again = await request(app.getHttpServer())
       .post("/api/v1/collections")
       .auth(token, { type: "bearer" })
-      .send({ published: false, title: "Retry" })
+      .send({ visibility: "private", title: "Retry" })
       .expect(201);
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${again.body.data.id}/resources/external`)

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
+import type { Visibility } from "@ntumie/types";
 import {
   type Browser,
   expect as browserExpect,
@@ -94,24 +95,30 @@ let capture: ReturnType<typeof Bun.serve>;
 const publicIds: string[] = [];
 let delayedDocument: { path: string; started: () => void; released: Promise<void> } | undefined;
 
-async function create(title: string, published = false) {
+async function create(title: string, visibility: Visibility = "private") {
   const result = await request(app.getHttpServer())
     .post("/api/v1/collections")
     .auth(owner, { type: "bearer" })
     .send({
       title,
-
-      published,
+      visibility,
       description: "Collected notes and practical references.\nA second line for reading.",
     })
     .expect(201);
   return result.body.data.id as string;
 }
-async function change(id: string, action: string) {
-  return request(app.getHttpServer())
-    .post(`/api/v1/collections/${id}/${action}`)
-    .auth(owner, { type: "bearer" })
-    .expect(201);
+/** Changes who can read a collection (PATCH with its current version); returns the collection. */
+async function setVisibility(id: string, visibility: Visibility, token = owner) {
+  const current = await request(app.getHttpServer())
+    .get(`/api/v1/collections/${id}`)
+    .auth(token, { type: "bearer" })
+    .expect(200);
+  const saved = await request(app.getHttpServer())
+    .patch(`/api/v1/collections/${id}`)
+    .auth(token, { type: "bearer" })
+    .send({ visibility, version: current.body.data.version })
+    .expect(200);
+  return saved.body.data as { id: string; visibility: Visibility; linkKey: string | null };
 }
 async function freshPage(js = true, timezoneId?: string) {
   const context = await browser.newContext({ javaScriptEnabled: js, timezoneId });
@@ -284,7 +291,7 @@ beforeAll(async () => {
         return;
       }
       if (req.url.startsWith("/api/v1/hubs/")) {
-        hubReads.push({ path: req.url, token: req.headers["x-share-token"] });
+        hubReads.push({ path: req.url, token: req.headers["x-link-key"] });
         if (hubMode !== "normal" && !req.url.includes("/collections/")) {
           const fail = () =>
             res
@@ -349,13 +356,14 @@ beforeAll(async () => {
   await request(app.getHttpServer())
     .post("/api/v1/collections")
     .auth(otherToken, { type: "bearer" })
-    .send({ title: "Other private collection", published: false })
+    .send({ title: "Other private collection", visibility: "private" })
     .expect(201);
-  for (let i = 0; i < 23; i++) publicIds.push(await create(`Reading collection ${i + 1}`, true));
-  sourceId = await create(longTitle, true);
+  for (let i = 0; i < 23; i++)
+    publicIds.push(await create(`Reading collection ${i + 1}`, "public"));
+  sourceId = await create(longTitle, "public");
   publicIds.push(sourceId);
   privateId = await create("Private title should never leak");
-  targetId = await create("A useful collection", true);
+  targetId = await create("A useful collection", "public");
   await request(app.getHttpServer())
     .post(`/api/v1/collections/${sourceId}/resources/collection`)
     .auth(owner, { type: "bearer" })
@@ -407,12 +415,10 @@ beforeAll(async () => {
       .expect(201);
     await lookedUp(added.body.data.url, `Reference ${position}`);
   }
-  const link = await request(app.getHttpServer())
-    .put(`/api/v1/collections/${sourceId}/link-sharing`)
-    .auth(owner, { type: "bearer" })
-    .send({ enabled: true })
-    .expect(200);
-  linkToken = link.body.data.token;
+  // The source's link key outlives a change of setting, so tests that turn it link-only reuse it.
+  linkToken = (await setVisibility(sourceId, "link")).linkKey ?? "";
+  expect(linkToken).not.toBe("");
+  await setVisibility(sourceId, "public");
   const reserved = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
   const port = reserved.port;
   await reserved.stop(true);
@@ -910,7 +916,7 @@ describe("explore to resource: production browser journey", () => {
       await browserExpect(page).toHaveURL(`${origin}/c/${targetId}`);
       await browserExpect(page.locator("h1")).toHaveText("A useful collection");
       expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentId);
-      await change(sourceId, "unpublish");
+      await setVisibility(sourceId, "link");
       unpublished = true;
       await page.goBack();
       await browserExpect(page.locator("h1")).toHaveText("This collection isn't available.");
@@ -919,7 +925,7 @@ describe("explore to resource: production browser journey", () => {
     } finally {
       delayedDocument = undefined;
       release();
-      if (unpublished) await change(sourceId, "publish");
+      if (unpublished) await setVisibility(sourceId, "public");
       await close();
     }
   }, 30000);
@@ -1094,7 +1100,7 @@ describe("explore to resource: production browser journey", () => {
         expect(
           hubReads
             .filter((read) => !read.path.includes("/collections/"))
-            .every((read) => !read.token && !read.path.includes("s=")),
+            .every((read) => !read.token && !read.path.includes("k=")),
         ).toBe(true);
       } finally {
         await close();
@@ -1390,10 +1396,10 @@ describe("explore to resource: production browser journey", () => {
       await ready(page, `/c/${sourceId}`);
       await page.locator(".doc-reader .byline .hub-link").click();
       await browserExpect(page).toHaveURL(new RegExp(`/h/${hubId}`));
-      await change(sourceId, "unpublish");
+      await setVisibility(sourceId, "link");
       await page.goBack();
       await browserExpect(page.locator("h1")).toHaveText("This collection isn't available.");
-      await ready(page, `/c/${sourceId}?s=${linkToken}`);
+      await ready(page, `/c/${sourceId}?k=${linkToken}`);
       await browserExpect(page.locator("h1")).toHaveText(longTitle);
       await browserExpect(page.locator(".doc-reader .byline .hub-link")).toHaveAttribute(
         "href",
@@ -1402,27 +1408,26 @@ describe("explore to resource: production browser journey", () => {
       expect(
         hubReads
           .filter((read) => !read.path.includes("/collections/"))
-          .every((read) => !read.token && !read.path.includes("s=")),
+          .every((read) => !read.token && !read.path.includes("k=")),
       ).toBe(true);
       await page
         .locator(".doc-reader .body")
         .getByRole("link", { name: "A useful collection", exact: true })
         .click();
       await browserExpect(page.locator("h1")).toHaveText("A useful collection");
-      expect(new URL(page.url()).searchParams.get("s")).toBeNull();
+      expect(new URL(page.url()).searchParams.get("k")).toBeNull();
       const previousToken = linkToken;
-      const rotated = await request(app.getHttpServer())
-        .put(`/api/v1/collections/${sourceId}/link-sharing`)
+      const reset = await request(app.getHttpServer())
+        .post(`/api/v1/collections/${sourceId}/link/reset`)
         .auth(owner, { type: "bearer" })
-        .send({ enabled: true, rotate: true })
-        .expect(200);
-      linkToken = rotated.body.data.token;
-      await ready(page, `/c/${sourceId}?s=${previousToken}`);
+        .expect(201);
+      linkToken = reset.body.data.linkKey;
+      await ready(page, `/c/${sourceId}?k=${previousToken}`);
       await browserExpect(page.locator("h1")).toHaveText("This collection isn't available.");
       await ready(page, `/@${handle}`);
       await browserExpect(page.getByRole("link", { name: longTitle, exact: true })).toHaveCount(0);
     } finally {
-      await change(sourceId, "publish");
+      await setVisibility(sourceId, "public");
       await close();
     }
   }, 20000);
@@ -1694,7 +1699,7 @@ describe("explore to resource: production browser journey", () => {
   }, 15000);
 
   it("renders guide headings and unavailable references without exposing private targets", async () => {
-    const guideId = await create("An independent guide", true);
+    const guideId = await create("An independent guide", "public");
     const { page, close } = await freshPage();
     try {
       const first = await request(app.getHttpServer())
@@ -1743,7 +1748,7 @@ describe("explore to resource: production browser journey", () => {
       const { page, close } = await freshPage(js);
       try {
         await page.setViewportSize({ width: 390, height: 844 });
-        for (const path of [`/c/${privateId}?s=expired-token`, `/c/${privateId}`]) {
+        for (const path of [`/c/${privateId}?k=expired-token`, `/c/${privateId}`]) {
           await ready(page, path);
           const feedback = page.locator("main .feedback");
           await browserExpect(feedback).toContainText("It may be private or no longer exist.");
@@ -1784,7 +1789,7 @@ describe("explore to resource: production browser journey", () => {
     }
   }, 25000);
 
-  it("keeps hidden/missing/malformed collections equivalent and clears history after unpublish", async () => {
+  it("keeps hidden/missing/malformed collections equivalent and clears history after a collection stops being public", async () => {
     const { page, close } = await freshPage();
     try {
       for (const id of [privateId, crypto.randomUUID(), "invalid"]) {
@@ -1797,20 +1802,20 @@ describe("explore to resource: production browser journey", () => {
         .getByRole("navigation", { name: "Main navigation" })
         .getByRole("link", { name: "Discover", exact: true })
         .click();
-      await change(sourceId, "unpublish");
+      await setVisibility(sourceId, "link");
       await page.goBack();
       await browserExpect(page.locator("h1")).toHaveText("This collection isn't available.");
     } finally {
-      await change(sourceId, "publish");
+      await setVisibility(sourceId, "public");
       await close();
     }
   }, 20000);
 
-  it("keeps reference navigation independent of the source share token", async () => {
-    await change(sourceId, "unpublish");
+  it("keeps reference navigation independent of the source link key", async () => {
+    await setVisibility(sourceId, "link");
     const { page, close } = await freshPage();
     try {
-      await ready(page, `/c/${sourceId}?s=${linkToken}`);
+      await ready(page, `/c/${sourceId}?k=${linkToken}`);
       await browserExpect(
         page
           .getByRole("navigation", { name: "Main navigation" })
@@ -1829,15 +1834,16 @@ describe("explore to resource: production browser journey", () => {
         .getByRole("link", { name: "A useful collection", exact: true })
         .click();
       await browserExpect(page.locator("h1")).toHaveText("A useful collection");
-      expect(new URL(page.url()).searchParams.get("s")).toBeNull();
-      await request(app.getHttpServer())
-        .put(`/api/v1/collections/${sourceId}/link-sharing`)
+      expect(new URL(page.url()).searchParams.get("k")).toBeNull();
+      const previousToken = linkToken;
+      const reset = await request(app.getHttpServer())
+        .post(`/api/v1/collections/${sourceId}/link/reset`)
         .auth(owner, { type: "bearer" })
-        .send({ enabled: true, rotate: true })
-        .expect(200);
+        .expect(201);
+      linkToken = reset.body.data.linkKey;
       await page.reload();
       await browserExpect(page.locator("h1")).toHaveText("A useful collection");
-      await ready(page, `/c/${sourceId}?s=${linkToken}`);
+      await ready(page, `/c/${sourceId}?k=${previousToken}`);
       await browserExpect(page.locator("h1")).toHaveText("This collection isn't available.");
       expect(
         await page.evaluate(
@@ -1845,7 +1851,7 @@ describe("explore to resource: production browser journey", () => {
         ),
       ).toBe(0);
     } finally {
-      await change(sourceId, "publish");
+      await setVisibility(sourceId, "public");
       await close();
     }
   }, 15000);
@@ -1926,7 +1932,7 @@ describe("explore to resource: production browser journey", () => {
     try {
       discoverMode = "empty";
       await ready(page);
-      await browserExpect(page.getByText("No published collections yet.")).toBeVisible();
+      await browserExpect(page.getByText("No public collections yet.")).toBeVisible();
       discoverMode = "failure";
       await page.reload();
       await browserExpect(page.locator("h1")).toHaveText("We couldn't load this page.");
@@ -1957,7 +1963,7 @@ describe("explore to resource: production browser journey", () => {
         await req.send(type === "application/json" ? "{}" : "--fixture--").expect(403);
       }
       const req = request(app.getHttpServer())
-        .post(`/api/v1/collections/${privateId}/unpublish`)
+        .post(`/api/v1/collections/${privateId}/link/reset`)
         .set("Cookie", session);
       if (sentOrigin) req.set("Origin", sentOrigin);
       await req.expect(403);
@@ -1981,16 +1987,24 @@ describe("explore to resource: production browser journey", () => {
 const sendCode = /^(Send code|Email me a code instead)$/;
 const verifyCode = /^(Verify and continue|Sign in)$/;
 const usePasskey = /^(Sign in with a passkey|Use passkey|Use a passkey)$/;
+// The three "Who can read it?" choices as the web labels them.
+const readLabels: Record<Visibility, string> = {
+  public: "Public",
+  link: "Anyone with the link",
+  private: "Only people with access",
+};
+/** A choice card's accessible name starts with its label, then its line. */
+const readChoice = (visibility: Visibility) => new RegExp(`^${readLabels[visibility]}`);
 // Start a collection, step 1, signed out: name, first link, who can see it.
 async function startDraft(
   page: Page,
   url: string,
-  { title, published = true }: { title?: string; published?: boolean } = {},
+  { title, visibility = "public" }: { title?: string; visibility?: Visibility } = {},
 ) {
   await ready(page, "/start");
   if (title) await page.getByLabel("What is it about?").fill(title);
   await page.getByLabel("First link", { exact: true }).fill(url);
-  await page.getByLabel(published ? /^Published/ : /^Private/).check();
+  await page.getByLabel(readChoice(visibility)).check();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await browserExpect(page.locator("h1")).toHaveText("Where should we send your code?");
 }
@@ -2084,8 +2098,6 @@ async function chooseAction(page: Page, action: string, scope = page.locator("bo
     hold: "Hold distribution",
     release: "Release hold",
     share: "Share",
-    publish: "Publish",
-    unpublish: "Unpublish",
     delete: "Delete",
   };
   const trigger = scope.locator(".action-trigger:visible").first();
@@ -2242,7 +2254,7 @@ describe("management: production browser journey", () => {
         .auth(target.headers["set-auth-token"], { type: "bearer" })
         .send({
           title: "Moderation browser fixture",
-          published: true,
+          visibility: "public",
         })
         .expect(201);
       const id = collection.body.data.id;
@@ -2968,7 +2980,7 @@ describe("account shell and appearance", () => {
         const hub = user.hub;
         // ADR-0069: the hub and its owner byline are public only with a published collection.
         await prisma.collection.create({
-          data: { hubId: hub.id, title: "A published shelf", published: true },
+          data: { hubId: hub.id, title: "A published shelf", visibility: "public" },
         });
         await page.getByLabel("Full name", { exact: true }).fill("Named Owner");
         if (!js) await page.getByRole("button", { name: "Save changes", exact: true }).click();
@@ -3526,7 +3538,7 @@ describe("account shell and appearance", () => {
     // address opens the details that show the time.
     const hub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: profile.id } });
     const dated = await prisma.collection.create({
-      data: { hubId: hub.id, title: "Dated shelf", published: true, updatedAt: new Date(at) },
+      data: { hubId: hub.id, title: "Dated shelf", visibility: "public", updatedAt: new Date(at) },
     });
     await prisma.resource.create({
       data: {
@@ -3711,11 +3723,13 @@ it("[critical] saves a first private link through email, preserves retries, then
         .click();
       await browserExpect(page).toHaveURL(`${origin}/start`);
       await page.getByLabel("First link", { exact: true }).fill(url);
-      await browserExpect(page.getByLabel(/^Published/)).toBeChecked();
-      await page.getByLabel(/^Private/).check();
+      await browserExpect(page.getByLabel(readChoice("public"))).toBeChecked();
+      await page.getByLabel(readChoice("private")).check();
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       await browserExpect(page.locator("h1")).toHaveText("Where should we send your code?");
-      await browserExpect(page.locator(".draft-summary")).toContainText("1 link · Private");
+      await browserExpect(page.locator(".draft-summary")).toContainText(
+        "1 link · Only people with access",
+      );
       expect(page.url()).not.toContain("fixture-links.dev");
       await browserExpect(
         page.getByRole("button", { name: "Continue with Google", exact: true }),
@@ -3724,7 +3738,7 @@ it("[critical] saves a first private link through email, preserves retries, then
       // The waiting collection stays editable from its summary.
       await page.locator(".draft-summary a").click();
       await browserExpect(page.getByLabel("First link", { exact: true })).toHaveValue(url);
-      await browserExpect(page.getByLabel(/^Private/)).toBeChecked();
+      await browserExpect(page.getByLabel(readChoice("private"))).toBeChecked();
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       await page.getByLabel("Email", { exact: true }).fill(email);
       await page.getByRole("button", { name: sendCode }).click();
@@ -3772,8 +3786,7 @@ it("[critical] saves a first private link through email, preserves retries, then
       if (!account.hub) throw new Error("Missing fixture hub");
       const collections = await prisma.collection.findMany({ where: { hubId: account.hub.id } });
       expect(collections).toHaveLength(1);
-      expect(collections[0].published).toBe(false);
-      expect(collections[0].linkSharingEnabled).toBe(false);
+      expect(collections[0].visibility).toBe("private");
       const id = collections[0].id;
       await page.locator(".doc-reader .byline .hub-link").click();
       await browserExpect(page).toHaveURL(`${origin}/h/${account.hub.id}`);
@@ -3925,7 +3938,7 @@ it("saves a link from the header into a section, and starts a collection in plac
       await api()
         .post("/api/v1/collections")
         .auth(token, { type: "bearer" })
-        .send({ title, published: true })
+        .send({ title, visibility: "public" })
         .expect(201)
     ).body.data.id as string;
   for (const title of ["Accessibility from the start", "How the web reaches you", "Old notes"])
@@ -4141,7 +4154,7 @@ it("shows collection descriptions and hub attribution without repeated separator
       .send({
         title: "A field guide to readable interfaces",
 
-        published: true,
+        visibility: "public",
         description: "Collected notes and practical references. A second line for reading.",
       })
       .expect(201);
@@ -4183,7 +4196,7 @@ describe("collection discussion", () => {
           .send({
             title: "Discussion guide",
 
-            published: true,
+            visibility: "public",
           })
           .expect(201)
       ).body.data.id as string;
@@ -4368,18 +4381,18 @@ describe("the reader's bar and Save", () => {
       if (!session) throw new Error("Expected a session cookie");
       const [name, ...value] = session.split("=");
       await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
-      const make = async (title: string, published: boolean) =>
+      const make = async (title: string, visibility: Visibility) =>
         (
           await request(app.getHttpServer())
             .post("/api/v1/collections")
             .auth(token, { type: "bearer" })
-            .send({ title, published })
+            .send({ title, visibility })
             .expect(201)
         ).body.data.id as string;
-      // A private collection, even its owner's, has nothing to save.
-      await ready(page, `/c/${await make("Kept to myself", false)}`);
-      await browserExpect(page.locator(".reader-strip .keep-ic")).toHaveCount(0);
-      const published = await make("Saved from the reader", true);
+      // Anyone who can read a collection can save it, a private one's owner included.
+      await ready(page, `/c/${await make("Kept to myself", "private")}`);
+      await browserExpect(page.locator(".reader-strip .keep-ic")).toHaveCount(1);
+      const published = await make("Saved from the reader", "public");
       await ready(page, `/c/${published}`);
       await browserExpect(page.locator(".reader-strip .keep-ic")).toHaveCount(1);
       await browserExpect(page.locator(".bar .bar-page")).toHaveCount(1);
@@ -4509,7 +4522,7 @@ it("preserves a throttled resend journey beyond the normal resend interval", asy
   }
 }, 30000);
 
-it("continues replies on an older question page with the share token and answer intact", async () => {
+it("continues replies on an older question page with the link key and answer intact", async () => {
   const signed = await signInHubOwner(app.getHttpServer(), {
     email: `reply-pages-${crypto.randomUUID()}@example.com`,
     name: "Reply contributor",
@@ -4518,15 +4531,11 @@ it("continues replies on an older question page with the share token and answer 
   const result = await request(app.getHttpServer())
     .post("/api/v1/collections")
     .auth(bearer, { type: "bearer" })
-    .send({ published: false, title: "Reply pages" })
+    .send({ visibility: "link", title: "Reply pages" })
     .expect(201);
   const id = result.body.data.id as string;
-  const sharing = await request(app.getHttpServer())
-    .put(`/api/v1/collections/${id}/link-sharing`)
-    .auth(bearer, { type: "bearer" })
-    .send({ enabled: true })
-    .expect(200);
-  const token = sharing.body.data.token as string;
+  const token = result.body.data.linkKey as string;
+  expect(token).toBeTruthy();
   const base = Date.now() - 1000000;
   const question = await prisma.collectionComment.create({
     data: {
@@ -4557,7 +4566,7 @@ it("continues replies on an older question page with the share token and answer 
   for (const js of [true]) {
     const { page, close } = await freshPage(js);
     try {
-      await ready(page, `/c/${id}?s=${token}`);
+      await ready(page, `/c/${id}?k=${token}`);
       await page.getByRole("link", { name: "Older comments", exact: true }).click();
       await browserExpect(page.locator(`#comment-${question.id}`)).toContainText(
         "Older busy question",
@@ -4572,7 +4581,7 @@ it("continues replies on an older question page with the share token and answer 
       await browserExpect(thread.locator(".reply-msg")).toHaveCount(6);
       await browserExpect(thread.locator(".reply-msg").first()).toContainText("Pinned late answer");
       await browserExpect(thread.locator(".replies")).toContainText("Continuation reply 103");
-      expect(new URL(page.url()).searchParams.get("s")).toBe(token);
+      expect(new URL(page.url()).searchParams.get("k")).toBe(token);
       expect(new URL(page.url()).searchParams.get("cc")).toBe(cursor);
       await browserExpect(
         page.getByRole("link", { name: "More replies", exact: true }),
@@ -4740,7 +4749,7 @@ describe("activity and attribution", () => {
       .post("/api/v1/collections")
       .auth(owner.token, { type: "bearer" })
       .send({
-        published: false,
+        visibility: "private",
 
         title: "Shared guide",
       })
@@ -4976,7 +4985,7 @@ it("starts a collection signed in and lands in its reader", async () => {
     const user = await prisma.user.findUniqueOrThrow({ where: { email }, include: { hub: true } });
     if (!user.hub) throw new Error("Missing hub");
     const collection = await prisma.collection.findFirstOrThrow({ where: { hubId: user.hub.id } });
-    expect(collection.published).toBe(true);
+    expect(collection.visibility).toBe("public");
     await browserExpect(page.locator(".doc-reader .byline")).toContainText("1 link");
     await browserExpect(page.locator(".comments-empty")).toContainText(
       "No one has said anything yet.",
@@ -4988,53 +4997,42 @@ it("starts a collection signed in and lands in its reader", async () => {
   }
 }, 45000);
 
-it("shows the free private allowance and, at the limit, keeps Private closed with ways on", async () => {
-  const configured = process.env.FREE_PRIVATE_COLLECTIONS;
-  process.env.FREE_PRIVATE_COLLECTIONS = "3";
+it("offers the three read settings on Start, with no cap on private collections", async () => {
   const { page, close } = await freshPage();
   try {
-    await ready(page, "/start");
-    await browserExpect(page.locator(".visibility-choice")).toContainText(
-      "Free accounts include 3 private collections.",
-    );
-    const email = `allowance-${crypto.randomUUID()}@example.com`;
+    const email = `read-settings-${crypto.randomUUID()}@example.com`;
     const signed = await signInWithCode(app.getHttpServer(), { email });
     const token = signed.headers["set-auth-token"];
     await prisma.requestBudget.deleteMany();
     await browserSignIn(page, email, "/hub");
-    for (let i = 0; i < 2; i++)
+    // More private collections than the old free allowance: none is refused.
+    for (let i = 0; i < 4; i++)
       await request(app.getHttpServer())
         .post("/api/v1/collections")
         .auth(token, { type: "bearer" })
-        .send({ title: `Private ${i}`, published: false })
+        .send({ title: `Private ${i}`, visibility: "private" })
         .expect(201);
     await ready(page, "/start");
-    await browserExpect(page.locator(".visibility-choice")).toContainText(
-      "1 of 3 free private collections left.",
-    );
-    await request(app.getHttpServer())
-      .post("/api/v1/collections")
-      .auth(token, { type: "bearer" })
-      .send({ title: "Private 3", published: false })
-      .expect(201);
-    await ready(page, "/start");
-    await browserExpect(page.getByLabel(/^Private/)).toBeDisabled();
-    await browserExpect(page.getByLabel(/^Published/)).toBeChecked();
-    await browserExpect(page.locator(".visibility-choice")).toContainText(
-      "You have used your 3 free private collections.",
-    );
-    const more = page.getByRole("button", { name: "More private collections", exact: true });
-    await more.click();
-    await browserExpect(page.locator(".toast")).toContainText(
-      "More private collections are on the way",
-    );
-    expect(
-      await prisma.featureInterest.count({ where: { feature: "private_collections" } }),
-    ).toBeGreaterThan(0);
-    await page.screenshot({ path: "/tmp/start-private-limit.png", fullPage: true });
+    const choice = page.locator(".visibility-choice");
+    await browserExpect(choice.locator("legend")).toHaveText("Who can read it?");
+    await browserExpect(choice.locator('input[name="visibility"]')).toHaveCount(3);
+    for (const visibility of ["public", "link", "private"] as const)
+      await browserExpect(page.getByLabel(readChoice(visibility))).toBeEnabled();
+    await browserExpect(page.getByLabel(readChoice("public"))).toBeChecked();
+    await page.getByLabel("What is it about?").fill("Shared by link");
+    await page.getByLabel("First link", { exact: true }).fill("https://fixture-links.dev/by-link");
+    await page.getByLabel(readChoice("link")).check();
+    await page.getByRole("button", { name: "Create collection", exact: true }).click();
+    await browserExpect(page.locator("h1")).toHaveText("Shared by link");
+    const user = await prisma.user.findUniqueOrThrow({ where: { email }, include: { hub: true } });
+    if (!user.hub) throw new Error("Missing hub");
+    const made = await prisma.collection.findFirstOrThrow({
+      where: { hubId: user.hub.id, title: "Shared by link" },
+    });
+    expect(made.visibility).toBe("link");
+    expect(made.linkNonce).toBeTruthy();
+    await page.screenshot({ path: "/tmp/start-read-settings.png", fullPage: true });
   } finally {
-    if (configured === undefined) delete process.env.FREE_PRIVATE_COLLECTIONS;
-    else process.env.FREE_PRIVATE_COLLECTIONS = configured;
     await close();
   }
 }, 45000);
@@ -5059,7 +5057,7 @@ it("searches Discover: hubs, best matches with marked words, tags, more results 
         creatorUserId: signed.body.user.id,
         title,
         description,
-        published: true,
+        visibility: "public",
       },
     });
   const best = await collection(`All about ${word}`);
@@ -5228,7 +5226,7 @@ it("shares Manage across owner and service contexts without exposing service con
     .auth(token, { type: "bearer" })
     .send({
       title: "My private managed collection",
-      published: false,
+      visibility: "private",
     })
     .expect(201);
   const colleagueEmail = `manage-colleague-${crypto.randomUUID()}@example.com`;
@@ -5307,7 +5305,7 @@ it("sizes discussion by its own content within the reader frame", async () => {
       .send({
         title: "Flexible discussion",
 
-        published: true,
+        visibility: "public",
       })
       .expect(201);
     const id = made.body.data.id as string;
@@ -5400,7 +5398,6 @@ it("appends Manage table pages with fixed headers, retry and native fallback", a
       collectionId: collections[0].id,
       userId: p.id,
       role: "viewer",
-      source: "direct",
     })),
   });
   await prisma.serviceInvitation.createMany({
@@ -5753,18 +5750,22 @@ it("shows recorded audit effects, honest legacy gaps, international dates and no
     .post("/api/v1/collections")
     .auth(op.token, { type: "bearer" })
     .send({
-      published: false,
+      visibility: "private",
       title: "Audit evidence fixture",
     })
     .expect(201);
   const id = created.body.data.id as string;
-  for (let i = 0; i < 2; i++)
-    await request(app.getHttpServer())
-      .post(`/api/v1/collections/${id}/publish`)
-      .auth(op.token, { type: "bearer" })
-      .expect(201);
+  await setVisibility(id, "link", op.token);
+  // Removing access nobody had records no change.
+  const stranger = await signInWithCode(app.getHttpServer(), {
+    email: `audit-stranger-${crypto.randomUUID()}@example.com`,
+  });
+  await request(app.getHttpServer())
+    .delete(`/api/v1/collections/${id}/shares/${stranger.body.user.id}`)
+    .auth(op.token, { type: "bearer" })
+    .expect(200);
   const captured = await prisma.auditLog.findFirstOrThrow({
-    where: { collectionId: id, action: "collection.published", outcome: "success" },
+    where: { collectionId: id, action: "collection.visibility_changed", outcome: "success" },
   });
   const expectedLocal = new Date(captured.createdAt.getTime() + 3 * 3600000)
     .toISOString()
@@ -5791,10 +5792,12 @@ it("shows recorded audit effects, honest legacy gaps, international dates and no
       await browserSignIn(page, op.email, "/manage/audit");
       const table = page.locator(".ops-table");
       await browserExpect(table).not.toContainText("View audit");
-      const changed = table.locator("tbody tr").filter({ hasText: "Unpublished → Published" });
+      const changed = table
+        .locator("tbody tr")
+        .filter({ hasText: "Only people with access → Anyone with the link" });
       await browserExpect(changed.locator('td[data-label="Outcome"]')).toHaveText("Succeeded");
       await browserExpect(changed.locator('td[data-label="Change"]')).toHaveText(
-        "Unpublished → Published",
+        "Only people with access → Anyone with the link",
       );
       await browserExpect(changed.locator('td[data-label="Target"] code')).toHaveText(
         id.split("-").at(-1) ?? id,
@@ -5823,14 +5826,14 @@ it("shows recorded audit effects, honest legacy gaps, international dates and no
 
       await page
         .getByRole("searchbox", { name: "Search", exact: true })
-        .fill("Unpublished Published Succeeded");
+        .fill("Only People Anyone Succeeded");
       await page.getByRole("button", { name: "Apply filters", exact: true }).click();
       await browserExpect(table.locator("tbody tr")).toHaveCount(1);
       await browserExpect(table.locator('td[data-label="Change"]')).toHaveText(
-        "Unpublished → Published",
+        "Only people with access → Anyone with the link",
       );
       await browserExpect(page.getByRole("searchbox", { name: "Search", exact: true })).toHaveValue(
-        "unpublished published succeeded",
+        "only people anyone succeeded",
       );
       await page.getByRole("searchbox", { name: "Search", exact: true }).fill("");
       await Promise.all([
@@ -5878,7 +5881,7 @@ it("uses action dialogs and owner collection operations with native fallback", a
       .post("/api/v1/collections")
       .auth(actor.token, { type: "bearer" })
       .send({
-        published: false,
+        visibility: "private",
         title: "Collection action fixture",
       })
       .expect(201);
@@ -5949,22 +5952,29 @@ it("uses action dialogs and owner collection operations with native fallback", a
         await browserExpect(
           dialog.getByRole("link", { name: "Share", exact: true }),
         ).toHaveAttribute("href", `/c/${id}`);
-        const publish = dialog.getByRole("link", { name: "Publish", exact: true });
-        const destination = await publish.getAttribute("href");
+        // Who can read it is set on the collection's access page, not from this dialog.
+        await browserExpect(dialog.getByRole("link", { name: "Publish" })).toHaveCount(0);
+        const history = dialog.getByRole("link", { name: "History", exact: true });
         // Keep the current document in place: disappearance must come from
         // selecting the action, not from the destination replacing the page.
-        await publish.evaluate((link) => {
+        await history.evaluate((link) => {
           link.addEventListener("click", (event) => event.preventDefault(), { once: true });
         });
-        await publish.click();
+        await history.click();
         await browserExpect(dialog).toHaveCount(0);
-        await ready(page, destination ?? "/manage/collections");
-      } else {
-        await chooseAction(page, "publish", row);
       }
-      await page.getByRole("button", { name: "Publish collection", exact: true }).click();
-      await browserExpect(page.getByText("The action is complete.", { exact: true })).toBeVisible();
-      expect((await prisma.collection.findUniqueOrThrow({ where: { id } })).published).toBe(true);
+      // The owner's access page sets who can read it.
+      await ready(page, `/c/${id}/access`);
+      const setting = page.locator('main select[name="visibility"]');
+      await browserExpect(setting).toHaveValue("private");
+      await setting.selectOption("public");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await browserExpect
+        .poll(async () => (await prisma.collection.findUniqueOrThrow({ where: { id } })).visibility)
+        .toBe("public");
+      await browserExpect(page.locator(".field-help")).toHaveText(
+        "Anyone can find and read it, on Discover and your hub.",
+      );
       await ready(page, `/c/${id}`);
       const popup = await openShare(page, page.locator(".bar-page"));
       await browserExpect(popup.getByRole("textbox")).toHaveValue(`${origin}/c/${id}`);
@@ -6021,16 +6031,22 @@ it("uses action dialogs and owner collection operations with native fallback", a
         await page.screenshot({ path: "/tmp/manage-action-dialog-mobile.png" });
         await page.keyboard.press("Escape");
       }
-      await chooseAction(page, "unpublish", page.locator(".ops-table tbody tr"));
-      await page.getByRole("button", { name: "Unpublish collection", exact: true }).click();
-      // The owner's access page makes the link.
+      // Link-only shows its link on the access page; Reset link replaces it.
       await ready(page, `/c/${id}/access`);
-      await page.getByRole("button", { name: "Create share link", exact: true }).click();
-      const link = page.getByLabel("The collection's link", { exact: true });
-      await browserExpect(link).toHaveValue(new RegExp(`/c/${id}\\?s=`));
-      expect(
-        (await prisma.collection.findUniqueOrThrow({ where: { id } })).linkSharingEnabled,
-      ).toBe(true);
+      await page.locator('main select[name="visibility"]').selectOption("link");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      const link = page.locator("main code").filter({ hasText: `/c/${id}?k=` });
+      await browserExpect(link).toHaveCount(1);
+      const shown = await link.innerText();
+      expect((await prisma.collection.findUniqueOrThrow({ where: { id } })).visibility).toBe(
+        "link",
+      );
+      await page.getByRole("button", { name: "Reset link", exact: true }).click();
+      await browserExpect(
+        page.locator("main code").filter({ hasText: `/c/${id}?k=` }),
+      ).not.toHaveText(shown);
+      for (const gone of ["Create share link", "Replace share link", "Turn off link access"])
+        await browserExpect(page.getByRole("button", { name: gone })).toHaveCount(0);
       await ready(page, `/manage/collections?q=${id}`);
       await chooseAction(page, "delete", page.locator(".ops-table tbody tr"));
       await browserExpect(page.getByText(/This cannot be undone/)).toBeVisible();
@@ -6053,27 +6069,22 @@ it("shares hubs, collections and the site through one popup", async () => {
     include: { hub: true },
   });
   const token = signed.headers["set-auth-token"];
-  const create = async (published: boolean) =>
+  const create = async (visibility: Visibility) =>
     (
       await request(app.getHttpServer())
         .post("/api/v1/collections")
         .auth(token, { type: "bearer" })
         .send({
-          title: published ? "Shareable collection" : "Restricted share fixture",
-
-          published,
+          title: visibility === "public" ? "Shareable collection" : "Restricted share fixture",
+          visibility,
         })
         .expect(201)
-    ).body.data.id as string;
-  const publicId = await create(true),
-    restrictedId = await create(false);
-  const access = (
-    await request(app.getHttpServer())
-      .put(`/api/v1/collections/${restrictedId}/link-sharing`)
-      .auth(token, { type: "bearer" })
-      .send({ enabled: true })
-      .expect(200)
-  ).body.data.token as string;
+    ).body.data as { id: string; linkKey: string | null };
+  const publicId = (await create("public")).id;
+  const restricted = await create("link");
+  const restrictedId = restricted.id;
+  const access = restricted.linkKey ?? "";
+  expect(access).not.toBe("");
   const ownedHub = actor.hub;
   if (!ownedHub) throw new Error("Sharing fixture requires a hub");
   for (const js of [true, false]) {
@@ -6127,10 +6138,10 @@ it("shares hubs, collections and the site through one popup", async () => {
         await browserExpect(popup).toHaveCount(0);
       }
       // A link-only collection read through its link shares that link.
-      await ready(page, `/c/${restrictedId}?s=${encodeURIComponent(access)}`);
+      await ready(page, `/c/${restrictedId}?k=${encodeURIComponent(access)}`);
       const linkOnly = await openShare(page, page.locator(".bar-page"));
       await browserExpect(linkOnly.getByRole("textbox")).toHaveValue(
-        `${origin}/c/${restrictedId}?s=${encodeURIComponent(access)}`,
+        `${origin}/c/${restrictedId}?k=${encodeURIComponent(access)}`,
       );
       await browserExpect(linkOnly).toContainText("Anyone with this link can read it.");
       // Without its link, it isn't there to share.
@@ -6159,7 +6170,7 @@ it("records authenticated copy links and successful opens across all share targe
     await request(app.getHttpServer())
       .post("/api/v1/collections")
       .auth(signed.headers["set-auth-token"], { type: "bearer" })
-      .send({ title: "Sharing cycle guide", published: true })
+      .send({ title: "Sharing cycle guide", visibility: "public" })
       .expect(201)
   ).body.data;
   const { page, close } = await freshPage();
@@ -6239,7 +6250,7 @@ it("records authenticated copy links and successful opens across all share targe
         .send({
           title: "Private tracked collection",
 
-          published: false,
+          visibility: "private",
         })
         .expect(201)
     ).body.data;
@@ -6408,13 +6419,14 @@ describe("reading by link", () => {
         .post("/api/v1/collections")
         .auth(owner, { type: "bearer" })
         .send({
-          published: false,
+          visibility: "link",
           title: "Item route guide",
-
           description: "A guide with enough context to fold while reading its items.",
         })
         .expect(201);
       const id = created.body.data.id as string;
+      const token = created.body.data.linkKey as string;
+      expect(token).toBeTruthy();
       await prisma.resource.create({
         data: {
           collectionId: id,
@@ -6459,16 +6471,10 @@ describe("reading by link", () => {
           siteName: "Reference library",
         },
       });
-      const shared = await request(app.getHttpServer())
-        .put(`/api/v1/collections/${id}/link-sharing`)
-        .auth(owner, { type: "bearer" })
-        .send({ enabled: true })
-        .expect(200);
-      const token = shared.body.data.token;
       const { page, close } = await freshPage(js);
       try {
         const base = `/c/${id}`;
-        await ready(page, `${base}?s=${token}#item-${link.id}`);
+        await ready(page, `${base}?k=${token}#item-${link.id}`);
         // The whole collection, the 24th item included, with the link's note area and anchor.
         await browserExpect(page.locator(".doc-reader .res")).toHaveCount(22);
         const row = page.locator(`#item-${link.id}`);
@@ -6483,14 +6489,14 @@ describe("reading by link", () => {
           .getByRole("link", { name: /^Compact/ })
           .click();
         await browserExpect(row).not.toContainText("Context for this saved link.");
-        expect(new URL(page.url()).searchParams.get("s")).toBe(token);
+        expect(new URL(page.url()).searchParams.get("k")).toBe(token);
         // A tag narrows to its links and keeps the key.
         await row.getByRole("link", { name: "reference", exact: true }).click();
         await browserExpect(page.locator(".doc-reader .res")).toHaveCount(1);
         await browserExpect(
           page.getByRole("status").filter({ hasText: "Showing 1 link tagged reference" }),
         ).toBeVisible();
-        expect(new URL(page.url()).searchParams.get("s")).toBe(token);
+        expect(new URL(page.url()).searchParams.get("k")).toBe(token);
         // Find narrows by words, and keeps the key and the tag.
         await page.getByRole("link", { name: "Find in this collection" }).click();
         await page
@@ -6501,13 +6507,13 @@ describe("reading by link", () => {
           page.getByRole("status").filter({ hasText: "No links match." }),
         ).toBeVisible();
         const url = new URL(page.url());
-        expect(url.searchParams.get("s")).toBe(token);
+        expect(url.searchParams.get("k")).toBe(token);
         expect(url.searchParams.getAll("tag")).toEqual(["reference"]);
         // The section that holds no match is left out while filtering.
         await browserExpect(page.getByRole("heading", { name: "A later section" })).toHaveCount(0);
         await page.getByRole("link", { name: "Clear", exact: true }).click();
         await browserExpect(page.locator(".doc-reader .res")).toHaveCount(22);
-        // Without the key, the private collection isn't there.
+        // Without the key, the link-only collection isn't there.
         await ready(page, base);
         await browserExpect(page.locator("h1")).toHaveText("This collection isn't available.");
       } finally {
@@ -6518,7 +6524,67 @@ describe("reading by link", () => {
   }
 });
 
-it("preserves private sharing destinations and resumes access, link and transfer forms after session expiry, with and without JavaScript", async () => {
+it("lets a signed-in link reader read and save a link-only collection, but not comment or join it", async () => {
+  const author = await signInHubOwner(app.getHttpServer(), {
+    email: `link-author-${crypto.randomUUID()}@example.com`,
+    name: "Link author",
+  });
+  const created = await request(app.getHttpServer())
+    .post("/api/v1/collections")
+    .auth(author.headers["set-auth-token"], { type: "bearer" })
+    .send({ title: "Read by link only", visibility: "link" })
+    .expect(201);
+  const id = created.body.data.id as string;
+  const key = created.body.data.linkKey as string;
+  expect(key).toBeTruthy();
+  const reader = await signInHubOwner(app.getHttpServer(), {
+    email: `link-reader-${crypto.randomUUID()}@example.com`,
+    name: "Link reader",
+  });
+  const readerId = reader.body.user.id as string;
+  // The API refuses a link reader's comment: only people added can comment.
+  const refused = await request(app.getHttpServer())
+    .post(`/api/v1/collections/${id}/comments`)
+    .auth(reader.headers["set-auth-token"], { type: "bearer" })
+    .set("x-link-key", key)
+    .send({ body: "May I comment?" })
+    .expect(403);
+  expect(refused.body.error.code).toBe("comment_needs_access");
+  for (const js of [true, false]) {
+    await prisma.collectionSave.deleteMany({ where: { collectionId: id, userId: readerId } });
+    const { page, close } = await freshPage(js);
+    try {
+      for (const raw of reader.headers["set-cookie"] as unknown as string[]) {
+        const [name, ...value] = raw.split(";")[0].split("=");
+        await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
+      }
+      await ready(page, `/c/${id}?k=${key}`);
+      await browserExpect(page.locator("h1")).toHaveText("Read by link only");
+      await browserExpect(page.getByLabel("Add to the discussion")).toHaveCount(0);
+      await browserExpect(page.locator(".disc-note")).toContainText(
+        "Only people added to this collection can comment",
+      );
+      const save = page.locator(".reader-strip .keep-ic");
+      await browserExpect(save).toHaveAttribute("aria-pressed", "false");
+      await save.click();
+      await browserExpect(page.locator(".reader-strip .keep-ic")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(
+        await prisma.collectionSave.count({ where: { collectionId: id, userId: readerId } }),
+      ).toBe(1);
+      // Opening the link never adds the reader to the collection (Shared with me).
+      expect(
+        await prisma.collectionShare.count({ where: { collectionId: id, userId: readerId } }),
+      ).toBe(0);
+    } finally {
+      await close();
+    }
+  }
+}, 45000);
+
+it("preserves private sharing destinations and resumes access, read setting, reset link and transfer forms after session expiry, with and without JavaScript", async () => {
   for (const js of [true, false]) {
     await prisma.requestBudget.deleteMany();
     const email = `resume-owner-${crypto.randomUUID()}@example.com`;
@@ -6529,7 +6595,7 @@ it("preserves private sharing destinations and resumes access, link and transfer
       await request(app.getHttpServer())
         .post("/api/v1/collections")
         .auth(signed.headers["set-auth-token"], { type: "bearer" })
-        .send({ published: false, title: "Resume sharing" })
+        .send({ visibility: "private", title: "Resume sharing" })
         .expect(201)
     ).body.data.id as string;
     const path = `/c/${id}/access`;
@@ -6580,36 +6646,42 @@ it("preserves private sharing destinations and resumes access, link and transfer
       ).toMatchObject({ role: "contributor" });
 
       let previousToken: string | null = null;
-      for (const label of ["Create share link", "Replace share link", "Turn off link access"]) {
+      // Link-only, then Reset link, then back to only people with access.
+      const linkShown = page.locator("main code").filter({ hasText: `/c/${id}?k=` });
+      for (const [setting, label] of [
+        ["link", "Save"],
+        [null, "Reset link"],
+        ["private", "Save"],
+      ] as const) {
+        if (setting) await page.locator('main select[name="visibility"]').selectOption(setting);
         await expire();
         await page.getByRole("button", { name: label, exact: true }).click();
         await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
         await verify();
         await browserExpect(page.locator("h1")).toHaveText("Manage access");
-        if (label === "Turn off link access") {
-          // No link is shown once link access is off.
-          await browserExpect(
-            page.getByLabel("The collection's link", { exact: true }),
-          ).toHaveCount(0);
+        if (setting === "private") {
+          // No link is shown once the collection is private.
+          await browserExpect(linkShown).toHaveCount(0);
+          await browserExpect(page.locator('main select[name="visibility"]')).toHaveValue(
+            "private",
+          );
           await request(app.getHttpServer())
             .get(`/api/v1/collections/${id}`)
-            .set("x-share-token", previousToken ?? "")
+            .set("x-link-key", previousToken ?? "")
             .expect(404);
         } else {
-          const link = new URL(
-            await page.getByLabel("The collection's link", { exact: true }).inputValue(),
-          );
-          const token = link.searchParams.get("s");
+          const link = new URL(await linkShown.innerText());
+          const token = link.searchParams.get("k");
           expect(token).toBeTruthy();
           expect(token).not.toBe(previousToken);
           await request(app.getHttpServer())
             .get(`/api/v1/collections/${id}`)
-            .set("x-share-token", token ?? "")
+            .set("x-link-key", token ?? "")
             .expect(200);
           if (previousToken)
             await request(app.getHttpServer())
               .get(`/api/v1/collections/${id}`)
-              .set("x-share-token", previousToken)
+              .set("x-link-key", previousToken)
               .expect(404);
           previousToken = token;
         }
@@ -6856,14 +6928,14 @@ it("adopts a hub created in another tab during a profile save while preserving n
   }
 }, 60000);
 
-it("tracks copies and opens of newly created and repeatedly rotated collection links", async () => {
+it("tracks copies and opens of a new link-only collection link and its reset links", async () => {
   await prisma.requestBudget.deleteMany();
   const email = `issued-copy-${crypto.randomUUID()}@example.com`;
   const signed = await signInWithCode(app.getHttpServer(), { email, name: "Link owner" });
   const created = await request(app.getHttpServer())
     .post("/api/v1/collections")
     .auth(signed.headers["set-auth-token"], { type: "bearer" })
-    .send({ published: false, title: "Issued link guide" })
+    .send({ visibility: "private", title: "Issued link guide" })
     .expect(201);
   const id = created.body.data.id as string;
   const { page, close } = await freshPage();
@@ -6875,23 +6947,22 @@ it("tracks copies and opens of newly created and repeatedly rotated collection l
     let previousToken: string | null = null;
     let previousIssued = "";
     for (let i = 0; i < 3; i++) {
-      if (i === 1) await ready(page, path);
-      await page
-        .getByRole("button", {
-          name: i === 0 ? "Create share link" : "Replace share link",
-          exact: true,
-        })
-        .click();
-      const field = page.getByLabel("The collection's link", { exact: true }).last();
-      await browserExpect(field).toHaveValue(/\?s=/);
-      // The field keeps the issued link (Copy tracks it in the popup), so wait for a new one.
-      await browserExpect(field).not.toHaveValue(previousIssued);
-      const issued = new URL(await field.inputValue());
-      expect(issued.searchParams.get("s")).toBeTruthy();
-      expect(issued.searchParams.get("s")).not.toBe(previousToken);
+      if (i > 0) await ready(page, path);
+      // First the collection turns link-only; then Reset link issues a new link twice.
+      if (i === 0) {
+        await page.locator('main select[name="visibility"]').selectOption("link");
+        await page.getByRole("button", { name: "Save", exact: true }).click();
+      } else await page.getByRole("button", { name: "Reset link", exact: true }).click();
+      const field = page.locator("main code").filter({ hasText: `/c/${id}?k=` });
+      await browserExpect(field).toHaveCount(1);
+      await browserExpect(field).not.toHaveText(previousIssued);
+      const issued = new URL(await field.innerText());
+      expect(issued.searchParams.get("k")).toBeTruthy();
+      expect(issued.searchParams.get("k")).not.toBe(previousToken);
       expect(issued.searchParams.has("via")).toBe(false);
-      // Sharing the new link: the popup's Copy hands out its tracked form.
-      const popup = await openShare(page, page.locator("main"));
+      // Sharing the new link from the collection's bar: the popup's Copy hands out its tracked form.
+      await ready(page, `/c/${id}`);
+      const popup = await openShare(page, page.locator(".bar-page"));
       const copy = popup.getByRole("button", { name: /^Cop/ });
       await copy.click();
       await browserExpect(popup.getByRole("textbox")).toHaveValue(/via=/);
@@ -6900,7 +6971,7 @@ it("tracks copies and opens of newly created and repeatedly rotated collection l
         .poll(() => page.evaluate(() => navigator.clipboard.readText()))
         .toBe(tracked);
       const url = new URL(tracked);
-      expect(url.searchParams.get("s")).toBe(issued.searchParams.get("s"));
+      expect(url.searchParams.get("k")).toBe(issued.searchParams.get("k"));
       const shareId = url.searchParams.get("via") as string;
       const entry = await prisma.shareEntry.findUniqueOrThrow({ where: { id: shareId } });
       expect(entry.resourceId).toBe(id);
@@ -6916,7 +6987,7 @@ it("tracks copies and opens of newly created and repeatedly rotated collection l
             (await prisma.shareEntry.findUniqueOrThrow({ where: { id: shareId } })).openCount,
         )
         .toBe(1);
-      previousToken = issued.searchParams.get("s");
+      previousToken = issued.searchParams.get("k");
       previousIssued = issued.href;
       await page.keyboard.press("Escape");
     }
@@ -6939,7 +7010,7 @@ describe("section authoring", () => {
           .post("/api/v1/collections")
           .auth(token, { type: "bearer" })
           .send({
-            published: false,
+            visibility: "private",
             title: "A practical guide",
           })
           .expect(201)
@@ -7041,7 +7112,7 @@ describe("reorder", () => {
         await request(app.getHttpServer())
           .post("/api/v1/collections")
           .auth(token, { type: "bearer" })
-          .send({ title: "Ordered guide", published: true })
+          .send({ title: "Ordered guide", visibility: "public" })
           .expect(201)
       ).body.data.id as string;
       await prisma.resource.createMany({
@@ -7325,7 +7396,7 @@ it("shows public Gravatar pictures and links Settings to Help with native fallba
       .send({
         title: "A picture beside a contribution",
 
-        published: true,
+        visibility: "public",
       })
       .expect(201);
     gravatarImages.set(email, { body: png, contentType: "image/png" });
@@ -8285,7 +8356,7 @@ it("reviews bookmark collection drafts, edits in place and imports in the backgr
         .click();
       await browserExpect(page.locator("h1")).toHaveText("Design library");
       await browserExpect(page.locator(".import-table tbody tr")).toHaveCount(2);
-      await browserExpect(page.getByLabel("Publish when imported")).toHaveValue("true");
+      await browserExpect(page.getByLabel("Who can read it when imported")).toHaveValue("public");
       await page.getByRole("link", { name: "Edit fix-me", exact: true }).click();
       await page.getByLabel("Address", { exact: true }).fill(`${stem}/fixed`);
       await page.getByLabel("Tags, one per line").fill("reference\ndesign");
@@ -8306,8 +8377,8 @@ it("reviews bookmark collection drafts, edits in place and imports in the backgr
           fullPage: true,
         });
       }
-      // Unsubmitted publishing selection is part of Import itself.
-      await page.getByLabel("Publish when imported").selectOption("false");
+      // An unsubmitted read setting is part of Import itself.
+      await page.getByLabel("Who can read it when imported").selectOption("link");
       await page.getByRole("button", { name: "Import", exact: true }).click();
       await browserExpect(
         page.locator(".notice").filter({ hasText: "Import queued" }).first(),
@@ -8335,8 +8406,8 @@ it("reviews bookmark collection drafts, edits in place and imports in the backgr
         where: { hubId: hub.id },
         include: { resources: true },
       });
-      expect(collections.find((c) => c.title === "Design library")?.published).toBe(false);
-      expect(collections.find((c) => c.title === "Useful tools")?.published).toBe(true);
+      expect(collections.find((c) => c.title === "Design library")?.visibility).toBe("link");
+      expect(collections.find((c) => c.title === "Useful tools")?.visibility).toBe("public");
       expect(collections.flatMap((c) => c.resources)).toHaveLength(3);
     } finally {
       await close();
@@ -8448,14 +8519,14 @@ it("saves collection URLs through Add a link for owners and contributors with an
       where: { ownerUserId: contributor.body.user.id },
     });
     const target = await prisma.collection.create({
-      data: { hubId: hub.id, title: "C programming", published: true },
+      data: { hubId: hub.id, title: "C programming", visibility: "public" },
     });
     const foreign = await prisma.collection.create({
       data: {
         hubId: otherHub.id,
         title: "Another library",
 
-        published: true,
+        visibility: "public",
       },
     });
     for (const actor of [signed, contributor]) {
@@ -8467,7 +8538,6 @@ it("saves collection URLs through Add a link for owners and contributors with an
           data: {
             collectionId: source.id,
             userId: contributor.body.user.id,
-            source: "direct",
             role: "contributor",
           },
         });
@@ -8549,7 +8619,6 @@ it("confirms owner reference cleanup and refreshes changed impact with and witho
               collectionId: target.id,
               userId: recipient.body.user.id,
               role: "contributor",
-              source: "direct",
             },
           });
           await request(app.getHttpServer())
@@ -8951,7 +9020,7 @@ it("creates CSV collections and sections without destination mapping with and wi
       expect(library?.resources[0].sectionDescription).toBeNull();
       const flat = collections.find((c) => c.title === "Other library");
       expect(flat?.resources.map((r) => r.url)).toEqual([addresses[2]]);
-      expect(collections.every((c) => c.published)).toBe(true);
+      expect(collections.every((c) => c.visibility === "public")).toBe(true);
       expect(await prisma.resource.count({ where: { collectionId: existing.id } })).toBe(0);
     } finally {
       await close();
@@ -9137,7 +9206,6 @@ it("transfers same-title collections at stable IDs before and after sign-in", as
         collectionId: target.id,
         userId: recipient.body.user.id,
         role: "contributor",
-        source: "direct",
       },
     });
     const { page, close } = await freshPage(javascript);
@@ -9584,7 +9652,7 @@ it("marks only signed-out, fully rendered public pages for the edge cache", asyn
     for (const path of ["/", "/about", "/discover", `/h/${hubId}`, `/c/${sourceId}`])
       expect(await policy(path)).toBe(edge);
     for (const path of [
-      `/c/${sourceId}?s=not-a-token`,
+      `/c/${sourceId}?k=not-a-token`,
       `/h/${hubId}?view=public`,
       "/capture",
       "/start",

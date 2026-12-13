@@ -23,7 +23,7 @@ describe("web HTTP boundary", () => {
   it("keeps the reader's view through sign-in and drops what it doesn't know", () => {
     const id = "019a0000-0000-7000-8000-000000000001";
     const base = `/c/${id}`;
-    const destination = `${base}?s=token&view=compact&q=soil&focus=1&tag=planning&tag=soil`;
+    const destination = `${base}?k=token&view=compact&q=soil&focus=1&tag=planning&tag=soil`;
     expect(safeReturn(destination)).toBe(destination);
     expect(safeReturn(`${base}?item=${id}&unexpected=value`)).toBe(base);
     expect(safeReturn(`${base}?q=${"x".repeat(201)}`)).toBe(base);
@@ -76,7 +76,7 @@ describe("web HTTP boundary", () => {
       "better-auth.session_token=proof",
     );
     expect(permalink("id")).toBe("/c/id");
-    expect(permalink("id", "a&b")).toBe("/c/id?s=a%26b");
+    expect(permalink("id", "a&b")).toBe("/c/id?k=a%26b");
   });
   it("refuses upstream URL injection and invalid production origins", () => {
     for (const path of ["//evil.test/api/v1/a", "/api/v1/../../evil", "/api/v1/a\\b"])
@@ -152,9 +152,9 @@ it("restricts post-login returns to local documents without authentication loops
     "/c/019f0000-0000-7000-8000-000000000001",
   );
   expect(
-    safeReturn("/c/01990000-0000-7000-8000-000000000001?s=abc_123&returnTo=https://evil.test"),
-  ).toBe("/c/01990000-0000-7000-8000-000000000001?s=abc_123");
-  expect(safeReturn("/c/01990000-0000-7000-8000-000000000001?s=bad%26token")).toBe(
+    safeReturn("/c/01990000-0000-7000-8000-000000000001?k=abc_123&returnTo=https://evil.test"),
+  ).toBe("/c/01990000-0000-7000-8000-000000000001?k=abc_123");
+  expect(safeReturn("/c/01990000-0000-7000-8000-000000000001?k=bad%26token")).toBe(
     "/c/01990000-0000-7000-8000-000000000001",
   );
   const tracked =
@@ -166,9 +166,9 @@ it("restricts post-login returns to local documents without authentication loops
   );
   expect(
     safeReturn(
-      "/c/01990000-0000-7000-8000-000000000001?s=abc_123&compose=comment&next=https://evil.test",
+      "/c/01990000-0000-7000-8000-000000000001?k=abc_123&compose=comment&next=https://evil.test",
     ),
-  ).toBe("/c/01990000-0000-7000-8000-000000000001?s=abc_123&compose=comment#comment-composer");
+  ).toBe("/c/01990000-0000-7000-8000-000000000001?k=abc_123&compose=comment#comment-composer");
   expect(safeReturn("/c/01990000-0000-7000-8000-000000000001?compose=anything#other")).toBe(
     "/c/01990000-0000-7000-8000-000000000001",
   );
@@ -205,15 +205,12 @@ it("keeps only recognized Settings sections in sign-in return paths", async () =
   expect(safeReturn("/manage/analytics?scope=service")).toBe("/manage/analytics");
 });
 
-it("returns to the owner's access page through sign-in, with a new link's key only", async () => {
+it("returns to the owner's access page through sign-in, carrying nothing else", async () => {
   const { safeReturn } = await import("../src/lib/http");
   const id = "019f0000-0000-7000-8000-000000000001";
   const access = `/c/${id}/access`;
   expect(safeReturn(access)).toBe(access);
-  expect(safeReturn(`${access}?s=secret_123&next=https://evil.test`)).toBe(
-    `${access}?s=secret_123`,
-  );
-  expect(safeReturn(`${access}?s=bad%26token`)).toBe(access);
+  expect(safeReturn(`${access}?k=secret_123&next=https://evil.test`)).toBe(access);
   // The share page is gone; its old addresses return home.
   expect(safeReturn(`/share?kind=collection&id=${id}`)).toBe("/");
 });

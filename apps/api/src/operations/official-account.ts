@@ -79,7 +79,7 @@ export async function ensureOfficialAccount(
             hubId: officialIds.hub,
             title: guide.title,
             description: guide.about,
-            published: true,
+            visibility: "public",
             creatorUserId: officialIds.user,
           },
         });

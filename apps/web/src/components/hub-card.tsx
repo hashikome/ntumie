@@ -17,7 +17,7 @@ export function HubCard({ hub, returnTo }: { hub: HubCardData; returnTo: string 
       </div>
       {hub.description && <p>{hub.description}</p>}
       <span className="hub-card-stats">
-        {plural(hub.publishedCollectionCount, "collection")}
+        {plural(hub.publicCollectionCount, "collection")}
         {hub.collectionSaves > 0 && ` · ${plural(hub.collectionSaves, "save")}`}
       </span>
       <FakeDoor feature="subscriptions" returnTo={returnTo} className="button">

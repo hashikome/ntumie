@@ -1,4 +1,4 @@
-import type { ShareRole, ShareSource } from "./common.js";
+import type { ShareRole, Visibility } from "./common.js";
 import type { IsoTimestamp } from "./envelope.js";
 
 export interface Collection {
@@ -28,8 +28,9 @@ export interface Collection {
   description: string | null;
   /** Unique tags on this collection’s own items, most-used first, alphabetical ties. Stored relation, read-only. */
   tags: string[];
-  published: boolean;
-  linkSharingEnabled: boolean;
+  visibility: Visibility;
+  /** The link-only key (`?k=`), for anyone who may read a link-only collection; null otherwise. */
+  linkKey: string | null;
   commentsEnabled: boolean;
   version: number;
   createdAt: IsoTimestamp;
@@ -38,7 +39,6 @@ export interface Collection {
 
 export interface SharedCollection extends Collection {
   shareRole: ShareRole;
-  shareSource: ShareSource;
 }
 
 export interface SavedCollection extends Collection {
@@ -49,16 +49,14 @@ export interface SavedCollection extends Collection {
 export interface CollectionShareView {
   userId: string;
   displayName: string;
-  /** Present for direct shares (the owner supplied it); null for link-source shares. */
-  email: string | null;
+  email: string;
   role: ShareRole;
-  source: ShareSource;
 }
 
 export interface CreateCollectionRequest {
   title: string;
   description?: string;
-  published?: boolean;
+  visibility?: Visibility;
 }
 
 export interface UpdateCollectionRequest {
@@ -66,19 +64,13 @@ export interface UpdateCollectionRequest {
   version: number;
   title?: string;
   description?: string;
-  published?: boolean;
+  visibility?: Visibility;
 }
 
-export interface SetLinkSharingRequest {
-  enabled: boolean;
-  rotate?: boolean;
-}
-
-export interface LinkSharingResult {
+/** Reset link: a new key; the old link stops working. */
+export interface LinkResetResult {
   collectionId: string;
-  linkSharingEnabled: boolean;
-  token?: string;
-  queryParam?: string;
+  linkKey: string;
 }
 
 export interface CreateShareRequest {
@@ -99,8 +91,6 @@ export type ManagedCollectionAction =
   | "add_link"
   | "history"
   | "share"
-  | "publish"
-  | "unpublish"
   | "delete"
   | "transfer"
   | "hold"
@@ -112,7 +102,7 @@ export interface ManagedCollection {
   hubHandle: string;
   /** Null when only moderation metadata is available. */
   title: string | null;
-  visibility: "published" | "link" | "private" | null;
+  visibility: Visibility | null;
   held: boolean;
   updatedAt: IsoTimestamp | null;
   availableActions: ManagedCollectionAction[];
@@ -150,7 +140,7 @@ export const interestFeatures = [
 ] as const;
 export type InterestFeature = (typeof interestFeatures)[number];
 
-/** A tag on published collections, with how many use it. */
+/** A tag on public collections, with how many use it. */
 export interface PopularTag {
   name: string;
   collections: number;
@@ -166,21 +156,15 @@ export interface DiscoverOverview {
 
 /**
  * The reader's map: the hub (when the viewer may see it) and its collections the reader can see,
- * the open one's sections, and whether the reader saved it. Visitors get published collections plus
+ * the open one's sections, and whether the reader saved it. Visitors get public collections plus
  * the one they are reading; owners get every collection; a hub that is not public is left out.
  */
 export interface CollectionOutline {
   hub: { id: string; handle: string; name: string } | null;
-  collections: Array<{ id: string; title: string; current: boolean; published: boolean }>;
+  collections: Array<{ id: string; title: string; current: boolean; visibility: Visibility }>;
   sections: Array<{ id: string; title: string }>;
   saved: boolean;
 }
 
 /** The longest collection description, in characters. */
 export const maxDescriptionLength = 5000;
-
-/** Owner-only private collections a free account may keep (`used` counts them). */
-export interface PrivateAllowance {
-  limit: number;
-  used: number;
-}

@@ -95,7 +95,7 @@ export function ReaderDocument({
       {view.find && (
         <search>
           <form className="find-row" action={`/c/${id}`} method="get">
-            {view.token && <input type="hidden" name="s" value={view.token} />}
+            {view.token && <input type="hidden" name="k" value={view.token} />}
             {view.compact && <input type="hidden" name="view" value="compact" />}
             {view.tags.map((tag) => (
               <input type="hidden" name="tag" value={tag} key={tag} />

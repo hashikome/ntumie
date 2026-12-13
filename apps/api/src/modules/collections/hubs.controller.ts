@@ -32,8 +32,8 @@ export class HubsController {
     return apiOk({ hub: data.hub, collections: data.collections }, data.meta);
   }
 
-  // Public hub page: display info + published collections. Hidden from
-  // everyone but its owner until it has a published collection (ADR-0069).
+  // Public hub page: display info + public collections. Hidden from
+  // everyone but its owner until it has a public collection (ADR-0069).
   @UseGuards(OptionalAuthGuard)
   @Get(":hubId")
   async getHubPage(
@@ -45,7 +45,7 @@ export class HubsController {
     return apiOk({ hub: data.hub, collections: data.collections }, data.meta);
   }
 
-  // Hub collection list: members see all; others see the published subset.
+  // Hub collection list: members see all; others see the public subset.
   @UseGuards(OptionalAuthGuard)
   @Get(":hubId/collections")
   async listHubCollections(

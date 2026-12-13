@@ -54,10 +54,10 @@ export interface ImportRowView {
   resourceId: string | null;
 }
 export interface ImportCollectionUpdate extends ImportRevision {
-  published: boolean;
+  visibility: import("./common.js").Visibility;
 }
 export interface ImportCollectionView {
-  published: boolean;
+  visibility: import("./common.js").Visibility;
   id: string;
   title: string;
   counts: Record<ImportRowStatus, number>;

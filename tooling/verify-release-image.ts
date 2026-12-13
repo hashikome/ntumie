@@ -384,7 +384,9 @@ try {
     const r=await fetch(root+'/auth/code/verify',{method:'POST',headers:{'content-type':'application/json',origin:'https://ntumie.link'},body:JSON.stringify({email,code,name:'Restore',createAccount:true})});if(!r.ok)throw new Error('Synthetic code verify: HTTP '+r.status);
     const t=r.headers.get('set-auth-token');if(!t)throw new Error('Synthetic session missing');
     const hub=await fetch(root+'/hubs',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+t},body:'{}'});if(!hub.ok)throw new Error('Synthetic hub: HTTP '+hub.status);
-    const c=await fetch(root+'/collections',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+t},body:JSON.stringify({title:'Restore check',published:true})});if(!c.ok)throw new Error('Synthetic collection: HTTP '+c.status);
+    const c=await fetch(root+'/collections',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+t},body:JSON.stringify({title:'Restore check',visibility:'private'})});if(!c.ok)throw new Error('Synthetic collection: HTTP '+c.status);
+    const made=(await c.json()).data;
+    const v=await fetch(root+'/collections/'+made.id,{method:'PATCH',headers:{'content-type':'application/json',authorization:'Bearer '+t},body:JSON.stringify({visibility:'public',version:made.version})});if(!v.ok)throw new Error('Synthetic visibility change: HTTP '+v.status);
     await db.$disconnect();`;
   await docker(["exec", api, "bun", "-e", fixture]);
   await start(worker, [
@@ -477,10 +479,10 @@ try {
     "-d",
     "restored",
     "-Atc",
-    "SELECT count(*) FROM audit_logs WHERE action = 'collection.published'",
+    "SELECT count(*) FROM audit_logs WHERE action = 'collection.visibility_changed' AND after_state = 'public'",
   ]);
   if (restored.trim() !== "1") throw new Error("Restored audit fixture missing");
-  console.log("Disposable backup and restore preserved the publication audit.");
+  console.log("Disposable backup and restore preserved the read-setting audit.");
 
   console.log(
     "Worker before Redis outage: " +

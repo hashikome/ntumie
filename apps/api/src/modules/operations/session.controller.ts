@@ -2,7 +2,9 @@ import { Controller, Get, Req, UseGuards } from "@nestjs/common";
 import type { SessionView } from "@ntumie/types";
 import { AuthGuard } from "../../common/guards/auth.guard";
 import { apiOk } from "../../common/utils/response.util";
+import { wireToken } from "../../common/utils/wire-token";
 import { PrismaService } from "../../database/prisma.service";
+import { visibilities } from "../collections/dto/visibility";
 import { notificationScope } from "./notifications.controller";
 import type { OperatorRequest } from "./operations.service";
 @UseGuards(AuthGuard)
@@ -23,7 +25,7 @@ export class SessionController {
         operatorGrant: { select: { userId: true } },
         adminGrant: { select: { userId: true } },
         hub: { select: { id: true } },
-        newCollectionPublished: true,
+        newCollectionVisibility: true,
       },
     });
     return apiOk({
@@ -34,7 +36,7 @@ export class SessionController {
       username: user.username,
       operator: !!user.operatorGrant || !!user.adminGrant,
       admin: !!user.adminGrant,
-      newCollectionPublished: user.newCollectionPublished ?? true,
+      newCollectionVisibility: wireToken(user.newCollectionVisibility ?? "public", visibilities),
       unreadNotifications: user.emailVerified
         ? await this.prisma.serviceInvitation.count({
             where: {

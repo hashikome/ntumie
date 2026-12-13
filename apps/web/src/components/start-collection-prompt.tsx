@@ -18,7 +18,7 @@ export function StartCollectionPrompt({ hubAddress }: { hubAddress?: string }) {
           <Check />
           {hubAddress ? (
             <span>
-              Your hub, <b>{hubAddress}</b>, opens to visitors once you publish
+              Your hub, <b>{hubAddress}</b>, opens to visitors once a collection is public
             </span>
           ) : (
             "Your hub is created with it"
@@ -26,7 +26,7 @@ export function StartCollectionPrompt({ hubAddress }: { hubAddress?: string }) {
         </li>
         <li>
           <Check />
-          Publish it when it is ready to share
+          Choose who can read it: anyone, anyone with its link, or only people you add
         </li>
       </ul>
       <form action="/start" method="get">

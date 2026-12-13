@@ -71,7 +71,7 @@ await withTestDatabase(async ({ url }) => {
       const response = await fetch(`http://localhost:${webPort}/discover`, {
         signal: AbortSignal.timeout(10000),
       });
-      if (response.ok && (await response.text()).includes("No published collections yet.")) {
+      if (response.ok && (await response.text()).includes("No public collections yet.")) {
         ready = true;
         break;
       }

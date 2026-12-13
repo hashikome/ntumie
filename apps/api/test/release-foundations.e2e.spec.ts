@@ -1,5 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
-import { createHash } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import express from "express";
@@ -15,6 +14,7 @@ import { requestIdMiddleware } from "../src/common/middleware/request-id";
 import { RequestBudgetMaintenance } from "../src/common/request-budget-maintenance";
 import { PrismaService } from "../src/database/prisma.service";
 import { signInWithCode } from "./fixtures/sign-in";
+import { setVisibility } from "./fixtures/visibility";
 
 describe("release foundations over real HTTP and PostgreSQL", () => {
   let app: INestApplication;
@@ -42,7 +42,7 @@ describe("release foundations over real HTTP and PostgreSQL", () => {
     const created = await request(app.getHttpServer())
       .post("/api/v1/collections")
       .set("Authorization", `Bearer ${owner}`)
-      .send({ published: false, title: "Private title" })
+      .send({ visibility: "private", title: "Private title" })
       .expect(201);
     collectionId = created.body.data.id;
   });
@@ -50,7 +50,7 @@ describe("release foundations over real HTTP and PostgreSQL", () => {
     await app?.close();
   });
 
-  it("rolls back the publication if its audit cannot commit", async () => {
+  it("rolls back a read-setting change if its audit cannot commit", async () => {
     await prisma.$executeRawUnsafe(
       "CREATE FUNCTION test_reject_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic failure'; END $$",
     );
@@ -58,54 +58,29 @@ describe("release foundations over real HTTP and PostgreSQL", () => {
       "CREATE TRIGGER test_reject_audit BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION test_reject_audit()",
     );
     try {
-      const response = await request(app.getHttpServer())
-        .post(`/api/v1/collections/${collectionId}/publish`)
-        .set("Authorization", `Bearer ${owner}`)
-        .expect(500);
+      const response = await setVisibility(app.getHttpServer(), owner, collectionId, "public", 500);
       expect(response.body.error.message).toBe("Internal server error");
       expect(JSON.stringify(response.body)).not.toContain("synthetic");
       expect(
-        (await prisma.collection.findUniqueOrThrow({ where: { id: collectionId } })).published,
-      ).toBe(false);
+        (await prisma.collection.findUniqueOrThrow({ where: { id: collectionId } })).visibility,
+      ).toBe("private");
     } finally {
       await prisma.$executeRawUnsafe("DROP TRIGGER test_reject_audit ON audit_logs");
       await prisma.$executeRawUnsafe("DROP FUNCTION test_reject_audit()");
     }
   });
 
-  it("records publication, links, direct shares, transfer and deletion without moving history", async () => {
+  it("records read settings, link resets, direct shares, transfer and deletion without moving history", async () => {
     const server = app.getHttpServer();
-    await request(server)
-      .post(`/api/v1/collections/${collectionId}/publish`)
+    await setVisibility(server, owner, collectionId, "public");
+    const link = await setVisibility(server, owner, collectionId, "link");
+    const reset = await request(server)
+      .post(`/api/v1/collections/${collectionId}/link/reset`)
       .set("Authorization", `Bearer ${owner}`)
       .expect(201);
-    const link = await request(server)
-      .put(`/api/v1/collections/${collectionId}/link-sharing`)
-      .set("Authorization", `Bearer ${owner}`)
-      .send({ enabled: true })
-      .expect(200);
-    const stale = await prisma.collection.findUniqueOrThrow({ where: { id: collectionId } });
-    const rotated = await request(server)
-      .put(`/api/v1/collections/${collectionId}/link-sharing`)
-      .set("Authorization", `Bearer ${owner}`)
-      .send({ enabled: true, rotate: true })
-      .expect(200);
-    // Model a preflight read that raced rotation. The locked transaction must
-    // use current state, not resurrect the old token from that stale snapshot.
-    const preflight = spyOn(prisma.collection, "findUnique").mockResolvedValueOnce(stale);
-    try {
-      const enabled = await request(server)
-        .put(`/api/v1/collections/${collectionId}/link-sharing`)
-        .set("Authorization", `Bearer ${owner}`)
-        .send({ enabled: true })
-        .expect(200);
-      expect(enabled.body.data.token).toBeUndefined();
-      expect(
-        (await prisma.collection.findUniqueOrThrow({ where: { id: collectionId } })).shareTokenHash,
-      ).toBe(createHash("sha256").update(rotated.body.data.token).digest("hex"));
-    } finally {
-      preflight.mockRestore();
-    }
+    expect(reset.body.data.collectionId).toBe(collectionId);
+    expect(typeof reset.body.data.linkKey).toBe("string");
+    expect(reset.body.data.linkKey).not.toBe(link.body.data.linkKey);
     await request(server)
       .post(`/api/v1/collections/${collectionId}/shares`)
       .set("Authorization", `Bearer ${owner}`)
@@ -116,10 +91,7 @@ describe("release foundations over real HTTP and PostgreSQL", () => {
       .set("Authorization", `Bearer ${owner}`)
       .send({ email: recipientEmail })
       .expect(201);
-    await request(server)
-      .post(`/api/v1/collections/${collectionId}/unpublish`)
-      .set("Authorization", `Bearer ${owner}`)
-      .expect(403);
+    await setVisibility(server, owner, collectionId, "private", 403);
     await request(server)
       .delete(`/api/v1/collections/${collectionId}`)
       .set("Authorization", `Bearer ${recipient}`)
@@ -135,14 +107,20 @@ describe("release foundations over real HTTP and PostgreSQL", () => {
     const oldActions = old.body.data.map((row: { action: string }) => row.action);
     expect(oldActions).toContain("collection.transferred_out");
     expect(oldActions).toContain("share.granted");
-    expect(oldActions).toContain("link.rotated");
+    expect(oldActions).toContain("collection.visibility_changed");
+    expect(oldActions).toContain("link.reset");
     expect(oldActions).not.toContain("collection.deleted");
     expect(current.body.data.map((row: { action: string }) => row.action)).toEqual([
       "collection.deleted",
       "collection.transferred_in",
     ]);
     const serialized = JSON.stringify([old.body, current.body]);
-    for (const forbidden of [recipientEmail, "Private title", link.body.data.token])
+    for (const forbidden of [
+      recipientEmail,
+      "Private title",
+      link.body.data.linkKey,
+      reset.body.data.linkKey,
+    ])
       expect(serialized).not.toContain(forbidden);
     await request(server).get("/api/v1/manage/audit").expect(401);
     const page = await request(server)

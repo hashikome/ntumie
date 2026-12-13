@@ -1,6 +1,11 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { recoveryPayloadLimit } from "@ntumie/config/action-recovery";
-import { type CaptureLink, maxDescriptionLength, maxNoteLength } from "@ntumie/types";
+import {
+  type CaptureLink,
+  maxDescriptionLength,
+  maxNoteLength,
+  type Visibility,
+} from "@ntumie/types";
 import { captureUrl, isUuid } from "./validation";
 
 export const draftTtl = 1800;
@@ -13,7 +18,8 @@ export interface CaptureDraft {
   sectionId?: string;
   collectionTitle?: string;
   collectionDescription?: string;
-  published?: boolean;
+  /** Who can read a collection this save creates. */
+  visibility?: Visibility;
   /** Started from Start a collection (lives at /start/<id>, lands as created). */
   start?: boolean;
   issued: number;
@@ -67,7 +73,8 @@ export function openDraft(
       (draft.collectionDescription !== undefined &&
         (typeof draft.collectionDescription !== "string" ||
           draft.collectionDescription.length > maxDescriptionLength)) ||
-      (draft.published !== undefined && typeof draft.published !== "boolean") ||
+      (draft.visibility !== undefined &&
+        !["public", "link", "private"].includes(draft.visibility)) ||
       (draft.start !== undefined && draft.start !== true) ||
       (draft.collectionTitle !== undefined &&
         (typeof draft.collectionTitle !== "string" || draft.collectionTitle.length > 255)) ||

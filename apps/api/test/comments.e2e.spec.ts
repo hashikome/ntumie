@@ -19,21 +19,21 @@ describe("collection comments", () => {
   const threads = async (id: string, who?: Person, token?: string, status = 200) =>
     (
       await auth(
-        request(server()).get(`/api/v1/collections/${id}/comments${token ? `?s=${token}` : ""}`),
+        request(server()).get(`/api/v1/collections/${id}/comments${token ? `?k=${token}` : ""}`),
         who,
       ).expect(status)
     ).body.data as CommentThreads;
   const post = (id: string, who: Person, body: object, token?: string) =>
     auth(
-      request(server()).post(`/api/v1/collections/${id}/comments${token ? `?s=${token}` : ""}`),
+      request(server()).post(`/api/v1/collections/${id}/comments${token ? `?k=${token}` : ""}`),
       who,
     ).send(body);
   const act = (comment: string, action: string, who: Person) =>
     auth(request(server()).post(`/api/v1/comments/${comment}/${action}`), who);
-  const collection = async (published: boolean) =>
+  const collection = async (isPublic: boolean) =>
     (
       await auth(request(server()).post("/api/v1/collections"), owner)
-        .send({ title: "Talk", published })
+        .send({ title: "Talk", visibility: isPublic ? "public" : "private" })
         .expect(201)
     ).body.data.id as string;
 
@@ -60,7 +60,7 @@ describe("collection comments", () => {
     await app.close();
   });
 
-  it("lets signed-in readers discuss a published collection; anyone can reply; contributors are labelled and mark answers", async () => {
+  it("lets signed-in readers discuss a public collection; anyone can reply; contributors are labelled and mark answers", async () => {
     const id = await collection(true);
     await auth(request(server()).post(`/api/v1/collections/${id}/shares`), owner)
       .send({ email: editor.email, role: "contributor" })
@@ -186,7 +186,7 @@ describe("collection comments", () => {
     await act(oldest.id, "pin", owner).expect(403);
   });
 
-  it("follows the collection's own access for private collections, direct shares and share links", async () => {
+  it("follows the collection's own access: added people comment, link readers only read", async () => {
     const id = await collection(false);
     await threads(id, stranger, undefined, 404);
     await post(id, stranger, { body: "hello" }).expect(404);
@@ -194,14 +194,23 @@ describe("collection comments", () => {
       .send({ email: reader.email, role: "viewer" })
       .expect(201);
     await post(id, reader, { body: "From a direct share" }).expect(201);
-    const link = await auth(request(server()).put(`/api/v1/collections/${id}/link-sharing`), owner)
-      .send({ enabled: true })
+    const current = await auth(request(server()).get(`/api/v1/collections/${id}`), owner);
+    const link = await auth(request(server()).patch(`/api/v1/collections/${id}`), owner)
+      .send({ visibility: "link", version: current.body.data.version })
       .expect(200);
-    const token = link.body.data.token as string;
+    const token = link.body.data.linkKey as string;
     expect((await threads(id, undefined, token)).canComment).toBe(false);
-    await post(id, stranger, { body: "Via the shared link" }, token).expect(201);
+    // A signed-in link reader who wasn't added reads the discussion but can't write in it.
+    const linkReader = await threads(id, stranger, token);
+    expect(linkReader.canComment).toBe(false);
+    expect(linkReader.comments.map((c) => c.body)).toEqual(["From a direct share"]);
+    const refused = await post(id, stranger, { body: "Via the shared link" }, token).expect(403);
+    expect(refused.body.error.code).toBe("comment_needs_access");
+    // Someone added still comments, key or no key.
+    expect((await threads(id, reader, token)).canComment).toBe(true);
+    await post(id, reader, { body: "Added and linked" }, token).expect(201);
     expect((await threads(id, owner)).comments.map((c) => c.body)).toEqual([
-      "Via the shared link",
+      "Added and linked",
       "From a direct share",
     ]);
   });
@@ -310,7 +319,7 @@ describe("collection comments", () => {
         `/api/v1/collections/${id}/comments?replyTo=${second.id}&replyCursor=${encodeURIComponent(continuation)}`,
       )
       .expect(400);
-    await prisma.collection.update({ where: { id }, data: { published: false } });
+    await prisma.collection.update({ where: { id }, data: { visibility: "private" } });
     await request(server())
       .get(
         `/api/v1/collections/${id}/comments?replyTo=${first.id}&replyCursor=${encodeURIComponent(continuation)}`,

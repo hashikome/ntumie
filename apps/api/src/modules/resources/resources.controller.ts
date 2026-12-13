@@ -19,8 +19,8 @@ import { CursorQueryDto } from "src/common/dto/cursor-query.dto";
 import { AuthGuard } from "src/common/guards/auth.guard";
 import { OptionalAuthGuard } from "src/common/guards/optional-auth.guard";
 import type { AuthUser } from "src/common/interfaces/auth-user.interface";
+import { linkKeyFrom } from "src/common/utils/link-key.util";
 import { apiOk } from "src/common/utils/response.util";
-import { shareTokenFrom } from "src/common/utils/token.util";
 import {
   CreateCollectionResourceDto,
   CreateHeadingResourceDto,
@@ -75,16 +75,16 @@ export class ResourcesController {
   async getByCollection(
     @Param("id", new ParseUUIDPipe()) collectionId: string,
     @CurrentUser() user: AuthUser | null,
-    @Headers("x-share-token") headerToken?: string,
+    @Headers("x-link-key") headerKey?: string,
     @Req() req?: Request,
     @Query() query?: CursorQueryDto,
   ) {
-    const shareToken = shareTokenFrom(headerToken, req);
+    const linkKey = linkKeyFrom(headerKey, req);
     const safeQuery = query ?? { limit: 20 };
     const data = await this.resourcesService.getByCollection(
       collectionId,
       user,
-      shareToken,
+      linkKey,
       safeQuery,
     );
     return apiOk(data.items, data.meta);
@@ -122,14 +122,14 @@ export class ResourcesController {
     @Param("resourceId", new ParseUUIDPipe()) resourceId: string,
     @CurrentUser() user: AuthUser | null,
     @Req() req: Request,
-    @Headers("x-share-token") headerToken?: string,
+    @Headers("x-link-key") headerKey?: string,
   ) {
     return apiOk(
       await this.resourcesService.getOne(
         collectionId,
         resourceId,
         user,
-        shareTokenFrom(headerToken, req),
+        linkKeyFrom(headerKey, req),
       ),
     );
   }

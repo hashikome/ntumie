@@ -34,7 +34,7 @@ describe("Resource + tag fields (e2e)", () => {
     const collection = await request(app.getHttpServer())
       .post("/api/v1/collections")
       .set("Authorization", `Bearer ${bearer}`)
-      .send({ published: false, title: "RF" })
+      .send({ visibility: "private", title: "RF" })
       .expect(201);
     const cid = (collection.body as { data: { id: string; tags: string[] } }).data.id;
     expect((collection.body as { data: { tags: string[] } }).data.tags).toEqual([]);

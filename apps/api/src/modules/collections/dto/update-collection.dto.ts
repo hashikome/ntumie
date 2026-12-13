@@ -1,5 +1,15 @@
-import { maxDescriptionLength, type UpdateCollectionRequest } from "@ntumie/types";
-import { IsBoolean, IsInt, IsOptional, IsString, MaxLength, Min, MinLength } from "class-validator";
+import { maxDescriptionLength, type UpdateCollectionRequest, type Visibility } from "@ntumie/types";
+import {
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+  MinLength,
+} from "class-validator";
+import { visibilities } from "./visibility";
 
 export class UpdateCollectionDto implements UpdateCollectionRequest {
   @IsOptional()
@@ -14,8 +24,8 @@ export class UpdateCollectionDto implements UpdateCollectionRequest {
   description?: string;
 
   @IsOptional()
-  @IsBoolean()
-  published?: boolean;
+  @IsIn(visibilities)
+  visibility?: Visibility;
 
   @IsOptional()
   @IsBoolean()

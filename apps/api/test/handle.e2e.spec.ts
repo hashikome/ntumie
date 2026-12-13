@@ -80,7 +80,7 @@ describe("Hub handles (e2e)", () => {
       data: { handleChangedAt: new Date(Date.now() - 30 * 86400000 - 60000) },
     });
     await patch({ handle: `${handle}-new` }).expect(200);
-    // A hub with no published collection is visible only to its owner (ADR-0069).
+    // A hub with no public collection is visible only to its owner (ADR-0069).
     const hub = await request(app.getHttpServer())
       .get(`/api/v1/hubs/${original.id}`)
       .auth(token, { type: "bearer" })
@@ -283,7 +283,7 @@ describe("Hub handles (e2e)", () => {
     const hub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: signed.body.user.id } });
     for (const title of ["first", "second", "private", "held"]) {
       const item = await prisma.collection.create({
-        data: { hubId: hub.id, title, published: title !== "private" },
+        data: { hubId: hub.id, title, visibility: title === "private" ? "private" : "public" },
       });
       if (title === "held")
         await prisma.collectionHold.create({
@@ -294,14 +294,14 @@ describe("Hub handles (e2e)", () => {
       const first = await request(app.getHttpServer()).get(`${path}?limit=1`).expect(200);
       expect(first.body.data.collections).toHaveLength(1);
       expect(first.body.data.hub).toMatchObject({
-        publishedCollectionCount: 2,
+        publicCollectionCount: 2,
         createdAt: hub.createdAt.toISOString(),
         updatedAt: hub.updatedAt.toISOString(),
       });
       const second = await request(app.getHttpServer())
         .get(`${path}?limit=1&cursor=${encodeURIComponent(first.body.meta.nextCursor)}`)
         .expect(200);
-      expect(second.body.data.hub.publishedCollectionCount).toBe(2);
+      expect(second.body.data.hub.publicCollectionCount).toBe(2);
       expect(second.body.data.collections).toHaveLength(1);
       expect(second.body.meta.nextCursor).toBeNull();
     }
@@ -333,7 +333,7 @@ describe("Hub handles (e2e)", () => {
       .send({
         title: "Useful references",
         description: "A focused reading list",
-        published: true,
+        visibility: "public",
       })
       .expect(201);
     await request(app.getHttpServer())
@@ -433,7 +433,7 @@ describe("Hub handles (e2e)", () => {
     const created = await request(app.getHttpServer())
       .post("/api/v1/collections")
       .auth(token, { type: "bearer" })
-      .send({ title: "Attribution references", published: true })
+      .send({ title: "Attribution references", visibility: "public" })
       .expect(201);
     await patch({ hubName: "Independent Hub" }).expect(200);
     const discover = await request(app.getHttpServer())

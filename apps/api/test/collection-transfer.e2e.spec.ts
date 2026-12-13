@@ -7,6 +7,7 @@ import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
 import { signInHubOwner } from "./fixtures/sign-in";
+import { setVisibility } from "./fixtures/visibility";
 
 // Drive-style collection ownership transfer: only the owner can transfer, only
 // to an existing editor; the collection moves into the recipient's hub and the
@@ -30,7 +31,7 @@ describe("Collection transfer (e2e)", () => {
     const res = await request(app.getHttpServer())
       .post("/api/v1/collections")
       .set("Authorization", `Bearer ${bearer}`)
-      .send({ title, published: false })
+      .send({ title, visibility: "private" })
       .expect(201);
     return (res.body as { data: { id: string } }).data.id;
   };
@@ -69,17 +70,11 @@ describe("Collection transfer (e2e)", () => {
       .expect(201);
     expect((res.body as { data: { transferredTo: string } }).data.transferredTo).toBe(bob.userId);
 
-    // Bob now owns it: he can manage (publish).
-    await request(app.getHttpServer())
-      .post(`/api/v1/collections/${cid}/publish`)
-      .set("Authorization", `Bearer ${bob.bearer}`)
-      .expect(201);
+    // Bob now owns it: he can manage (change who can read).
+    await setVisibility(app.getHttpServer(), bob.bearer, cid, "public");
 
     // Alice can no longer manage it (403), but still reads it as an editor.
-    await request(app.getHttpServer())
-      .post(`/api/v1/collections/${cid}/publish`)
-      .set("Authorization", `Bearer ${alice.bearer}`)
-      .expect(403);
+    await setVisibility(app.getHttpServer(), alice.bearer, cid, "private", 403);
     await request(app.getHttpServer())
       .get(`/api/v1/collections/${cid}/resources`)
       .set("Authorization", `Bearer ${alice.bearer}`)
@@ -103,6 +98,8 @@ describe("Collection transfer (e2e)", () => {
     const dave = await signUp("editor3");
     const eve = await signUp("viewer3");
     const cid = await createCollection(alice.bearer, `xfer3-${sfx}`);
+    // Three people besides the owner: more than a free private collection holds.
+    await setVisibility(app.getHttpServer(), alice.bearer, cid, "link");
 
     // Bob is the transfer target (editor); Dave is a third-party editor; Eve a
     // third-party reader. Only Bob and the previous owner should change.
@@ -190,10 +187,7 @@ describe("Collection transfer (e2e)", () => {
       .expect(201);
 
     // The referenced collection stays with Alice. Bob cannot manage it.
-    await request(app.getHttpServer())
-      .post(`/api/v1/collections/${section}/publish`)
-      .set("Authorization", `Bearer ${bob.bearer}`)
-      .expect(403);
+    await setVisibility(app.getHttpServer(), bob.bearer, section, "public", 403);
 
     // The confirmed reference is removed; the destination remains independently owned.
     const stored = await app

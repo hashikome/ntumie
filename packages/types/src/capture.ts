@@ -16,8 +16,8 @@ export interface CaptureRequest {
   collectionTitle?: string;
   /** Description for a collection created by this save. */
   collectionDescription?: string;
-  /** Visibility of a collection created by this save; remembered for the next one. */
-  published?: boolean;
+  /** The read setting of a collection created by this save; remembered for the next one. */
+  visibility?: import("./common.js").Visibility;
 }
 export interface CaptureResult {
   collectionId: string;

@@ -21,23 +21,12 @@ export function recordAudit(tx: Prisma.TransactionClient, input: AuditInput) {
     const allowed: Partial<Record<AuditAction, readonly string[]>> = {
       "collection.published": ["published", "unpublished"],
       "collection.unpublished": ["published", "unpublished"],
+      "collection.visibility_changed": ["public", "link", "private"],
       "link.enabled": ["enabled", "disabled"],
       "link.disabled": ["enabled", "disabled"],
       "link.rotated": ["enabled", "disabled"],
-      "share.granted": [
-        "none",
-        "direct_viewer",
-        "direct_contributor",
-        "link_viewer",
-        "link_contributor",
-      ],
-      "share.revoked": [
-        "none",
-        "direct_viewer",
-        "direct_contributor",
-        "link_viewer",
-        "link_contributor",
-      ],
+      "share.granted": ["none", "direct_viewer", "direct_contributor"],
+      "share.revoked": ["none", "direct_viewer", "direct_contributor"],
     };
     const states = input.action.startsWith("collection.transferred_")
       ? null

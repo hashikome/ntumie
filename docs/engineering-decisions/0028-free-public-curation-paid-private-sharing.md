@@ -1,6 +1,7 @@
 # ADR-0028: Free public curation and paid private sharing
 
-**Status:** accepted; published creation defaults implemented, billing and entitlements pending
+**Status:** accepted; public creation defaults implemented, billing and entitlements pending;
+private collections amended by ADR-0075 (2026-12-13)
 
 **Date:** 2026-10-10
 
@@ -16,13 +17,12 @@ packaging captured earlier in the founder conversation.
 
 - Public collections are free, public by default on creation, and have no
   collection-count paywall. Public link sharing and contributor invitations are free.
-- People can explicitly choose private collections within a free allowance of
-  three (`FREE_PRIVATE_COLLECTIONS`); larger paid allowances remain to be set.
-- Free private collections are owner-only. Both private access links and direct
-  invitations require the collection owner's paid entitlement, for viewers and
-  contributors alike. A contributor invitation cannot bypass the private-sharing gate.
-- When the owner pays for private sharing, viewers and contributors can be invited
-  without buying plans themselves. Their existing collection permissions still apply;
+- A collection is Public, Anyone with the link or Only people with access
+  ([ADR-0075](0075-three-read-settings-and-derived-link-keys.md)). There is no
+  limit on how many private collections a person keeps. A private collection is
+  free for up to 3 people, the owner included; sharing it with more is a paid plan.
+- When the owner pays for private sharing, more viewers and contributors can be
+  invited without buying plans themselves. Their existing collection permissions still apply;
   contributors cannot manage the hub, import, publish or manage access.
 - Browser bookmarks and CSV import remain free. AI curation and DOCX document import
   are paid convenience features. A Google Doc exported as `.docx` is a DOCX input;

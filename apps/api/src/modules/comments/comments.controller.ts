@@ -19,8 +19,8 @@ import { CurrentUser } from "src/common/decorators/current-user.decorator";
 import { AuthGuard } from "src/common/guards/auth.guard";
 import { OptionalAuthGuard } from "src/common/guards/optional-auth.guard";
 import type { AuthUser } from "src/common/interfaces/auth-user.interface";
+import { linkKeyFrom } from "src/common/utils/link-key.util";
 import { apiOk } from "src/common/utils/response.util";
-import { shareTokenFrom } from "src/common/utils/token.util";
 import { CommentsService } from "./comments.service";
 import { CommentQueryDto, CreateCommentDto, UpdateCommentDto } from "./dto/comment.dto";
 
@@ -35,10 +35,10 @@ export class CollectionCommentsController {
     @Param("id", new ParseUUIDPipe()) id: string,
     @CurrentUser() user: AuthUser | null,
     @Query() query: CommentQueryDto,
-    @Headers("x-share-token") headerToken?: string,
+    @Headers("x-link-key") headerKey?: string,
     @Req() req?: Request,
   ) {
-    const result = await this.comments.list(id, user, shareTokenFrom(headerToken, req), query);
+    const result = await this.comments.list(id, user, linkKeyFrom(headerKey, req), query);
     return apiOk(result.data, { limit: query.limit ?? 20, nextCursor: result.nextCursor });
   }
 
@@ -49,10 +49,10 @@ export class CollectionCommentsController {
     @Param("id", new ParseUUIDPipe()) id: string,
     @CurrentUser() user: AuthUser,
     @Body() dto: CreateCommentDto,
-    @Headers("x-share-token") headerToken?: string,
+    @Headers("x-link-key") headerKey?: string,
     @Req() req?: Request,
   ) {
-    return apiOk(await this.comments.create(id, user, shareTokenFrom(headerToken, req), dto));
+    return apiOk(await this.comments.create(id, user, linkKeyFrom(headerKey, req), dto));
   }
 }
 

@@ -3,11 +3,6 @@ import type { Metadata } from "next";
 import { CollectionFeedback } from "../../../../components/collection-feedback";
 import { CollectionOperationForm } from "../../../../components/collection-operation-form";
 import { FormNotice } from "../../../../components/form-notice";
-import {
-  PrivateLimitHelp,
-  privateLeft,
-  readPrivateAllowance,
-} from "../../../../components/private-allowance";
 import { failure, permalink, queryValue } from "../../../../lib/http";
 import { serverRead } from "../../../../lib/server-api";
 import { shareReturn } from "../../../../lib/sharing";
@@ -27,7 +22,7 @@ export default async function Page({
   const { id } = await params,
     query = await searchParams;
   const action = queryValue(query.action),
-    token = queryValue(query.s, 512);
+    token = queryValue(query.k, 64);
   if (!isUuid(id))
     return <CollectionFeedback error={failure("not_found", 404)} returnTo="/manage/collections" />;
   const result = await serverRead<Collection>(`/api/v1/collections/${id}`, token);
@@ -36,7 +31,7 @@ export default async function Page({
   const { href: returnTo, label: returnLabel } = shareReturn(queryValue(query.returnTo), back);
   const c = result.data,
     owner = c.capabilities?.canManage;
-  if (!owner || !action || !["publish", "unpublish", "delete", "transfer"].includes(action))
+  if (!owner || !action || !["delete", "transfer"].includes(action))
     return <CollectionFeedback error={failure("forbidden", 403)} returnTo={back} />;
   const impactResult =
     action === "delete" || action === "transfer"
@@ -45,12 +40,7 @@ export default async function Page({
   if (impactResult && !impactResult.ok)
     return <CollectionFeedback error={impactResult} returnTo={back} />;
   const impact = impactResult?.ok ? impactResult.data : null;
-  // Making it private uses one of the free private collections.
-  const allowance = action === "unpublish" && c.published ? await readPrivateAllowance() : null;
-  const full = privateLeft(allowance) === 0;
   const titles: Record<string, string> = {
-    publish: "Publish collection",
-    unpublish: "Unpublish collection",
     delete: "Delete collection",
     transfer: "Transfer ownership",
   };
@@ -67,19 +57,8 @@ export default async function Page({
       <p>
         {action === "delete"
           ? "Permanently delete this collection, its links and discussion. This cannot be undone."
-          : action === "transfer"
-            ? "Give ownership to an existing contributor. You will keep contributor access but lose owner controls."
-            : action === "publish"
-              ? "Make this collection publicly readable and discoverable."
-              : "Remove this collection from public view. Direct shares and enabled share links will still work."}
+          : "Give ownership to an existing contributor. You will keep contributor access but lose owner controls."}
       </p>
-      {allowance && (
-        <p className="field-help">
-          {full
-            ? `You have used your ${allowance.limit} free private collections.`
-            : `You have ${privateLeft(allowance)} of ${allowance.limit} free private collections left.`}
-        </p>
-      )}
       {impact && (
         <section className="collection-impact" aria-labelledby="reference-impact">
           <h2 id="reference-impact">What will change</h2>
@@ -118,9 +97,7 @@ export default async function Page({
           </p>
         </section>
       )}
-      {full ? (
-        <PrivateLimitHelp returnTo={`/c/${id}/actions?action=unpublish`} />
-      ) : (
+      {
         <CollectionOperationForm
           returnTo={returnTo}
           id={id}
@@ -142,7 +119,7 @@ export default async function Page({
             </label>
           )}
         </CollectionOperationForm>
-      )}
+      }
       <p>
         <a href={action === "delete" || action === "transfer" ? back : returnTo}>
           {action === "delete" || action === "transfer" ? "Keep collection" : returnLabel}

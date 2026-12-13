@@ -1,5 +1,6 @@
 import type { CollectionOutline } from "@ntumie/types";
 import { permalink } from "../lib/http";
+import { readSettings } from "../lib/read-settings";
 import { HubSearch } from "./hub-search";
 import { Icon } from "./icon";
 
@@ -43,10 +44,12 @@ export function ReaderSideList({
               >
                 <span>
                   {collection.title}
-                  {!collection.published && (
-                    <span className="side-vis" title="Only people with access">
-                      <Icon name="lock" />
-                      <span className="sr-only">(only people with access)</span>
+                  {collection.visibility !== "public" && (
+                    <span className="side-vis" title={readSettings[collection.visibility].label}>
+                      <Icon name={readSettings[collection.visibility].icon} />
+                      <span className="sr-only">
+                        ({readSettings[collection.visibility].label.toLowerCase()})
+                      </span>
                     </span>
                   )}
                 </span>

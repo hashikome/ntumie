@@ -75,6 +75,9 @@ export function AuditEffect({ event }: { event: AuditLogEntry }) {
       {!effect.beforeState && effect.afterState && (
         <span className="ops-secondary">Resulting state: {auditState(effect.afterState)}</span>
       )}
+      {event.action === "link.reset" && (
+        <span className="ops-secondary">The previous link stopped working</span>
+      )}
       {event.action === "link.rotated" && effect.outcome === "success" && (
         <span className="ops-secondary">
           {effect.beforeState === "enabled"

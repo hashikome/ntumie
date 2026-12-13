@@ -46,8 +46,8 @@ export interface SessionView {
   name: string;
   operator: boolean;
   admin: boolean;
-  /** Default visibility for the next new collection: the last explicit choice, else published. */
-  newCollectionPublished: boolean;
+  /** The read setting for the next new collection: the last explicit choice, else public. */
+  newCollectionVisibility: import("./common.js").Visibility;
 }
 export interface OperatorAccount {
   id: string;

@@ -8,8 +8,8 @@ export interface HubSummary {
   handle: string;
   name: string;
   description: string | null;
-  publishedCollectionCount: number;
-  /** Saves across the hub's published collections. */
+  publicCollectionCount: number;
+  /** Saves across the hub's public collections. */
   collectionSaves: number;
   createdAt: IsoTimestamp;
   updatedAt: IsoTimestamp;

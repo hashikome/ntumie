@@ -11,6 +11,7 @@ import type {
   UpdateCommentRequest,
   UpdateProfileRequest,
   VerifySignInCodeRequest,
+  Visibility,
 } from "@ntumie/types";
 import {
   accountActions,
@@ -238,7 +239,7 @@ async function shareForm(
   if (action === "share-open" && !isUuid(shareId))
     return Response.json({ ok: false, code: "validation_failed" }, { status: 400 });
   const token = form.get("token");
-  const query = token ? `?${new URLSearchParams({ s: token })}` : "";
+  const query = token ? `?${new URLSearchParams({ k: token })}` : "";
   const target = { kind: form.get("kind"), ...(form.get("id") ? { id: form.get("id") } : {}) };
   const result =
     action === "share-create"
@@ -277,9 +278,11 @@ async function collectionSaveForm(request: Request, form: URLSearchParams): Prom
   const back = new URL(safeReturn(form.get("returnTo")), "http://local.invalid");
   if (!isUuid(id)) return redirectResponse(back.pathname + back.search);
   const remove = form.get("saved") === "true";
+  // A link reader saves with the collection's key, carried in the reader's own address.
+  const key = back.searchParams.get("k");
   const result = await formPost(
     request,
-    `/api/v1/collections/${id}/save`,
+    `/api/v1/collections/${id}/save${key && !remove ? `?${new URLSearchParams({ k: key })}` : ""}`,
     {},
     false,
     remove ? "DELETE" : "POST",
@@ -387,18 +390,18 @@ async function startCollectionForm(request: Request, form: URLSearchParams): Pro
   if (!publicHref(url, webServerConfig().publicOrigin)) return back("link-not-public");
   const note = (form.get("note") ?? "").trim().slice(0, maxNoteLength);
   const collectionTitle = form.get("collectionTitle")?.trim().slice(0, 255) || undefined;
-  const published = form.get("published") !== "false";
+  const visibility = visibilityFrom(form.get("visibility"));
   const link: CaptureLink = { url, ...(note ? { note } : {}) };
   const same =
     previous &&
-    JSON.stringify([previous.link, previous.collectionTitle, previous.published ?? true]) ===
-      JSON.stringify([link, collectionTitle, published]);
+    JSON.stringify([previous.link, previous.collectionTitle, previous.visibility ?? "public"]) ===
+      JSON.stringify([link, collectionTitle, visibility]);
   const draft: CaptureDraft = {
     id,
     link,
     destination: "new",
     ...(collectionTitle ? { collectionTitle } : {}),
-    published,
+    visibility,
     start: true,
     issued: previous?.issued ?? Date.now(),
     operationId: same ? previous.operationId : previous ? randomUUID() : id,
@@ -454,7 +457,7 @@ async function captureSaveForm(request: Request, form: URLSearchParams): Promise
   const sectionId = form.get("sectionId") ?? "";
   const section =
     !fresh && isUuid(sectionId) && form.get("sectionsFor") === destination ? sectionId : undefined;
-  const published = form.get("published") !== "false";
+  const visibility = visibilityFrom(form.get("visibility"));
   const collectionTitle = fresh
     ? form.get("collectionTitle")?.trim().slice(0, 255) || undefined
     : undefined;
@@ -469,7 +472,7 @@ async function captureSaveForm(request: Request, form: URLSearchParams): Promise
       previous.sectionId,
       previous.collectionTitle,
       previous.collectionDescription,
-      previous.published ?? true,
+      previous.visibility ?? "public",
     ]) ===
       JSON.stringify([
         link,
@@ -477,7 +480,7 @@ async function captureSaveForm(request: Request, form: URLSearchParams): Promise
         section,
         collectionTitle,
         collectionDescription,
-        published,
+        visibility,
       ]);
   const draft: CaptureDraft = {
     id,
@@ -486,7 +489,7 @@ async function captureSaveForm(request: Request, form: URLSearchParams): Promise
     ...(section ? { sectionId: section } : {}),
     ...(collectionTitle ? { collectionTitle } : {}),
     ...(collectionDescription ? { collectionDescription } : {}),
-    published,
+    visibility,
     issued: previous?.issued ?? Date.now(),
     operationId: same ? previous.operationId : previous ? randomUUID() : id,
   };
@@ -510,10 +513,10 @@ async function commentForm(
   action: string,
 ): Promise<Response> {
   // Every comment write returns to its collection ID address at the discussion,
-  // keeping an explicit share token.
+  // keeping a link-only collection's key.
   const returnTo = safeReturn(form.get("returnTo"));
-  const token = new URL(returnTo, "http://local.invalid").searchParams.get("s");
-  const scoped = token ? `?s=${encodeURIComponent(token)}` : "";
+  const token = new URL(returnTo, "http://local.invalid").searchParams.get("k");
+  const scoped = token ? `?k=${encodeURIComponent(token)}` : "";
   const back = (notice: string, anchor = "comments", setCookies: string[] = []) =>
     redirectResponse(`${withQuery(returnTo, `notice=${notice}`)}#${anchor}`, setCookies);
   const id = form.get("id") ?? "";
@@ -1090,3 +1093,8 @@ const formHandlers: Record<string, FormHandler> = {
   "invitation-action": operatorInvitationForm,
   operation: operationForm,
 };
+
+// A read setting from a form, Public unless it names another.
+function visibilityFrom(value: string | null): Visibility {
+  return value === "link" || value === "private" ? value : "public";
+}

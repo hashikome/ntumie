@@ -8,9 +8,13 @@ export const apiErrors = {
     status: 409,
     message: "That section is no longer in the collection; choose another",
   },
-  private_allowance_reached: {
+  comment_needs_access: {
+    status: 403,
+    message: "Only people added to this collection can comment.",
+  },
+  private_people_limit: {
     status: 409,
-    message: "No free private collections left; publish this one or make another public",
+    message: "Free plans share a private collection with up to 3 people, you included.",
   },
   invitation_session_mismatch: {
     status: 403,
@@ -60,7 +64,6 @@ export const apiErrors = {
     status: 400,
     message: "Recipient must already be a contributor",
   },
-  collection_not_published: { status: 400, message: "Only published collections can be saved" },
   invalid_import: { status: 400, message: "Invalid import" },
   hub_unavailable: { status: 400, message: "No hub available" },
 } as const;

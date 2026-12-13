@@ -422,7 +422,7 @@ export class SharingService {
         const context = await this.collections.getShareContext(id, viewer, token);
         name = context.title;
         resourceId = context.id;
-        path = `/c/${context.id}${context.token ? `?s=${encodeURIComponent(context.token)}` : ""}`;
+        path = `/c/${context.id}${context.linkKey ? `?k=${encodeURIComponent(context.linkKey)}` : ""}`;
         access = context.access;
         canManageAccess = context.canManageAccess;
         break;

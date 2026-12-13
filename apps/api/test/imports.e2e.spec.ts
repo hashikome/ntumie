@@ -89,7 +89,7 @@ beforeEach(async () => {
     await api()
       .post("/api/v1/collections")
       .auth(token, { type: "bearer" })
-      .send({ published: false, title: "Destination" })
+      .send({ visibility: "private", title: "Destination" })
       .expect(201)
   ).body.data.id;
 });
@@ -109,8 +109,8 @@ describe("reviewed imports", () => {
     expect(saved.titleOverride).toBeNull();
     expect(saved.addedByUserId).toBe(userId);
     expect(
-      (await db.collection.findUniqueOrThrow({ where: { id: saved.collectionId } })).published,
-    ).toBe(true);
+      (await db.collection.findUniqueOrThrow({ where: { id: saved.collectionId } })).visibility,
+    ).toBe("public");
     const invalid = (await rows(d.id)).find((r: { address: string }) => r.address === "bad");
     const fixed = url();
     const changed = await api()
@@ -337,7 +337,7 @@ describe("reviewed imports", () => {
       include: { resources: { orderBy: { position: "asc" } } },
     });
     expect(flat.resources.map((r) => r.url)).toEqual([c]);
-    expect(target.published).toBe(true);
+    expect(target.visibility).toBe("public");
     expect(await db.resource.count({ where: { collectionId } })).toBe(0);
     const resources = (
       await api()
@@ -998,22 +998,23 @@ it("queues collection ready links across pages, preserves publication choices an
   await resolve([failed], false);
   const one = d.collections.find((c) => c.title === "One");
   const two = d.collections.find((c) => c.title === "Two");
-  expect(one.published).toBe(true);
+  expect(one.visibility).toBe("public");
   const endpoint = `/api/v1/imports/${d.id}/collections/${one.id}`;
-  const unpublished = (
+  const linkOnly = (
     await api()
       .patch(endpoint)
       .auth(token, { type: "bearer" })
-      .send({ version: d.version, published: false })
+      .send({ version: d.version, visibility: "link" })
       .expect(200)
   ).body.data;
-  expect(unpublished.counts).toMatchObject({ ready: 105, failed: 1, looking_up: 1 });
-  expect(unpublished.collections.find((c) => c.id === two.id).published).toBe(true);
+  expect(linkOnly.counts).toMatchObject({ ready: 105, failed: 1, looking_up: 1 });
+  expect(linkOnly.collections.find((c) => c.id === one.id).visibility).toBe("link");
+  expect(linkOnly.collections.find((c) => c.id === two.id).visibility).toBe("public");
   const queued = (
     await api()
       .post(`${endpoint}/commit`)
       .auth(token, { type: "bearer" })
-      .send({ version: unpublished.version })
+      .send({ version: linkOnly.version })
       .expect(201)
   ).body.data;
   expect(queued.collections.find((c) => c.id === one.id).jobState).toBe("queued");
@@ -1021,12 +1022,12 @@ it("queues collection ready links across pages, preserves publication choices an
   await api()
     .post(`${endpoint}/commit`)
     .auth(token, { type: "bearer" })
-    .send({ version: unpublished.version })
+    .send({ version: linkOnly.version })
     .expect(201);
   await api()
     .patch(endpoint)
     .auth(token, { type: "bearer" })
-    .send({ version: queued.version, published: true })
+    .send({ version: queued.version, visibility: "public" })
     .expect(409);
   const scoped = (
     await api()
@@ -1061,9 +1062,8 @@ it("queues collection ready links across pages, preserves publication choices an
   });
   expect(await db.resource.count({ where: { url: other } })).toBe(0);
   expect(
-    (await db.collection.findUniqueOrThrow({ where: { id: completed.targetCollectionId } }))
-      .published,
-  ).toBe(false);
+    await db.collection.findUniqueOrThrow({ where: { id: completed.targetCollectionId } }),
+  ).toMatchObject({ visibility: "link", linkNonce: expect.any(String) });
   await api()
     .get(`/api/v1/imports/${d.id}/collections/${randomUUID()}`)
     .auth(token, { type: "bearer" })
@@ -1080,7 +1080,7 @@ it("queues collection ready links across pages, preserves publication choices an
     where: { url: other },
     include: { collection: true },
   });
-  expect(savedOther.collection.published).toBe(true);
+  expect(savedOther.collection.visibility).toBe("public");
   // Late metadata becomes a later job in the same existing destination.
   await resolve([pending]);
   const later = await read(d.id);
@@ -1095,8 +1095,8 @@ it("queues collection ready links across pages, preserves publication choices an
   );
   expect(
     (await db.collection.findUniqueOrThrow({ where: { id: completed.targetCollectionId } }))
-      .published,
-  ).toBe(false);
+      .visibility,
+  ).toBe("link");
 }, 30000);
 
 it("assigns a collection only to selected unfiled links and reuses that destination", async () => {
@@ -1172,7 +1172,7 @@ it("rolls back a failed job batch and retries without losing the publishing choi
   await api()
     .post(`${endpoint}/commit`)
     .auth(token, { type: "bearer" })
-    .send({ version: d.version, published: false })
+    .send({ version: d.version, visibility: "private" })
     .expect(201);
   const service = app.get(ImportsService);
   const commit = service.commit.bind(service);
@@ -1189,7 +1189,7 @@ it("rolls back a failed job batch and retries without losing the publishing choi
   const failed = await read(d.id);
   expect(failed.collections[0]).toMatchObject({
     jobState: "failed",
-    published: false,
+    visibility: "private",
     targetCollectionId: null,
   });
   await api()
@@ -1199,7 +1199,7 @@ it("rolls back a failed job batch and retries without losing the publishing choi
     .expect(201);
   await service.runJobBatch();
   const completed = await read(d.id);
-  expect(completed.collections[0]).toMatchObject({ jobState: "completed", published: false });
+  expect(completed.collections[0]).toMatchObject({ jobState: "completed", visibility: "private" });
   await api()
     .delete(endpoint)
     .auth(token, { type: "bearer" })

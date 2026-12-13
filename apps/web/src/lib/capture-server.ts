@@ -68,7 +68,7 @@ export async function saveDraft(
     startedAt: draft.issued,
     link: draft.link,
     destination: draft.destination,
-    published: draft.published ?? true,
+    ...(draft.visibility ? { visibility: draft.visibility } : {}),
     ...(draft.sectionId ? { sectionId: draft.sectionId } : {}),
     ...(draft.collectionTitle ? { collectionTitle: draft.collectionTitle } : {}),
     ...(draft.collectionDescription ? { collectionDescription: draft.collectionDescription } : {}),
@@ -107,13 +107,11 @@ export async function saveDraft(
         ? "choose-destination"
         : result.code === "capture_section_missing"
           ? "section-missing"
-          : result.code === "private_allowance_reached"
-            ? "private-allowance"
-            : result.code === "link_not_public"
-              ? "link-not-public"
-              : result.status === 429
-                ? "limited"
-                : "save-failed"
+          : result.code === "link_not_public"
+            ? "link-not-public"
+            : result.status === 429
+              ? "limited"
+              : "save-failed"
     }`,
     [...extraCookies, kept],
   );

@@ -90,11 +90,11 @@ export async function importForm(action: string, request: Request, form: URLSear
     if (!isUuid(collectionId)) return redirectResponse(withNotice("import-invalid"));
     path = `${path}/collections/${collectionId}`;
     method = "PATCH";
-    body = { version, published: form.get("published") === "true" };
+    body = { version, visibility: visibilityFrom(form.get("visibility")) };
   } else if (action === "import-collection") {
     if (!isUuid(collectionId)) return redirectResponse(`${here}?notice=import-invalid`);
     path = `${path}/collections/${collectionId}/commit`;
-    if (form.has("published")) body.published = form.get("published") === "true";
+    if (form.has("visibility")) body.visibility = visibilityFrom(form.get("visibility"));
   } else if (action === "import-discard") {
     if (!isUuid(collectionId)) return redirectResponse(`${home}?tab=review&notice=import-invalid`);
     path = `${path}/collections/${collectionId}`;
@@ -132,12 +132,7 @@ export async function importForm(action: string, request: Request, form: URLSear
     return result.ok
       ? Response.json({ ok: true, data: result.data })
       : Response.json({ ok: false, code: result.code }, { status: result.status || 503 });
-  if (!result.ok)
-    return redirectResponse(
-      withNotice(
-        result.code === "private_allowance_reached" ? "private-allowance" : notice(result.status),
-      ),
-    );
+  if (!result.ok) return redirectResponse(withNotice(notice(result.status)));
   if (action === "import-discard") return redirectResponse(`${home}?tab=review&notice=done`);
   const next = result.data && ("draft" in result.data ? result.data.draft : result.data);
   if (collectionId && next && !next.collections.some((c) => c.id === collectionId))
@@ -191,4 +186,9 @@ export async function startImport(request: Request) {
   } catch {
     return redirectResponse(`${home}?notice=import-invalid`);
   }
+}
+
+// A read setting from a form, Public unless it names another.
+function visibilityFrom(value: FormDataEntryValue | null): "public" | "link" | "private" {
+  return value === "link" || value === "private" ? value : "public";
 }

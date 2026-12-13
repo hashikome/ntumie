@@ -3,13 +3,13 @@ import type * as Wire from "@ntumie/types";
 import type { CaptureDto, CaptureLinkDto } from "../src/modules/collections/dto/capture.dto";
 import type { CreateCollectionDto } from "../src/modules/collections/dto/create-collection.dto";
 import type { CreateShareDto } from "../src/modules/collections/dto/create-share.dto";
-import type { SetLinkSharingDto } from "../src/modules/collections/dto/set-link-sharing.dto";
 import type { TransferCollectionDto } from "../src/modules/collections/dto/transfer-collection.dto";
 import type { UpdateCollectionDto } from "../src/modules/collections/dto/update-collection.dto";
 import type { CreateCommentDto, UpdateCommentDto } from "../src/modules/comments/dto/comment.dto";
 import type { CreateExportDto } from "../src/modules/exports/dto/create-export.dto";
 import type {
   CreateImportDto,
+  ImportCollectionDto,
   ImportDestinationDto,
   ImportRowDto,
 } from "../src/modules/imports/dto/import-draft.dto";
@@ -37,7 +37,6 @@ type Assert<T extends true> = T;
 export type RequestContractChecks = [
   Assert<Equal<CreateCollectionDto, Wire.CreateCollectionRequest>>,
   Assert<Equal<UpdateCollectionDto, Wire.UpdateCollectionRequest>>,
-  Assert<Equal<SetLinkSharingDto, Wire.SetLinkSharingRequest>>,
   Assert<Equal<CreateShareDto, Wire.CreateShareRequest>>,
   Assert<Equal<TransferCollectionDto, Wire.TransferCollectionRequest>>,
   Assert<Equal<CaptureDto, Wire.CaptureRequest>>,
@@ -52,6 +51,7 @@ export type RequestContractChecks = [
   Assert<Equal<CreateImportDto, Wire.ImportCreateRequest>>,
   Assert<Equal<ImportRowDto, Wire.ImportRowUpdate>>,
   Assert<Equal<ImportDestinationDto, Wire.ImportDestinationUpdate>>,
+  Assert<Equal<ImportCollectionDto, Wire.ImportCollectionUpdate>>,
   Assert<Equal<CreateExportDto, Wire.CreateExportRequest>>,
   Assert<Equal<CreateCommentDto, Wire.CreateCommentRequest>>,
   Assert<Equal<UpdateCommentDto, Wire.UpdateCommentRequest>>,

@@ -20,6 +20,7 @@ export const auditActionLabels = {
   "admin.recovery_invited": "Invite recovery administrator",
   "collection.published": "Publish collection",
   "collection.unpublished": "Unpublish collection",
+  "collection.visibility_changed": "Change who can read",
   "collection.deleted": "Delete collection",
   "collection.transferred_out": "Transfer collection out",
   "collection.transferred_in": "Receive transferred collection",
@@ -28,6 +29,7 @@ export const auditActionLabels = {
   "link.enabled": "Enable share link",
   "link.rotated": "Replace share link",
   "link.disabled": "Disable share link",
+  "link.reset": "Reset the link",
   "hub.handle_changed": "Change hub handle",
   "hub.name_changed": "Change hub name",
   "audit.read": "View audit",
@@ -82,6 +84,9 @@ export const auditActionLabels = {
 
 export const auditStateLabels: Record<string, string> = {
   published: "Published",
+  public: "Public",
+  link: "Anyone with the link",
+  private: "Only people with access",
   unpublished: "Unpublished",
   enabled: "Enabled",
   disabled: "Disabled",

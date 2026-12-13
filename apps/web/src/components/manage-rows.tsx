@@ -6,6 +6,7 @@ import type {
   ServiceInvitationView,
 } from "@ntumie/types";
 import { collectionActionPath } from "../lib/collection-action-path";
+import { readSettings } from "../lib/read-settings";
 import { shortIds } from "../lib/short-id";
 import { ActionPicker } from "./action-picker";
 import { AppForm } from "./app-form";
@@ -165,8 +166,6 @@ const collectionActionLabels: Record<ManagedCollectionAction, string> = {
   add_link: "Add a link",
   history: "History",
   share: "Share",
-  publish: "Publish",
-  unpublish: "Unpublish",
   delete: "Delete",
   transfer: "Transfer ownership",
   hold: "Hold distribution",
@@ -196,9 +195,7 @@ export function managedCollectionsRows(
         </td>
         <td data-label="Hub">@{c.hubHandle}</td>
         <td data-label="Visibility">
-          {c.visibility
-            ? { published: "Published", link: "Link shared", private: "Private" }[c.visibility]
-            : "Not available"}
+          {c.visibility ? readSettings[c.visibility].label : "Not available"}
         </td>
         <td data-label="Status">{c.held ? "On hold" : "Active"}</td>
         <td data-label="Updated">

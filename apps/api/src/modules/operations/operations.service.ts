@@ -28,11 +28,13 @@ import { AppException, appError } from "../../common/errors/app-exception";
 import type { AuthUser } from "../../common/interfaces/auth-user.interface";
 import type { RequestWithId } from "../../common/middleware/request-id";
 import { decodeCursor, encodeCursor } from "../../common/utils/cursor.util";
+import { wireToken } from "../../common/utils/wire-token";
 import { readSecret } from "../../config/secret";
 import { authorityContext } from "../../database/authority-context";
 import { PrismaService } from "../../database/prisma.service";
 import { Prisma } from "../../generated/prisma/client";
 import { availableAccountActions } from "../../operations/account-actions";
+import { visibilities } from "../collections/dto/visibility";
 import { availableCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import type { AccountListQueryDto } from "./operations.dto";
@@ -285,22 +287,11 @@ export class OperationsService {
       const access: Prisma.CollectionWhereInput[] = [
         { hub: { ownerUserId: req.user.userId, owner: { accountState: "active" } } },
         {
-          AND: [
-            availableCollections(),
-            {
-              OR: [
-                { shares: { some: { userId: req.user.userId, source: "direct" } } },
-                {
-                  linkSharingEnabled: true,
-                  shares: { some: { userId: req.user.userId, source: "link" } },
-                },
-              ],
-            },
-          ],
+          AND: [availableCollections(), { shares: { some: { userId: req.user.userId } } }],
         },
         ...(operator
           ? [
-              { AND: [{ published: true }, availableCollections()] },
+              { AND: [{ visibility: "public" }, availableCollections()] },
               { hold: { is: { active: true } } },
             ]
           : []),
@@ -335,8 +326,6 @@ export class OperationsService {
           if (rights.canWriteContent) actions.push("history");
           if (rights.canManage) {
             actions.push("edit", "add_link", "delete", "transfer");
-            if (c.published) actions.push("unpublish");
-            else if (!c.hold?.active) actions.push("publish");
           }
           if (operator && (publicRead || c.hold)) actions.push(c.hold?.active ? "release" : "hold");
           return {
@@ -344,13 +333,7 @@ export class OperationsService {
             hubId: c.hubId,
             hubHandle: c.hub.handle,
             title: rights.canRead ? c.title : null,
-            visibility: rights.canRead
-              ? c.published
-                ? "published"
-                : c.linkSharingEnabled
-                  ? "link"
-                  : "private"
-              : null,
+            visibility: rights.canRead ? wireToken(c.visibility, visibilities) : null,
             held: c.hold?.active ?? false,
             updatedAt: rights.canRead
               ? c.updatedAt.toISOString()

@@ -35,11 +35,17 @@ describe("service operator authority (HTTP)", () => {
   }
   const as = (method: "get" | "post" | "patch" | "delete", path: string, actor = operator) =>
     request(server())[method](path).set("Cookie", actor.cookie).set("Origin", origin);
-  async function create(published = true) {
+  async function create(isPublic = true) {
     const r = await as("post", "/api/v1/collections", owner)
-      .send({ title: "Operator public fixture", published })
+      .send({ title: "Operator public fixture", visibility: isPublic ? "public" : "private" })
       .expect(201);
     return r.body.data;
+  }
+  async function setVisibility(id: string, visibility: string, status = 200, actor = owner) {
+    const current = await as("get", `/api/v1/collections/${id}`, actor);
+    return as("patch", `/api/v1/collections/${id}`, actor)
+      .send({ visibility, version: current.body.data?.version ?? 1 })
+      .expect(status);
   }
   function command(
     action: OperationAction,
@@ -325,15 +331,18 @@ describe("service operator authority (HTTP)", () => {
     expect((await lookup(hidden.id).expect(200)).body.data).toEqual([]);
     const owned = (await lookup(hidden.id, owner).expect(200)).body.data[0];
     expect(owned.availableActions).toContain("delete");
-    expect(owned.availableActions).toContain("publish");
+    expect(owned.availableActions).not.toContain("publish");
     expect(owned.availableActions).not.toContain("hold");
-    const pub = (await lookup(`https://example.com/c/${publicCollection.id}?s=ignored`).expect(200))
+    expect(owned.visibility).toBe("private");
+    const pub = (await lookup(`https://example.com/c/${publicCollection.id}?k=ignored`).expect(200))
       .body.data[0];
     expect(pub.availableActions).toContain("hold");
     expect(pub.availableActions).not.toContain("delete");
     expect(pub.availableActions).not.toContain("edit");
+    expect(pub.visibility).toBe("public");
     await command("collection.hold", publicCollection.id, 0).expect(201);
-    await as("post", `/api/v1/collections/${publicCollection.id}/unpublish`, owner).expect(201);
+    // A held collection can still be made private.
+    await setVisibility(publicCollection.id, "private");
     const held = (await lookup(publicCollection.id).expect(200)).body.data[0];
     expect(held.title).toBeNull();
     expect(held.visibility).toBeNull();
@@ -519,7 +528,8 @@ describe("service operator authority (HTTP)", () => {
     await as("patch", `/api/v1/collections/${target.id}`, owner)
       .send({ version: own.body.data.version, title: "Corrected" })
       .expect(200);
-    await as("post", `/api/v1/collections/${target.id}/publish`, owner).expect(403);
+    const refused = await setVisibility(target.id, "link", 403);
+    expect(refused.body.error.code).toBe("collection_held");
     await as("delete", `/api/v1/collections/${source.id}`, owner).expect(200);
     const saved = await as("get", "/api/v1/me/saved", reader).expect(200);
     expect(saved.body.data.find((s: { id: string }) => s.id === target.id).available).toBe(false);
@@ -552,7 +562,7 @@ describe("service operator authority (HTTP)", () => {
       version: 1,
     });
     const c = await as("post", "/api/v1/collections", target)
-      .send({ title: "Suspended fixture", published: true })
+      .send({ title: "Suspended fixture", visibility: "public" })
       .expect(201);
     const account = await as("get", `/api/v1/operations/accounts/${target.id}`).expect(200);
     await command("account.suspend", target.id, account.body.data.version).expect(201);
@@ -667,7 +677,7 @@ describe("service operator authority (HTTP)", () => {
     const c = await create(false);
     const owned = await as("post", "/api/v1/collections")
       .send({
-        published: false,
+        visibility: "private",
         title: "Operator own private collection",
       })
       .expect(201);
@@ -911,7 +921,7 @@ describe("service operator authority (HTTP)", () => {
   it("revokes pending code proofs and composes suspension with a retained collection hold", async () => {
     const target = await login("proof-revocation");
     const c = await as("post", "/api/v1/collections", target)
-      .send({ title: "Held through reactivation", published: true })
+      .send({ title: "Held through reactivation", visibility: "public" })
       .expect(201);
     await command("collection.hold", c.body.data.id, 0).expect(201);
     await request(server())

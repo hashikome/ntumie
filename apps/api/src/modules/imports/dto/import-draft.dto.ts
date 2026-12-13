@@ -1,3 +1,4 @@
+import type { Visibility } from "@ntumie/types";
 import {
   type ImportCreateRequest,
   type ImportDestinationUpdate,
@@ -13,7 +14,6 @@ import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
-  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -26,6 +26,7 @@ import {
   ValidateIf,
 } from "class-validator";
 import { CursorQueryDto } from "../../../common/dto/cursor-query.dto";
+import { visibilities } from "../../collections/dto/visibility";
 export class CreateImportDto implements ImportCreateRequest {
   @IsIn(importSourceKinds) sourceKind: ImportSourceKind;
 }
@@ -33,10 +34,10 @@ export class ImportRevisionDto implements ImportRevision {
   @IsInt() @Min(1) version: number;
 }
 export class ImportQueueDto extends ImportRevisionDto {
-  @ValidateIf((_object, value) => value !== undefined) @IsBoolean() published?: boolean;
+  @ValidateIf((_object, value) => value !== undefined) @IsIn(visibilities) visibility?: Visibility;
 }
 export class ImportCollectionDto extends ImportRevisionDto {
-  @IsBoolean() published: boolean;
+  @IsIn(visibilities) visibility: Visibility;
 }
 export class ImportRowDto extends ImportRevisionDto implements ImportRowUpdate {
   @ValidateIf((_object, value) => value !== undefined)

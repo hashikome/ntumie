@@ -7,6 +7,7 @@ import { appError } from "../../common/errors/app-exception";
 import { AuthUser } from "../../common/interfaces/auth-user.interface";
 import { normalizeTags } from "../../common/utils/tags.util";
 import { canonicalizeUrl, savableLinkUrl } from "../../common/utils/url.util";
+import { wireToken } from "../../common/utils/wire-token";
 import { PrismaService } from "../../database/prisma.service";
 import { availableCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
@@ -14,6 +15,7 @@ import { ensurePersonalHub } from "../hubs/hub-onboarding";
 import { ResourcesService } from "../resources/resources.service";
 import { CollectionsService } from "./collections.service";
 import { CaptureDto } from "./dto/capture.dto";
+import { visibilities } from "./dto/visibility";
 
 @Injectable()
 export class CaptureService {
@@ -53,7 +55,9 @@ export class CaptureService {
           dto.sectionId ?? null,
           name,
           description,
-          ...(!isUUID(dto.destination) && dto.published === false ? [false] : []),
+          ...(!isUUID(dto.destination) && dto.visibility && dto.visibility !== "public"
+            ? [dto.visibility]
+            : []),
         ]),
       )
       .digest("hex");
@@ -88,8 +92,7 @@ export class CaptureService {
           where: {
             id: hub.firstCaptureCollectionId,
             hubId: hub.id,
-            published: dto.published ?? true,
-            linkSharingEnabled: false,
+            visibility: dto.visibility ?? "public",
             shares: { none: {} },
           },
         });
@@ -102,21 +105,22 @@ export class CaptureService {
     if (!id) {
       if (!hub) throw appError("bad_request");
       // An explicit choice is remembered for the next new collection; without
-      // one, the last remembered choice applies, else published.
+      // one, the last remembered choice applies, else Public.
       const remembered = await this.prisma.user.findUnique({
         where: { id: user.userId },
-        select: { newCollectionPublished: true },
+        select: { newCollectionVisibility: true },
       });
-      const published = dto.published ?? remembered?.newCollectionPublished ?? true;
+      const visibility =
+        dto.visibility ?? wireToken(remembered?.newCollectionVisibility ?? "public", visibilities);
       const collection = await this.collections.create(user, {
         title: name ?? (await this.defaultTitle(hub.id)),
         ...(description ? { description } : {}),
-        published,
+        visibility,
       });
-      if (dto.published !== undefined && dto.published !== remembered?.newCollectionPublished)
+      if (dto.visibility !== undefined && dto.visibility !== remembered?.newCollectionVisibility)
         await this.prisma.user.update({
           where: { id: user.userId },
-          data: { newCollectionPublished: dto.published },
+          data: { newCollectionVisibility: dto.visibility },
         });
       id = collection.id;
       if (dto.destination === "first" && hub)

@@ -27,7 +27,7 @@ export async function PublicHub({
 }) {
   const { hub, collections } = data;
   const here = withTab(returnTo ?? `/h/${hub.id}${preview ? "?view=public" : ""}`);
-  const count = hub.publishedCollectionCount;
+  const count = hub.publicCollectionCount;
   return (
     <div className="hub-visit">
       <FormNotice code={notice} />

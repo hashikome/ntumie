@@ -3,13 +3,14 @@ import {
   type CaptureRequest,
   maxDescriptionLength,
   maxNoteLength,
+  type Visibility,
 } from "@ntumie/types";
 import { Type } from "class-transformer";
 import {
   ArrayMaxSize,
   IsArray,
-  IsBoolean,
   IsDefined,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -20,6 +21,7 @@ import {
   MinLength,
   ValidateNested,
 } from "class-validator";
+import { visibilities } from "./visibility";
 
 export class CaptureLinkDto implements CaptureLink {
   @IsUrl({
@@ -47,7 +49,7 @@ export class CaptureLinkDto implements CaptureLink {
 }
 
 export class CaptureDto implements CaptureRequest {
-  @IsOptional() @IsBoolean() published?: boolean;
+  @IsOptional() @IsIn(visibilities) visibility?: Visibility;
   @IsInt()
   @Min(1)
   startedAt: number;

@@ -7,6 +7,7 @@ import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
 import { signInWithCode } from "./fixtures/sign-in";
+import { setVisibility } from "./fixtures/visibility";
 
 describe("collaborators and single-item reads", () => {
   let app: INestApplication<App>;
@@ -49,7 +50,7 @@ describe("collaborators and single-item reads", () => {
         await api()
           .post("/api/v1/collections")
           .auth(owner.token, { type: "bearer" })
-          .send({ published: false, title })
+          .send({ visibility: "private", title })
           .expect(201)
       ).body.data.id as string;
     source = await create("source-items");
@@ -114,11 +115,16 @@ describe("collaborators and single-item reads", () => {
       .auth(contributor.token, { type: "bearer" })
       .send({ version: 1, tags: ["allowed"] })
       .expect(200);
-    for (const action of ["publish", "unpublish"])
+    for (const visibility of ["public", "link"])
       await api()
-        .post(`${path()}/${action}`)
+        .patch(path())
         .auth(contributor.token, { type: "bearer" })
+        .send({ visibility, version: 1 })
         .expect(403);
+    await api()
+      .post(`${path()}/link/reset`)
+      .auth(contributor.token, { type: "bearer" })
+      .expect(403);
     await api()
       .post(`${path()}/shares`)
       .auth(contributor.token, { type: "bearer" })
@@ -159,18 +165,11 @@ describe("collaborators and single-item reads", () => {
     await read().auth(viewer.token, { type: "bearer" }).expect(404);
   });
 
-  it("rechecks link rotation, publication, holds and target access independently", async () => {
-    const enable = async () =>
-      (
-        await api()
-          .put(`${path()}/link-sharing`)
-          .auth(owner.token, { type: "bearer" })
-          .send({ enabled: true, rotate: true })
-          .expect(200)
-      ).body.data.token as string;
-    const token = await enable();
-    await read().query({ s: token }).expect(200);
-    const hidden = (await read(reference).set("x-share-token", token).expect(200)).body.data;
+  it("rechecks link reset, the read setting, holds and target access independently", async () => {
+    const token = (await setVisibility(app.getHttpServer(), owner.token, source, "link")).body.data
+      .linkKey as string;
+    await read().query({ k: token }).expect(200);
+    const hidden = (await read(reference).set("x-link-key", token).expect(200)).body.data;
     expect(hidden.title).toBeNull();
     expect(hidden.linkedCollectionId).toBeNull();
     expect(hidden.linkedCollection).toBeNull();
@@ -178,9 +177,13 @@ describe("collaborators and single-item reads", () => {
       (await read(reference).auth(owner.token, { type: "bearer" }).expect(200)).body.data
         .linkedCollection.id,
     ).toBe(target);
-    await enable();
-    await read().query({ s: token }).expect(404);
-    await api().post(`${path()}/publish`).auth(owner.token, { type: "bearer" }).expect(201);
+    const reset = await api()
+      .post(`${path()}/link/reset`)
+      .auth(owner.token, { type: "bearer" })
+      .expect(201);
+    await read().query({ k: token }).expect(404);
+    await read().query({ k: reset.body.data.linkKey }).expect(200);
+    await setVisibility(app.getHttpServer(), owner.token, source, "public");
     await read().expect(200);
     await db.collectionHold.create({
       data: { collectionId: source, actorUserId: viewer.id, reason: "spam" },

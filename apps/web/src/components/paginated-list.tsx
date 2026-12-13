@@ -211,8 +211,8 @@ export function PaginatedList(props: Props) {
         <p className="empty">
           {props.kind === "collections"
             ? props.publicHub
-              ? "No published collections here yet."
-              : "No published collections yet."
+              ? "No public collections here yet."
+              : "No public collections yet."
             : "No resources in this collection yet."}
         </p>
       )}

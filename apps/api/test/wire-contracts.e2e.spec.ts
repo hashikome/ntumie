@@ -17,6 +17,7 @@ import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { HealthService } from "../src/modules/health/health.service";
 import { signInHubOwner } from "./fixtures/sign-in";
+import { setVisibility } from "./fixtures/visibility";
 
 type Shape<T> = { [K in keyof Required<T>]: (value: unknown) => boolean };
 const string = (v: unknown) => typeof v === "string";
@@ -30,7 +31,7 @@ const iso = (v: unknown) =>
   typeof v === "string" && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString() === v;
 const strings = (v: unknown) => Array.isArray(v) && v.every(string);
 const role = (v: unknown) => v === "viewer" || v === "contributor";
-const source = (v: unknown) => v === "direct" || v === "link";
+const visibility = (v: unknown) => v === "public" || v === "link" || v === "private";
 const collectionShape = {
   hub: (v: unknown) =>
     v === undefined ||
@@ -62,8 +63,8 @@ const collectionShape = {
   title: string,
   description: nullableString,
   tags: strings,
-  published: bool,
-  linkSharingEnabled: bool,
+  visibility,
+  linkKey: nullableString,
   commentsEnabled: bool,
   version: number,
   createdAt: iso,
@@ -114,7 +115,6 @@ const resourceShape = {
 const sharedShape = {
   ...collectionShape,
   shareRole: role,
-  shareSource: source,
 } satisfies Shape<SharedCollection>;
 const savedShape = {
   ...collectionShape,
@@ -124,9 +124,8 @@ const savedShape = {
 const shareShape = {
   userId: uuid,
   displayName: string,
-  email: nullableString,
+  email: string,
   role,
-  source,
 } satisfies Shape<CollectionShareView>;
 const cursorShape = {
   section: (v: unknown) =>
@@ -233,7 +232,7 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
     const created = await request(app.getHttpServer())
       .post("/api/v1/collections")
       .set("Authorization", `Bearer ${owner}`)
-      .send({ title: "Contract", published: true })
+      .send({ title: "Contract", visibility: "public" })
       .expect(201);
     cid = created.body.data.id;
     shape(created.body.data, collectionShape);
@@ -258,7 +257,7 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
         handle: ownerProfile.handle,
         name: ownerProfile.hubName,
         description: null,
-        publishedCollectionCount: 1,
+        publicCollectionCount: 1,
         collectionSaves: 0,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
@@ -288,7 +287,7 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
     const child = await request(server)
       .post("/api/v1/collections")
       .set("Authorization", `Bearer ${owner}`)
-      .send({ published: false, title: "Child" })
+      .send({ visibility: "private", title: "Child" })
       .expect(201);
     await request(server)
       .post(`/api/v1/collections/${cid}/resources/collection`)
@@ -310,49 +309,60 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
       .set("Authorization", `Bearer ${owner}`)
       .send({ email: readerEmail, role: "viewer" })
       .expect(201);
-    const link = await request(server)
-      .put(`/api/v1/collections/${cid}/link-sharing`)
-      .set("Authorization", `Bearer ${owner}`)
-      .send({ enabled: true })
-      .expect(200);
+    const link = await setVisibility(server, owner, cid, "link");
+    const key = link.body.data.linkKey as string;
+    shape(link.body.data, collectionShape);
     await request(server)
-      .get(`/api/v1/collections/${cid}?s=${link.body.data.token}`)
+      .get(`/api/v1/collections/${cid}?k=${key}`)
       .set("Authorization", `Bearer ${linkReader}`)
       .expect(200);
+    // Opening the link adds no one: only the person added is listed, with their email.
     const shares = await request(server)
       .get(`/api/v1/collections/${cid}/shares`)
       .set("Authorization", `Bearer ${owner}`)
       .expect(200);
     for (const share of shares.body.data) shape(share, shareShape);
-    expect(shares.body.data.find((s: CollectionShareView) => s.source === "link").email).toBeNull();
-    expect(shares.body.data.find((s: CollectionShareView) => s.source === "direct").email).toBe(
-      readerEmail,
-    );
+    expect(shares.body.data.map((s: CollectionShareView) => s.email)).toEqual([readerEmail]);
     const shared = await request(server)
       .get("/api/v1/me/shared")
       .set("Authorization", `Bearer ${reader}`)
       .expect(200);
     shape(shared.body.data[0], sharedShape);
+    expect(
+      (
+        await request(server)
+          .get("/api/v1/me/shared")
+          .set("Authorization", `Bearer ${linkReader}`)
+          .expect(200)
+      ).body.data,
+    ).toEqual([]);
     await request(server)
       .post(`/api/v1/collections/${cid}/save`)
       .set("Authorization", `Bearer ${reader}`)
       .expect(201);
-    const saved = await request(server)
-      .get("/api/v1/me/saved")
-      .set("Authorization", `Bearer ${reader}`)
-      .expect(200);
-    shape(saved.body.data[0], savedShape);
-    expect(saved.body.data[0].available).toBe(true);
     await request(server)
-      .post(`/api/v1/collections/${cid}/unpublish`)
-      .set("Authorization", `Bearer ${owner}`)
+      .post(`/api/v1/collections/${cid}/save`)
+      .set("Authorization", `Bearer ${linkReader}`)
+      .set("x-link-key", key)
       .expect(201);
-    const dormant = await request(server)
-      .get("/api/v1/me/saved")
-      .set("Authorization", `Bearer ${reader}`)
-      .expect(200);
-    shape(dormant.body.data[0], savedShape);
-    expect(dormant.body.data[0].available).toBe(false);
+    const savedBy = async (token: string) =>
+      (
+        await request(server)
+          .get("/api/v1/me/saved")
+          .set("Authorization", `Bearer ${token}`)
+          .expect(200)
+      ).body.data as Array<Record<string, unknown>>;
+    for (const token of [reader, linkReader]) {
+      const [saved] = await savedBy(token);
+      shape(saved, savedShape);
+      expect(saved).toMatchObject({ available: true, visibility: "link", linkKey: key });
+    }
+    await setVisibility(server, owner, cid, "private");
+    // The link reader's save goes dormant; the person added still reads it.
+    const [dormant] = await savedBy(linkReader);
+    shape(dormant, savedShape);
+    expect(dormant).toMatchObject({ available: false, linkKey: null });
+    expect((await savedBy(reader))[0].available).toBe(true);
     const audit = await request(server)
       .get("/api/v1/manage/audit")
       .set("Authorization", `Bearer ${owner}`)
