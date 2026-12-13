@@ -126,9 +126,8 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
 - [ ] Slice 2 Keeping a collection.
   - [x] (2026-12-13) Step 1: bio and Show owner retired (`a89eb08`); no public hub response names
     its owner (`88674d9`).
-  - [ ] Step 2: three read settings (ADR-0075). Code and migration written; tests being migrated.
-    Commit waits for Paul's go on the migration (it deletes remembered link shares; `?s=` links stop
-    working). Docs left for finish-work's docs stage: PRODUCT.md §1.5 and capabilities, design docs
+  - [x] (2026-12-13) Step 2: three read settings (ADR-0075), `4061ee3`; migration with Paul's go.
+    Docs left for finish-work's docs stage: PRODUCT.md §1.5 and capabilities, design docs
     tenancy-and-access, sharing, monetization, collections-and-resources (publishing, allowance).
 - [ ] Slice 3 Hubs.
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace
