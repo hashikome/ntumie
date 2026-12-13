@@ -86,7 +86,7 @@ describe("Export (e2e)", () => {
       201,
     );
     expect(res.headers["content-type"]).toContain("text/markdown");
-    expect(res.headers["content-disposition"]).toContain(`${guide}.md`);
+    expect(res.headers["content-disposition"]).toContain(`guide-${sfx}.md`);
     const content = (res.body as Buffer).toString("utf8");
     expect(content).toContain(`# guide-${sfx}`);
     expect(content).toContain(`## section-${sfx}`);
@@ -127,12 +127,12 @@ describe("Export (e2e)", () => {
     expect((res.body as Buffer).subarray(0, 2).toString("latin1")).toBe("PK");
   });
 
-  it("uses immutable filenames for same-title exports without overwriting zip entries", async () => {
+  it("names files after their titles, without overwriting zip entries of the same title", async () => {
     const first = await createCollection("Same title");
     const second = await createCollection("Same title");
     const res = await exportAs({ format: "markdown", collectionIds: [first, second] }).expect(201);
     const files = unzipSync(res.body);
-    expect(Object.keys(files).sort()).toEqual([`${first}.md`, `${second}.md`].sort());
+    expect(Object.keys(files).sort()).toEqual(["same-title.md", `same-title-${second}.md`].sort());
     for (const content of Object.values(files))
       expect(new TextDecoder().decode(content)).toContain("# Same title");
   });
@@ -214,6 +214,16 @@ describe("Export (e2e)", () => {
       .send({ linkedCollectionId: target, position: 0 })
       .expect(201);
     await setVisibility(app.getHttpServer(), bearer, source, "public");
+    // A reader can't export someone's curation; a contributor can, seeing only what they may read.
+    await exportAs({ format: "markdown", collectionIds: [source] }, otherBearer).expect(403);
+    const prisma = app.get(PrismaService);
+    const other = await prisma.user.findFirstOrThrow({
+      where: { email: `exp2_${sfx}@example.com` },
+      select: { id: true },
+    });
+    await prisma.collectionShare.create({
+      data: { collectionId: source, userId: other.id, role: "contributor" },
+    });
     for (const expand of [false, true]) {
       const md = (
         await exportAs({ format: "markdown", collectionIds: [source], expand }, otherBearer).expect(
@@ -238,6 +248,30 @@ describe("Export (e2e)", () => {
     ).body.toString();
     expect(deleted).not.toContain("Collection unavailable");
     expect(deleted).not.toContain("private-secret");
+  });
+
+  it("writes each link's page description and note, and leaves empty sections out", async () => {
+    const c = await createCollection(`notes-${sfx}`);
+    const url = `https://fixture-links.dev/noted-${sfx}`;
+    const prisma = app.get(PrismaService);
+    const link = (await addLink(c, url, 0).expect(201)).body.data;
+    await prisma.linkMetadata.update({
+      where: { url },
+      data: { title: "A noted page", description: "What the page is about" },
+    });
+    await prisma.resource.update({ where: { id: link.id }, data: { note: "Why it's here" } });
+    await request(app.getHttpServer())
+      .post(`/api/v1/collections/${c}/resources/heading`)
+      .auth(bearer, { type: "bearer" })
+      .send({ title: "Planned later" })
+      .expect(201);
+    const md = (
+      await exportAs({ format: "markdown", collectionIds: [c] }).expect(201)
+    ).body.toString();
+    expect(md).toContain(
+      `- [A noted page](<${url}>) — What the page is about\n  Note: Why it's here`,
+    );
+    expect(md).not.toContain("Planned later");
   });
 
   it("rejects the whole request when any collection is unreadable", async () => {

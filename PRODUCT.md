@@ -554,11 +554,16 @@ Further owner capabilities:
 
 ### 1.10 Download And Export
 
-Purpose: take a collection out of the product as a document. Status: API only.
+Purpose: take a collection out of the product as a document. Status: one
+collection's Export Built; several at once from Manage planned.
 
-- Like File › Download in Google Docs, a signed-in reader can **Download** a
-  collection as Word, Markdown or PDF; several collections at once (one
-  document each, zipped) are exported from a selection in Manage › Collections.
+- A collection's owner and contributors **Export** it from its toolbar as PDF
+  (the default), Word or Markdown: one file, named after the collection, to
+  read, print or pass on. Readers read, save, share the link or print the page.
+  Several collections at once (one document each, zipped) are exported from
+  Manage.
+- Each link carries its page's description and the curator's note; a section
+  with no links is left out.
 - The title and description lead, sections become headings, and references stay
   links unless the reader asks to include readable referenced collections one
   level deep — an expanded guide.
@@ -943,7 +948,7 @@ Nothing is deployed; everything built runs and is verified locally. The API
 | 1.7 Discussion | Built | Built |
 | 1.8 Notifications | Invitations only | Invitations only |
 | 1.9 Manage | Core built; extensions planned | Core built; extensions planned |
-| 1.10 Download and export | Not yet | Built |
+| 1.10 Download and export | Built (one collection) | Built |
 | People and hubs: usernames, optional hub | Built | Built |
 | Help, Contact support, legal drafts, Landing and About | Built | Built |
 | 1.11 Sign-in, verification, settings | Built | Built |

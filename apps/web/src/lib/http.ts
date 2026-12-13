@@ -201,6 +201,23 @@ export function sessionCookie(raw: string): string {
     .join("; ");
 }
 
+// A file response (an export), bounded and no-store like every other call; null when it can't be
+// reached. The caller passes its body on unread.
+export async function postForFile(url: string, body: unknown, headers: Headers) {
+  try {
+    return await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30000),
+      redirect: "error",
+      cache: "no-store",
+    });
+  } catch {
+    return null;
+  }
+}
+
 // Server form actions use the same bounded, no-store HTTP boundary. Auth owns
 // its raw protocol; only allowlisted session Set-Cookie headers cross back.
 export async function postJson<T>(

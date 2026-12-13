@@ -2,6 +2,10 @@ export interface ExportLink {
   kind: "link";
   title: string;
   url: string;
+  /** What the page is about, from its metadata. */
+  description?: string;
+  /** Why it's here, in the curator's words. */
+  note?: string;
 }
 
 // An explicitly expanded, independently authorized collection reference.

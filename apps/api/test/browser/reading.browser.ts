@@ -5398,6 +5398,68 @@ describe("editing in place", () => {
     }
   }, 60000);
 
+  it("exports a collection as PDF, Word or Markdown for keepers and contributors", async () => {
+    const { id } = await collection("Exported guide", ["First page", "Second page"]);
+    await prisma.collectionShare.create({
+      data: { collectionId: id, userId: helper.id, role: "contributor" },
+    });
+    const { page, close } = await freshPage();
+    try {
+      await signInAs(page, keeper);
+      await ready(page, `/c/${id}`);
+      const open = () =>
+        page.locator(".reader-strip").getByRole("button", { name: "Export", exact: true }).click();
+      await open();
+      const dialog = page.getByRole("dialog", { name: "Export “Exported guide”" });
+      await browserExpect(dialog).toBeVisible();
+      await browserExpect(dialog.locator(".act-t")).toHaveText(
+        "One file, to read, print or pass on.",
+      );
+      await browserExpect(dialog.getByRole("radio", { name: /PDF/ })).toBeChecked();
+      if (shots) await page.screenshot({ path: `${shots}/export-1440.png` });
+      const pdf = page.waitForEvent("download");
+      await dialog.getByRole("button", { name: "Export", exact: true }).click();
+      expect((await pdf).suggestedFilename()).toBe("exported-guide.pdf");
+      await ready(page, `/c/${id}`);
+      await open();
+      await dialog.getByRole("radio", { name: /Markdown/ }).check();
+      const md = page.waitForEvent("download");
+      await dialog.getByRole("button", { name: "Export", exact: true }).click();
+      const file = await md;
+      expect(file.suggestedFilename()).toBe("exported-guide.md");
+      const text = await Bun.file((await file.path()) as string).text();
+      expect(text).toContain("# Exported guide");
+      expect(text).toContain("- [First page](");
+    } finally {
+      await close();
+    }
+    // A contributor exports too; a reader gets no Export.
+    const helping = await freshPage();
+    try {
+      await signInAs(helping.page, helper);
+      await ready(helping.page, `/c/${id}`);
+      await browserExpect(
+        helping.page.locator(".reader-strip").getByRole("button", { name: "Export", exact: true }),
+      ).toBeVisible();
+    } finally {
+      await helping.close();
+    }
+    await prisma.collectionShare.update({
+      where: { collectionId_userId: { collectionId: id, userId: helper.id } },
+      data: { role: "viewer" },
+    });
+    const reading = await freshPage();
+    try {
+      await signInAs(reading.page, helper);
+      await ready(reading.page, `/c/${id}`);
+      await browserExpect(
+        reading.page.locator(".reader-strip").getByRole("button", { name: "Export", exact: true }),
+      ).toHaveCount(0);
+    } finally {
+      await reading.close();
+    }
+  }, 90000);
+
   it("reloads after someone else's change and keeps saving", async () => {
     const { id } = await collection("Raced", ["Contested page"]);
     const { page, close } = await freshPage();

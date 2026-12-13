@@ -15,6 +15,7 @@ export function ReaderToolbar({
   canEdit,
   editing,
   ownerActions,
+  exportAction,
   saved,
   savable,
   signedIn,
@@ -25,6 +26,8 @@ export function ReaderToolbar({
   editing: boolean;
   /** The owner's Manage access and Delete collection, at the toolbar's left end (tb-actions). */
   ownerActions?: React.ReactNode;
+  /** Export, for the owner and contributors (prototype toolbar's corner). */
+  exportAction?: React.ReactNode;
   saved: boolean;
   /** Only a public collection can be saved, and only when whether it's saved could be read. */
   savable: boolean;
@@ -132,6 +135,7 @@ export function ReaderToolbar({
             <Icon name="bookmark" />
           </a>
         )}
+        {exportAction}
         <a
           className="btn quiet icon"
           href={readerHref(id, view, { focus: !view.focus })}

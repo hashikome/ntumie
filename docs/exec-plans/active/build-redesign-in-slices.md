@@ -236,6 +236,12 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     title (the board's offset lays them on its first link's); the tag field stays enabled at 8 so its
     limit message can be reached; "Collection deleted." as the toast. Left for later: the moved line
     isn't selected after a move; a change refused for a version conflict is dropped, not replayed.
+  - [x] (2026-12-14) Step 6: Export one collection (prototype openExport). The keeper's toolbar
+    (owner and contributors) has Export: "Export “<title>”", "One file, to read, print or pass on.",
+    PDF (default), Word or Markdown with their hints, Cancel and Export; a plain form to
+    `/forms/collection-export`, which passes the API's file through, so it works without a script.
+    The API refuses readers (403); files are named after the title; each link carries its page's
+    description and its note; sections with no links are left out.
 - [ ] Slice 3 Hubs.
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace
   `plans/shared-identity/tasks/sign-in-service.md`, with 07cb2ac, 11f6340, 7de69be, 30fff23 (Ntumie's API joins `auth-signin-ntumie`) and 8d25c44 (auth emails codes and links;

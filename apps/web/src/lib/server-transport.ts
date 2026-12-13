@@ -2,7 +2,7 @@ import "server-only";
 import { webServerConfig } from "@ntumie/config/web-server";
 import { headers } from "next/headers";
 import { markEdgeUncacheable } from "../../server/edge-cache-scope";
-import { type ApiPath, postJson, readJson, safePath } from "./http";
+import { type ApiPath, authCookies, postForFile, postJson, readJson, safePath } from "./http";
 import { visitorHeaders } from "./visitor-source";
 
 // All visitor-triggered server calls cross this boundary, including SSR recovery
@@ -39,4 +39,22 @@ export async function serverSend<T>(
       webServerConfig().sourceSecret,
     ),
   });
+}
+
+// A file the API makes (an export): its bytes and headers pass straight through, never parsed.
+export async function serverDownload(path: ApiPath, body: unknown, incoming: Headers) {
+  markEdgeUncacheable();
+  const config = webServerConfig();
+  const outgoing = new Headers({
+    Accept: "*/*",
+    "Content-Type": "application/json",
+    Origin: config.publicOrigin,
+  });
+  const cookie = authCookies(incoming.get("cookie") ?? "");
+  if (cookie) outgoing.set("cookie", cookie);
+  return postForFile(
+    `${config.apiOrigin}${safePath(path)}`,
+    body,
+    visitorHeaders(incoming, outgoing, config.sourceSecret),
+  );
 }

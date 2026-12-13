@@ -17,6 +17,7 @@ import { CollectionFeedback } from "./collection-feedback";
 import { Comments } from "./comments";
 import { DeleteCollection } from "./delete-collection";
 import type { ComposerRef } from "./discussion-composer";
+import { ExportCollection } from "./export-collection";
 import { FocusOnOpen } from "./focus-on-open";
 import { FormNotice } from "./form-notice";
 import { Icon } from "./icon";
@@ -217,6 +218,11 @@ export async function CollectionReader({
             view={view}
             canEdit={canEdit}
             editing={editing}
+            exportAction={
+              canEdit && signedIn ? (
+                <ExportCollection id={id} title={collection.title} returnTo={returnTo} />
+              ) : undefined
+            }
             ownerActions={
               owner && signedIn ? (
                 <>

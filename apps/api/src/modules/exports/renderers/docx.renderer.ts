@@ -1,15 +1,27 @@
 import { Document, ExternalHyperlink, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
 import { ExportDocument, ExportLink, exportLines } from "../export-document";
 
-function linkParagraph(link: ExportLink): Paragraph {
-  return new Paragraph({
-    children: [
-      new ExternalHyperlink({
-        link: link.url,
-        children: [new TextRun({ text: link.title, style: "Hyperlink" })],
-      }),
-    ],
-  });
+function linkParagraphs(link: ExportLink): Paragraph[] {
+  return [
+    new Paragraph({
+      bullet: { level: 0 },
+      children: [
+        new ExternalHyperlink({
+          link: link.url,
+          children: [new TextRun({ text: link.title, style: "Hyperlink" })],
+        }),
+        ...(link.description ? [new TextRun({ text: ` — ${link.description}` })] : []),
+      ],
+    }),
+    ...(link.note
+      ? [
+          new Paragraph({
+            indent: { left: 720 },
+            children: [new TextRun({ text: `Note: ${link.note}`, italics: true })],
+          }),
+        ]
+      : []),
+  ];
 }
 
 export function renderDocx(document: ExportDocument): Promise<Buffer> {
@@ -21,7 +33,7 @@ export function renderDocx(document: ExportDocument): Promise<Buffer> {
   }
 
   for (const item of exportLines(document)) {
-    if (item.kind === "link") children.push(linkParagraph(item));
+    if (item.kind === "link") children.push(...linkParagraphs(item));
     else
       children.push(
         new Paragraph({

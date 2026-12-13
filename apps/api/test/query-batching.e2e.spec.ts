@@ -320,6 +320,10 @@ it("redacts foreign, missing and unreadable references in lists and expanded exp
       linkedCollectionId: null,
       linkedCollection: null,
     });
+  // Exporting is a keeper's: `other` contributes to the source, and reads its targets as anyone.
+  await prisma.collectionShare.create({
+    data: { collectionId: source.id, userId: other.id, role: "contributor" },
+  });
   for (const expand of [false, true]) {
     const exported = await exportsService.export(
       { userId: other.id },

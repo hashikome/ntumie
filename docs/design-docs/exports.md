@@ -1,16 +1,21 @@
 # Exports
 
-Status: implemented in the API; the web export screen is pending.
+Status: one collection's Export is built in the reader; exporting several from Manage is planned.
 
 ## Rendering and authorization
 
 Export one or more collections as Markdown, PDF, or Word — synchronously.
 `POST /exports { format, collectionIds[], expand? }` authorizes every id up
-front and responds with the file itself (a zip when several collections are
-selected, one document per collection). Filenames are `<collectionId>.<extension>`;
-duplicate titles never overwrite archive entries. By default (`expand: false`), references
+front, for its owner or a contributor (a reader gets 403, someone who can't read it 404), and
+responds with the file itself (a zip when several collections are selected, one document per
+collection). A file is named after its collection's title (`starting-a-kitchen-garden.pdf`); a
+title with no letters or digits, or one repeated in the same zip, takes the collection's ID, so
+archive entries never overwrite each other. By default (`expand: false`), references
 stay immutable `/c/<id>` hyperlinks using the configured web origin. The title
-is H1 with its description below, and ordered heading resources become H2.
+is H1 with its description below, and ordered heading resources become H2 with their
+descriptions; a section that holds no link is left out, as readers never see it (ADR-0076). Each
+link is a list item with its page's stored description after a dash and the curator's note under
+it (`- [Title](url) — what the page is about`, then `Note: …`).
 Explicit `expand: true` includes readable referenced collections as H2 sections;
 headings inside them become H3. Their references, and self references, stay links.
 Every destination is individually authorized without propagating source tokens.
@@ -28,8 +33,10 @@ All three renderers are programmatic (markdown string-building, `pdfkit`,
 clean up. BullMQ/Redis dispatch email delivery from the PostgreSQL outbox to a
 separate worker; exports do not use that queue.
 
-## Planned web download controls
+## In the reader
 
-Word, Markdown and PDF are all offered (the API already renders all three). A
-collection page offers **Download**; exporting several collections at once is
-from a selection in Manage › Collections.
+The keeper's toolbar (owner and contributors) has **Export**: a popup asking for PDF (the
+default), Word or Markdown, each with what it is for. It is a plain form posted to
+`/forms/collection-export`, whose handler passes the API's file straight through as a download,
+so it works without JavaScript; a failure returns to the collection with a notice. Exporting
+several collections at once is planned for Manage.

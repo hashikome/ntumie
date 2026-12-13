@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { publicOrigins } from "@ntumie/config/public-origins";
 import { zipSync } from "fflate";
 import { ResourceKind } from "src/common/enums/resource-kind.enum";
@@ -19,6 +19,32 @@ import {
 import { renderDocx } from "./renderers/docx.renderer";
 import { renderMarkdown } from "./renderers/markdown.renderer";
 import { renderPdf } from "./renderers/pdf.renderer";
+
+type LinkTitles = Map<string, { title: string | null; description: string | null }>;
+
+// Headings followed by no link before the next heading (or the end) are left out.
+function withoutEmptySections(rows: Resource[]) {
+  return rows.filter(
+    (row, i) =>
+      row.kind !== ResourceKind.HEADING ||
+      (rows[i + 1] !== undefined && rows[i + 1].kind !== ResourceKind.HEADING),
+  );
+}
+
+// The file is named after the collection ("starting-a-kitchen-garden.pdf"); a title with no
+// letters or digits falls back to its ID, and a repeated name in one zip takes its ID too.
+function fileName(title: string, id: string, taken: Array<{ name: string }>) {
+  const slug = title
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80);
+  if (!slug || taken.some((file) => file.name.startsWith(`${slug}.`)))
+    return slug ? `${slug}-${id}` : id;
+  return slug;
+}
 
 export interface ExportFile {
   filename: string;
@@ -52,7 +78,10 @@ export class ExportsService {
       if (!collection) {
         throw new NotFoundException(`Collection not found: ${id}`);
       }
-      if (!access.get(id)?.canRead) throw new NotFoundException("Collection not found");
+      // A collection's curation is its owner's and contributors' to take away (PRODUCT.md, Export).
+      const allowed = access.get(id);
+      if (!allowed?.canRead) throw new NotFoundException("Collection not found");
+      if (!allowed.canWriteContent) throw new ForbiddenException("Forbidden");
     }
 
     const expand = dto.expand ?? false;
@@ -63,7 +92,10 @@ export class ExportsService {
       const collection = byId.get(id) as Collection;
       const document = await this.buildDocument(collection, expand, user);
       const body = await this.render(dto.format, document);
-      files.push({ name: `${collection.id}.${extension}`, body });
+      files.push({
+        name: `${fileName(collection.title, collection.id, files)}.${extension}`,
+        body,
+      });
     }
 
     if (files.length === 1) {
@@ -89,21 +121,21 @@ export class ExportsService {
     return new URL(`/c/${id}`, publicOrigins(process.env).webOrigin).href;
   }
 
-  // Stored page titles for links (read-only: an export never requests lookups).
+  // Stored page titles and descriptions for links (read-only: an export never requests lookups).
   private async linkTitles(resources: Resource[]) {
     const urls = resources.filter((r) => r.kind === ResourceKind.EXTERNAL_LINK && r.url);
     const rows = urls.length
       ? await this.prisma.linkMetadata.findMany({
-          where: { url: { in: urls.map((r) => r.url as string) }, title: { not: null } },
-          select: { url: true, title: true },
+          where: { url: { in: urls.map((r) => r.url as string) } },
+          select: { url: true, title: true, description: true },
         })
       : [];
-    return new Map(rows.map((row) => [row.url, row.title as string]));
+    return new Map(rows.map((row) => [row.url, row]));
   }
 
   private inlineItem(
     resource: Resource,
-    titles: Map<string, string>,
+    titles: LinkTitles,
     references: Map<string, Collection>,
   ): ExportInline {
     if (resource.kind === ResourceKind.HEADING)
@@ -116,7 +148,12 @@ export class ExportsService {
     const target = references.get(resource.id);
     if (!target)
       return { kind: "notice", title: "Collection unavailable — not included in this export." };
-    return { kind: "link", title: target.title, url: this.collectionUrl(target.id) };
+    return {
+      kind: "link",
+      title: target.title,
+      url: this.collectionUrl(target.id),
+      ...(resource.note ? { note: resource.note } : {}),
+    };
   }
 
   // Expansion is explicit and bounded to one reference level. Cycles and deeper
@@ -126,10 +163,13 @@ export class ExportsService {
     expand: boolean,
     user: AuthUser,
   ): Promise<ExportDocument> {
-    const resources = await this.prisma.resource.findMany({
-      where: { collectionId: collection.id },
-      orderBy: { position: "asc" },
-    });
+    // A section is exported once it holds a link, as readers see it (ADR-0076).
+    const resources = withoutEmptySections(
+      await this.prisma.resource.findMany({
+        where: { collectionId: collection.id },
+        orderBy: { position: "asc" },
+      }),
+    );
     const references = await this.policy.readableReferences(resources, user);
     const expandedIds = expand
       ? [
@@ -143,7 +183,7 @@ export class ExportsService {
     const entries = expandedIds.length
       ? await this.prisma.resource.findMany({
           where: { collectionId: { in: expandedIds } },
-          orderBy: { position: "asc" },
+          orderBy: [{ collectionId: "asc" }, { position: "asc" }],
         })
       : [];
     const entryReferences = await this.policy.readableReferences(entries, user);
@@ -170,9 +210,16 @@ export class ExportsService {
     return { title: collection.title, description: collection.description ?? undefined, items };
   }
 
-  private toLink(resource: Resource, titles: Map<string, string>): ExportLink {
+  private toLink(resource: Resource, titles: LinkTitles): ExportLink {
     const url = resource.url ?? "";
-    return { kind: "link", title: titles.get(url) ?? (url || "Untitled"), url };
+    const page = titles.get(url);
+    return {
+      kind: "link",
+      title: page?.title ?? (url || "Untitled"),
+      url,
+      ...(page?.description ? { description: page.description } : {}),
+      ...(resource.note ? { note: resource.note } : {}),
+    };
   }
 
   private render(format: ExportFormat, document: ExportDocument): Promise<Buffer> {

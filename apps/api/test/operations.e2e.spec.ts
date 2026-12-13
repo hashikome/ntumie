@@ -565,6 +565,10 @@ describe("service operator authority (HTTP)", () => {
       .get(`/api/v1/collections/${source.id}/resources`)
       .expect(200);
     expect(resources.body.data[0].linkedCollection).toBeNull();
+    // Exporting is a keeper's: the reader contributes to the source, never to the held target.
+    await as("post", `/api/v1/collections/${source.id}/shares`, owner)
+      .send({ emails: [reader.email], role: "contributor" })
+      .expect(201);
     const file = await as("post", "/api/v1/exports", reader)
       .send({ collectionIds: [source.id], format: "markdown", expand: true })
       .expect(201);

@@ -3,6 +3,7 @@ import { ExportDocument, ExportLink, exportLines } from "../export-document";
 
 const LINK_COLOR = "#1155cc";
 const TEXT_COLOR = "#111111";
+const MUTED_COLOR = "#555555";
 
 function writeLink(doc: PDFKit.PDFDocument, link: ExportLink): void {
   doc
@@ -10,6 +11,14 @@ function writeLink(doc: PDFKit.PDFDocument, link: ExportLink): void {
     .fontSize(11)
     .fillColor(LINK_COLOR)
     .text(link.title, { link: link.url, underline: true });
+  if (link.description)
+    doc.font("Helvetica").fontSize(10).fillColor(MUTED_COLOR).text(link.description);
+  if (link.note)
+    doc
+      .font("Helvetica-Oblique")
+      .fontSize(10)
+      .fillColor(TEXT_COLOR)
+      .text(`Note: ${link.note}`, { indent: 12 });
   doc.moveDown(0.35);
 }
 

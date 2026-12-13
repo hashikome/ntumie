@@ -1,12 +1,14 @@
 import type {
+  CreateExportRequest,
   CreateExternalResourceRequest,
   CreateHeadingResourceRequest,
   UpdateCollectionRequest,
   UpdateResourceRequest,
 } from "@ntumie/types";
 import { maxDescriptionLength, maxNoteLength, maxTags } from "@ntumie/types";
-import { formPost } from "./form-server";
-import type { ApiPath } from "./http";
+import { formPost, redirectResponse } from "./form-server";
+import { type ApiPath, safeReturn } from "./http";
+import { serverDownload } from "./server-transport";
 import { isUuid } from "./validation";
 
 // Editing in the reader (slice 2, step 5). Every change the editor makes is one of these, answered
@@ -131,4 +133,35 @@ export async function collectionEditForm(request: Request, form: URLSearchParams
     default:
       return invalid();
   }
+}
+
+// Export one collection (prototype openExport): a plain form, so the file downloads with or without
+// a script. The API's file passes straight through; a failure returns to the collection with a notice.
+const formats = { pdf: "pdf", docx: "docx", md: "markdown" } as const;
+export async function collectionExportForm(request: Request, form: URLSearchParams) {
+  const id = form.get("id");
+  const format = formats[form.get("format") as keyof typeof formats] ?? "pdf";
+  const back = (notice: string) => {
+    const url = new URL(safeReturn(form.get("returnTo")), "http://local.invalid");
+    url.searchParams.set("notice", notice);
+    return redirectResponse(url.pathname + url.search);
+  };
+  if (!isUuid(id)) return back("export-failed");
+  const response = await serverDownload(
+    "/api/v1/exports",
+    { format, collectionIds: [id] } satisfies CreateExportRequest,
+    request.headers,
+  );
+  if (response?.status === 401)
+    return redirectResponse(
+      `/sign-in?returnTo=${encodeURIComponent(safeReturn(form.get("returnTo")))}`,
+    );
+  if (!response?.ok || !response.body) return back("export-failed");
+  return new Response(response.body, {
+    headers: {
+      "Content-Type": response.headers.get("content-type") ?? "application/octet-stream",
+      "Content-Disposition": response.headers.get("content-disposition") ?? "attachment",
+      "Cache-Control": "private, no-store",
+    },
+  });
 }

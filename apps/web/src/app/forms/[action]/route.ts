@@ -37,7 +37,7 @@ import { clearCommentDraft, keepCommentDraft } from "../../../lib/comment-draft"
 import { completeSignIn } from "../../../lib/complete-sign-in";
 import { serverCookie } from "../../../lib/cookies";
 import { resourceSameTabCookie } from "../../../lib/device-preferences";
-import { collectionEditForm } from "../../../lib/edit-forms";
+import { collectionEditForm, collectionExportForm } from "../../../lib/edit-forms";
 import { formNavigationResponse } from "../../../lib/form-navigation";
 import {
   accountFlowCookie,
@@ -1106,6 +1106,7 @@ const formHandlers: Record<string, FormHandler> = {
   "collection-invite-open": collectionInviteOpenForm,
   "collection-invite-resume": collectionInviteResumeForm,
   "collection-edit": collectionEditForm,
+  "collection-export": collectionExportForm,
 };
 
 // A read setting from a form, Public unless it names another.
