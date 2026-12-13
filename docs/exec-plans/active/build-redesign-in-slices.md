@@ -127,7 +127,7 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   - [x] (2026-12-13) Step 1: bio and Show owner retired (`a89eb08`); no public hub response names
     its owner (`88674d9`).
   - [x] (2026-12-13) Step 2: three read settings (ADR-0075), `4061ee3`; migration with Paul's go.
-  - [ ] Step 3: Manage access. Invitation email approved in the prototype (emails.html
+  - [x] (2026-12-13) Step 3: Manage access, `d3f9e5c` (verify green; API e2e 326; browser 120 pass, 2 skipped). Invitation email approved in the prototype (emails.html
     `collection-invite`, `collection-invite-contributor`; Paul: "looks good"). Build order:
     (a) API: `collection_invitations` (collection, email, role, message, inviter, token hash, 30-day
     expiry; one per collection and email); `POST :id/shares {emails[], role, message}`: an active
