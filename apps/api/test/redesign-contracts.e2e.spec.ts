@@ -450,6 +450,24 @@ describe("cobalt redesign contracts", () => {
         .post("/api/v1/support")
         .send({ email: "a@example.com", message: "x".repeat(2001) })
         .expect(400);
+      // Support keeps 5 a day of the mail share and never waits; past it, the message is refused,
+      // so nothing can spend the allowance sign-in codes depend on.
+      await prisma.requestBudget.deleteMany();
+      for (let n = 0; n < 5; n++) {
+        await prisma.requestBudget.deleteMany({
+          where: { key: { not: { startsWith: "email-" } } },
+        });
+        await request(server())
+          .post("/api/v1/support")
+          .send({ email: "a@example.com", message: `Message ${n}` })
+          .expect(202);
+      }
+      await prisma.requestBudget.deleteMany({ where: { key: { not: { startsWith: "email-" } } } });
+      const refused = await request(server())
+        .post("/api/v1/support")
+        .send({ email: "a@example.com", message: "One too many" })
+        .expect(429);
+      expect(refused.body.error.code).toBe("support_limit");
       delete process.env.SUPPORT_EMAIL;
       await prisma.requestBudget.deleteMany();
       await request(server())

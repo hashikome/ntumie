@@ -12,6 +12,10 @@ export const apiErrors = {
     status: 403,
     message: "Only people added to this collection can comment.",
   },
+  support_limit: {
+    status: 429,
+    message: "Contact support has had a lot of messages today. Try again tomorrow.",
+  },
   invitation_limit: {
     status: 429,
     message: "You've sent today's invitations. Try again tomorrow.",

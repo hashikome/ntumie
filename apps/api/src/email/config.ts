@@ -1,4 +1,5 @@
 import { readSecret } from "../config/secret";
+import { SUPPORT_DAILY_RESERVE } from "./daily-share";
 
 export function emailConfig(
   env: Record<string, string | undefined> = process.env,
@@ -16,8 +17,10 @@ export function emailConfig(
   // Mail other than codes stops at this many a day: products share one provider allowance, and
   // sign-in codes must never run out (workspace backlog/messaging-delivery.md).
   const dailyShare = Number(env.EMAIL_DAILY_SHARE ?? 20);
-  if (!Number.isInteger(dailyShare) || dailyShare < 0)
-    throw new Error("EMAIL_DAILY_SHARE must be a whole number");
+  if (!Number.isInteger(dailyShare) || dailyShare < SUPPORT_DAILY_RESERVE)
+    throw new Error(
+      `EMAIL_DAILY_SHARE must be a whole number of at least ${SUPPORT_DAILY_RESERVE}`,
+    );
   const prefix = env.QUEUE_NAMESPACE ?? "local-email";
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(prefix)) throw new Error("Invalid QUEUE_NAMESPACE");
   if (!/^https:\/\//.test(supportUrl)) throw new Error("EMAIL_SUPPORT_URL requires HTTPS");

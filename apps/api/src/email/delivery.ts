@@ -4,6 +4,7 @@ import { UnrecoverableError, Worker } from "bullmq";
 import { emitEvent } from "../common/observability/telemetry";
 import { ProducerQueue, watchRedis } from "../common/producer-queue";
 import type { PrismaClient } from "../generated/prisma/client";
+import { SUPPORT_DAILY_RESERVE, spendToday } from "./daily-share";
 import { type DeliveryPayload, deliveryKey, unseal } from "./outbox";
 import { DeliveryError, type EmailProvider } from "./provider";
 
@@ -12,7 +13,7 @@ export class EmailDelivery {
     readonly prisma: PrismaClient,
     private readonly provider: EmailProvider,
     private readonly secret: string,
-    /** Mail other than codes sent per UTC day; past it, a message waits for the next day. */
+    /** Mail other than codes per UTC day, support's reserve included; past it, a message waits. */
     private readonly dailyShare = 20,
   ) {}
   async deliver(id: string): Promise<void> {
@@ -94,15 +95,9 @@ export class EmailDelivery {
     // expiry; recovery reuses the SAME immutable payload and provider key.
     await finish("sent", providerId);
   }
-  // Counts one message against today's share (UTC); false once the share is spent.
+  // Counts one message against today's share less the support reserve (UTC); false once spent.
   private async spendDailyShare() {
-    const key = `email-daily-share:${new Date().toISOString().slice(0, 10)}`;
-    const [row] = await this.prisma.$queryRaw<{ count: number }[]>`
-      INSERT INTO request_budgets (key, count, expires_at)
-      VALUES (${key}, 1, date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' + interval '2 days')
-      ON CONFLICT (key) DO UPDATE SET count = request_budgets.count + 1
-      RETURNING count`;
-    return (row?.count ?? 0) <= this.dailyShare;
+    return (await spendToday(this.prisma, "mail")) <= this.dailyShare - SUPPORT_DAILY_RESERVE;
   }
   async maintain() {
     const now = new Date();

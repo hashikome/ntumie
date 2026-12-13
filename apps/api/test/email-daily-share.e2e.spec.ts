@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { SUPPORT_DAILY_RESERVE } from "../src/email/daily-share";
 import { EmailDelivery } from "../src/email/delivery";
 import { enqueueEmail, enqueueRenderedEmail } from "../src/email/outbox";
 import { CaptureProvider } from "../src/email/provider";
@@ -14,8 +15,9 @@ const prisma = new PrismaClient({
 const secret = "test-delivery-encryption-secret-32-characters";
 const suppressionSecret = "test-suppression-secret-independent-of-auth";
 const capture = new CaptureProvider();
-const delivery = new EmailDelivery(prisma, capture, secret, 2);
-const shareKey = () => `email-daily-share:${new Date().toISOString().slice(0, 10)}`;
+// Two left for invitations once support's reserve is set aside.
+const delivery = new EmailDelivery(prisma, capture, secret, SUPPORT_DAILY_RESERVE + 2);
+const shareKey = () => `email-daily-mail:${new Date().toISOString().slice(0, 10)}`;
 const notice = () =>
   prisma.$transaction((tx) =>
     enqueueRenderedEmail(tx, {

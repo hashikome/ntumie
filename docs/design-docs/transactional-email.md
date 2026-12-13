@@ -112,11 +112,13 @@ delivery:
 
 **The daily share.** Every Hashikome product and the sign-in service send from one
 Resend account, whose free plan allows 100 emails a day (the division is in the
-workspace's `backlog/messaging-delivery.md`). Ntumie's collection invitations
-count against `EMAIL_DAILY_SHARE` a day, 20 by default, per UTC day
-(`email_outbox.counted`, the count in `request_budgets`). Past it, an invitation waits in
-the outbox until 00:00 UTC. Sign-in and verification codes and Contact support messages
-are never counted or held. Each account may also send at most 10 collection invitation emails a
+workspace's `backlog/messaging-delivery.md`). Ntumie's mail other than codes
+draws on `EMAIL_DAILY_SHARE` a day, 20 by default, per UTC day (`email/daily-share.ts`, the
+counts in `request_budgets`). Contact support and feedback keep 5 of it: they send at once
+and never wait behind invitations, and past 5 a day they are refused (`support_limit`,
+"Try again tomorrow"). Collection invitations take the rest (`email_outbox.counted`); past
+it an invitation waits in the outbox until 00:00 UTC. Sign-in and verification codes are
+never counted or held, and nothing else can spend the allowance they depend on. Each account may also send at most 10 collection invitation emails a
 day (`invitation_limit`); past that nothing is queued and the person is asked to try
 again tomorrow.
 

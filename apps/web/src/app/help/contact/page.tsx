@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 
 const failures: Record<string, string> = {
   limited: "You've sent several messages just now. Wait a minute, then send it again.",
+  busy: "Contact support has had a lot of messages today. Try again tomorrow.",
   unavailable: "We couldn't send your message just now. Try again in a few minutes.",
 };
 

@@ -4,6 +4,7 @@ import { appError } from "../../common/errors/app-exception";
 import type { AuthUser } from "../../common/interfaces/auth-user.interface";
 import { PrismaService } from "../../database/prisma.service";
 import { emailConfig } from "../../email/config";
+import { SUPPORT_DAILY_RESERVE, spendToday } from "../../email/daily-share";
 import { enqueueRenderedEmail } from "../../email/outbox";
 
 // Help's Contact support and the footer's Send feedback: the message goes to the support inbox through
@@ -39,19 +40,21 @@ export class SupportService {
       supportInbox: inbox,
       supportUrl: config.supportUrl,
     });
-    await this.prisma.$transaction((tx) =>
-      enqueueRenderedEmail(tx, {
+    await this.prisma.$transaction(async (tx) => {
+      // Support never waits behind invitations, and past its daily reserve it is refused.
+      if ((await spendToday(tx, "support")) > SUPPORT_DAILY_RESERVE)
+        throw appError("support_limit");
+      await enqueueRenderedEmail(tx, {
         secret: config.secret,
         suppressionSecret: config.suppressionSecret,
         to: inbox,
         ...(from ? { replyTo: from } : {}),
         unsuppressible: true,
-        // A support message never waits for tomorrow's share (Paul, 13 December 2026).
         counted: false,
         identifier: `support:${crypto.randomUUID()}`,
         rendered,
         expiresAt: new Date(Date.now() + 86_400_000),
-      }),
-    );
+      });
+    });
   }
 }

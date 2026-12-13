@@ -329,11 +329,13 @@ async function supportContactForm(request: Request, form: URLSearchParams): Prom
   });
   if (!result.ok)
     return back(
-      result.status === 429
-        ? "limited"
-        : result.status === 400 && !session
-          ? "email-invalid"
-          : "unavailable",
+      result.code === "support_limit"
+        ? "busy"
+        : result.status === 429
+          ? "limited"
+          : result.status === 400 && !session
+            ? "email-invalid"
+            : "unavailable",
     );
   return redirectResponse(
     "/help/contact?sent=1",
