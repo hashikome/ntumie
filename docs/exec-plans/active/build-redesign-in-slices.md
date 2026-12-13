@@ -187,6 +187,47 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     Name/description fields, the "who can see it" fieldset and the collection radios list in
     `save-link-fields.tsx`; `GET capture/suggested-name`; `start-steps.tsx` and
     `start-collection-prompt.tsx` if nothing else uses them.
+  - [ ] Step 5: Editing in place in the reader, and the keeper's toolbar (prototype app.js dDoc,
+    the D editing handlers, toolbar()). Build order:
+    1. The mode menu gains Editing for those who can edit (owner and contributors): Editing, Compact,
+       Detailed, each described. Editing is in the address (`?mode=editing`), so a new collection
+       from Save a link opens in it, with "Collection started…" and the title selected.
+    2. Lines by kind, in place: the title ("Name this collection") and description ("What this
+       collection is for"); a section's title ("Section title") and description (500); a link's
+       note ("Why it's here", 280); tags as `×` chips and the tag field (/tag: chips, suggestions
+       from the collection, at most 8). Enter ends a line and opens the next; Backspace on an empty
+       note or section description removes it; counts show in the last 40 characters.
+    3. Adding: the end line "Type / for a link, section, note or tag, or paste a link"; `+` beside a
+       line opens one below it (a section's `+` at its top); `/` lists only the kinds that fit
+       there (Link, Section, Section description, Note, Tag). A pasted or typed link is added with
+       "Looking up the page…" until its title comes; a collection's address becomes a reference;
+       a link already there says so. A new section starts after the chosen line and takes the
+       lines after it.
+    4. Arranging: a click selects a line (Ctrl+click opens the link); the handle drags it, or opens
+       Move up, Move down, Remove link/section; Alt+↑/↓ moves it. A link moves with its note, a
+       section with its links; off a section's end a link goes into the next or previous one.
+       Removing a section puts its links into the section above (or the top).
+    5. Every change saves on its own, with nothing shown while all is well; a failure says so
+       (Couldn't save, with Retry; Offline). Two people editing: a stale write is refused with
+       the current version and the page reloads that line.
+    6. The keeper's toolbar: Manage access and Delete collection at the left (the owner's), the
+       mode menu, then Focus; Export arrives with step 6. Delete is the prototype's confirmation
+       popup with the collection's impact (`/impact`), replacing the one on `/actions`.
+    Decided (Paul, 2026-12-13): Editing needs JavaScript; without it the mode menu offers Compact
+    and Detailed, and Editing says it needs JavaScript. An empty section is allowed: Editing shows
+    "A section can't be empty: add a link to it." under it as a hint, and readers don't see it
+    until it holds a link.
+    API: contributors may change the title and description (the owner alone the read settings and
+    delete); a section's title is editable (`PATCH` on a heading); a section may be empty
+    (`requireNonemptySections` and `section_empty` removed, imports included); `DELETE` on a
+    heading keeps its links. ADR-0007 and PRODUCT.md amended for these editing rules.
+    Removed: `/c/[id]/edit`, `/c/[id]/sections`, `/c/[id]/reorder`, `/c/[id]/history`,
+    `/c/[id]/actions` and their components and form actions (`section-actions.ts`,
+    `reorder-actions.ts` and the rest only they use); `POST :id/transfer` with its service path
+    (`ensurePersonalHub` there), DTO, types and tests; `GET :id/activity` with its service, types
+    and tests; comments on/off (`collections.comments_enabled` by migration, `commentsEnabled` in
+    the DTO and types, the `comments_disabled` answer); the operator's unpublish, which becomes
+    "set to Only people with access" with its reason logged.
 - [ ] Slice 3 Hubs.
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace
   `plans/shared-identity/tasks/sign-in-service.md`, with 07cb2ac, 11f6340, 7de69be, 30fff23 (Ntumie's API joins `auth-signin-ntumie`) and 8d25c44 (auth emails codes and links;
