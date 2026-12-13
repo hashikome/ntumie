@@ -153,6 +153,38 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     link, `/c/invite` and `/c/invite/continue`; old page removed. Open: browser suite, verify, look.
     Docs left for finish-work's docs stage: PRODUCT.md §1.5 and capabilities, design docs
     tenancy-and-access, sharing, monetization, collections-and-resources (publishing, allowance).
+    After the commit, on the security review's findings: support mail keeps 5 a day of the
+    20 (refused past it, `support_limit`), Contact support 3 a day per source, invitations the
+    other 15 (`bb4da80`, `4d2f8ca`); told to Paul with step 4's brief.
+  - [ ] Step 4: Save a link and Start a collection signed in (prototype save.js). Build order:
+    (a) API: destinations are every collection the person may write (policy service, holds
+    respected), each with its sections and link counts, marked "last used" from the newest
+    capture receipt whose collection is still writable, and the section last saved into there
+    (the receipt's resource, else the last section); `newSectionTitle` (a heading after the last
+    section, holding the link; in the receipt fingerprint); a link already in the collection
+    answers `alreadySaved` instead of silently returning it; the server always names a new
+    collection (the dated default, en-GB "Saved links, 13 Dec", de-duplicated); tags stop at 8
+    (`maxTags`, `normalizeTags`, every DTO; ADR-0007 amended).
+    (b) Web: one Save a link panel as the prototype: the link with its preview and errors (the
+    prototype's wording, example hosts named apart); the Collection field opening a step
+    (Back, "Choose a collection", Find, New collection, You are here, Last used, the rest with
+    link counts); the Section field opening a step (New section or New section "<typed>",
+    sections with counts, Above the sections), a new section named in the field with ×, "No
+    sections yet · + New section"; New collection shows the audience pill with its step and
+    "You'll name it and describe it on the collection itself."; "Add a note or tags" (280, 8
+    tags); Saving…; a missing domain shows "Not saved." with Save without a preview. Without a
+    script the same choices post as radios and a select. After saving: an existing collection
+    opens at the new link with "Saved to <section> in <collection>"; a new one opens with
+    "Collection started. Name it, and say what it's for." Every signed-in Start a collection
+    opens the panel with New collection chosen.
+    The landing in Editing comes with step 5, which builds Editing in the reader; until then a
+    new collection opens in the reader. The first hub's name ("<First>'s collections",
+    ADR-0069) waits for Paul's answer.
+    Removed: the signed-in branch of `start-collection.tsx` and `/start` for signed-in people
+    (redirect to the panel); `collectionDescription` (API, types, form, draft); the
+    Name/description fields, the "who can see it" fieldset and the collection radios list in
+    `save-link-fields.tsx`; `GET capture/suggested-name`; `start-steps.tsx` and
+    `start-collection-prompt.tsx` if nothing else uses them.
 - [ ] Slice 3 Hubs.
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace
   `plans/shared-identity/tasks/sign-in-service.md`, with 07cb2ac, 11f6340, 7de69be, 30fff23 (Ntumie's API joins `auth-signin-ntumie`) and 8d25c44 (auth emails codes and links;
