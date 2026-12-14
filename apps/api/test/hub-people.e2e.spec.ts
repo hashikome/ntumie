@@ -183,6 +183,27 @@ describe("Hub people and roles (e2e)", () => {
     );
   });
 
+  it("takes in no one new while the owner's account isn't active", async () => {
+    const amina = await person("amina");
+    const hub = await hubOf(amina);
+    const manager = await person("manager", { hub: false });
+    await join(amina, hub.id, manager, "manager");
+    const invited = await person("invited", { hub: false });
+    await invite(manager, hub.id, invited.email, "editor").expect(201);
+    const pending = await invitation(hub.id, invited.email);
+    const { token } = await tokenFor(pending.id);
+    await prisma.user.update({ where: { id: amina.id }, data: { accountState: "suspended" } });
+    // The hub's people keep working, but nobody new is invited, re-sent a link or let in.
+    await invite(manager, hub.id, address("e2"), "editor").expect(403);
+    await as(manager).post(`/api/v1/hubs/${hub.id}/invitations/${pending.id}/resend`).expect(403);
+    await accept(invited, token).expect(404);
+    expect(
+      await prisma.hubMember.findMany({ where: { hubId: hub.id, userId: invited.id } }),
+    ).toHaveLength(0);
+    await prisma.user.update({ where: { id: amina.id }, data: { accountState: "active" } });
+    await accept(invited, token).expect(201);
+  });
+
   it("counts invitations and resends against the day's sharing emails", async () => {
     const amina = await person("amina");
     const hub = await hubOf(amina);

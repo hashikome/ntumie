@@ -82,6 +82,7 @@ export class HubPeopleService {
     const email = rawEmail.trim().toLowerCase();
     return this.write(hubId, userId, async (tx, actor) => {
       if (!mayInvite(actor, role)) throw appError("forbidden");
+      await requireActiveOwner(tx, hubId);
       if ((await hubPeopleOf(tx, hubId)).some((person) => person.email.toLowerCase() === email))
         throw appError("already_in_hub");
       if (await tx.hubInvitation.findUnique({ where: { hubId_email: { hubId, email } } }))
@@ -111,6 +112,7 @@ export class HubPeopleService {
     return this.write(hubId, userId, async (tx, actor) => {
       const invitation = await this.invitation(tx, hubId, invitationId);
       if (!mayInvite(actor, memberRole(invitation.role))) throw appError("forbidden");
+      await requireActiveOwner(tx, hubId);
       await spendSharingEmails(tx, userId, 1);
       const token = randomBytes(32).toString("base64url");
       const now = new Date();
@@ -236,6 +238,7 @@ export class HubPeopleService {
         throw appError("not_found");
       const hubId = invitation.hubId;
       await tx.$queryRaw`SELECT 1 FROM hubs WHERE id = ${hubId}::uuid FOR UPDATE`;
+      if (!(await ownerActive(tx, hubId))) throw appError("not_found");
       const role = memberRole(invitation.role);
       if (!(await hubRole(tx, userId, hubId))) {
         await tx.hubMember.create({ data: { hubId, userId, role } });
@@ -327,4 +330,18 @@ async function cancelMail(tx: Tx, invitationId: string) {
     },
     data: { state: "cancelled", payload: null },
   });
+}
+
+// While the owner's account is suspended or deactivated, the hub's people keep working in it (ADR-0079)
+// but it takes in no one new: a new member would see collections the team has hidden from everyone
+// outside the hub.
+async function ownerActive(tx: Tx, hubId: string) {
+  const hub = await tx.hub.findUniqueOrThrow({
+    where: { id: hubId },
+    select: { owner: { select: { accountState: true } } },
+  });
+  return hub.owner.accountState === "active";
+}
+async function requireActiveOwner(tx: Tx, hubId: string) {
+  if (!(await ownerActive(tx, hubId))) throw appError("forbidden");
 }
