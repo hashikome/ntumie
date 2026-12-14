@@ -65,12 +65,14 @@ const messages: Record<string, string> = {
   "access-removed": "Removed. They can no longer open it.",
   "access-failed": "That didn't work. Check the details and try again.",
   "link-reset": "New link made. The old link no longer works.",
-  "private-people-limit":
-    "Free plans share a private collection with up to 3 people, you included.",
+  "collection-read-only":
+    "This private collection is read-only on the free plan. Make it public or link-only to change it, or upgrade.",
   "invitation-limit": "You've sent today's invitations. Try again tomorrow.",
   "collection-held": "Sharing is on hold. Contact support for review.",
   "version-conflict": "This collection changed since you opened it. Reload and try again.",
   "invite-accepted": "You can open it now. It's under Shared with me.",
+  "invite-unavailable":
+    "This collection isn't taking new people right now. Ask the person who invited you.",
   "invite-invalid":
     "That invitation link doesn't work. Sign in with the address it was sent to, or ask for a new one.",
   conflict: "This changed since you opened it. Review the latest state before submitting again.",

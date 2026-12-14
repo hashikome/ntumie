@@ -14,7 +14,7 @@ import { emailKey, unseal } from "../src/email/outbox";
 import { ensurePersonalHub } from "../src/modules/hubs/hub-onboarding";
 import { pruneDeletedAccounts } from "../src/operations/account-deletion";
 import { changeOperatorGrant } from "./fixtures/operator";
-import { signInWithCode } from "./fixtures/sign-in";
+import { setPlan, signInWithCode } from "./fixtures/sign-in";
 
 describe("service operator authority (HTTP)", () => {
   let app: INestApplication, prisma: PrismaService;
@@ -24,7 +24,7 @@ describe("service operator authority (HTTP)", () => {
   const server = () => app.getHttpServer();
   async function login(name: string): Promise<Actor> {
     const email = `ops-${name}-${randomUUID()}@example.com`;
-    const response = await signInWithCode(server(), { email, name });
+    const response = await signInWithCode(server(), { email, name }, { plan: "premium" });
     return {
       id: response.body.user.id,
       email,
@@ -363,15 +363,17 @@ describe("service operator authority (HTTP)", () => {
       .expect(403);
   });
 
-  it("sets a collection to Only people with access past a hold and the people cap, its reason audited", async () => {
+  it("sets a free owner's collection to Only people with access past a hold, its reason audited", async () => {
     const crowded = await create(true),
       held = await create(true);
     const people = await Promise.all(["one", "two", "three"].map((n) => login(`restrict-${n}`)));
     await as("post", `/api/v1/collections/${crowded.id}/shares`, owner)
       .send({ emails: people.map((p) => p.email), role: "viewer" })
       .expect(201);
-    // The owner can't: three people besides them is over the private cap.
-    await setVisibility(crowded.id, "private", 409);
+    // On the free plan the owner can't choose private; the operator still restricts (moderation).
+    await setPlan(owner.id, "free");
+    const refused = await setVisibility(crowded.id, "private", 403);
+    expect(refused.body.error.code).toBe("premium_required");
     const operationId = randomUUID();
     const restricted = await command("collection.restrict_access", crowded.id, 0, {
       operationId,
@@ -407,6 +409,13 @@ describe("service operator authority (HTTP)", () => {
     expect(again.body.data.state).toBe("private");
     // Owners have no such command.
     await command("collection.restrict_access", held.id, 1, {}, owner).expect(403);
+    // For the free owner the restricted collection is read-only; its people keep reading.
+    const rename = await as("patch", `/api/v1/collections/${crowded.id}`, owner)
+      .send({ title: "Renamed", version: Number(row.version) })
+      .expect(403);
+    expect(rename.body.error.code).toBe("collection_read_only");
+    await as("get", `/api/v1/collections/${crowded.id}`, people[0]).expect(200);
+    await setPlan(owner.id, "premium");
   });
 
   it("returns bounded account profile evidence without credentials or client metadata", async () => {

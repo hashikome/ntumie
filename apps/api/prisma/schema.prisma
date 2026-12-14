@@ -23,6 +23,8 @@ model User {
   // The last read setting chosen for a new collection (public, link, private);
   // null means Public. Checked in SQL.
   newCollectionVisibility String?  @map("new_collection_visibility") @db.VarChar(16)
+  // free or premium (private collections are premium). Checked in SQL.
+  plan                   String    @default("free") @db.VarChar(16)
   email                  String    @unique @db.VarChar(255)
   twoFactorEnabled       Boolean   @default(false) @map("two_factor_enabled")
   emailVerified          Boolean   @default(false) @map("email_verified")

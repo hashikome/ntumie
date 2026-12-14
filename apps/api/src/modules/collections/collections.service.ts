@@ -36,6 +36,7 @@ import { availableCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { ensurePersonalHub } from "../hubs/hub-onboarding";
 import { HubsService } from "../hubs/hubs.service";
+import { requirePlanFor, requireUnlocked } from "../hubs/plan";
 import { applyCollectionImpact, collectionImpact } from "./collection-impact";
 import { CollectionImpactDto } from "./dto/collection-impact.dto";
 import { CreateCollectionDto } from "./dto/create-collection.dto";
@@ -44,7 +45,6 @@ import { UpdateCollectionDto } from "./dto/update-collection.dto";
 import { visibilities } from "./dto/visibility";
 import { spendSharingEmails } from "./invitation-budget";
 import { linkKey, newLinkNonce, visibleLinkKey } from "./link-key";
-import { requirePrivateRoom } from "./private-room";
 import { isShownSection, shownSectionsSql } from "./sections-shown";
 import { cancelInvitationMail, invitationMail, queueShareMail } from "./share-mail";
 
@@ -70,22 +70,29 @@ export class CollectionsService {
   async update(id: string, user: AuthUser, dto: UpdateCollectionDto) {
     const collection = await this.requireCollection(id);
     // Contributors change the title and description; the read setting is the owner's.
-    const access = await this.policy.requireWriteContent(collection, user);
+    const access = await this.policy.resolve(collection, user);
+    if (!access.keeps) throw appError("forbidden");
     if (dto.visibility !== undefined && !access.canManage) throw appError("forbidden");
 
     const visibility = dto.visibility ?? collection.visibility;
+    // Details that shape the collection's content make its owner a contributor
+    // (ADR-0015); the read setting is recorded on its own.
+    const detailsChanged =
+      (dto.title !== undefined && dto.title !== collection.title) ||
+      (dto.description !== undefined && dto.description !== collection.description);
+    // A read-only collection takes no new details while it stays private; its owner may still make
+    // it public or link-only, which unlocks it.
+    if (detailsChanged && access.readOnly && visibility === "private")
+      throw appError("collection_read_only");
+    // Choosing private is premium; a collection already private may stay so.
+    if (visibility === "private" && collection.visibility !== "private")
+      await requirePlanFor(this.prisma, user.userId, visibility);
     // A held collection can't be opened to more readers.
     if (visibility !== "private" && visibility !== collection.visibility)
       await this.policy.requireUnrestricted(collection);
     if (Number(dto.version) !== Number(collection.version)) {
       throw appError("version_conflict");
     }
-
-    // Details that shape the collection's content make its owner a contributor
-    // (ADR-0015); the read setting is recorded on its own.
-    const detailsChanged =
-      (dto.title !== undefined && dto.title !== collection.title) ||
-      (dto.description !== undefined && dto.description !== collection.description);
     const events: AuditEvent[] = [
       ...(detailsChanged ? [{ action: "collection.updated" as const }] : []),
       ...(visibility === collection.visibility
@@ -111,8 +118,6 @@ export class CollectionsService {
           where: { id: collection.id, hubId: collection.hubId },
         });
         if (current.version !== collection.version) throw appError("version_conflict");
-        if (visibility === "private" && current.visibility !== "private")
-          await requirePrivateRoom(tx, collection.id);
         return tx.collection.update({
           include: collectionTags,
           where: { id: collection.id, hubId: collection.hubId, version: collection.version },
@@ -169,11 +174,11 @@ export class CollectionsService {
   }
 
   // Add people by email (Manage access): an active account is added at once, any other address is
-  // invited; both get the email, with the person's message. A private collection keeps to 3 people,
-  // the owner included, counting open invitations.
+  // invited; both get the email, with the person's message. A read-only collection adds nobody.
   async createShare(id: string, user: AuthUser, dto: CreateShareDto): Promise<CreateShareResult> {
     const collection = await this.requireCollection(id);
-    await this.policy.requireManage(collection, user);
+    const access = await this.policy.requireManage(collection, user);
+    if (access.readOnly) throw appError("collection_read_only");
     await this.policy.requireUnrestricted(collection);
     const role = dto.role ?? "viewer";
     const emails = [...new Set(dto.emails.map((email) => email.trim().toLowerCase()))];
@@ -190,20 +195,12 @@ export class CollectionsService {
       invited: string[] = [];
     const events: AuditEvent[] = [];
     await this.mutateOwned(collection, user, events, async (tx) => {
+      // Under the row lock, so a change of setting can't slip in between.
+      await requireUnlocked(tx, collection.id);
       const fresh = emails.filter((email) => email !== inviter.email);
       const existing = await tx.collectionShare.findMany({
         where: { collectionId: collection.id, userId: { in: [...byEmail.values()] } },
       });
-      const open = await tx.collectionInvitation.findMany({
-        where: { collectionId: collection.id, email: { in: fresh }, expiresAt: { gt: new Date() } },
-      });
-      const newcomers = fresh.filter((email) => {
-        const userId = byEmail.get(email);
-        return userId
-          ? !existing.some((share) => share.userId === userId)
-          : !open.some((i) => i.email === email);
-      });
-      if (newcomers.length) await requirePrivateRoom(tx, collection.id, newcomers.length);
       // Each new person, and each changed role, gets an email; today's allowance must cover them.
       const mails = fresh.filter((email) => {
         const userId = byEmail.get(email);
@@ -391,6 +388,8 @@ export class CollectionsService {
         select: { active: true },
       });
       if (held?.active) throw appError("collection_held");
+      // Nor does a read-only collection take anyone new; the invitation waits for it to unlock.
+      await requireUnlocked(tx, invitation.collectionId);
       const owner = await tx.hub.findUnique({
         where: { id: invitation.collection.hubId },
         select: { ownerUserId: true },
@@ -975,7 +974,11 @@ export class CollectionsService {
         sectionCount: shown.get(collection.id) ?? 0,
         resourceCount: links,
         creator: creator ? { userId: creator.id, username: creator.username } : null,
-        capabilities: { canManage: access.isOwner, canEdit: access.canWriteContent },
+        capabilities: {
+          canManage: access.isOwner,
+          canEdit: access.canWriteContent,
+          ...(access.keeps && access.readOnly ? { readOnly: true } : {}),
+        },
         ...(reason
           ? {
               restriction: {
@@ -1082,6 +1085,7 @@ export class CollectionsService {
   }
 
   private async createInHub(user: AuthUser, hubId: string, dto: CreateCollectionDto) {
+    await requirePlanFor(this.prisma, user.userId, dto.visibility);
     const saved = await this.prisma.$transaction(async (tx) => {
       const visibility = dto.visibility ?? "public";
       const created = await tx.collection.create({

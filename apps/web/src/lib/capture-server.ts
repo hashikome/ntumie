@@ -7,6 +7,7 @@ import { recoveryRequest } from "./action-recovery";
 import { type CaptureDraft, draftPath, draftTtl, openDraft, sealDraft } from "./capture-draft";
 import { serverCookie } from "./cookies";
 import { formPost, redirectResponse } from "./form-server";
+import { notePremiumInterest, premiumNotice } from "./premium-door";
 import { isUuid } from "./validation";
 
 // The cookie `capture_<id>` holds `ref.<token>`; the sealed draft lives in the
@@ -99,6 +100,16 @@ export async function saveDraft(
       ],
     );
   const path = draftPath(draft);
+  // Private on the free plan: the Upgrade fake door. The draft keeps the account's own setting.
+  if (result.code === "premium_required") {
+    await notePremiumInterest(request);
+    const { visibility: _private, ...rest } = draft;
+    const kept = await draftCookie(rest).catch(() => null);
+    return redirectResponse(`${path}?notice=${premiumNotice}`, [
+      ...extraCookies,
+      ...(kept ? [kept] : []),
+    ]);
+  }
   // Keeping the draft can fail only when the API is unreachable; then say so.
   const kept = await draftCookie(draft).catch(() => null);
   if (!kept) return redirectResponse(`${path}?notice=unavailable`, extraCookies);

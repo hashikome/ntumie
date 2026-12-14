@@ -8,7 +8,7 @@ import { ImportRows } from "../../../../components/import-review";
 import { OperatorFailure } from "../../../../components/operator-failure";
 import { type ApiPath, queryValue } from "../../../../lib/http";
 import { importStatusLabels } from "../../../../lib/import-presentation";
-import { readSettings, visibilityOrder } from "../../../../lib/read-settings";
+import { settingOption, visibilityOrder } from "../../../../lib/read-settings";
 import { serverRead } from "../../../../lib/server-api";
 import { readSession } from "../../../../lib/session";
 import { isUuid } from "../../../../lib/validation";
@@ -96,7 +96,7 @@ export default async function Page({
               >
                 {visibilityOrder.map((setting) => (
                   <option key={setting} value={setting}>
-                    {readSettings[setting].label}
+                    {settingOption(setting, session.plan !== "premium")}
                   </option>
                 ))}
               </select>

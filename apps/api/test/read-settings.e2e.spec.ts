@@ -23,7 +23,11 @@ describe("read settings (e2e)", () => {
   const server = () => app.getHttpServer();
   const person = async (name: string, hub = false): Promise<Person> => {
     const email = `${name}-${randomUUID()}@example.com`;
-    const r = await (hub ? signInHubOwner : signInWithCode)(server(), { email, name });
+    const r = await (hub ? signInHubOwner : signInWithCode)(
+      server(),
+      { email, name },
+      { plan: "premium" },
+    );
     return { id: r.body.user.id, email, token: r.headers["set-auth-token"] as string };
   };
   const as = (r: request.Test, who?: Person, key?: string) => {

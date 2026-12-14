@@ -25,10 +25,14 @@ describe("collection resource tag summary", () => {
   });
 
   it("accepts bounded Unicode tags whose lowercase form expands at the truncation boundary", async () => {
-    const login = await signInWithCode(app.getHttpServer(), {
-      email: `unicode-tags-${crypto.randomUUID()}@example.com`,
-      name: "Unicode tags",
-    });
+    const login = await signInWithCode(
+      app.getHttpServer(),
+      {
+        email: `unicode-tags-${crypto.randomUUID()}@example.com`,
+        name: "Unicode tags",
+      },
+      { plan: "premium" },
+    );
     const token = login.headers["set-auth-token"] as string;
     const created = await request(app.getHttpServer())
       .post("/api/v1/collections")
@@ -51,10 +55,14 @@ describe("collection resource tag summary", () => {
   });
 
   it("ranks stored tags by item usage across all pages, breaks ties by name and isolates collections", async () => {
-    const login = await signInWithCode(app.getHttpServer(), {
-      email: `resource-tags-${crypto.randomUUID()}@example.com`,
-      name: "Tag curator",
-    });
+    const login = await signInWithCode(
+      app.getHttpServer(),
+      {
+        email: `resource-tags-${crypto.randomUUID()}@example.com`,
+        name: "Tag curator",
+      },
+      { plan: "premium" },
+    );
     const token = login.headers["set-auth-token"] as string;
     const create = async (title: string) => {
       const response = await request(app.getHttpServer())
@@ -165,10 +173,14 @@ describe("collection resource tag summary", () => {
   });
 
   it("keeps the stored relation correct through concurrency, rollback and cascades", async () => {
-    const login = await signInWithCode(app.getHttpServer(), {
-      email: `tag-sync-${crypto.randomUUID()}@example.com`,
-      name: "Tag sync",
-    });
+    const login = await signInWithCode(
+      app.getHttpServer(),
+      {
+        email: `tag-sync-${crypto.randomUUID()}@example.com`,
+        name: "Tag sync",
+      },
+      { plan: "premium" },
+    );
     const created = await request(app.getHttpServer())
       .post("/api/v1/collections")
       .auth(login.headers["set-auth-token"], { type: "bearer" })

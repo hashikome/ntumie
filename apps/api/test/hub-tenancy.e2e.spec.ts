@@ -26,10 +26,14 @@ describe("Hub tenancy (e2e)", () => {
     configureApp(app);
     await app.init();
 
-    const signUp = await signInWithCode(app.getHttpServer(), {
-      email: `${owner}@example.com`,
-      name: owner,
-    });
+    const signUp = await signInWithCode(
+      app.getHttpServer(),
+      {
+        email: `${owner}@example.com`,
+        name: owner,
+      },
+      { plan: "premium" },
+    );
     ownerBearer = signUp.headers["set-auth-token"];
   });
 
@@ -102,10 +106,14 @@ describe("Hub tenancy (e2e)", () => {
   // session for a deactivated account must still read nothing private.
   it("denies signed-in reads once the account is inactive despite a live session", async () => {
     const server = app.getHttpServer();
-    const signed = await signInWithCode(server, {
-      email: `inactive_${sfx}@example.com`,
-      name: "Inactive reader",
-    });
+    const signed = await signInWithCode(
+      server,
+      {
+        email: `inactive_${sfx}@example.com`,
+        name: "Inactive reader",
+      },
+      { plan: "premium" },
+    );
     const bearer = `Bearer ${signed.headers["set-auth-token"]}`;
     const created = await request(server)
       .post("/api/v1/collections")

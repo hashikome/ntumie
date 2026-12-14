@@ -33,10 +33,14 @@ describe("Collection routes (e2e)", () => {
 
     const server = app.getHttpServer();
 
-    const signUp = await signInWithCode(server, {
-      email: `${username}@example.com`,
-      name: username,
-    });
+    const signUp = await signInWithCode(
+      server,
+      {
+        email: `${username}@example.com`,
+        name: username,
+      },
+      { plan: "premium" },
+    );
     bearer = signUp.headers["set-auth-token"];
     expect(bearer).toBeTruthy();
 

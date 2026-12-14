@@ -229,7 +229,11 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
     await app.init();
     async function signup(label: string) {
       const email = `${label}-${suffix}@example.com`;
-      const res = await signInHubOwner(app.getHttpServer(), { email, name: label });
+      const res = await signInHubOwner(
+        app.getHttpServer(),
+        { email, name: label },
+        { plan: "premium" },
+      );
       return { token: res.headers["set-auth-token"] as string, email };
     }
     owner = (await signup("contract-owner")).token;

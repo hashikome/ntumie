@@ -35,7 +35,11 @@ describe("collaborators and single-item reads", () => {
     db = app.get(PrismaService);
     const login = async (name: string) => {
       const email = `item-${name}-${crypto.randomUUID()}@example.com`;
-      const response = await signInWithCode(app.getHttpServer(), { email, name });
+      const response = await signInWithCode(
+        app.getHttpServer(),
+        { email, name },
+        { plan: "premium" },
+      );
       return {
         token: response.headers["set-auth-token"] as string,
         id: response.body.user.id as string,

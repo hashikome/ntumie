@@ -19,9 +19,13 @@ describe("link metadata", () => {
     configureApp(app);
     await app.init();
     prisma = app.get(PrismaService);
-    const login = await signInWithCode(app.getHttpServer(), {
-      email: `metadata-${randomUUID()}@example.com`,
-    });
+    const login = await signInWithCode(
+      app.getHttpServer(),
+      {
+        email: `metadata-${randomUUID()}@example.com`,
+      },
+      { plan: "premium" },
+    );
     token = login.headers["set-auth-token"] as string;
     const created = await request(app.getHttpServer())
       .post("/api/v1/collections")

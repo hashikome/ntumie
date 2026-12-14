@@ -18,10 +18,14 @@ describe("Resource + tag fields (e2e)", () => {
     app = moduleFixture.createNestApplication<INestApplication<App>>({ bodyParser: false });
     configureApp(app);
     await app.init();
-    const signUp = await signInWithCode(app.getHttpServer(), {
-      email: `rf_${sfx}@example.com`,
-      name: `rf ${sfx}`,
-    });
+    const signUp = await signInWithCode(
+      app.getHttpServer(),
+      {
+        email: `rf_${sfx}@example.com`,
+        name: `rf ${sfx}`,
+      },
+      { plan: "premium" },
+    );
     bearer = signUp.headers["set-auth-token"];
   });
 

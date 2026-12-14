@@ -14,10 +14,14 @@ describe("Independent collection resources (e2e)", () => {
   const sfx = Date.now().toString(36);
 
   const signUp = async (label: string) => {
-    const res = await signInWithCode(app.getHttpServer(), {
-      email: `${label}_${sfx}@example.com`,
-      name: label,
-    });
+    const res = await signInWithCode(
+      app.getHttpServer(),
+      {
+        email: `${label}_${sfx}@example.com`,
+        name: label,
+      },
+      { plan: "premium" },
+    );
     return res.headers["set-auth-token"] as string;
   };
 

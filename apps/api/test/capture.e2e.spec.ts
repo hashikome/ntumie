@@ -23,9 +23,13 @@ describe("atomic link capture", () => {
   });
   const link = (url: string) => ({ link: { url } });
   const login = async () => {
-    const r = await signInWithCode(app.getHttpServer(), {
-      email: `capture-${randomUUID()}@example.com`,
-    });
+    const r = await signInWithCode(
+      app.getHttpServer(),
+      {
+        email: `capture-${randomUUID()}@example.com`,
+      },
+      { plan: "premium" },
+    );
     return { id: r.body.user.id as string, token: r.headers["set-auth-token"] as string };
   };
   const destinationsOf = async (token: string, here?: string) =>
@@ -592,9 +596,13 @@ it("accepts a private or link-only creation choice while ordinary creation defau
   configureApp(app);
   await app.init();
   try {
-    const signed = await signInWithCode(app.getHttpServer(), {
-      email: `publication-${randomUUID()}@example.com`,
-    });
+    const signed = await signInWithCode(
+      app.getHttpServer(),
+      {
+        email: `publication-${randomUUID()}@example.com`,
+      },
+      { plan: "premium" },
+    );
     const token = signed.headers["set-auth-token"] as string;
     const api = () => request(app.getHttpServer());
     const first = (

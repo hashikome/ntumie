@@ -5,28 +5,34 @@ import { type FormEvent, type ReactNode, useEffect, useId, useState } from "reac
 import { browserRead } from "../lib/browser-api";
 import { submitForm } from "../lib/http";
 import { navigateInApp, refreshInApp } from "../lib/navigation";
-import { readSettings, visibilityOrder } from "../lib/read-settings";
+import {
+  premiumLine,
+  premiumSetting,
+  readOnlyLine,
+  readSettings,
+  settingOption,
+  visibilityOrder,
+} from "../lib/read-settings";
 import { FocusOnOpen } from "./focus-on-open";
 import { Icon } from "./icon";
 import { Toast } from "./toast";
 
-// A private collection is free for up to 3 people, the owner included (ADR-0075).
-const FREE_PRIVATE = 3;
-const limitLine = `Free plans share a private collection with up to ${FREE_PRIVATE} people, you included.`;
 const isEmail = (value: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value);
 type Role = "viewer" | "contributor";
 type Target = { kind: "user" | "invitation"; key: string; name: string };
 
 const failure = (code?: string) =>
-  code === "private_people_limit"
-    ? limitLine
-    : code === "invitation_limit"
-      ? "You've sent today's invitations. Try again tomorrow."
-      : code === "collection_held"
-        ? "Sharing is on hold. Contact support for review."
-        : code === "version_conflict"
-          ? "This collection changed since you opened it. Reload and try again."
-          : "That didn't work. Check the details and try again.";
+  code === "premium_required"
+    ? premiumLine
+    : code === "collection_read_only"
+      ? readOnlyLine
+      : code === "invitation_limit"
+        ? "You've sent today's invitations. Try again tomorrow."
+        : code === "collection_held"
+          ? "Sharing is on hold. Contact support for review."
+          : code === "version_conflict"
+            ? "This collection changed since you opened it. Reload and try again."
+            : "That didn't work. Check the details and try again.";
 
 const settingNotice = (value: Visibility, was: Visibility) =>
   value === "public"
@@ -42,16 +48,27 @@ const settingNotice = (value: Visibility, was: Visibility) =>
 // Manage access, as the prototype's shareHtml: Add people by email (an email opens the send step, with
 // more addresses as chips, Reader or Contributor and a message), People with access (each with a role
 // select; Remove asks first, in the same card), General access (the read setting, with Undo) and Copy
-// link. Each control is also a plain form to /forms/…, so it works without a script.
+// link. Each control is also a plain form to /forms/…, so it works without a script. On the free plan
+// Only people with access is premium: choosing it is the Upgrade fake door, and a private collection
+// already there is read-only (no one new is added; people, roles and General access stay).
 export function ManageAccessPopup({
   collection,
   owner,
+  free,
   access,
   link,
   returnTo,
 }: {
-  collection: { id: string; title: string; visibility: Visibility; version: number; held: boolean };
+  collection: {
+    id: string;
+    title: string;
+    visibility: Visibility;
+    version: number;
+    held: boolean;
+    readOnly: boolean;
+  };
   owner: { name: string; username: string };
+  free: boolean;
   access: CollectionAccessList;
   link: string;
   returnTo: string;
@@ -71,10 +88,6 @@ export function ManageAccessPopup({
 
   const say = (text: string, undo?: Visibility) =>
     setToast((was) => ({ n: (was?.n ?? 0) + 1, text, undo }));
-  const taken = access.people.length + access.invitations.length;
-  const room =
-    collection.visibility === "private" ? FREE_PRIVATE - 1 - taken : Number.POSITIVE_INFINITY;
-  const full = room <= 0;
   const read = readSettings[collection.visibility];
 
   const send = async (path: `/forms/${string}`, fields: Record<string, string>) => {
@@ -113,8 +126,8 @@ export function ManageAccessPopup({
       setError("That isn't a full email address.");
       return false;
     }
-    if (!emails.includes(email) && emails.length >= Math.min(room, maxShareEmails)) {
-      setError(limitLine);
+    if (!emails.includes(email) && emails.length >= maxShareEmails) {
+      setError(`Add up to ${maxShareEmails} people at a time.`);
       return false;
     }
     if (!emails.includes(email)) setEmails([...emails, email]);
@@ -171,8 +184,17 @@ export function ManageAccessPopup({
     setRemoving(null);
     setStep("list");
   };
+  // The Upgrade fake door: the interest is recorded, the page says plans are coming.
+  const upgrade = () => {
+    void submitForm(
+      "/forms/interest",
+      new URLSearchParams({ feature: "private_collections", returnTo }),
+    );
+    say(premiumLine);
+  };
   const changeSetting = async (value: Visibility, undo = false) => {
     const was = collection.visibility;
+    if (free && premiumSetting(value) && value !== was) return upgrade();
     // The editor saves on the same page and moves the version on: read the current one first.
     const current = await browserRead<Collection>(
       `/api/v1/collections/${collection.id}`,
@@ -181,7 +203,8 @@ export function ManageAccessPopup({
     const version = String(current.ok ? current.data.version : collection.version);
     if (!(await send("/forms/access-visibility", { visibility: value, version }))) return;
     if (undo) say("Undone");
-    else say(settingNotice(value, was), was);
+    // Leaving private on the free plan can't be undone: going back is premium.
+    else say(settingNotice(value, was), free && premiumSetting(was) ? undefined : was);
   };
   // A comma or space after a full address makes it a chip (an email field drops a trailing space, so
   // the space is caught as a key).
@@ -390,20 +413,19 @@ export function ManageAccessPopup({
         <p className="sheet-lead">Sharing “{collection.title}”</p>
         {collection.held ? (
           <p className="share-limit">Sharing is on hold. Contact support for review.</p>
-        ) : full ? (
+        ) : collection.readOnly ? (
           <form className="share-limit" action="/forms/interest" method="post">
-            <p>{limitLine}</p>
+            <p>{readOnlyLine}</p>
             <input type="hidden" name="feature" value="private_collections" />
             <input type="hidden" name="returnTo" value={returnTo} />
+            <input type="hidden" name="notice" value="1" />
             <button
               className="btn"
               type="submit"
               onClick={(event) => {
                 if (!enhanced) return;
                 event.preventDefault();
-                const body = new URLSearchParams({ feature: "private_collections", returnTo });
-                void submitForm("/forms/interest", body);
-                say("Plans are coming. We noted that you asked.");
+                upgrade();
               }}
             >
               Upgrade
@@ -517,7 +539,7 @@ export function ManageAccessPopup({
             >
               {visibilityOrder.map((setting) => (
                 <option key={setting} value={setting}>
-                  {readSettings[setting].label}
+                  {settingOption(setting, free)}
                 </option>
               ))}
             </select>

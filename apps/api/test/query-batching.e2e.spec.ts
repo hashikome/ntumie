@@ -33,7 +33,13 @@ async function measured<T>(run: () => Promise<T>) {
 beforeAll(async () => {
   const key = randomUUID().slice(0, 8);
   const user = await prisma.user.create({
-    data: { username: `batch-${key}`, name: "Batch fixture", email: `${key}@example.com` },
+    // Premium: its private collections stay writable by those added.
+    data: {
+      username: `batch-${key}`,
+      name: "Batch fixture",
+      email: `${key}@example.com`,
+      plan: "premium",
+    },
   });
   owner = { userId: user.id };
   const hub = await prisma.hub.create({ data: { ownerUserId: user.id, handle: `batch-${key}` } });

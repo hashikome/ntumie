@@ -45,7 +45,7 @@ describe("collection comments", () => {
     prisma = app.get(PrismaService);
     const person = async (name: string): Promise<Person> => {
       const email = `${name}-${randomUUID()}@example.com`;
-      const r = await signInWithCode(server(), { email, name });
+      const r = await signInWithCode(server(), { email, name }, { plan: "premium" });
       return { id: r.body.user.id, email, token: r.headers["set-auth-token"] as string };
     };
     owner = await person("owner");

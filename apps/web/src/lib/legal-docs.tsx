@@ -311,9 +311,9 @@ export function TermsBody({ email }: { email: string }) {
       <section>
         <h2>5. Plans and payment</h2>
         <p>
-          Ntumie is free to use. Public collections and sharing by link are free. On the free plan,
-          a collection set to Only people with access can be shared with up to 3 people, you
-          included.{" "}
+          Ntumie is free to use. Public collections and sharing by link are free. Only people with
+          access is a premium feature: on the free plan, a collection already set to it can still be
+          read by the people added, but not changed until it's made public or link-only.{" "}
           <ToConfirm>
             paid plans: prices, currency, taxes, billing, renewals, refunds and cancellation to
             confirm

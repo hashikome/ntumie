@@ -25,7 +25,7 @@ describe("cobalt redesign contracts", () => {
   const link = () => `https://fixture-links.dev/${randomUUID()}`;
   const person = async (name: string): Promise<Person> => {
     const email = `${name}-${randomUUID()}@example.com`;
-    const r = await signInWithCode(server(), { email, name });
+    const r = await signInWithCode(server(), { email, name }, { plan: "premium" });
     return { id: r.body.user.id, email, token: r.headers["set-auth-token"] as string };
   };
   const capture = (who: Person, body: Record<string, unknown>) =>

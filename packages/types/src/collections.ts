@@ -14,8 +14,12 @@ export interface Collection {
   // Everyone who has shaped its content, most recent first (up to five), and
   // how many there are. Present on single-collection reads.
   contributors?: { people: import("./envelope.js").PersonRef[]; total: number };
-  /** canManage: the owner; canEdit: a contributor (owner or contributor). */
-  capabilities?: { canManage: boolean; canEdit: boolean };
+  /**
+   * canManage: the owner; canEdit: a contributor (owner or contributor) who may change it now.
+   * readOnly: the viewer keeps it (owner or contributor), but it's a private collection on the free
+   * plan, so nobody changes its content or adds people until it's public or link-only (canEdit false).
+   */
+  capabilities?: { canManage: boolean; canEdit: boolean; readOnly?: boolean };
   restriction?: { reason: import("./operations.js").OperationReason; supportUrl: string };
   /** Listings (Discover, hub pages): how many sections and resources it holds. */
   sectionCount?: number;

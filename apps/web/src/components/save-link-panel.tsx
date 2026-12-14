@@ -2,12 +2,20 @@
 
 import { type CaptureDestination, maxNoteLength, maxTags, type Visibility } from "@ntumie/types";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
-import { readSettings, visibilityOrder } from "../lib/read-settings";
+import { submitForm } from "../lib/http";
+import {
+  premiumLine,
+  premiumSetting,
+  premiumTag,
+  readSettings,
+  visibilityOrder,
+} from "../lib/read-settings";
 import { AppForm } from "./app-form";
 import { Icon, type IconName } from "./icon";
 import { LinkField, linkProblem, type PreviewStatus } from "./link-field";
 import { ReadSettingChoice } from "./read-setting-choice";
 import { SaveLinkDismiss } from "./save-link-frame";
+import { Toast } from "./toast";
 
 type Option = {
   value: string;
@@ -47,6 +55,7 @@ export function SaveLinkPanel({
   tags: initialTags,
   note: initialNote,
   visibility: initialVisibility,
+  free,
   error: initialError,
   origin,
   dialog,
@@ -63,12 +72,15 @@ export function SaveLinkPanel({
   tags: string;
   note: string;
   visibility: Visibility;
+  /** On the free plan: Only people with access is premium (the Upgrade fake door). */
+  free: boolean;
   error?: string;
   origin: string;
   dialog: boolean;
   cancel: string;
 }) {
   const [enhanced, setEnhanced] = useState(false);
+  const [door, setDoor] = useState(0);
   // What was typed or chosen before the page was ready is adopted, not reset.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once, on hydration.
   useEffect(() => {
@@ -399,7 +411,12 @@ export function SaveLinkPanel({
               <Icon name={readSettings[setting].icon} />
             </span>
             <span className="sv-audtxt">
-              <b>{readSettings[setting].label}</b>
+              <b>
+                {readSettings[setting].label}
+                {free && premiumSetting(setting) && (
+                  <span className="premium-tag">{premiumTag}</span>
+                )}
+              </b>
               <small>{readSettings[setting].line}</small>
             </span>
             <input
@@ -407,7 +424,20 @@ export function SaveLinkPanel({
               name="sv-aud"
               value={setting}
               checked={audPick === setting}
-              onChange={() => setAudPick(setting)}
+              onChange={() => {
+                // On the free plan, choosing private is the Upgrade fake door: the interest is
+                // recorded and the choice stays as it was.
+                if (free && premiumSetting(setting)) {
+                  const body = new URLSearchParams({
+                    feature: "private_collections",
+                    returnTo: window.location.pathname,
+                  });
+                  void submitForm("/forms/interest", body);
+                  setDoor((n) => n + 1);
+                  return;
+                }
+                setAudPick(setting);
+              }}
             />
           </label>
         ))}
@@ -636,6 +666,7 @@ export function SaveLinkPanel({
             fresh={fresh}
             section={sec}
             visibility={vis}
+            free={free}
             note={note}
             tags={tags}
           />
@@ -658,6 +689,7 @@ export function SaveLinkPanel({
       {step === "dest" && pickerStep("dest")}
       {step === "sec" && pickerStep("sec")}
       {step === "aud" && audienceStep()}
+      {door > 0 && <Toast key={door} message={premiumLine} tone="info" />}
     </AppForm>
   );
 }
@@ -670,6 +702,7 @@ function PlainChoices({
   fresh,
   section,
   visibility,
+  free,
   note,
   tags,
 }: {
@@ -678,6 +711,7 @@ function PlainChoices({
   fresh: string;
   section: string;
   visibility: Visibility;
+  free: boolean;
   note: string;
   tags: string;
 }) {
@@ -734,7 +768,7 @@ function PlainChoices({
           <input id="capture-new-section" name="newSectionTitle" maxLength={255} />
         </>
       )}
-      <ReadSettingChoice value={visibility}>
+      <ReadSettingChoice value={visibility} free={free}>
         <p className="sv-hint">
           For a new collection. You'll name it and describe it on the collection itself.
         </p>

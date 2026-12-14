@@ -23,7 +23,7 @@ describe("activity and attribution", () => {
     prisma = app.get(PrismaService);
     const login = async (label: string, name: string) => {
       const email = `${label}-${randomUUID()}@example.com`;
-      const res = await signInWithCode(app.getHttpServer(), { email, name });
+      const res = await signInWithCode(app.getHttpServer(), { email, name }, { plan: "premium" });
       return { token: res.headers["set-auth-token"] as string, email, id: res.body.user.id };
     };
     const o = await login("activity-owner", "Owner Person");
@@ -153,10 +153,14 @@ describe("activity and attribution", () => {
     expect(await prisma.auditLog.count({ where: { collectionId: id } })).toBe(before);
   });
   it("counts only people added in People; opening a link never adds anyone", async () => {
-    const account = await signInWithCode(app.getHttpServer(), {
-      email: `access-owner-${randomUUID()}@example.com`,
-      name: "Access owner",
-    });
+    const account = await signInWithCode(
+      app.getHttpServer(),
+      {
+        email: `access-owner-${randomUUID()}@example.com`,
+        name: "Access owner",
+      },
+      { plan: "premium" },
+    );
     const token = account.headers["set-auth-token"];
     const ids: string[] = [];
     for (let i = 0; i < 2; i++) {
@@ -200,10 +204,14 @@ describe("activity and attribution", () => {
   });
 
   it("scopes People to the authenticated owner, deduplicates grants and binds cursors to the hub", async () => {
-    const account = await signInWithCode(app.getHttpServer(), {
-      email: `people-owner-${randomUUID()}@example.com`,
-      name: "People owner",
-    });
+    const account = await signInWithCode(
+      app.getHttpServer(),
+      {
+        email: `people-owner-${randomUUID()}@example.com`,
+        name: "People owner",
+      },
+      { plan: "premium" },
+    );
     const token = account.headers["set-auth-token"] as string;
     const ids: string[] = [];
     for (let i = 0; i < 2; i++) {
@@ -253,10 +261,14 @@ describe("activity and attribution", () => {
     expect(current.body.data).toHaveLength(1);
     expect(current.body.data[0].userId).not.toBe(editorId);
     // A service grant adds no hub or collection access.
-    const service = await signInWithCode(app.getHttpServer(), {
-      email: `people-operator-${randomUUID()}@example.com`,
-      name: "Service reader",
-    });
+    const service = await signInWithCode(
+      app.getHttpServer(),
+      {
+        email: `people-operator-${randomUUID()}@example.com`,
+        name: "Service reader",
+      },
+      { plan: "premium" },
+    );
     await prisma.operatorGrant.create({
       data: { userId: service.body.user.id, authority: "people-isolation-test" },
     });

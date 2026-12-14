@@ -29,7 +29,7 @@ describe("Export (e2e)", () => {
   const sfx = Date.now().toString(36);
 
   const signUp = async (email: string, name: string) => {
-    const res = await signInWithCode(app.getHttpServer(), { email, name });
+    const res = await signInWithCode(app.getHttpServer(), { email, name }, { plan: "premium" });
     return res.headers["set-auth-token"];
   };
   const createCollection = async (title: string) => {

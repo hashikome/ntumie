@@ -40,7 +40,7 @@ export class CommentsService {
     const access = await this.policy.requireRead(collection, viewer, token);
     const held = Boolean(await this.policy.holdReason(collection));
     return {
-      moderator: access.canWriteContent,
+      moderator: access.keeps,
       owner: Boolean(viewer) && access.isOwner,
       held,
       // A link reader who wasn't added reads the discussion but can't write in it (prototype).
@@ -60,7 +60,7 @@ export class CommentsService {
     const collection = await this.collection(comment.collectionId);
     const access = await this.policy.resolve(collection, user);
     if (!access.canRead) throw appError("not_found");
-    if (!access.canWriteContent) throw new ForbiddenException("Forbidden");
+    if (!access.keeps) throw new ForbiddenException("Forbidden");
     return collection;
   }
 
@@ -438,7 +438,7 @@ export class CommentsService {
       data: { body, editedAt: new Date(), version: { increment: 1 } },
     });
     if (!updated.length) throw appError("version_conflict");
-    return this.single(updated[0], collection, user, access.canWriteContent);
+    return this.single(updated[0], collection, user, access.keeps);
   }
 
   // Authors remove their own words. A question with replies keeps a placeholder.
@@ -493,7 +493,7 @@ export class CommentsService {
     const access = await this.policy.resolve(collection, user);
     if (!access.canRead) throw appError("not_found");
     if (!row.parentId || row.state !== "visible") throw appError("bad_request");
-    if (!access.canWriteContent && (await this.comment(row.parentId)).authorUserId !== user.userId)
+    if (!access.keeps && (await this.comment(row.parentId)).authorUserId !== user.userId)
       throw new ForbiddenException("Forbidden");
     const updated = await this.prisma.$transaction(async (tx) => {
       if (accepted)
@@ -514,7 +514,7 @@ export class CommentsService {
       );
       return saved;
     });
-    return this.single(updated, collection, user, access.canWriteContent);
+    return this.single(updated, collection, user, access.keeps);
   }
 
   // The collection's owner pins one visible question to the top; pinning another replaces it.
@@ -539,7 +539,7 @@ export class CommentsService {
         data: { pinnedAt: pinned ? new Date() : null },
       });
     });
-    return this.single(updated, collection, user, access.canWriteContent);
+    return this.single(updated, collection, user, access.keeps);
   }
 
   // Moderation is part of the collection's activity (ADR-0015); the comment's

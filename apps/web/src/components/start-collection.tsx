@@ -69,7 +69,7 @@ export async function StartCollection({
             placeholder="Why this link is worth reading"
           />
         </div>
-        <ReadSettingChoice value={visibility} />
+        <ReadSettingChoice value={visibility} free={session?.plan !== "premium"} />
         <button type="submit" className="button primary auth-submit">
           {session ? "Create collection" : "Continue"}
         </button>

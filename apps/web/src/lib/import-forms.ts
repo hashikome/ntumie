@@ -5,6 +5,7 @@ import { redirectResponse } from "./form-server";
 import { type ApiPath, sessionCookie, withQuery } from "./http";
 import { parseImportTags } from "./import-tags";
 import { pendingActionCookie, readLastAccount } from "./pending-action";
+import { notePremiumInterest, premiumNotice } from "./premium-door";
 import { visibilityFrom } from "./read-settings";
 
 import { serverSend } from "./server-transport";
@@ -128,6 +129,11 @@ export async function importForm(action: string, request: Request, form: URLSear
     ])
       response.headers.append("set-cookie", cookie);
     return response;
+  }
+  // Private on the free plan: the Upgrade fake door records the interest; the setting stays.
+  if (!result.ok && result.code === "premium_required") {
+    await notePremiumInterest(request);
+    if (!enhanced) return redirectResponse(withNotice(premiumNotice));
   }
   if (enhanced)
     return result.ok

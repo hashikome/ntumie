@@ -47,7 +47,12 @@ export interface SessionView {
   name: string;
   operator: boolean;
   admin: boolean;
-  /** The read setting for the next new collection: the last explicit choice, else public. */
+  /** The account's plan: Only people with access (private) is premium. */
+  plan: "free" | "premium";
+  /**
+   * The read setting for the next new collection: the last explicit choice, else public (a free
+   * account's remembered private falls back to public).
+   */
   newCollectionVisibility: import("./common.js").Visibility;
 }
 export interface OperatorAccount {

@@ -9,6 +9,7 @@ import { maxShareEmails, maxShareMessageLength } from "@ntumie/types";
 import { serverCookie } from "./cookies";
 import { formPost, readFlow, redirectResponse, sealFlow } from "./form-server";
 import { formReply, safeReturn } from "./http";
+import { notePremiumInterest, premiumNotice } from "./premium-door";
 import { isUuid } from "./validation";
 
 // Manage access and the collection invitation's landing. Each answers JSON to the popup's script and,
@@ -35,15 +36,17 @@ const answer = (
     form,
     result.ok
       ? done
-      : result.code === "private_people_limit"
-        ? "private-people-limit"
-        : result.code === "invitation_limit"
-          ? "invitation-limit"
-          : result.code === "collection_held"
-            ? "collection-held"
-            : result.code === "version_conflict"
-              ? "version-conflict"
-              : "access-failed",
+      : result.code === "premium_required"
+        ? premiumNotice
+        : result.code === "collection_read_only"
+          ? "collection-read-only"
+          : result.code === "invitation_limit"
+            ? "invitation-limit"
+            : result.code === "collection_held"
+              ? "collection-held"
+              : result.code === "version_conflict"
+                ? "version-conflict"
+                : "access-failed",
   );
 };
 
@@ -106,6 +109,8 @@ export async function accessVisibilityForm(
     false,
     "PATCH",
   );
+  // Private on the free plan: the Upgrade fake door records the interest; the setting stays.
+  if (!result.ok && result.code === "premium_required") await notePremiumInterest(request);
   return answer(request, form, result, "access-changed");
 }
 
@@ -154,7 +159,11 @@ async function accept(request: Request, token: string): Promise<Response> {
       inviteCookie(sealFlow(flow)),
     ]);
   }
-  return redirectResponse("/c/invite?notice=invite-invalid", [inviteCookie("", 0)]);
+  // A held or read-only collection takes nobody new for now; the invitation itself still stands.
+  return redirectResponse(
+    `/c/invite?notice=${result.code === "collection_read_only" || result.code === "collection_held" ? "invite-unavailable" : "invite-invalid"}`,
+    [inviteCookie("", 0)],
+  );
 }
 
 export async function collectionInviteOpenForm(request: Request, form: URLSearchParams) {

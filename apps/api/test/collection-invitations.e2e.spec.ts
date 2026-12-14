@@ -17,7 +17,7 @@ import { setVisibility } from "./fixtures/visibility";
 
 // Manage access adds people by email: an address with an account is added at once, any other
 // address is invited (30 days) and becomes a share when that address's own session accepts the
-// link in its email. Open invitations count toward the 3-person cap on private collections.
+// link in its email. A premium private collection takes any number of people.
 describe("Collection invitations (e2e)", () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
@@ -39,7 +39,11 @@ describe("Collection invitations (e2e)", () => {
   type Person = { email: string; id: string; token: string };
   const address = (name: string) => `${name}-${randomUUID()}@example.com`;
   const signIn = async (email: string, hub = false): Promise<Person> => {
-    const login = await (hub ? signInHubOwner : signInWithCode)(app.getHttpServer(), { email });
+    const login = await (hub ? signInHubOwner : signInWithCode)(
+      app.getHttpServer(),
+      { email },
+      { plan: "premium" },
+    );
     return { email, id: login.body.user.id as string, token: login.headers["set-auth-token"] };
   };
   const account = (name: string, hub = false) => signIn(address(name), hub);
@@ -434,33 +438,20 @@ describe("Collection invitations (e2e)", () => {
     );
   });
 
-  it("counts open invitations toward the private collection's three people", async () => {
-    const owner = await account("inv-cap-owner", true);
-    const [one, two] = await Promise.all([account("inv-cap-one"), account("inv-cap-two")]);
+  it("shares a premium private collection with any number of people, invitations included", async () => {
+    const owner = await account("inv-many-owner", true);
+    const people = await Promise.all(["one", "two", "three"].map((n) => account(`inv-many-${n}`)));
     const room = await create(owner.token);
-    await share(owner.token, room, { emails: [one.email, address("inv-cap-new")] }).expect(201);
-    // Owner + 1 share + 1 invitation is full: a further add, account or new address, is refused.
-    for (const email of [two.email, address("inv-cap-more")]) {
-      const refused = await share(owner.token, room, { emails: [email] }).expect(409);
-      expect(refused.body.error.code).toBe("private_people_limit");
-    }
-    expect(await prisma.collectionShare.count({ where: { collectionId: room } })).toBe(1);
-    expect(await prisma.collectionInvitation.count({ where: { collectionId: room } })).toBe(1);
-    // A batch that would overflow adds no one.
-    const open = await create(owner.token);
-    const batch = await share(owner.token, open, {
-      emails: [one.email, two.email, address("inv-cap-batch")],
-    }).expect(409);
-    expect(batch.body.error.code).toBe("private_people_limit");
-    expect(await prisma.collectionShare.count({ where: { collectionId: open } })).toBe(0);
-    expect(await prisma.collectionInvitation.count({ where: { collectionId: open } })).toBe(0);
-    // A link-only collection with 2 shares + 1 invitation can't be made private.
-    const link = await create(owner.token, "link");
-    await share(owner.token, link, {
-      emails: [one.email, two.email, address("inv-cap-link")],
+    await share(owner.token, room, {
+      emails: [...people.map((p) => p.email), address("inv-many-new")],
     }).expect(201);
-    const toPrivate = await setVisibility(app.getHttpServer(), owner.token, link, "private", 409);
-    expect(toPrivate.body.error.code).toBe("private_people_limit");
+    await share(owner.token, room, { emails: [address("inv-many-more")] }).expect(201);
+    expect(await prisma.collectionShare.count({ where: { collectionId: room } })).toBe(3);
+    expect(await prisma.collectionInvitation.count({ where: { collectionId: room } })).toBe(2);
+    // A crowded link-only collection can be made private too.
+    const link = await create(owner.token, "link");
+    await share(owner.token, link, { emails: people.map((p) => p.email) }).expect(201);
+    await setVisibility(app.getHttpServer(), owner.token, link, "private");
   });
 
   it("refuses to add people to a held collection", async () => {

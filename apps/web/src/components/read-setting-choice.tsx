@@ -1,14 +1,17 @@
 import type { Visibility } from "@ntumie/types";
-import { readSettings, visibilityOrder } from "../lib/read-settings";
+import { premiumSetting, premiumTag, readSettings, visibilityOrder } from "../lib/read-settings";
 
-// Who can read a new collection: the three read settings, as the prototype words them.
+// Who can read a new collection: the three read settings, as the prototype words them. On the free
+// plan, Only people with access is marked Premium (choosing it is the Upgrade fake door).
 export function ReadSettingChoice({
   value,
   legend = "Who can read it?",
+  free = false,
   children,
 }: {
   value: Visibility;
   legend?: string;
+  free?: boolean;
   children?: React.ReactNode;
 }) {
   return (
@@ -23,7 +26,10 @@ export function ReadSettingChoice({
             defaultChecked={value === setting}
           />
           <span>
-            <b>{readSettings[setting].label}</b>
+            <b>
+              {readSettings[setting].label}
+              {free && premiumSetting(setting) && <span className="premium-tag">{premiumTag}</span>}
+            </b>
             <small>{readSettings[setting].line}</small>
           </span>
         </label>

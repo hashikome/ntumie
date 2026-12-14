@@ -89,6 +89,7 @@ export async function SaveLinkForm({
         tags={draft?.link.tags?.join(", ") ?? ""}
         note={draft?.link.note ?? ""}
         visibility={draft?.visibility ?? session?.newCollectionVisibility ?? "public"}
+        free={session?.plan !== "premium"}
         error={error}
         origin={webServerConfig().publicOrigin}
         dialog={dialog}

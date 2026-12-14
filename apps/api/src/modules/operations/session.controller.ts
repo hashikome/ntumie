@@ -5,6 +5,7 @@ import { apiOk } from "../../common/utils/response.util";
 import { wireToken } from "../../common/utils/wire-token";
 import { PrismaService } from "../../database/prisma.service";
 import { visibilities } from "../collections/dto/visibility";
+import { rememberedVisibility } from "../hubs/plan";
 import { notificationScope } from "./notifications.controller";
 import type { OperatorRequest } from "./operations.service";
 @UseGuards(AuthGuard)
@@ -26,6 +27,7 @@ export class SessionController {
         adminGrant: { select: { userId: true } },
         hub: { select: { id: true } },
         newCollectionVisibility: true,
+        plan: true,
       },
     });
     return apiOk({
@@ -36,7 +38,11 @@ export class SessionController {
       username: user.username,
       operator: !!user.operatorGrant || !!user.adminGrant,
       admin: !!user.adminGrant,
-      newCollectionVisibility: wireToken(user.newCollectionVisibility ?? "public", visibilities),
+      plan: user.plan === "premium" ? "premium" : "free",
+      newCollectionVisibility: wireToken(
+        rememberedVisibility(user.newCollectionVisibility, user.plan),
+        visibilities,
+      ),
       unreadNotifications: user.emailVerified
         ? await this.prisma.serviceInvitation.count({
             where: {

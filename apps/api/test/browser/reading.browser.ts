@@ -316,10 +316,12 @@ beforeAll(async () => {
   await app.listen(0, "127.0.0.1");
   apiOrigin = await app.getUrl();
   prisma = app.get(Prisma);
-  const signed = await signInHubOwner(app.getHttpServer(), {
-    email: "reader-owner@example.com",
-    name: "Reader",
-  });
+  // The shared fixtures make private collections: premium accounts.
+  const signed = await signInHubOwner(
+    app.getHttpServer(),
+    { email: "reader-owner@example.com", name: "Reader" },
+    { plan: "premium" },
+  );
   owner = signed.headers["set-auth-token"];
   cookie =
     (signed.headers["set-cookie"] as unknown as string[])
@@ -339,10 +341,11 @@ beforeAll(async () => {
       description: "References for curious readers.\nCollected with care.",
     },
   });
-  const other = await signInHubOwner(app.getHttpServer(), {
-    email: "empty-reader@example.com",
-    name: "Other reader",
-  });
+  const other = await signInHubOwner(
+    app.getHttpServer(),
+    { email: "empty-reader@example.com", name: "Other reader" },
+    { plan: "premium" },
+  );
   const otherToken = other.headers["set-auth-token"];
   otherCookie =
     (other.headers["set-cookie"] as unknown as string[])
@@ -2101,7 +2104,7 @@ async function chooseReadSetting(popup: Locator, js: boolean, setting: Visibilit
 }
 async function operatorFixture(name: string) {
   const email = `${name}-${crypto.randomUUID()}@example.com`;
-  const signed = await signInHubOwner(app.getHttpServer(), { email, name });
+  const signed = await signInHubOwner(app.getHttpServer(), { email, name }, { plan: "premium" });
   const { changeOperatorGrant } = await import("../fixtures/operator.js");
   await changeOperatorGrant(prisma, {
     userId: signed.body.user.id,
@@ -3732,7 +3735,7 @@ describe("account shell and appearance", () => {
   }, 20000);
 });
 
-it("[critical] saves a first private link through email, preserves retries, then adds another without requiring JavaScript", async () => {
+it("[critical] saves a first link-only link through email, preserves retries, then adds another without requiring JavaScript", async () => {
   for (const js of [true, false]) {
     await prisma.requestBudget.deleteMany();
     const email = `first-link-${crypto.randomUUID()}@example.com`,
@@ -3747,11 +3750,11 @@ it("[critical] saves a first private link through email, preserves retries, then
       await browserExpect(page).toHaveURL(`${origin}/start`);
       await page.getByLabel("First link", { exact: true }).fill(url);
       await browserExpect(page.getByLabel(readChoice("public"))).toBeChecked();
-      await page.getByLabel(readChoice("private")).check();
+      await page.getByLabel(readChoice("link")).check();
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       await browserExpect(page.locator("h1")).toHaveText("Where should we send your code?");
       await browserExpect(page.locator(".draft-summary")).toContainText(
-        "1 link · Only people with access",
+        "1 link · Anyone with the link",
       );
       expect(page.url()).not.toContain("fixture-links.dev");
       await browserExpect(
@@ -3761,7 +3764,7 @@ it("[critical] saves a first private link through email, preserves retries, then
       // The waiting collection stays editable from its summary.
       await page.locator(".draft-summary a").click();
       await browserExpect(page.getByLabel("First link", { exact: true })).toHaveValue(url);
-      await browserExpect(page.getByLabel(readChoice("private"))).toBeChecked();
+      await browserExpect(page.getByLabel(readChoice("link"))).toBeChecked();
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       await page.getByLabel("Email", { exact: true }).fill(email);
       await page.getByRole("button", { name: sendCode }).click();
@@ -3809,7 +3812,7 @@ it("[critical] saves a first private link through email, preserves retries, then
       if (!account.hub) throw new Error("Missing fixture hub");
       const collections = await prisma.collection.findMany({ where: { hubId: account.hub.id } });
       expect(collections).toHaveLength(1);
-      expect(collections[0].visibility).toBe("private");
+      expect(collections[0].visibility).toBe("link");
       const id = collections[0].id;
       await page.locator(".doc-reader .byline .hub-link").click();
       await browserExpect(page).toHaveURL(`${origin}/h/${account.hub.id}`);
@@ -4107,10 +4110,12 @@ it("saves a link through its collection, section and audience steps, with its er
   for (const js of [true, false]) {
     await prisma.requestBudget.deleteMany();
     // A fresh account each time, so the dated name of a new collection never needs " (2)".
-    const signed = await signInHubOwner(app.getHttpServer(), {
-      email: `save-steps-${js}-${crypto.randomUUID()}@example.com`,
-      name: "Step saver",
-    });
+    // Premium: it makes a private collection.
+    const signed = await signInHubOwner(
+      app.getHttpServer(),
+      { email: `save-steps-${js}-${crypto.randomUUID()}@example.com`, name: "Step saver" },
+      { plan: "premium" },
+    );
     const token = signed.headers["set-auth-token"] as string;
     const userId = signed.body.user.id as string;
     const api = () => request(app.getHttpServer());
@@ -4771,10 +4776,14 @@ describe("the reader's bar and Save", () => {
     const { page, close } = await freshPage(true);
     try {
       // An account of its own: earlier journeys end the shared owner's sessions.
-      const signed = await signInHubOwner(app.getHttpServer(), {
-        email: `saver-${crypto.randomUUID()}@example.com`,
-        name: "Saver",
-      });
+      const signed = await signInHubOwner(
+        app.getHttpServer(),
+        {
+          email: `saver-${crypto.randomUUID()}@example.com`,
+          name: "Saver",
+        },
+        { plan: "premium" },
+      );
       const token = signed.headers["set-auth-token"] as string;
       const session = (signed.headers["set-cookie"] as unknown as string[])
         .map((entry) => entry.split(";")[0])
@@ -4820,10 +4829,14 @@ describe("editing in place", () => {
   const shots = process.env.BROWSER_SHOTS_DIR;
   const api = () => request(app.getHttpServer());
   const account = async (name: string): Promise<Account> => {
-    const signed = await signInHubOwner(app.getHttpServer(), {
-      email: `${name.toLowerCase().replace(/\W+/g, "-")}-${crypto.randomUUID()}@example.com`,
-      name,
-    });
+    const signed = await signInHubOwner(
+      app.getHttpServer(),
+      {
+        email: `${name.toLowerCase().replace(/\W+/g, "-")}-${crypto.randomUUID()}@example.com`,
+        name,
+      },
+      { plan: "premium" },
+    );
     return {
       token: signed.headers["set-auth-token"] as string,
       id: signed.body.user.id,
@@ -6069,11 +6082,11 @@ it("starts a collection signed in and lands in its reader", async () => {
   }
 }, 45000);
 
-it("offers the three read settings on Start, with no cap on private collections", async () => {
+it("offers the three read settings on Start, with no cap on a premium account's private collections", async () => {
   const { page, close } = await freshPage();
   try {
     const email = `read-settings-${crypto.randomUUID()}@example.com`;
-    const signed = await signInWithCode(app.getHttpServer(), { email });
+    const signed = await signInWithCode(app.getHttpServer(), { email }, { plan: "premium" });
     const token = signed.headers["set-auth-token"];
     await prisma.requestBudget.deleteMany();
     await browserSignIn(page, email, "/hub");
@@ -6299,7 +6312,11 @@ it("finds only the title and validates the first link before sign-in, with a loo
 
 it("shares Manage across owner and service contexts without exposing service controls to owners", async () => {
   const email = `manage-owner-${crypto.randomUUID()}@example.com`;
-  const signed = await signInHubOwner(app.getHttpServer(), { email, name: "Manage owner" });
+  const signed = await signInHubOwner(
+    app.getHttpServer(),
+    { email, name: "Manage owner" },
+    { plan: "premium" },
+  );
   const token = signed.headers["set-auth-token"];
   const created = await request(app.getHttpServer())
     .post("/api/v1/collections")
@@ -7267,10 +7284,14 @@ it("shares hubs, collections and the site through one popup", async () => {
 }, 60000);
 
 it("records authenticated copy links and successful opens across all share targets", async () => {
-  const signed = await signInHubOwner(app.getHttpServer(), {
-    email: `share-cycle-${crypto.randomUUID()}@example.com`,
-    name: "Sharing cycle",
-  });
+  const signed = await signInHubOwner(
+    app.getHttpServer(),
+    {
+      email: `share-cycle-${crypto.randomUUID()}@example.com`,
+      name: "Sharing cycle",
+    },
+    { plan: "premium" },
+  );
   const actor = await prisma.user.findUniqueOrThrow({
     where: { id: signed.body.user.id },
     include: { hub: true },
@@ -7697,7 +7718,11 @@ it("preserves private sharing destinations, returns Manage access to its collect
   for (const js of [true, false]) {
     await prisma.requestBudget.deleteMany();
     const email = `resume-owner-${crypto.randomUUID()}@example.com`;
-    const signed = await signInHubOwner(app.getHttpServer(), { email, name: "Resume owner" });
+    const signed = await signInHubOwner(
+      app.getHttpServer(),
+      { email, name: "Resume owner" },
+      { plan: "premium" },
+    );
     const receiverEmail = `resume-receiver-${crypto.randomUUID()}@example.com`;
     const receiver = await signInWithCode(app.getHttpServer(), { email: receiverEmail });
     const id = (
@@ -7987,7 +8012,11 @@ it("adopts a hub created in another tab during a profile save while preserving n
 it("tracks copies and opens of a new link-only collection link and its reset links", async () => {
   await prisma.requestBudget.deleteMany();
   const email = `issued-copy-${crypto.randomUUID()}@example.com`;
-  const signed = await signInWithCode(app.getHttpServer(), { email, name: "Link owner" });
+  const signed = await signInWithCode(
+    app.getHttpServer(),
+    { email, name: "Link owner" },
+    { plan: "premium" },
+  );
   const created = await request(app.getHttpServer())
     .post("/api/v1/collections")
     .auth(signed.headers["set-auth-token"], { type: "bearer" })
@@ -8062,14 +8091,18 @@ it("tracks copies and opens of a new link-only collection link and its reset lin
   }
 }, 60000);
 
-it("invites, changes, removes and caps people and sets general access in Manage access, with and without JavaScript", async () => {
-  const limitLine = "Free plans share a private collection with up to 3 people, you included.";
+it("invites, changes and removes people and sets general access in Manage access, with and without JavaScript", async () => {
   const recipient = (address: string) =>
     emailKey(emailConfig().suppressionSecret, "recipient", address);
   for (const js of [true, false]) {
     await prisma.requestBudget.deleteMany();
     const email = `access-owner-${crypto.randomUUID()}@example.com`;
-    const signed = await signInHubOwner(app.getHttpServer(), { email, name: "Access owner" });
+    // Premium: its private collection takes any number of people.
+    const signed = await signInHubOwner(
+      app.getHttpServer(),
+      { email, name: "Access owner" },
+      { plan: "premium" },
+    );
     const token = signed.headers["set-auth-token"] as string;
     const title = `Access popup ${js}`;
     const id = (
@@ -8159,7 +8192,7 @@ it("invites, changes, removes and caps people and sets general access in Manage 
       await browserExpect.poll(invitation).toBeNull();
       await browserExpect(access.locator(".share-row").filter({ hasText: invitee })).toHaveCount(0);
 
-      // With two people besides the owner, a private collection is full on the free plan.
+      // A premium private collection has no people limit: with two people added, more can come.
       const friendEmail = `access-friend-${crypto.randomUUID()}@example.com`;
       await signInWithCode(app.getHttpServer(), { email: friendEmail, name: "Friend reader" });
       await request(app.getHttpServer())
@@ -8173,11 +8206,10 @@ it("invites, changes, removes and caps people and sets general access in Manage 
       await ready(page, path);
       access = await openAccess(page, js);
       await browserExpect(access.locator(".share-row")).toHaveCount(3);
-      await browserExpect(access.getByText(limitLine)).toBeVisible();
-      await browserExpect(
-        access.getByRole("button", { name: "Upgrade", exact: true }),
-      ).toBeVisible();
-      await browserExpect(access.getByLabel("Add people", { exact: true })).toHaveCount(0);
+      await browserExpect(access.getByLabel("Add people", { exact: true })).toBeVisible();
+      await browserExpect(access.getByRole("button", { name: "Upgrade", exact: true })).toHaveCount(
+        0,
+      );
 
       if (js) {
         // Signed in, the appearance cookie picks the theme (light-first).
@@ -8220,8 +8252,125 @@ it("invites, changes, removes and caps people and sets general access in Manage 
           )
           .toBe("private");
         await browserExpect(setting).toHaveValue("private");
-        await browserExpect(access.getByText(limitLine)).toBeVisible();
       }
+    } finally {
+      await close();
+    }
+  }
+}, 90000);
+
+it("meets a free account choosing private with the Upgrade fake door, and keeps a read-only collection's note", async () => {
+  const plansLine = "Plans are coming. We noted that you asked.";
+  const readOnlyLine =
+    "This private collection is read-only on the free plan. Make it public or link-only to change it, or upgrade.";
+  const interest = () =>
+    prisma.featureInterest.count({ where: { feature: "private_collections" } });
+  for (const js of [true, false]) {
+    await prisma.requestBudget.deleteMany();
+    const email = `free-owner-${js}-${crypto.randomUUID()}@example.com`;
+    const signed = await signInHubOwner(
+      app.getHttpServer(),
+      { email, name: "Free owner" },
+      { plan: "premium" },
+    );
+    const token = signed.headers["set-auth-token"] as string;
+    const make = async (title: string, visibility: Visibility) =>
+      (
+        await request(app.getHttpServer())
+          .post("/api/v1/collections")
+          .auth(token, { type: "bearer" })
+          .send({ title, visibility })
+          .expect(201)
+      ).body.data.id as string;
+    const open = await make(`Open garden ${js}`, "public");
+    const locked = await make(`Kept private ${js}`, "private");
+    // Private was made on premium; on the free plan it stays private and read-only.
+    await prisma.user.update({ where: { id: signed.body.user.id }, data: { plan: "free" } });
+    const visibility = async (id: string) =>
+      (await prisma.collection.findUniqueOrThrow({ where: { id } })).visibility;
+    const { page, close } = await freshPage(js);
+    try {
+      await browserSignIn(page, email, `/c/${open}`);
+      await browserExpect(page.locator("h1")).toHaveText(`Open garden ${js}`);
+
+      // Manage access: Only people with access is marked premium; choosing it is the fake door.
+      let access = await openAccess(page, js);
+      const setting = access.getByLabel("Who can read it", { exact: true });
+      await browserExpect(setting.locator('option[value="private"]')).toHaveText(
+        "Only people with access (Premium)",
+      );
+      const before = await interest();
+      await setting.selectOption("private");
+      if (js) {
+        await browserExpect(access.locator(".toast")).toContainText(plansLine);
+        await browserExpect(setting).toHaveValue("public");
+      } else {
+        await access.locator(".share-general").getByRole("button", { name: "Save" }).click();
+        await browserExpect(page).toHaveURL(`${origin}/c/${open}?notice=soon-private_collections`);
+        await browserExpect(page.locator(".toast")).toContainText(plansLine);
+      }
+      await browserExpect.poll(interest).toBe(before + 1);
+      expect(await visibility(open)).toBe("public");
+
+      // The read-only collection: a note with Upgrade, no Editing, and no one new in Manage access.
+      await ready(page, `/c/${locked}`);
+      const note = page.locator(".read-only-note");
+      await browserExpect(note).toContainText(readOnlyLine);
+      await browserExpect(note.getByRole("button", { name: "Upgrade", exact: true })).toBeVisible();
+      if (js) {
+        await page.locator(".reader-strip .mode-btn").click();
+        await browserExpect(page.locator("#reader-mode .mode-item")).not.toContainText(["Editing"]);
+        await page.keyboard.press("Escape");
+      }
+      await ready(page, `/c/${locked}?mode=editing`);
+      await browserExpect(page.locator(".sheet.editing")).toHaveCount(0);
+      access = await openAccess(page, js);
+      await browserExpect(access.locator(".share-limit")).toContainText(readOnlyLine);
+      await browserExpect(access.getByLabel("Add people", { exact: true })).toHaveCount(0);
+      const upgradeBefore = await interest();
+      await access.getByRole("button", { name: "Upgrade", exact: true }).click();
+      if (js) await browserExpect(access.locator(".toast")).toContainText(plansLine);
+      else await browserExpect(page.locator(".toast")).toContainText(plansLine);
+      await browserExpect.poll(interest).toBe(upgradeBefore + 1);
+
+      // Save a link: a new collection's Private is marked premium; choosing it keeps the setting.
+      await ready(page, "/capture?new=1");
+      if (js) {
+        const pill = page.locator("#sv-aud");
+        await browserExpect(pill).toHaveAttribute("aria-label", "Who can read it: Public");
+        await pill.click();
+        const privateRow = page
+          .locator(".sv-audrow")
+          .filter({ hasText: "Only people with access" });
+        await browserExpect(privateRow.locator(".premium-tag")).toHaveText("Premium");
+        const saveBefore = await interest();
+        await page.getByRole("radio", { name: readChoice("private") }).click();
+        await browserExpect(page.locator(".toast")).toContainText(plansLine);
+        await browserExpect(page.getByRole("radio", { name: readChoice("public") })).toBeChecked();
+        await browserExpect.poll(interest).toBe(saveBefore + 1);
+        await page.getByRole("button", { name: "Done", exact: true }).click();
+        await browserExpect(pill).toHaveAttribute("aria-label", "Who can read it: Public");
+        await page.screenshot({ path: "/tmp/save-link-premium.png" });
+      } else {
+        // Without a script the choice posts, and the API's refusal opens the same door.
+        await page.getByLabel("Link", { exact: true }).fill("https://fixture-links.dev/premium");
+        await page.getByLabel(readChoice("private")).check();
+        const saveBefore = await interest();
+        await page.getByRole("button", { name: "Save", exact: true }).click();
+        await browserExpect(page).toHaveURL(
+          /\/capture\/[a-f0-9-]{36}\?notice=soon-private_collections$/,
+        );
+        await browserExpect(page.locator(".toast")).toContainText(plansLine);
+        await browserExpect.poll(interest).toBe(saveBefore + 1);
+        await browserExpect(page.getByLabel(readChoice("public"))).toBeChecked();
+      }
+      // Its owner opens it to the link: it unlocks, and the note goes.
+      await ready(page, `/c/${locked}`);
+      access = await openAccess(page, js);
+      await chooseReadSetting(access, js, "link");
+      await browserExpect.poll(() => visibility(locked)).toBe("link");
+      await ready(page, `/c/${locked}`);
+      await browserExpect(page.locator(".read-only-note")).toHaveCount(0);
     } finally {
       await close();
     }
@@ -8230,10 +8379,14 @@ it("invites, changes, removes and caps people and sets general access in Manage 
 
 it("lets a signed-out invitee open the invitation, make an account and land in the collection", async () => {
   await prisma.requestBudget.deleteMany();
-  const owner = await signInHubOwner(app.getHttpServer(), {
-    email: `invite-owner-${crypto.randomUUID()}@example.com`,
-    name: "Invite owner",
-  });
+  const owner = await signInHubOwner(
+    app.getHttpServer(),
+    {
+      email: `invite-owner-${crypto.randomUUID()}@example.com`,
+      name: "Invite owner",
+    },
+    { plan: "premium" },
+  );
   const token = owner.headers["set-auth-token"] as string;
   const title = "Invited reading";
   const id = (

@@ -32,7 +32,11 @@ describe("release foundations over real HTTP and PostgreSQL", () => {
     const suffix = crypto.randomUUID();
     async function signup(label: string) {
       const email = `${label}-${suffix}@example.com`;
-      const response = await signInWithCode(app.getHttpServer(), { email, name: label });
+      const response = await signInWithCode(
+        app.getHttpServer(),
+        { email, name: label },
+        { plan: "premium" },
+      );
       return { email, token: response.headers["set-auth-token"] as string };
     }
     owner = (await signup("audit-owner")).token;

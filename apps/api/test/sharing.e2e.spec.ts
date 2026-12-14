@@ -22,7 +22,11 @@ describe("canonical sharing descriptors (HTTP)", () => {
   const origin = () => new URL(process.env.BETTER_AUTH_URL ?? "http://localhost:3004").origin;
   async function account() {
     const email = `share-${randomUUID()}@example.com`;
-    const signed = await signInWithCode(app.getHttpServer(), { email, name: "A sharer" });
+    const signed = await signInWithCode(
+      app.getHttpServer(),
+      { email, name: "A sharer" },
+      { plan: "premium" },
+    );
     return {
       id: signed.body.user.id as string,
       email,

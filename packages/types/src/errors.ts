@@ -20,9 +20,13 @@ export const apiErrors = {
     status: 429,
     message: "You've sent today's invitations. Try again tomorrow.",
   },
-  private_people_limit: {
-    status: 409,
-    message: "Free plans share a private collection with up to 3 people, you included.",
+  premium_required: {
+    status: 403,
+    message: "Only people with access is a premium feature.",
+  },
+  collection_read_only: {
+    status: 403,
+    message: "This private collection is read-only on the free plan.",
   },
   invitation_session_mismatch: {
     status: 403,

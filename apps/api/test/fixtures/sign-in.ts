@@ -16,7 +16,17 @@ const prisma = new PrismaClient({
 afterAll(async () => {
   await prisma.$disconnect();
 });
-export async function signInWithCode(server: App, input: { email: string; name?: string }) {
+// Accounts start on the free plan; `plan: "premium"` is for suites whose owners make private
+// collections (premium; set in the database, as no plans are sold yet).
+export async function setPlan(userId: string, plan: "free" | "premium") {
+  await prisma.user.update({ where: { id: userId }, data: { plan } });
+}
+
+export async function signInWithCode(
+  server: App,
+  input: { email: string; name?: string },
+  options: { plan?: "free" | "premium" } = {},
+) {
   if (process.env.NODE_ENV !== "test" || process.env.EMAIL_PROVIDER !== "capture")
     throw new Error("Code fixture requires isolated capture tests");
   await request(server).post("/api/v1/auth/code/send").send({ email: input.email }).expect(200);
@@ -34,16 +44,22 @@ export async function signInWithCode(server: App, input: { email: string; name?:
   });
   const code = unseal(row.payload ?? "", secret).text.match(/^\d{6}$/m)?.[0];
   if (!code) throw new Error("Expected captured code");
-  return request(server)
+  const response = await request(server)
     .post("/api/v1/auth/code/verify")
     .send({ ...input, code, createAccount: true })
     .expect(200);
+  if (options.plan) await setPlan(response.body.user.id, options.plan);
+  return response;
 }
 
 // Explicit fixture for scenarios that start with an existing publishing hub.
 // Ordinary sign-in stays hubless; identity/first-save suites use it directly.
-export async function signInHubOwner(server: App, input: { email: string; name?: string }) {
-  const response = await signInWithCode(server, input);
+export async function signInHubOwner(
+  server: App,
+  input: { email: string; name?: string },
+  options: { plan?: "free" | "premium" } = {},
+) {
+  const response = await signInWithCode(server, input, options);
   await prisma.$transaction((tx) => ensurePersonalHub(tx, response.body.user.id));
   return response;
 }

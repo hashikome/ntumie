@@ -73,7 +73,7 @@ export class ExportsService {
       // A collection's curation is its owner's and contributors' to take away (PRODUCT.md, Export).
       const allowed = access.get(id);
       if (!allowed?.canRead) throw new NotFoundException("Collection not found");
-      if (!allowed.canWriteContent) throw new ForbiddenException("Forbidden");
+      if (!allowed.keeps) throw new ForbiddenException("Forbidden");
     }
 
     const expand = dto.expand ?? false;

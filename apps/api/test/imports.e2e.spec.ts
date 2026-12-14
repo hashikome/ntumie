@@ -25,10 +25,14 @@ function bookmarkFile(groups: Array<[string, string[]]>) {
   return `<DL>${groups.map(([name, urls]) => `<DT><H3>${name}</H3><DL>${urls.map((url) => `<DT><A HREF="${url}">Link</A>`).join("")}</DL>`).join("")}</DL>`;
 }
 async function person(hub = true) {
-  const result = await signInWithCode(app.getHttpServer(), {
-    email: `import-${randomUUID()}@example.com`,
-    name: "Importer",
-  });
+  const result = await signInWithCode(
+    app.getHttpServer(),
+    {
+      email: `import-${randomUUID()}@example.com`,
+      name: "Importer",
+    },
+    { plan: "premium" },
+  );
   const token = result.headers["set-auth-token"] as string;
   const id = result.body.user.id as string;
   if (hub) await db.$transaction((tx) => ensurePersonalHub(tx, id));

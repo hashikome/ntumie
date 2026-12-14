@@ -10,11 +10,13 @@ export async function ManageAccess({
   collection,
   ownerName,
   ownerUsername,
+  free,
   returnTo,
 }: {
   collection: Collection;
   ownerName: string;
   ownerUsername: string;
+  free: boolean;
   returnTo: string;
 }) {
   const result = await serverRead<CollectionAccessList>(
@@ -30,8 +32,10 @@ export async function ManageAccess({
         visibility: collection.visibility,
         version: collection.version,
         held: Boolean(collection.restriction),
+        readOnly: Boolean(collection.capabilities?.readOnly),
       }}
       owner={{ name: ownerName, username: ownerUsername }}
+      free={free}
       access={result.data}
       link={link}
       returnTo={returnTo}

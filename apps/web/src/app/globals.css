@@ -5619,6 +5619,15 @@ main .find-row .finder-q input[type="search"] {
   background: var(--color-notice);
   color: var(--color-notice-ink);
 }
+.read-only-note {
+  align-items: center;
+}
+.read-only-note > span {
+  flex: 1;
+}
+.read-only-note .fake-door {
+  margin: 0;
+}
 /* The discussion pane */
 .doc-reader .pane {
   position: sticky;
@@ -7687,6 +7696,18 @@ main .sp-form .au-in:focus-visible {
 .share-limit p {
   flex: 1;
   margin: 0;
+}
+/* Only people with access is premium: a small tag beside its label, kept visible. */
+.premium-tag {
+  display: inline-block;
+  margin-left: 0.375rem;
+  padding: 0.0625rem 0.4375rem;
+  border-radius: 999px;
+  background: var(--color-notice);
+  color: var(--color-notice-ink);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  vertical-align: 0.0625rem;
 }
 .share-error {
   margin: -0.5rem 0 1rem;

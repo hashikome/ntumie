@@ -11,6 +11,7 @@ import { CollectionsService } from "../collections/collections.service";
 import { visibilities } from "../collections/dto/visibility";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { ensurePersonalHub } from "../hubs/hub-onboarding";
+import { requirePlanFor } from "../hubs/plan";
 import { requestLinkMetadata } from "../resources/link-metadata";
 import { ResourcesService } from "../resources/resources.service";
 import {
@@ -154,6 +155,7 @@ export class ImportsService {
     if (!folder) throw appError("not_found");
     this.requireEditable(draft, collectionId);
     if (folder.targetCollectionId) throw appError("conflict");
+    await requirePlanFor(this.prisma, user.userId, dto.visibility);
     await this.prisma.importFolder.update({
       where: { id: collectionId },
       data: { visibility: dto.visibility },
@@ -171,6 +173,9 @@ export class ImportsService {
     if (["queued", "running"].includes(folder.jobState))
       return this.collection(user, id, collectionId);
     if (draft.closed || draft.version !== dto.version) throw appError("version_conflict");
+    // Refused here, not later in the job: a free account's private collection is premium.
+    if (!folder.targetCollectionId)
+      await requirePlanFor(this.prisma, user.userId, dto.visibility ?? folder.visibility);
     const { rows } = await importState(this.prisma, draft);
     const ready = rows.filter((r) => r.collectionKey === collectionId && r.status === "ready");
     if (!ready.length || !folder.newTitle.trim()) throw appError("invalid_import");
@@ -812,7 +817,8 @@ export class ImportsService {
   private async target(user: AuthUser, hubId: string, id: string) {
     const collection = await this.prisma.collection.findFirst({ where: { id, hubId } });
     if (!collection) throw appError("not_found");
-    await this.policy.requireManage(collection, user);
+    const access = await this.policy.requireManage(collection, user);
+    if (access.readOnly) throw appError("collection_read_only");
     return collection;
   }
   private async touch(draft: LoadedDraft, closed = false) {

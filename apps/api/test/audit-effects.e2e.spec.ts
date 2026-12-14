@@ -36,14 +36,22 @@ describe("bounded audit evidence (HTTP)", () => {
     configureApp(app);
     await app.init();
     prisma = app.get(PrismaService);
-    const owner = await signInHubOwner(app.getHttpServer(), {
-      email: `audit-owner-${randomUUID()}@example.com`,
-      name: "Audit Owner",
-    });
+    const owner = await signInHubOwner(
+      app.getHttpServer(),
+      {
+        email: `audit-owner-${randomUUID()}@example.com`,
+        name: "Audit Owner",
+      },
+      { plan: "premium" },
+    );
     token = owner.headers["set-auth-token"];
     actorId = owner.body.user.id;
     hubId = (await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: actorId } })).id;
-    const recipient = await signInHubOwner(app.getHttpServer(), { email, name: "Audit Recipient" });
+    const recipient = await signInHubOwner(
+      app.getHttpServer(),
+      { email, name: "Audit Recipient" },
+      { plan: "premium" },
+    );
     recipientToken = recipient.headers["set-auth-token"];
     recipientId = recipient.body.user.id;
   });

@@ -12,6 +12,7 @@ import { PrismaService } from "../../database/prisma.service";
 import { availableCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { ensurePersonalHub } from "../hubs/hub-onboarding";
+import { rememberedVisibility, unlockedCollections } from "../hubs/plan";
 import { ResourcesService } from "../resources/resources.service";
 import { CollectionsService } from "./collections.service";
 import { CaptureDto } from "./dto/capture.dto";
@@ -110,13 +111,18 @@ export class CaptureService {
     if (!id) {
       if (!hub) throw appError("bad_request");
       // An explicit choice is remembered for the next new collection; without
-      // one, the last remembered choice applies, else Public.
+      // one, the last remembered choice applies, else Public (a free account's
+      // remembered private too: it's premium).
       const remembered = await this.prisma.user.findUnique({
         where: { id: user.userId },
-        select: { newCollectionVisibility: true },
+        select: { newCollectionVisibility: true, plan: true },
       });
       const visibility =
-        dto.visibility ?? wireToken(remembered?.newCollectionVisibility ?? "public", visibilities);
+        dto.visibility ??
+        wireToken(
+          rememberedVisibility(remembered?.newCollectionVisibility, remembered?.plan),
+          visibilities,
+        );
       const collection = await this.collections.create(user, {
         title: name ?? (await this.defaultTitle(hub.id)),
         visibility,
@@ -219,6 +225,8 @@ export class CaptureService {
       where: {
         AND: [
           availableCollections(user.userId),
+          // A read-only collection takes no new links.
+          unlockedCollections,
           {
             OR: [
               { hub: { ownerUserId: user.userId } },

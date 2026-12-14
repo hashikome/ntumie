@@ -24,6 +24,18 @@ export const readSettings: Record<
 
 export const visibilityOrder: Visibility[] = ["public", "link", "private"];
 
+// Only people with access is premium (no free allowance); the choice stays visible, marked.
+export const premiumSetting = (setting: Visibility) => setting === "private";
+export const premiumTag = "Premium";
+export const premiumLine = "Plans are coming. We noted that you asked.";
+export const readOnlyLine =
+  "This private collection is read-only on the free plan. Make it public or link-only to change it, or upgrade.";
+// A native option can't hold a tag: its label carries the word instead.
+export const settingOption = (setting: Visibility, free: boolean) =>
+  free && premiumSetting(setting)
+    ? `${readSettings[setting].label} (${premiumTag})`
+    : readSettings[setting].label;
+
 // A read setting from a form, Public unless it names another.
 export function visibilityFrom(value: FormDataEntryValue | null): Visibility {
   return value === "link" || value === "private" ? value : "public";

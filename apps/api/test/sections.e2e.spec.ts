@@ -14,7 +14,11 @@ describe("editing a collection in place: details, sections and membership", () =
   const api = () => request(app.getHttpServer());
   async function person() {
     const email = `sections-${randomUUID()}@example.com`;
-    const signed = await signInWithCode(app.getHttpServer(), { email, name: "Section reader" });
+    const signed = await signInWithCode(
+      app.getHttpServer(),
+      { email, name: "Section reader" },
+      { plan: "premium" },
+    );
     return {
       email,
       token: signed.headers["set-auth-token"] as string,

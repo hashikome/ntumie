@@ -6,10 +6,13 @@ import { appError } from "../../common/errors/app-exception";
 import { recentlyVerifiedViewer } from "../../common/verified-viewer";
 import { acceptsLinkKey } from "../collections/link-key";
 import { availableCollections } from "./availability";
+import { readOnlyCollection } from "./plan";
 
 export interface CollectionAccess {
   canRead: boolean;
-  canWriteContent: boolean; // resources, tags (owner or direct contributor)
+  canWriteContent: boolean; // resources, tags (owner or direct contributor), unless read-only
+  keeps: boolean; // owner or direct contributor, read-only or not (moderation, export)
+  readOnly: boolean; // private on its owner's free plan: no content changes, no new people
   canManage: boolean; // imports, read setting, share, delete, settings (owner only)
   viaLinkKey: boolean; // access came only from a presented link key (not added, not public)
   isOwner: boolean; // the viewer owns the hub holding this collection
@@ -18,6 +21,8 @@ export interface CollectionAccess {
 const NO_ACCESS: CollectionAccess = {
   canRead: false,
   canWriteContent: false,
+  keeps: false,
+  readOnly: false,
   canManage: false,
   viaLinkKey: false,
   isOwner: false,
@@ -64,15 +69,18 @@ export class CollectionPolicyService {
       },
     });
     if (!available.length) return result;
+    // Each hub's owner and their plan, in one query (a private collection on the free plan is
+    // read-only).
+    const hubIds = [...new Set(available.map((collection) => collection.hubId))];
     const hubs = viewer
-      ? await this.prisma.hub.findMany({
-          where: { id: { in: [...new Set(available.map((collection) => collection.hubId))] } },
-          select: { id: true, ownerUserId: true },
-        })
+      ? await this.prisma.$queryRaw<{ id: string; owner_user_id: string; plan: string }[]>`
+          SELECT h.id, h.owner_user_id, u.plan FROM hubs h JOIN users u ON u.id = h.owner_user_id
+          WHERE h.id = ANY(${hubIds}::uuid[])`
       : [];
     const owned = new Set(
-      hubs.filter((hub) => hub.ownerUserId === viewer?.userId).map((hub) => hub.id),
+      hubs.filter((hub) => hub.owner_user_id === viewer?.userId).map((hub) => hub.id),
     );
+    const plans = new Map(hubs.map((hub) => [hub.id, hub.plan]));
     const sharedIds = available
       .filter((collection) => !owned.has(collection.hubId))
       .map((collection) => collection.id);
@@ -85,10 +93,13 @@ export class CollectionPolicyService {
         : [];
     const byId = new Map(shares.map((share) => [share.collectionId, share]));
     for (const collection of available) {
+      const readOnly = readOnlyCollection(collection.visibility, plans.get(collection.hubId));
       if (owned.has(collection.hubId)) {
         result.set(collection.id, {
           canRead: true,
-          canWriteContent: true,
+          canWriteContent: !readOnly,
+          keeps: true,
+          readOnly,
           canManage: true,
           viaLinkKey: false,
           isOwner: true,
@@ -101,7 +112,9 @@ export class CollectionPolicyService {
       if (share || keyed || isPublic)
         result.set(collection.id, {
           canRead: true,
-          canWriteContent: share?.role === "contributor",
+          canWriteContent: share?.role === "contributor" && !readOnly,
+          keeps: share?.role === "contributor",
+          readOnly,
           canManage: false,
           viaLinkKey: !share && !isPublic && keyed,
           isOwner: false,
@@ -170,6 +183,7 @@ export class CollectionPolicyService {
   async requireWriteContent(collection: Collection, user: AuthUser): Promise<CollectionAccess> {
     const access = await this.resolve(collection, user);
     if (!access.canWriteContent) {
+      if (access.keeps && access.readOnly) throw appError("collection_read_only");
       throw new ForbiddenException("Forbidden");
     }
     return access;

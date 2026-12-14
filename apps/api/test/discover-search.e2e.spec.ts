@@ -35,10 +35,14 @@ describe("Discover search (e2e)", () => {
   const search = (query: Record<string, string>) =>
     request(app.getHttpServer()).get(`/api/v1/discover/search?${new URLSearchParams(query)}`);
   const owner = async (name = "Searcher") => {
-    const login = await signInHubOwner(app.getHttpServer(), {
-      email: `search-${randomUUID()}@example.com`,
-      name,
-    });
+    const login = await signInHubOwner(
+      app.getHttpServer(),
+      {
+        email: `search-${randomUUID()}@example.com`,
+        name,
+      },
+      { plan: "premium" },
+    );
     const token = login.headers["set-auth-token"] as string;
     const userId = login.body.user.id as string;
     const create = async (title: string, description?: string, isPublic = true) =>
