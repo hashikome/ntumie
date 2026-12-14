@@ -33,3 +33,14 @@ it("bounds cooldowns, preserves failures and rejects future or tampered flow iss
   ).toBeNull();
   expect(openSignInFlow(sealSignInFlow(flow, secret), "wrong-key", now)).toBeNull();
 });
+
+it("lets a flow kept in its own cookie last that cookie's life", () => {
+  const now = 1800000000000,
+    secret = "test-flow-secret";
+  const flow = { email: "", returnTo: "/c/invite/continue", issued: now - 20 * 60000 };
+  const sealed = sealSignInFlow(flow, secret);
+  // Twenty minutes on, past a sign-in flow's ten, an invitation's half hour still holds.
+  expect(openSignInFlow(sealed, secret, now)).toBeNull();
+  expect(openSignInFlow(sealed, secret, now, 1800000)).toEqual(flow);
+  expect(openSignInFlow(sealed, secret, now + 11 * 60000, 1800000)).toBeNull();
+});

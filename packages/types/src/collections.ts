@@ -8,8 +8,8 @@ export interface Collection {
     name: string;
     owner?: import("./envelope.js").PersonRef | null;
   };
-  // Who created the collection (immutable provenance; may differ from the owner
-  // after a transfer). Present on single-collection reads; null if unavailable.
+  // Who created the collection (immutable provenance). Present on single-collection
+  // reads; null if unavailable.
   creator?: import("./envelope.js").PersonRef | null;
   // Everyone who has shaped its content, most recent first (up to five), and
   // how many there are. Present on single-collection reads.
@@ -40,10 +40,13 @@ export interface SharedCollection extends Collection {
   shareRole: ShareRole;
 }
 
-export interface SavedCollection extends Collection {
-  savedAt: IsoTimestamp;
-  available: boolean;
-}
+/**
+ * A saved collection: the collection itself while the person may read it; once they can't, only
+ * what they saw (the title as they last saw it) and when they saved it, nothing live.
+ */
+export type SavedCollection =
+  | (Collection & { savedAt: IsoTimestamp; available: true })
+  | { id: string; title: string; savedAt: IsoTimestamp; available: false };
 
 export interface CollectionShareView {
   userId: string;
@@ -151,7 +154,6 @@ export interface CollectionImpactRequest {
 }
 
 export interface CollectionImpact {
-  action: "delete";
   token: string;
   referenceCount: number;
   collections: {

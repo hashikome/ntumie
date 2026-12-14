@@ -11,7 +11,7 @@ const text = { fontSize: "16px", lineHeight: "24px", margin: "16px 0 0" };
 const small = { fontSize: "14px", lineHeight: "21px", margin: "12px 0 0" };
 
 // A collection shared with an address, as a reader or a contributor, with the person's own message
-// (the prototype's emails.html `collection-invite`, approved 13 December 2026). One email for an address
+// (the prototype's emails.html `collection-invite`). One email for an address
 // with or without an account: opening it signs in, or makes an account, with this address.
 export async function renderCollectionInvitation(input: {
   inviterName: string;

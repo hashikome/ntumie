@@ -1,17 +1,8 @@
 "use client";
-import { maxTagLength, maxTags } from "@ntumie/types";
+import { maxTags } from "@ntumie/types";
 import { useEffect, useRef, useState } from "react";
+import { editorTag } from "../lib/validation";
 import { Icon } from "./icon";
-
-// A tag as the API keeps it: lowercase, letters, digits and hyphens.
-const tagValue = (value: string) =>
-  value
-    .toLowerCase()
-    .trim()
-    .replace(/^#/, "")
-    .replace(/[^a-z0-9-]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, maxTagLength);
 
 // The tag field (prototype openTagField, /tag): the link's tags as chips; comma, space or Enter makes a
 // chip; Backspace in the empty field removes the last; the collection's other tags are suggested; Enter
@@ -37,12 +28,12 @@ export function TagField({
   const input = useRef<HTMLInputElement>(null);
   const done = useRef(false);
   useEffect(() => input.current?.focus(), []);
-  const q = tagValue(typed);
+  const q = editorTag(typed);
   const offered = q
     ? suggestions.filter((tag) => !chips.includes(tag) && tag.startsWith(q)).slice(0, 6)
     : [];
   const add = (value: string, list = chips) => {
-    const tag = tagValue(value);
+    const tag = editorTag(value);
     setTyped("");
     setHi(-1);
     if (!tag || list.includes(tag)) return list;
@@ -57,7 +48,7 @@ export function TagField({
   const save = () => {
     if (done.current) return;
     done.current = true;
-    const tag = tagValue(typed);
+    const tag = editorTag(typed);
     onDone(tag && !chips.includes(tag) && chips.length < maxTags ? [...chips, tag] : chips);
   };
   return (

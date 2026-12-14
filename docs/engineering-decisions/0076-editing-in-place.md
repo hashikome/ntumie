@@ -44,8 +44,8 @@ following link or reference until the next heading. In Editing:
 - A link can be added at any place: the API makes room at the position it is given.
 - Contributors change the collection's title and description; its read setting, its people and
   deleting it stay the owner's.
-- Every change is version-checked; a stale one is refused and the editor reloads the list and says
-  so. Editing needs JavaScript: without it the mode menu offers Compact and Detailed.
+- Edits and moves are version-checked (removing a line takes no version); a stale one is refused
+  and the editor reloads the list and says so. Editing needs JavaScript: without it the mode menu offers Compact and Detailed.
 
 Deleting a collection removes references to it in the owner's other collections and keeps their
 headings, even when that leaves a section empty.

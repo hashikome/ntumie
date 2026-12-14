@@ -18,6 +18,7 @@ import {
   siteOf,
   tagCounts,
 } from "../lib/reader-view";
+import { captureUrl, withScheme } from "../lib/validation";
 import { plural } from "../lib/words";
 import { EditLine, placeEnd } from "./collection-edit-line";
 import { TagField } from "./collection-edit-tags";
@@ -114,6 +115,19 @@ export function CollectionEdit({
     detailsRef.current = next;
     setDetails(next);
   }, []);
+  // A change made outside the editor (General access in Manage access) refreshes the page and moves
+  // the collection's version on; the editor takes it up when its own title and description are as
+  // the server has them, so its next save isn't refused. A change to them is someone else's: the
+  // next save is refused and the editor reloads, as for any other change.
+  useEffect(() => {
+    const now = detailsRef.current;
+    if (
+      collection.version > now.version &&
+      collection.title === now.title &&
+      (collection.description ?? "") === now.description
+    )
+      commitDetails({ ...now, version: collection.version });
+  }, [collection.version, collection.title, collection.description, commitDetails]);
   const queue = useRef(Promise.resolve());
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const pending = useRef(new Map<string, () => Promise<void>>());
@@ -320,8 +334,9 @@ export function CollectionEdit({
       const above = anchor(at);
       return String(at === null ? 0 : (above?.position ?? -1) + 1);
     };
+    const url = captureUrl(withScheme(typed.trim())) ?? typed.trim();
     structural(
-      () => ({ op: "link", url: typed.trim(), position: position() }),
+      () => ({ op: "link", url, position: position() }),
       (saved) => {
         setSel(saved.id);
         setLine({ at: "end", key: Date.now() });
@@ -579,7 +594,7 @@ export function CollectionEdit({
           onSlashMove={(index) => slash && setSlash({ ...slash, index })}
           onLink={(text) => addLink(at, text)}
           onLeave={(text) => {
-            // An opened line left empty goes (D-7); one with words or waiting for a link stays. The
+            // An opened line left empty goes; one with words or waiting for a link stays. The
             // line may have moved on since (a + elsewhere): only this one is closed.
             const key = line.key;
             setSlash((open) => (lineRef.current?.contains(document.activeElement) ? open : null));

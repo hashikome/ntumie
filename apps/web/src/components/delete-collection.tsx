@@ -33,10 +33,11 @@ export function DeleteCollection({
     if (impact && button?.closest(":popover-open")?.contains(document.activeElement))
       button.focus();
   }, [impact]);
-  const load = async () => {
-    setError("");
+  // `notice` stays up through the read: why it was read again.
+  const load = async (notice = "") => {
+    setError(notice);
     const result = await browserRead<CollectionImpact>(
-      `/api/v1/collections/${id}/impact?action=delete`,
+      `/api/v1/collections/${id}/impact`,
       AbortSignal.timeout(10000),
     );
     if (result.ok) setImpact(result.data);
@@ -53,10 +54,8 @@ export function DeleteCollection({
     if (result.ok) return window.location.assign("/manage/collections?notice=collection-deleted");
     setBusy(false);
     if (result.status === 401) return window.location.assign(signInHref);
-    if (result.code === "impact_changed" || result.code === "version_conflict") {
-      setError("Something changed since this opened. Check it again before deleting.");
-      return load();
-    }
+    if (result.code === "version_conflict")
+      return load("Something changed since this opened. Check it again before deleting.");
     setError("We couldn't delete it. Try again in a moment.");
   };
   const others = impact?.referenceCount ?? 0;

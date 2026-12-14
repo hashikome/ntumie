@@ -205,7 +205,9 @@ function SavedRows({ items, returnTo }: { items: SavedCollection[]; returnTo: st
             ) : (
               <span className="owned-row-title">{item.title}</span>
             )}
-            {item.description && <span className="owned-row-description">{item.description}</span>}
+            {item.available && item.description && (
+              <span className="owned-row-description">{item.description}</span>
+            )}
             <span className="owned-row-meta">
               <span className={`visibility-pill${item.available ? " is-published" : ""}`}>
                 {item.available ? "Available" : "Currently unavailable"}

@@ -14,6 +14,7 @@ import { PrismaService } from "src/database/prisma.service";
 import { Prisma } from "src/generated/prisma/client";
 import { appError } from "../../common/errors/app-exception";
 import { CollectionsService } from "../collections/collections.service";
+import { shownSectionsSql } from "../collections/sections-shown";
 import { availableCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { type ParsedSearch, parseSearch } from "./search-query";
@@ -145,7 +146,8 @@ export class SearchService {
           JOIN collections c ON c.id = r.collection_id
           LEFT JOIN link_metadata m ON m.url = r.url AND m.state = 'ready'
           WHERE r.collection_id = ANY(${ids}::uuid[])
-            AND r.kind IN (${ResourceKind.HEADING}, ${ResourceKind.EXTERNAL_LINK})
+            AND (r.kind = ${ResourceKind.EXTERNAL_LINK}
+                 OR r.id IN (SELECT id FROM (${shownSectionsSql(ids)}) shown_sections))
         ),
         weighted AS (
           SELECT entries.*,

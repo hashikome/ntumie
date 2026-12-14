@@ -410,6 +410,7 @@ export class OperationsService {
           const row = await this.prisma.collection.findUniqueOrThrow({ where: { id: targetId } });
           beforeState = row.visibility;
           state = "private";
+          // The operator's version is the hold's (collectionInfo); this changes only the collection.
           resultVersion = version;
           if (beforeState !== state)
             await this.prisma.collection.update({

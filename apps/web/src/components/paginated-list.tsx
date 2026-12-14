@@ -11,7 +11,6 @@ import { Retry } from "./feedback";
 type Props = {
   path: ApiPath;
   nextCursor?: string | null;
-  token?: string;
   publicHub?: { handle: string; preview?: boolean };
   /** The page's own query (a tab or tag) that its no-JavaScript links keep. */
   pageParams?: Record<string, string>;
@@ -65,7 +64,6 @@ export function PaginatedList(props: Props) {
     const result = await browserRead<Collection[] | HubPage>(
       withCursor(props.path, cursor),
       controller.signal,
-      props.token,
     );
     if (controller.signal.aborted) return;
     active.current = null;
@@ -91,10 +89,9 @@ export function PaginatedList(props: Props) {
     setItems((current) => [...current, ...additions]);
     setCursor(result.meta?.nextCursor);
     setAnnouncement(`${additions.length} more collections loaded.`);
-  }, [cursor, items, props.path, props.publicHub, props.token]);
+  }, [cursor, items, props.path, props.publicHub]);
   const viewParams = {
     ...props.pageParams,
-    ...(props.token ? { s: props.token } : {}),
     ...(props.publicHub?.preview ? { view: "public" } : {}),
   };
   const fallback = `?${new URLSearchParams({ cursor: cursor ?? "", ...viewParams })}`;

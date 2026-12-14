@@ -161,7 +161,10 @@ describe("Discover search (e2e)", () => {
       (await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: userId } })).id;
     const links = (body: { data: { links: Array<{ id: string }> } }) =>
       body.data.links.map((link) => link.id);
-    const add = (collectionId: string, data: { kind: string; title?: string; note?: string }) =>
+    const add = (
+      collectionId: string,
+      data: { kind: string; title?: string; note?: string; position?: number },
+    ) =>
       prisma.resource.create({
         data: {
           collectionId,
@@ -169,7 +172,7 @@ describe("Discover search (e2e)", () => {
           url: data.kind === "heading" ? null : `https://example.com/${randomUUID()}`,
           titleOverride: data.title ?? null,
           note: data.note ?? null,
-          position: Math.floor(Math.random() * 1_000_000),
+          position: data.position ?? Math.floor(Math.random() * 1_000_000),
         },
       });
 
@@ -178,9 +181,22 @@ describe("Discover search (e2e)", () => {
       const me = await owner();
       const hubId = await hubOf(me.userId);
       const shelf = await me.create(`Shelf of ${term}`);
-      const section = await add(shelf, { kind: "heading", title: `All about ${term}` });
-      const titled = await add(shelf, { kind: "external_link", title: `Guide to ${term}` });
-      const noted = await add(shelf, { kind: "external_link", title: "Plain", note: `On ${term}` });
+      const section = await add(shelf, {
+        kind: "heading",
+        title: `All about ${term}`,
+        position: 0,
+      });
+      const titled = await add(shelf, {
+        kind: "external_link",
+        title: `Guide to ${term}`,
+        position: 1,
+      });
+      const noted = await add(shelf, {
+        kind: "external_link",
+        title: "Plain",
+        note: `On ${term}`,
+        position: 2,
+      });
       const found = (await inHub(hubId, term).expect(200)).body;
       expect(found.data.collections.map((hit: { id: string }) => hit.id)).toEqual([shelf]);
       expect(found.data.sections).toEqual([
@@ -197,6 +213,22 @@ describe("Discover search (e2e)", () => {
       await other.create(`Elsewhere ${term}`);
       expect((await inHub(hubId, term).expect(200)).body.data.collections).toHaveLength(1);
       expect((await inHub(hubId, "  !!! ").expect(400)).body.error.code).toBe("bad_request");
+    });
+
+    it("finds a section only once a link is under it, as readers see it", async () => {
+      const term = word("hubempty");
+      const me = await owner();
+      const hubId = await hubOf(me.userId);
+      const shelf = await me.create("Shelf with an empty section");
+      const empty = await add(shelf, { kind: "heading", title: `Waiting ${term}`, position: 0 });
+      await add(shelf, { kind: "heading", title: "Next section", position: 1 });
+      await add(shelf, { kind: "external_link", title: "Under the next", position: 2 });
+      const before = (await inHub(hubId, term, me.token).expect(200)).body;
+      expect(before.data.sections).toEqual([]);
+      await prisma.resource.update({ where: { id: empty.id }, data: { position: 3 } });
+      await add(shelf, { kind: "external_link", title: "Now under it", position: 4 });
+      const after = (await inHub(hubId, term, me.token).expect(200)).body;
+      expect(after.data.sections.map((hit: { id: string }) => hit.id)).toEqual([empty.id]);
     });
 
     it("shows each viewer only what the policy lets them read", async () => {

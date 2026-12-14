@@ -77,6 +77,18 @@ export async function submitForm<T>(
   }
 }
 
+// A form route's JSON answer to its page's script: whether it worked, and the data or the failure's
+// code and status. Nothing else of the API's answer (its Set-Cookie headers above all) is copied in.
+export function formReply(result: { ok: boolean; data?: unknown; code?: string; status?: number }) {
+  const body = result.ok
+    ? { ok: true, data: result.data }
+    : { ok: false, code: result.code, status: result.status };
+  return Response.json(body, {
+    status: result.ok ? 200 : result.status || 503,
+    headers: { "Cache-Control": "private, no-store" },
+  });
+}
+
 // Immutable build assets only (route-code preloading): never pages, data or APIs.
 export async function fetchBuildAsset(path: string, json = false): Promise<unknown> {
   if (!/^\/_next\/static\/[\w%./-]+\.(?:js|json)$/.test(path) || path.includes(".."))
@@ -323,6 +335,8 @@ export function safeReturn(value: unknown): string {
     return `${parsed.pathname}${query.size ? `?${query}` : ""}${composing ? "#comment-composer" : ""}`;
   }
   if (isDraftPath(parsed.pathname)) return parsed.pathname;
+  // A collection invitation waiting through sign-in (lib/access-forms.ts).
+  if (parsed.pathname === "/c/invite/continue") return parsed.pathname;
   if (parsed.pathname === "/settings") {
     const section = parsed.searchParams.get("section");
     return section === "hub" || section === "notifications" || section === "device"

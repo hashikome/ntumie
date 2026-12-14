@@ -17,9 +17,23 @@ export function publicHref(value: string, origin: string) {
     : null;
 }
 
-// An address typed without its scheme gets https://, as Save a link accepts "garden.org/beds".
+// An address typed without its scheme gets https://, as Save a link accepts "garden.org/beds". A
+// host's port ("garden.org:8080/beds", "localhost:3000") is not a scheme.
 export function withScheme(value: string) {
-  return value && !/^[a-z][a-z0-9+.-]*:/i.test(value) ? `https://${value}` : value;
+  return value && !/^[a-z][a-z0-9+.-]*:(?!\d+(?:[/?#]|$))/i.test(value)
+    ? `https://${value}`
+    : value;
+}
+
+// A tag as the editor makes it from what's typed: lowercase letters and digits of any script, each
+// other run (spaces, punctuation, a leading #) one hyphen. The API keeps what it's sent, lowercased.
+export function editorTag(value: string) {
+  return value
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-+/, "")
+    .slice(0, maxTagLength)
+    .replace(/-+$/, "");
 }
 
 // A savable link address: http(s), no credentials, no control characters,

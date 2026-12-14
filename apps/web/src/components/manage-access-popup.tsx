@@ -1,7 +1,8 @@
 "use client";
-import type { CollectionAccessList, Visibility } from "@ntumie/types";
+import type { Collection, CollectionAccessList, Visibility } from "@ntumie/types";
 import { maxShareEmails, maxShareMessageLength } from "@ntumie/types";
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
+import { browserRead } from "../lib/browser-api";
 import { submitForm } from "../lib/http";
 import { navigateInApp, refreshInApp } from "../lib/navigation";
 import { readSettings, visibilityOrder } from "../lib/read-settings";
@@ -172,7 +173,12 @@ export function ManageAccessPopup({
   };
   const changeSetting = async (value: Visibility, undo = false) => {
     const was = collection.visibility;
-    const version = String(collection.version);
+    // The editor saves on the same page and moves the version on: read the current one first.
+    const current = await browserRead<Collection>(
+      `/api/v1/collections/${collection.id}`,
+      AbortSignal.timeout(10000),
+    );
+    const version = String(current.ok ? current.data.version : collection.version);
     if (!(await send("/forms/access-visibility", { visibility: value, version }))) return;
     if (undo) say("Undone");
     else say(settingNotice(value, was), was);

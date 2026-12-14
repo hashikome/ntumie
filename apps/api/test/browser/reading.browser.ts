@@ -4330,6 +4330,11 @@ it("saves a link through its collection, section and audience steps, with its er
         const name = page.locator("#sv-secname");
         await browserExpect(name).toBeFocused();
         await browserExpect(name).toHaveAttribute("placeholder", "Name the new section");
+        // Left unnamed, it isn't saved: it asks for the name.
+        await save.click();
+        await browserExpect(page.locator("#sv-secname-error")).toHaveText("Name the new section.");
+        await browserExpect(name).toBeFocused();
+        await browserExpect(page).toHaveURL(new RegExp(`/capture\\?collection=${garden}$`));
         // The × goes back to the section it would have used.
         await page.getByRole("button", { name: "Keep the last section instead" }).click();
         await browserExpect(sec).toHaveText("Shade");
@@ -5361,6 +5366,41 @@ describe("editing in place", () => {
     }
   }, 60000);
 
+  it("renames in Editing, then changes General access, then renames again, each on the current version", async () => {
+    const { id } = await collection("Version drift", ["Only page"]);
+    const { page, close } = await freshPage();
+    try {
+      await signInAs(page, keeper);
+      await ready(page, `/c/${id}?mode=editing`);
+      const title = page.getByRole("textbox", { name: "Collection name" });
+      const rename = async (to: string) => {
+        await title.click();
+        await page.keyboard.press("ControlOrMeta+A");
+        await page.keyboard.type(to);
+        await title.blur();
+        await browserExpect
+          .poll(async () => (await prisma.collection.findUniqueOrThrow({ where: { id } })).title)
+          .toBe(to);
+      };
+      await rename("Drift renamed");
+      // Manage access, rendered before the rename, still changes General access.
+      const access = await openAccess(page);
+      await access.getByLabel("Who can read it", { exact: true }).selectOption("link");
+      await browserExpect(access.locator(".toast")).toContainText(
+        "Anyone with the link can now read it.",
+      );
+      await browserExpect
+        .poll(async () => (await prisma.collection.findUniqueOrThrow({ where: { id } })).visibility)
+        .toBe("link");
+      await page.keyboard.press("Escape");
+      // And the editor, after the access change, still saves its title.
+      await rename("Drift renamed again");
+      await browserExpect(page.getByText("Someone else changed this collection")).toHaveCount(0);
+    } finally {
+      await close();
+    }
+  }, 60000);
+
   it("deletes a collection from the keeper's toolbar after asking", async () => {
     const { id } = await collection("Soon gone", ["One", "Two"]);
     const { page, close } = await freshPage();
@@ -5389,6 +5429,22 @@ describe("editing in place", () => {
         .locator(".reader-strip .tb-actions")
         .getByRole("button", { name: "Delete collection", exact: true })
         .click();
+      // Changed after the popup opened: Delete is refused, says why, and reads it again.
+      await browserExpect(
+        dialog.getByRole("button", { name: "Delete", exact: true }),
+      ).toBeEnabled();
+      await prisma.collection.update({ where: { id }, data: { version: { increment: 1 } } });
+      await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+      await browserExpect(dialog.getByRole("alert")).toHaveText(
+        "Something changed since this opened. Check it again before deleting.",
+      );
+      await browserExpect(
+        dialog.getByRole("button", { name: "Delete", exact: true }),
+      ).toBeEnabled();
+      await browserExpect(dialog.getByRole("alert")).toHaveText(
+        "Something changed since this opened. Check it again before deleting.",
+      );
+      expect(await prisma.collection.findUnique({ where: { id } })).not.toBeNull();
       await dialog.getByRole("button", { name: "Delete", exact: true }).click();
       await page.waitForURL(`${origin}/manage/collections?notice=collection-deleted`);
       await browserExpect(page.locator(".toast")).toContainText("Collection deleted.");
@@ -7057,7 +7113,17 @@ it("uses action dialogs and owner collection operations with native fallback", a
         await page.screenshot({ path: "/tmp/manage-action-dialog-mobile.png" });
         await page.keyboard.press("Escape");
       }
-      // Link-only: Share shows the link with its key, and its Reset link replaces it.
+      // Link-only: Share shows the link with its key, and its Reset link replaces it. Its markup
+      // hydrates as it was served (a form can't sit in a paragraph).
+      const hydration: string[] = [];
+      const listen = (text: string) => {
+        if (/hydrat|Minified React error #4(18|25)|cannot be a descendant/i.test(text))
+          hydration.push(text);
+      };
+      page.on("console", (message) => {
+        if (message.type() === "error") listen(message.text());
+      });
+      page.on("pageerror", (error) => listen(error.message));
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.emulateMedia({ colorScheme: "light" });
       await ready(page, `/c/${id}`);
@@ -7083,6 +7149,7 @@ it("uses action dialogs and owner collection operations with native fallback", a
       await browserExpect(shared.getByRole("textbox")).toHaveValue(
         new RegExp(`^${origin}/c/${id}\\?k=`),
       );
+      expect(hydration).toEqual([]);
       await browserExpect(shared.getByRole("textbox")).not.toHaveValue(shown);
       await ready(page, `/manage/collections?q=${id}`);
       // Delete opens the collection, whose keeper's toolbar holds the Delete popup.
@@ -8160,6 +8227,65 @@ it("invites, changes, removes and caps people and sets general access in Manage 
     }
   }
 }, 90000);
+
+it("lets a signed-out invitee open the invitation, make an account and land in the collection", async () => {
+  await prisma.requestBudget.deleteMany();
+  const owner = await signInHubOwner(app.getHttpServer(), {
+    email: `invite-owner-${crypto.randomUUID()}@example.com`,
+    name: "Invite owner",
+  });
+  const token = owner.headers["set-auth-token"] as string;
+  const title = "Invited reading";
+  const id = (
+    await request(app.getHttpServer())
+      .post("/api/v1/collections")
+      .auth(token, { type: "bearer" })
+      .send({ visibility: "private", title })
+      .expect(201)
+  ).body.data.id as string;
+  const invitee = `invite-new-${crypto.randomUUID()}@example.com`;
+  await request(app.getHttpServer())
+    .post(`/api/v1/collections/${id}/shares`)
+    .auth(token, { type: "bearer" })
+    .send({ emails: [invitee], role: "viewer" })
+    .expect(201);
+  const invitation = await prisma.collectionInvitation.findFirstOrThrow({
+    where: { collectionId: id, email: invitee },
+  });
+  const mail = await prisma.emailOutbox.findFirstOrThrow({
+    where: {
+      challengeKey: emailKey(
+        emailConfig().secret,
+        "challenge",
+        `collection-invitation:${invitation.id}`,
+      ),
+    },
+  });
+  const link = unseal(mail.payload ?? "", emailConfig().secret).text.match(
+    /\/c\/invite#token=[A-Za-z0-9_-]{43}/,
+  )?.[0];
+  if (!link) throw new Error("Missing invitation link");
+  const { page, close } = await freshPage();
+  try {
+    // Signed out, the link waits through sign-in.
+    await page.goto(origin + link);
+    await page.waitForURL(`${origin}/sign-in?returnTo=${encodeURIComponent("/c/invite/continue")}`);
+    await browserSignIn(page, invitee, "/c/invite/continue");
+    await page.waitForURL(`${origin}/c/invite/continue`);
+    await page.getByRole("button", { name: "Open the collection", exact: true }).click();
+    await page.waitForURL(`${origin}/c/${id}?notice=invite-accepted`);
+    await browserExpect(page.locator("h1")).toHaveText(title);
+    const person = await prisma.user.findUniqueOrThrow({ where: { email: invitee } });
+    expect(
+      await prisma.collectionShare.findUnique({
+        where: { collectionId_userId: { collectionId: id, userId: person.id } },
+      }),
+    ).toMatchObject({ role: "viewer" });
+    expect(await prisma.collectionInvitation.count({ where: { collectionId: id } })).toBe(0);
+  } finally {
+    await close();
+  }
+}, 60000);
 
 it("shows handle cooldown and retirement rules and recovers accounts through native forms", async () => {
   for (const js of [true, false]) {

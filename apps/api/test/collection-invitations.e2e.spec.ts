@@ -352,6 +352,88 @@ describe("Collection invitations (e2e)", () => {
     expect(stored).not.toContain(invitee);
   });
 
+  it("accepts one token once when two accepts race: one share, never a server error", async () => {
+    const owner = await account("inv-race-owner", true);
+    const invitee = address("inv-race");
+    const id = await create(owner.token);
+    await share(owner.token, id, { emails: [invitee] }).expect(201);
+    const token = await tokenFor((await invitationOf(id, invitee)).id);
+    const person = await signIn(invitee);
+    const answers = await Promise.all(Array.from({ length: 4 }, () => accept(person.token, token)));
+    for (const answer of answers) expect([200, 201, 404]).toContain(answer.status);
+    expect(answers.some((answer) => answer.status < 300)).toBe(true);
+    expect(await prisma.collectionShare.count({ where: { collectionId: id } })).toBe(1);
+    expect(await prisma.collectionInvitation.count({ where: { collectionId: id } })).toBe(0);
+  });
+
+  it("cancels an invitation's unsent email when it is withdrawn, and replaces it on a role change", async () => {
+    const owner = await account("inv-cancel-owner", true);
+    const id = await create(owner.token);
+    const pendingFor = async (invitationId: string) =>
+      (await mail(`collection-invitation:${invitationId}`)).map((row) => row.state);
+    // Removing the invitation cancels its queued email.
+    const removed = address("inv-cancel-removed");
+    await share(owner.token, id, { emails: [removed] }).expect(201);
+    const first = await invitationOf(id, removed);
+    expect(await pendingFor(first.id)).toEqual(["pending"]);
+    await as(owner.token).delete(`/api/v1/collections/${id}/invitations/${first.id}`).expect(200);
+    expect(await pendingFor(first.id)).toEqual(["cancelled"]);
+    // A role change cancels the queued email (it names the old role) and queues one with the new
+    // role, whose token works; the old one doesn't.
+    const changed = address("inv-cancel-changed");
+    await share(owner.token, id, { emails: [changed] }).expect(201);
+    const second = await invitationOf(id, changed);
+    const oldToken = await tokenFor(second.id);
+    await as(owner.token)
+      .patch(`/api/v1/collections/${id}/invitations/${second.id}`, { role: "contributor" })
+      .expect(200);
+    expect(await pendingFor(second.id)).toEqual(["cancelled", "pending"]);
+    const newToken = await tokenFor(second.id);
+    const pending = (await mail(`collection-invitation:${second.id}`)).at(-1);
+    expect(unseal(pending?.payload as string, emailConfig().secret).text).toContain(
+      "invited you to add to a collection",
+    );
+    const person = await signIn(changed);
+    await accept(person.token, oldToken).expect(404);
+    await accept(person.token, newToken).expect((response) => expect(response.status).toBe(201));
+    expect(
+      (
+        await prisma.collectionShare.findUniqueOrThrow({
+          where: { collectionId_userId: { collectionId: id, userId: person.id } },
+        })
+      ).role,
+    ).toBe("contributor");
+    // Removing a person whose address also holds an open invitation cancels its queued email.
+    const friend = await account("inv-cancel-friend");
+    await share(owner.token, id, { emails: [friend.email] }).expect(201);
+    const leftover = await prisma.collectionInvitation.create({
+      data: {
+        collectionId: id,
+        email: friend.email,
+        role: "viewer",
+        invitedById: owner.id,
+        tokenHash: createHash("sha256").update(randomUUID()).digest("hex"),
+        expiresAt: new Date(Date.now() + 86_400_000),
+      },
+    });
+    const queued = await prisma.emailOutbox.create({
+      data: {
+        challengeKey: emailKey(
+          emailConfig().secret,
+          "challenge",
+          `collection-invitation:${leftover.id}`,
+        ),
+        recipientKey: recipient(friend.email),
+        payload: "sealed",
+        expiresAt: new Date(Date.now() + 86_400_000),
+      },
+    });
+    await as(owner.token).delete(`/api/v1/collections/${id}/shares/${friend.id}`).expect(200);
+    expect((await prisma.emailOutbox.findUniqueOrThrow({ where: { id: queued.id } })).state).toBe(
+      "cancelled",
+    );
+  });
+
   it("counts open invitations toward the private collection's three people", async () => {
     const owner = await account("inv-cap-owner", true);
     const [one, two] = await Promise.all([account("inv-cap-one"), account("inv-cap-two")]);
@@ -464,14 +546,15 @@ describe("Collection invitations (e2e)", () => {
   });
 
   describe("daily invitation emails", () => {
-    const budgetKey = (userId: string) =>
+    const today = () => new Date().toISOString().slice(0, 10);
+    const budgetKey = (userId: string, day = today()) =>
       requestBudgetKey(
         "invitation-emails",
-        userId,
+        `${userId}:${day}`,
         readSecret("BETTER_AUTH_SECRET") ?? "dev-better-auth-secret",
       ).slice(0, 80);
-    const budget = (userId: string) =>
-      prisma.requestBudget.findUnique({ where: { key: budgetKey(userId) } });
+    const budget = (userId: string, day = today()) =>
+      prisma.requestBudget.findUnique({ where: { key: budgetKey(userId, day) } });
 
     it("sends 10 a day and refuses the 11th; free re-adds and the owner's address count nothing", async () => {
       const owner = await account("inv-budget-owner", true);
@@ -532,21 +615,25 @@ describe("Collection invitations (e2e)", () => {
       expect((await budget(owner.id))?.count).toBe(10);
     });
 
-    it("starts a new day once the window has passed", async () => {
+    it("counts by the UTC day: tomorrow, as the popup says, starts afresh", async () => {
       const owner = await account("inv-window-owner", true);
       const id = await create(owner.token, "public");
       await share(owner.token, id, {
         emails: Array.from({ length: 10 }, (_, i) => address(`inv-w-${i}`)),
       }).expect(201);
       await share(owner.token, id, { emails: [address("inv-w-late")] }).expect(429);
+      // The day's counter lasts until the end of the next UTC day.
+      const midnight = new Date(`${today()}T00:00:00.000Z`).getTime();
+      expect((await budget(owner.id))?.expiresAt.getTime()).toBe(midnight + 2 * 86_400_000);
+      // Make today's spending yesterday's: the new UTC day has its own counter.
+      const yesterday = new Date(midnight - 86_400_000).toISOString().slice(0, 10);
       await prisma.requestBudget.update({
         where: { key: budgetKey(owner.id) },
-        data: { expiresAt: new Date(Date.now() - 1000) },
+        data: { key: budgetKey(owner.id, yesterday) },
       });
       await share(owner.token, id, { emails: [address("inv-w-next")] }).expect(201);
-      const fresh = await budget(owner.id);
-      expect(fresh?.count).toBe(1);
-      expect((fresh?.expiresAt.getTime() ?? 0) - Date.now()).toBeGreaterThan(86_000_000);
+      expect((await budget(owner.id))?.count).toBe(1);
+      expect((await budget(owner.id, yesterday))?.count).toBe(10);
     });
   });
 });

@@ -4,13 +4,10 @@ import { recordAudit } from "../../common/audit";
 import { appError } from "../../common/errors/app-exception";
 import type { Collection, Prisma } from "../../generated/prisma/client";
 
-// Run under the authority transaction for both preview and mutation. Only rows
-// owned by the current collection owner can be removed by this operation.
-export async function collectionImpact(
-  tx: Prisma.TransactionClient,
-  collection: Collection,
-  action: "delete",
-) {
+// What deleting a collection changes elsewhere: the links to it in its owner's other collections.
+// Run under the authority transaction for both preview and mutation. Only rows owned by the
+// current collection owner can be removed by this operation.
+export async function collectionImpact(tx: Prisma.TransactionClient, collection: Collection) {
   const references = await tx.resource.findMany({
     where: {
       kind: "collection_link",
@@ -36,7 +33,6 @@ export async function collectionImpact(
   const token = createHash("sha256")
     .update(
       JSON.stringify({
-        action,
         id: collection.id,
         hubId: collection.hubId,
         version: String(collection.version),
@@ -59,7 +55,6 @@ export async function collectionImpact(
     )
     .digest("hex");
   const view: CollectionImpact = {
-    action,
     token,
     referenceCount: references.length,
     collections: groups,
@@ -71,10 +66,9 @@ export async function applyCollectionImpact(
   tx: Prisma.TransactionClient,
   collection: Collection,
   actorUserId: string,
-  action: "delete",
   token?: string,
 ) {
-  const impact = await collectionImpact(tx, collection, action);
+  const impact = await collectionImpact(tx, collection);
   if ((token && token !== impact.view.token) || (!token && impact.view.referenceCount))
     throw appError("version_conflict");
   for (const source of impact.affected) {

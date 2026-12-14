@@ -66,3 +66,9 @@ it("names a first hub after the person's first name, else their handle", () => {
   expect(hubName("Amina Juma", "amina")).toBe("Amina's collections");
   expect(hubName("  ", "baraka-mwita")).toMatch(/^Baraka's collections$/);
 });
+
+it("keeps a long one-word name's hub name within 255 characters", () => {
+  const name = hubName(`${"é".repeat(300)} Juma`, "long");
+  expect([...name].length).toBe(255);
+  expect(name.endsWith("é's collections")).toBe(true);
+});

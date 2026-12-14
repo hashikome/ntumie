@@ -21,6 +21,11 @@ describe("web HTTP boundary", () => {
     expect(safeReturn(`${base}?item=${id}&unexpected=value`)).toBe(base);
     expect(safeReturn(`${base}?q=${"x".repeat(201)}`)).toBe(base);
   });
+  it("keeps a waiting collection invitation through sign-in", () => {
+    expect(safeReturn("/c/invite/continue")).toBe("/c/invite/continue");
+    expect(safeReturn("/c/invite/continue?token=x")).toBe("/c/invite/continue");
+    expect(safeReturn("/c/invite/elsewhere")).toBe("/");
+  });
   it("submits native form enhancements with bounded same-origin requests and safe errors", async () => {
     const body = new URLSearchParams({ displayName: "Draft" });
     const success = await submitForm("/forms/profile-save", body, (async (

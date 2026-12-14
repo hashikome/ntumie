@@ -120,7 +120,14 @@ const savedShape = {
   ...collectionShape,
   savedAt: iso,
   available: bool,
-} satisfies Shape<SavedCollection>;
+} satisfies Shape<Extract<SavedCollection, { available: true }>>;
+// Once revoked, a save says only what the person saw.
+const dormantShape = {
+  id: uuid,
+  title: string,
+  savedAt: iso,
+  available: bool,
+} satisfies Shape<Extract<SavedCollection, { available: false }>>;
 const shareShape = {
   userId: uuid,
   displayName: string,
@@ -380,8 +387,8 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
     await setVisibility(server, owner, cid, "private");
     // The link reader's save goes dormant; the person added still reads it.
     const [dormant] = await savedBy(linkReader);
-    shape(dormant, savedShape);
-    expect(dormant).toMatchObject({ available: false, linkKey: null });
+    shape(dormant, dormantShape);
+    expect(dormant).toMatchObject({ available: false });
     expect((await savedBy(reader))[0].available).toBe(true);
     const audit = await request(server)
       .get("/api/v1/manage/audit")

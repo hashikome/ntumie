@@ -34,7 +34,6 @@ describe("owner collection reference lifecycle", () => {
     return (
       await api()
         .get(`/api/v1/collections/${id}/impact`)
-        .query({ action: "delete" })
         .auth(owner.token, { type: "bearer" })
         .expect(200)
     ).body.data;
@@ -83,7 +82,7 @@ describe("owner collection reference lifecycle", () => {
     const sameOwner = await collection();
     expect((await link(a.id, sameOwner.id, 1, other.token)).status).toBe(201);
     await api()
-      .get(`/api/v1/collections/${a.id}/impact?action=delete`)
+      .get(`/api/v1/collections/${a.id}/impact`)
       .auth(other.token, { type: "bearer" })
       .expect(403);
   });

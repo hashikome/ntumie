@@ -8,11 +8,11 @@ import type {
 import { maxShareEmails, maxShareMessageLength } from "@ntumie/types";
 import { serverCookie } from "./cookies";
 import { formPost, readFlow, redirectResponse, sealFlow } from "./form-server";
-import { safeReturn } from "./http";
+import { formReply, safeReturn } from "./http";
 import { isUuid } from "./validation";
 
-// Manage access and the collection invitation's landing (slice 2, step 3). Each answers JSON to the
-// popup's script and, without one, returns to where it came from with a notice. The API decides.
+// Manage access and the collection invitation's landing. Each answers JSON to the popup's script and,
+// without one, returns to where it came from with a notice. The API decides.
 
 const wantsJson = (request: Request) => request.headers.get("accept")?.includes("application/json");
 const back = (form: URLSearchParams, notice: string) => {
@@ -26,11 +26,7 @@ const answer = (
   result: { ok: boolean; status?: number; code?: string },
   done: string,
 ) => {
-  if (wantsJson(request))
-    return Response.json(result, {
-      status: result.ok ? 200 : result.status || 503,
-      headers: { "Cache-Control": "private, no-store" },
-    });
+  if (wantsJson(request)) return formReply(result);
   if (!result.ok && result.status === 401)
     return redirectResponse(
       `/sign-in?returnTo=${encodeURIComponent(safeReturn(form.get("returnTo")))}`,
@@ -134,14 +130,15 @@ const inviteToken = (value: string | null) => {
   }
   return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
 };
-const inviteCookie = (value: string, maxAge = 1800) =>
+// The invitation waits through sign-in or sign-up, an email check included: half an hour, the
+// cookie and the sealed flow alike.
+const inviteLife = 1800;
+const inviteCookie = (value: string, maxAge = inviteLife) =>
   serverCookie("collection_invite_flow", value, maxAge);
+const readInvite = async () =>
+  (await readFlow("collection_invite_flow", inviteLife * 1000)) as { token?: unknown } | null;
 
-async function accept(
-  request: Request,
-  token: string,
-  setCookies: string[] = [],
-): Promise<Response> {
+async function accept(request: Request, token: string): Promise<Response> {
   const result = await formPost<AcceptCollectionInvitationResult>(
     request,
     "/api/v1/collections/invitations/accept",
@@ -149,15 +146,14 @@ async function accept(
   );
   if (result.ok)
     return redirectResponse(`/c/${result.data.collectionId}?notice=invite-accepted`, [
-      ...setCookies,
       inviteCookie("", 0),
     ]);
-  if (result.status === 401)
-    return redirectResponse(`/sign-in?returnTo=${encodeURIComponent("/c/invite/continue")}`, [
-      inviteCookie(
-        sealFlow({ ...{ token }, email: "", returnTo: "/c/invite/continue", issued: Date.now() }),
-      ),
+  if (result.status === 401) {
+    const flow = { token, email: "", returnTo: "/c/invite/continue", issued: Date.now() };
+    return redirectResponse(`/sign-in?returnTo=${encodeURIComponent(flow.returnTo)}`, [
+      inviteCookie(sealFlow(flow)),
     ]);
+  }
   return redirectResponse("/c/invite?notice=invite-invalid", [inviteCookie("", 0)]);
 }
 
@@ -168,13 +164,13 @@ export async function collectionInviteOpenForm(request: Request, form: URLSearch
 }
 
 export async function collectionInviteResumeForm(request: Request) {
-  const flow = (await readFlow("collection_invite_flow")) as { token?: unknown } | null;
+  const flow = await readInvite();
   const token = typeof flow?.token === "string" ? inviteToken(flow.token) : null;
   if (!token) return redirectResponse("/c/invite?notice=invite-invalid");
   return accept(request, token);
 }
 
 export async function hasCollectionInvite() {
-  const flow = (await readFlow("collection_invite_flow")) as { token?: unknown } | null;
+  const flow = await readInvite();
   return typeof flow?.token === "string";
 }

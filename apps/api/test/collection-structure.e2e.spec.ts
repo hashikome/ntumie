@@ -57,7 +57,7 @@ describe("Independent collection resources (e2e)", () => {
     await link(alice, b, a).expect(201);
     await link(alice, a, b, 1).expect(409);
     const impact = await request(app.getHttpServer())
-      .get(`/api/v1/collections/${a}/impact?action=delete`)
+      .get(`/api/v1/collections/${a}/impact`)
       .auth(alice, { type: "bearer" })
       .expect(200);
     await request(app.getHttpServer())

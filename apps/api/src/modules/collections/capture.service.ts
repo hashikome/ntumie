@@ -157,13 +157,7 @@ export class CaptureService {
     let resourceId = existing?.id;
     if (!resourceId && newSection) {
       // A new section goes after the last one, holding the link.
-      const end =
-        ((
-          await this.prisma.resource.aggregate({
-            where: { collectionId: id },
-            _max: { position: true },
-          })
-        )._max.position ?? -1) + 1;
+      const end = await this.endOf(id);
       const heading = await this.prisma.resource.create({
         data: {
           collectionId: id,
@@ -190,12 +184,7 @@ export class CaptureService {
       const next = headings[sectionAt + 1];
       const position = next
         ? await this.resources.openSlot(id, next.position)
-        : ((
-            await this.prisma.resource.aggregate({
-              where: { collectionId: id },
-              _max: { position: true },
-            })
-          )._max.position ?? -1) + 1;
+        : await this.endOf(id);
       const saved = await this.resources.insertLink(
         collection,
         user,
@@ -258,8 +247,7 @@ export class CaptureService {
         distinct: ["collectionId"],
       }),
     ]);
-    const lastUsed = [...receipts].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]
-      ?.collectionId;
+    const lastUsed = receipts[0]?.collectionId;
     return rows.map((row) => {
       const own = items.filter((item) => item.collectionId === row.id);
       const sections: CaptureDestination["sections"] = [];
@@ -302,5 +290,14 @@ export class CaptureService {
     );
     if (!taken.has(base)) return base;
     for (let n = 2; ; n++) if (!taken.has(`${base} (${n})`)) return `${base} (${n})`;
+  }
+
+  // The position after the collection's last line.
+  private async endOf(collectionId: string) {
+    const last = await this.prisma.resource.aggregate({
+      where: { collectionId },
+      _max: { position: true },
+    });
+    return (last._max.position ?? -1) + 1;
   }
 }

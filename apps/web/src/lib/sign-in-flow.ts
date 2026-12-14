@@ -25,10 +25,15 @@ export function sealSignInFlow(flow: SignInFlow, secret: string) {
     cipher.getAuthTag(),
   ]).toString("base64url");
 }
+/**
+ * Opens a sealed flow. A flow lasts 10 minutes, or 30 when it starts a first link; `lifetime` (ms)
+ * gives a flow kept in its own cookie that cookie's life instead.
+ */
 export function openSignInFlow(
   raw: string | undefined,
   secret: string,
   now = Date.now(),
+  lifetime?: number,
 ): SignInFlow | null {
   try {
     if (!raw || raw.length > 8192) return null;
@@ -46,7 +51,8 @@ export function openSignInFlow(
       flow.issued > now ||
       (flow.retryAt !== undefined && !Number.isFinite(flow.retryAt)) ||
       (flow.purpose !== undefined && !verificationPurposes.includes(flow.purpose)) ||
-      now - flow.issued > (!flow.invitationToken && isDraftPath(flow.returnTo) ? 1800000 : 600000)
+      now - flow.issued >
+        (lifetime ?? (!flow.invitationToken && isDraftPath(flow.returnTo) ? 1800000 : 600000))
     )
       return null;
     return { ...flow, returnTo: safeReturn(flow.returnTo) };

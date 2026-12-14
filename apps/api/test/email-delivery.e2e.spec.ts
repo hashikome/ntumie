@@ -18,7 +18,7 @@ const prisma = new PrismaClient({
 const secret = "test-delivery-encryption-secret-32-characters";
 const suppressionSecret = "test-suppression-secret-independent-of-auth";
 const capture = new CaptureProvider();
-const delivery = new EmailDelivery(prisma, capture, secret);
+const delivery = new EmailDelivery(prisma, capture, secret, 20);
 async function message(to = `worker-${randomUUID()}@example.com`, authSecret = secret) {
   return prisma.$transaction((tx) =>
     enqueueEmail(tx, {
@@ -116,6 +116,7 @@ describe("durable email delivery", () => {
         },
       },
       secret,
+      20,
     );
     await flaky.deliver(row.id);
     expect(
@@ -233,6 +234,7 @@ describe("durable email delivery", () => {
           },
         },
         secret,
+        20,
       ).deliver(row.id);
       const stored = await prisma.emailOutbox.findUniqueOrThrow({ where: { id: row.id } });
       expect(stored.state).toBe("failed");
@@ -261,7 +263,7 @@ describe("durable email delivery", () => {
         return Reflect.get(target, key);
       },
     });
-    const flaky = new EmailDelivery(proxy, capture, secret);
+    const flaky = new EmailDelivery(proxy, capture, secret, 20);
     await expect(flaky.deliver(row.id)).rejects.toThrow("synthetic commit loss");
     const before = capture.messages.get(deliveryKey(row.id));
     expect(before).toBeDefined();
@@ -363,6 +365,7 @@ describe("durable email delivery", () => {
           },
         },
         secret,
+        20,
       );
       await expect(worker.deliver(row.id)).rejects.toThrow("synthetic receipt loss");
       await prisma.emailOutbox.update({
@@ -410,6 +413,7 @@ describe("durable email delivery", () => {
         },
       },
       secret,
+      20,
     );
     await worker.deliver(row.id);
     await worker.deliver(row.id);

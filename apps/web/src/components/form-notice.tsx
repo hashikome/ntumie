@@ -34,6 +34,7 @@ const messages: Record<string, string> = {
   "link-invalid":
     "Check the link: it must be a full http:// or https:// address without a username or password.",
   "choose-destination": "Choose where to save your link, or create a collection.",
+  "name-section": "Name the new section.",
   "section-missing":
     "That section is no longer in the collection. Your link is still here: choose another section.",
   "save-failed": "We couldn't confirm the save. Your link is still here. Try saving it again.",
@@ -112,6 +113,7 @@ const toasts = new Set([
 const info = new Set(["invitation-accepted", "declined", "signin"]);
 const errors = new Set([
   "link-invalid",
+  "name-section",
   "link-not-public",
   "save-failed",
   "export-failed",

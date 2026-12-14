@@ -253,6 +253,13 @@ describe("editing a collection in place: details, sections and membership", () =
       .auth(owner.token, { type: "bearer" })
       .expect(200);
     expect([read.body.data.sectionCount, read.body.data.resourceCount]).toEqual([1, 1]);
+    // Listings count the same way: headings are never links.
+    const listed = await api()
+      .get(`/api/v1/hubs/${c.hubId}/collections`)
+      .auth(owner.token, { type: "bearer" })
+      .expect(200);
+    const row = listed.body.data.find((item: { id: string }) => item.id === c.id);
+    expect([row.sectionCount, row.resourceCount]).toEqual([1, 1]);
     const destinations = await api()
       .get("/api/v1/capture/destinations")
       .auth(owner.token, { type: "bearer" })

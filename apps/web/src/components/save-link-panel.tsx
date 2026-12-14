@@ -120,6 +120,7 @@ export function SaveLinkPanel({
   const [note, setNote] = useState(initialNote);
   const [tags, setTags] = useState(initialTags);
   const [error, setError] = useState(initialError ?? "");
+  const [secError, setSecError] = useState(false);
   const [unreachable, setUnreachable] = useState(false);
   const [anyway, setAnyway] = useState(false);
   const [pending, setPending] = useState(false);
@@ -249,6 +250,12 @@ export function SaveLinkPanel({
       event.preventDefault();
       setError(problem);
       focusAfter.current = "#capture-url";
+      return;
+    }
+    if (!isNew && sec === "new" && !secName.trim()) {
+      event.preventDefault();
+      setSecError(true);
+      focusAfter.current = "#sv-secname";
       return;
     }
     // The page can't be reached: say so, with a way on (save.js).
@@ -452,6 +459,7 @@ export function SaveLinkPanel({
           {!isNew && sec !== "new" && (
             <input type="hidden" name="sectionId" value={sec === "above" ? "" : sec} />
           )}
+          {!isNew && sec === "new" && <input type="hidden" name="newSection" value="1" />}
           {isNew && <input type="hidden" name="visibility" value={vis} />}
           {!more && note && <input type="hidden" name="note" value={note} />}
           {!more && tags && <input type="hidden" name="tags" value={tags} />}
@@ -534,7 +542,12 @@ export function SaveLinkPanel({
                     maxLength={255}
                     placeholder="Name the new section"
                     value={secName}
-                    onChange={(event) => setSecName(event.target.value)}
+                    aria-invalid={secError || undefined}
+                    aria-describedby={secError ? "sv-secname-error" : undefined}
+                    onChange={(event) => {
+                      setSecName(event.target.value);
+                      setSecError(false);
+                    }}
                   />
                   <button
                     className="btn quiet icon"
@@ -544,12 +557,18 @@ export function SaveLinkPanel({
                     onClick={() => {
                       setSec(startSection(chosen));
                       setSecName("");
+                      setSecError(false);
                       focusAfter.current = sections.length ? "#sv-sec" : "#sv-new-sec";
                     }}
                   >
                     <Icon name="x" />
                   </button>
                 </div>
+                {secError && (
+                  <p className="sv-err" id="sv-secname-error" role="alert">
+                    Name the new section.
+                  </p>
+                )}
               </div>
             ) : sections.length ? (
               pickerField("sec")

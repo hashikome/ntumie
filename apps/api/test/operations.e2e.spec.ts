@@ -11,6 +11,7 @@ import { readSecret } from "../src/config/secret";
 import { PrismaService } from "../src/database/prisma.service";
 import { emailConfig } from "../src/email/config";
 import { emailKey, unseal } from "../src/email/outbox";
+import { ensurePersonalHub } from "../src/modules/hubs/hub-onboarding";
 import { pruneDeletedAccounts } from "../src/operations/account-deletion";
 import { changeOperatorGrant } from "./fixtures/operator";
 import { signInWithCode } from "./fixtures/sign-in";
@@ -849,7 +850,7 @@ describe("service operator authority (HTTP)", () => {
       data: { handle: `renamed-${randomUUID().slice(-8)}` },
     });
     // The collection moving hubs after an event cannot change that event's recorded hub.
-    await as("post", "/api/v1/hubs", reader).send({}).expect(201);
+    await prisma.$transaction((tx) => ensurePersonalHub(tx, reader.id));
     const recipientHub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: reader.id } });
     await prisma.collection.update({ where: { id: c.id }, data: { hubId: recipientHub.id } });
     const next = await as("get", `/api/v1/manage/audit?${canonical}`).expect(200);

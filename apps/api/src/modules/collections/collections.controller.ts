@@ -8,7 +8,6 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
-  Query,
   Req,
   Res,
   UseGuards,
@@ -23,7 +22,7 @@ import { conditionalGetHit } from "src/common/utils/etag.util";
 import { linkKeyFrom } from "src/common/utils/link-key.util";
 import { apiOk } from "src/common/utils/response.util";
 import { CollectionsService } from "./collections.service";
-import { CollectionImpactDto, CollectionImpactQuery } from "./dto/collection-impact.dto";
+import { CollectionImpactDto } from "./dto/collection-impact.dto";
 import { CreateCollectionDto } from "./dto/create-collection.dto";
 import { AcceptInvitationDto, CreateShareDto, UpdateShareDto } from "./dto/create-share.dto";
 import { UpdateCollectionDto } from "./dto/update-collection.dto";
@@ -80,12 +79,8 @@ export class CollectionsController {
   @ApiBearerAuth()
   @UseGuards(AuthGuard)
   @Get(":id/impact")
-  async impact(
-    @Param("id", new ParseUUIDPipe()) id: string,
-    @CurrentUser() user: AuthUser,
-    @Query() query: CollectionImpactQuery,
-  ) {
-    return apiOk(await this.collectionsService.impact(id, user, query.action));
+  async impact(@Param("id", new ParseUUIDPipe()) id: string, @CurrentUser() user: AuthUser) {
+    return apiOk(await this.collectionsService.impact(id, user));
   }
 
   @UseGuards(AuthGuard)

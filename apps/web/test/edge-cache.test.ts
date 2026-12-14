@@ -31,7 +31,7 @@ describe("edge cache eligibility", () => {
       `/h/${id}`,
       "/@my-hub",
       "/%40my-hub",
-      `/c/${id}?item=${id}&cursor=x`,
+      `/c/${id}?cursor=x`,
     ])
       expect(edgeCacheable("GET", path, {})).toBe(true);
     for (const path of [
@@ -39,6 +39,7 @@ describe("edge cache eligibility", () => {
       `/h/${id}?view=public`,
       `/c/${id}?_rsc=abc`,
       `/c/${id}?other=1`,
+      `/c/${id}?item=${id}`,
       `/c/${id}/edit`,
       "/c/not-a-uuid",
       "/capture",

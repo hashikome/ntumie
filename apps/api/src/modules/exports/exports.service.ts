@@ -5,6 +5,7 @@ import { ResourceKind } from "src/common/enums/resource-kind.enum";
 import { AuthUser } from "src/common/interfaces/auth-user.interface";
 import { PrismaService } from "src/database/prisma.service";
 import { Collection, Resource } from "src/generated/prisma/client";
+import { withoutEmptySections } from "../collections/sections-shown";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { CreateExportDto } from "./dto/create-export.dto";
 import {
@@ -22,15 +23,6 @@ import { renderPdf } from "./renderers/pdf.renderer";
 
 type LinkTitles = Map<string, { title: string | null; description: string | null }>;
 
-// Headings followed by no link before the next heading (or the end) are left out.
-function withoutEmptySections(rows: Resource[]) {
-  return rows.filter(
-    (row, i) =>
-      row.kind !== ResourceKind.HEADING ||
-      (rows[i + 1] !== undefined && rows[i + 1].kind !== ResourceKind.HEADING),
-  );
-}
-
 // The file is named after the collection ("starting-a-kitchen-garden.pdf"); a title with no
 // letters or digits falls back to its ID, and a repeated name in one zip takes its ID too.
 function fileName(title: string, id: string, taken: Array<{ name: string }>) {
@@ -39,8 +31,8 @@ function fileName(title: string, id: string, taken: Array<{ name: string }>) {
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80);
+    .slice(0, 80)
+    .replace(/^-+|-+$/g, "");
   if (!slug || taken.some((file) => file.name.startsWith(`${slug}.`)))
     return slug ? `${slug}-${id}` : id;
   return slug;
@@ -201,7 +193,7 @@ export class ExportsService {
           kind: "section",
           title: target.title,
           description: target.description ?? undefined,
-          links: (byCollection.get(target.id) ?? []).map((entry) =>
+          links: withoutEmptySections(byCollection.get(target.id) ?? []).map((entry) =>
             this.inlineItem(entry, titles, entryReferences),
           ),
         };

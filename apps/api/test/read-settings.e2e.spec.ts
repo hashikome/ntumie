@@ -273,7 +273,7 @@ describe("read settings (e2e)", () => {
         .data as Array<{ id: string; available: boolean; linkKey: string | null }>;
       const row = rows.find((r) => r.id === made.id);
       if (!row) throw new Error("save not listed");
-      return { available: row.available, linkKey: row.linkKey };
+      return { available: row.available, linkKey: row.linkKey ?? null };
     };
     expect(await saved(saver)).toEqual({ available: true, linkKey: key });
     // Private closes it; back to link-only (the same nonce) opens it again.
@@ -299,6 +299,35 @@ describe("read settings (e2e)", () => {
     await prisma.collectionHold.delete({ where: { collectionId: made.id } });
     await setVisibility(server(), owner.token, made.id, "public");
     expect(await saved(saver)).toEqual({ available: true, linkKey: null });
+  });
+
+  it("shows a revoked saver only the title they last saw, nothing live", async () => {
+    const saver = await person("settings-revoked");
+    const made = await create("private");
+    await share(made.id, saver.email, "viewer");
+    await as(request(server()).post(`/api/v1/collections/${made.id}/save`), saver).expect(201);
+    const row = async () =>
+      (
+        (await as(request(server()).get("/api/v1/me/saved"), saver).expect(200)).body.data as Array<
+          Record<string, unknown>
+        >
+      ).find((r) => r.id === made.id);
+    const seen = (await row())?.title;
+    // Removed, then renamed and edited behind them.
+    await as(request(server()).delete(`/api/v1/collections/${made.id}/shares/${saver.id}`), owner)
+      .send({})
+      .expect(200);
+    const current = await prisma.collection.findUniqueOrThrow({ where: { id: made.id } });
+    await as(request(server()).patch(`/api/v1/collections/${made.id}`), owner)
+      .send({ title: "Renamed after removal", version: Number(current.version) })
+      .expect(200);
+    expect(Object.keys((await row()) ?? {}).sort()).toEqual([
+      "available",
+      "id",
+      "savedAt",
+      "title",
+    ]);
+    expect(await row()).toMatchObject({ available: false, title: seen });
   });
 
   it("counts only public collections on the hub, on every change of setting", async () => {

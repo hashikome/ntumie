@@ -11,7 +11,6 @@ import type {
   UpdateCommentRequest,
   UpdateProfileRequest,
   VerifySignInCodeRequest,
-  Visibility,
 } from "@ntumie/types";
 import {
   accountActions,
@@ -69,6 +68,7 @@ import {
   readLastAccount,
   readPendingAction,
 } from "../../../lib/pending-action";
+import { visibilityFrom } from "../../../lib/read-settings";
 import { securityForm } from "../../../lib/security-forms";
 import { serverRead } from "../../../lib/server-api";
 import { readOwnProfile, readSession } from "../../../lib/session";
@@ -481,6 +481,8 @@ async function captureSaveForm(request: Request, form: URLSearchParams): Promise
   const newSectionTitle = listed
     ? (form.get("newSectionTitle") ?? "").trim().slice(0, 255) || undefined
     : undefined;
+  // A new section chosen in the panel needs its name (without a script the field is optional).
+  if (listed && form.get("newSection") === "1" && !newSectionTitle) return back("name-section");
   const section = listed && !newSectionTitle && isUuid(sectionId) ? sectionId : undefined;
   const visibility = visibilityFrom(form.get("visibility"));
   const same =
@@ -1108,8 +1110,3 @@ const formHandlers: Record<string, FormHandler> = {
   "collection-edit": collectionEditForm,
   "collection-export": collectionExportForm,
 };
-
-// A read setting from a form, Public unless it names another.
-function visibilityFrom(value: string | null): Visibility {
-  return value === "link" || value === "private" ? value : "public";
-}

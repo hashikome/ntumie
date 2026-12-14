@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { maxTagLength } from "@ntumie/types";
 import { openDraft, sealDraft } from "../src/lib/capture-draft";
-import { captureUrl, parseTags, withScheme } from "../src/lib/validation";
+import { captureUrl, editorTag, parseTags, withScheme } from "../src/lib/validation";
 
 const secret = "synthetic-capture-cookie-secret-32-chars";
 describe("private capture drafts", () => {
@@ -66,6 +67,19 @@ describe("private capture drafts", () => {
     expect(withScheme("javascript:alert(1)")).toBe("javascript:alert(1)");
     expect(withScheme("")).toBe("");
     expect(captureUrl(withScheme("garden.org/beds"))).toBe("https://garden.org/beds");
+    // A host with a port is not a scheme.
+    expect(withScheme("garden.org:8080/beds")).toBe("https://garden.org:8080/beds");
+    expect(withScheme("localhost:3000/x")).toBe("https://localhost:3000/x");
+    expect(withScheme("garden.org:8080")).toBe("https://garden.org:8080");
+    expect(withScheme("mailto:someone@garden.org")).toBe("mailto:someone@garden.org");
+    expect(withScheme("https://garden.org:8080/")).toBe("https://garden.org:8080/");
+  });
+  it("makes the editor's tags as letters and digits of any script, other runs a hyphen", () => {
+    expect(editorTag("Café")).toBe("café");
+    expect(editorTag("#Bustani ya Mboga")).toBe("bustani-ya-mboga");
+    expect(editorTag("日本 庭園")).toBe("日本-庭園");
+    expect(editorTag("  --soil & compost!  ")).toBe("soil-compost");
+    expect(editorTag("x".repeat(100))).toHaveLength(maxTagLength);
   });
   it("rejects executable schemes, credentials, controls and encoded overlong URLs", () => {
     for (const url of [

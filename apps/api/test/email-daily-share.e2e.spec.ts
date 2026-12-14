@@ -4,7 +4,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { SUPPORT_DAILY_RESERVE } from "../src/email/daily-share";
 import { EmailDelivery } from "../src/email/delivery";
 import { enqueueEmail, enqueueRenderedEmail } from "../src/email/outbox";
-import { CaptureProvider } from "../src/email/provider";
+import { CaptureProvider, type EmailProvider } from "../src/email/provider";
 import { PrismaClient } from "../src/generated/prisma/client";
 
 // Products share one provider allowance: mail other than codes stops at the daily share and waits
@@ -82,5 +82,30 @@ describe("the daily share of mail", () => {
     expect(
       (await prisma.requestBudget.findUniqueOrThrow({ where: { key: shareKey() } })).count,
     ).toBe(2);
+  });
+
+  it("counts a message once, however many tries it takes", async () => {
+    let failures = 1;
+    const flaky: EmailProvider = {
+      send: async (key, payload) => {
+        if (failures-- > 0) throw new Error("provider unavailable");
+        return capture.send(key, payload);
+      },
+    };
+    const retrying = new EmailDelivery(prisma, flaky, secret, SUPPORT_DAILY_RESERVE + 2);
+    const row = await notice();
+    await retrying.deliver(row.id);
+    expect((await prisma.emailOutbox.findUniqueOrThrow({ where: { id: row.id } })).state).toBe(
+      "pending",
+    );
+    // The retry is due after a back-off; bring it forward rather than wait.
+    await prisma.emailOutbox.update({ where: { id: row.id }, data: { availableAt: new Date() } });
+    await retrying.deliver(row.id);
+    expect((await prisma.emailOutbox.findUniqueOrThrow({ where: { id: row.id } })).state).toBe(
+      "sent",
+    );
+    expect(
+      (await prisma.requestBudget.findUniqueOrThrow({ where: { key: shareKey() } })).count,
+    ).toBe(1);
   });
 });

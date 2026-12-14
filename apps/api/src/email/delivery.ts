@@ -14,7 +14,7 @@ export class EmailDelivery {
     private readonly provider: EmailProvider,
     private readonly secret: string,
     /** Mail other than codes per UTC day, support's reserve included; past it, a message waits. */
-    private readonly dailyShare = 20,
+    private readonly dailyShare: number,
   ) {}
   async deliver(id: string): Promise<void> {
     const token = randomUUID();
@@ -51,7 +51,7 @@ export class EmailDelivery {
       await finish("suppressed");
       return;
     }
-    if (message.counted && !(await this.spendDailyShare())) {
+    if (message.counted && !message.chargedAt && !(await this.chargeDailyShare(id, token))) {
       const tomorrow = new Date();
       tomorrow.setUTCHours(24, 0, 0, 0);
       await this.prisma.emailOutbox.updateMany({
@@ -95,9 +95,17 @@ export class EmailDelivery {
     // expiry; recovery reuses the SAME immutable payload and provider key.
     await finish("sent", providerId);
   }
-  // Counts one message against today's share less the support reserve (UTC); false once spent.
-  private async spendDailyShare() {
-    return (await spendToday(this.prisma, "mail")) <= this.dailyShare - SUPPORT_DAILY_RESERVE;
+  // Charges one message to today's share less the support reserve (UTC), once: a retry after a
+  // failed send isn't charged again. False once the share is spent.
+  private chargeDailyShare(id: string, leaseToken: string) {
+    return this.prisma.$transaction(async (tx) => {
+      if ((await spendToday(tx, "mail")) > this.dailyShare - SUPPORT_DAILY_RESERVE) return false;
+      await tx.emailOutbox.updateMany({
+        where: { id, leaseToken },
+        data: { chargedAt: new Date() },
+      });
+      return true;
+    });
   }
   async maintain() {
     const now = new Date();

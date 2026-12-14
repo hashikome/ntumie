@@ -23,3 +23,8 @@ export const readSettings: Record<
 };
 
 export const visibilityOrder: Visibility[] = ["public", "link", "private"];
+
+// A read setting from a form, Public unless it names another.
+export function visibilityFrom(value: FormDataEntryValue | null): Visibility {
+  return value === "link" || value === "private" ? value : "public";
+}

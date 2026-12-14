@@ -1,7 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { publicOrigins } from "@ntumie/config/public-origins";
-import { renderCollectionInvitation } from "@ntumie/email";
 import type {
   CollectionAccessList,
   CollectionOutline,
@@ -33,7 +32,6 @@ import { appError } from "../../common/errors/app-exception";
 import { personRefs } from "../../common/people";
 import { wireToken } from "../../common/utils/wire-token";
 import { emailConfig } from "../../email/config";
-import { enqueueRenderedEmail } from "../../email/outbox";
 import { availableCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { ensurePersonalHub } from "../hubs/hub-onboarding";
@@ -43,13 +41,18 @@ import { CollectionImpactDto } from "./dto/collection-impact.dto";
 import { CreateCollectionDto } from "./dto/create-collection.dto";
 import { CreateShareDto } from "./dto/create-share.dto";
 import { UpdateCollectionDto } from "./dto/update-collection.dto";
-import { spendInvitationEmails } from "./invitation-budget";
+import { visibilities } from "./dto/visibility";
+import { spendSharingEmails } from "./invitation-budget";
 import { linkKey, newLinkNonce, visibleLinkKey } from "./link-key";
 import { requirePrivateRoom } from "./private-room";
+import { isShownSection, shownSectionsSql } from "./sections-shown";
+import { cancelInvitationMail, invitationMail, queueShareMail } from "./share-mail";
 
 // An invitation lasts 30 days (the approved email says so).
 const invitationLifetime = 30 * 86_400_000;
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+const invitationUrl = (token: string) =>
+  new URL(`/c/invite#token=${token}`, publicOrigins(process.env).webOrigin).href;
 
 @Injectable()
 export class CollectionsService {
@@ -58,11 +61,6 @@ export class CollectionsService {
     private readonly hubs: HubsService,
     private readonly policy: CollectionPolicyService,
   ) {}
-
-  async createHub(user: AuthUser): Promise<{ hubId: string }> {
-    const hub = await ensurePersonalHub(this.prisma, user.userId);
-    return { hubId: hub.id };
-  }
 
   async create(user: AuthUser, dto: CreateCollectionDto) {
     const hubId = (await ensurePersonalHub(this.prisma, user.userId)).id;
@@ -133,11 +131,11 @@ export class CollectionsService {
     return this.toPublicCollection(saved);
   }
 
-  async impact(id: string, user: AuthUser, action: "delete") {
+  async impact(id: string, user: AuthUser) {
     return this.prisma.withAuthority(async () => {
       const collection = await this.requireCollection(id);
       await this.policy.requireManage(collection, user);
-      return (await collectionImpact(this.prisma, collection, action)).view;
+      return (await collectionImpact(this.prisma, collection)).view;
     });
   }
 
@@ -148,7 +146,7 @@ export class CollectionsService {
       const current = await tx.collection.findUniqueOrThrow({
         where: { id, hubId: collection.hubId },
       });
-      await applyCollectionImpact(tx, current, user.userId, "delete", dto.impactToken);
+      await applyCollectionImpact(tx, current, user.userId, dto.impactToken);
       await tx.collection.delete({ where: { id: collection.id, hubId: collection.hubId } });
     });
     return { id, deleted: true };
@@ -211,13 +209,13 @@ export class CollectionsService {
         const userId = byEmail.get(email);
         return !userId || existing.find((share) => share.userId === userId)?.role !== role;
       }).length;
-      await spendInvitationEmails(tx, user.userId, mails);
-      const config = emailConfig();
+      await spendSharingEmails(tx, user.userId, mails);
       const origin = publicOrigins(process.env).webOrigin;
       for (const email of fresh) {
         const userId = byEmail.get(email);
         let collectionUrl: string;
         let identifier: string;
+        const expiresAt = new Date(Date.now() + invitationLifetime);
         if (userId) {
           const previous = existing.find((share) => share.userId === userId);
           await tx.collectionShare.upsert({
@@ -227,9 +225,7 @@ export class CollectionsService {
           });
           // The share replaces any invitation to the same address, so an old link can't bring
           // the person back after they're removed.
-          await tx.collectionInvitation.deleteMany({
-            where: { collectionId: collection.id, email },
-          });
+          await this.dropInvitations(tx, { collectionId: collection.id, email });
           events.push({
             action: "share.granted",
             targetUserId: userId,
@@ -246,47 +242,32 @@ export class CollectionsService {
           identifier = `collection-share:${collection.id}:${userId}`;
         } else {
           const token = randomBytes(32).toString("base64url");
+          const fields = {
+            role,
+            message: dto.message?.trim() || null,
+            invitedById: user.userId,
+            tokenHash: hashToken(token),
+            expiresAt,
+          };
           const row = await tx.collectionInvitation.upsert({
             where: { collectionId_email: { collectionId: collection.id, email } },
-            update: {
-              role,
-              message: dto.message?.trim() || null,
-              invitedById: user.userId,
-              tokenHash: hashToken(token),
-              expiresAt: new Date(Date.now() + invitationLifetime),
-            },
-            create: {
-              collectionId: collection.id,
-              email,
-              role,
-              message: dto.message?.trim() || null,
-              invitedById: user.userId,
-              tokenHash: hashToken(token),
-              expiresAt: new Date(Date.now() + invitationLifetime),
-            },
+            update: fields,
+            create: { collectionId: collection.id, email, ...fields },
           });
           events.push({ action: "share.invited", role });
           invited.push(email);
-          collectionUrl = new URL(`/c/invite#token=${token}`, origin).href;
-          identifier = `collection-invitation:${row.id}`;
+          collectionUrl = invitationUrl(token);
+          identifier = invitationMail(row.id);
         }
-        const rendered = await renderCollectionInvitation({
-          inviterName: inviter.name,
+        await queueShareMail(tx, {
+          to: email,
+          identifier,
+          collectionUrl,
           collectionTitle: collection.title,
           role,
           message: dto.message,
-          collectionUrl,
-          supportUrl: config.supportUrl,
-          recipient: email,
-        });
-        await enqueueRenderedEmail(tx, {
-          secret: config.secret,
-          suppressionSecret: config.suppressionSecret,
-          to: email,
-          identifier,
-          rendered,
-          expiresAt: new Date(Date.now() + invitationLifetime),
-          replyTo: inviter.email,
+          inviter,
+          expiresAt,
         });
       }
     });
@@ -334,11 +315,34 @@ export class CollectionsService {
       user,
       { action: "share.invitation_changed", role },
       async (tx) => {
-        const changed = await tx.collectionInvitation.updateMany({
+        const invitation = await tx.collectionInvitation.findFirst({
           where: { id: invitationId, collectionId: collection.id, expiresAt: { gt: new Date() } },
-          data: { role },
         });
-        if (!changed.count) throw new NotFoundException("Invitation not found");
+        if (!invitation) throw new NotFoundException("Invitation not found");
+        // An email still waiting names the old role: it's replaced by one with the new role and a
+        // new link (only the token's hash is kept). One already sent stays sent; its link takes the
+        // invitation's role when it's accepted.
+        const unsent = (await cancelInvitationMail(tx, [invitation.id])) > 0;
+        const token = randomBytes(32).toString("base64url");
+        await tx.collectionInvitation.update({
+          where: { id: invitation.id },
+          data: { role, ...(unsent ? { tokenHash: hashToken(token) } : {}) },
+        });
+        if (!unsent) return;
+        const inviter = await tx.user.findUniqueOrThrow({
+          where: { id: user.userId },
+          select: { name: true, email: true },
+        });
+        await queueShareMail(tx, {
+          to: invitation.email,
+          identifier: invitationMail(invitation.id),
+          collectionUrl: invitationUrl(token),
+          collectionTitle: collection.title,
+          role,
+          message: invitation.message,
+          inviter,
+          expiresAt: invitation.expiresAt,
+        });
       },
     );
     return { collectionId: collection.id, invitationId, role };
@@ -348,10 +352,11 @@ export class CollectionsService {
     const collection = await this.requireCollection(id);
     await this.policy.requireManage(collection, user);
     await this.mutateOwned(collection, user, { action: "share.invitation_revoked" }, async (tx) => {
-      const removed = await tx.collectionInvitation.deleteMany({
-        where: { id: invitationId, collectionId: collection.id },
+      const removed = await this.dropInvitations(tx, {
+        id: invitationId,
+        collectionId: collection.id,
       });
-      if (!removed.count) throw new NotFoundException("Invitation not found");
+      if (!removed) throw new NotFoundException("Invitation not found");
     });
     return { collectionId: collection.id, invitationId, removed: true };
   }
@@ -364,10 +369,15 @@ export class CollectionsService {
       select: { email: true, emailVerified: true },
     });
     return this.prisma.$transaction(async (tx) => {
-      const invitation = await tx.collectionInvitation.findUnique({
-        where: { tokenHash: hashToken(token) },
-        include: { collection: { select: { hubId: true } } },
-      });
+      // The row is locked first, so of two accepts of one token the second finds it gone.
+      const [locked] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM collection_invitations WHERE token_hash = ${hashToken(token)} FOR UPDATE`;
+      const invitation =
+        locked &&
+        (await tx.collectionInvitation.findUnique({
+          where: { id: locked.id },
+          include: { collection: { select: { hubId: true } } },
+        }));
       if (
         !invitation ||
         invitation.expiresAt <= new Date() ||
@@ -421,14 +431,28 @@ export class CollectionsService {
         select: { email: true },
       });
       if (target?.email)
-        await tx.collectionInvitation.deleteMany({
-          where: { collectionId: collection.id, email: target.email.trim().toLowerCase() },
+        await this.dropInvitations(tx, {
+          collectionId: collection.id,
+          email: target.email.trim().toLowerCase(),
         });
       return tx.collectionShare.deleteMany({
         where: { collectionId: collection.id, userId: targetUserId },
       });
     });
     return { collectionId: collection.id, userId: targetUserId, removed: true };
+  }
+
+  // Deletes these invitations and cancels their unsent emails; returns how many went.
+  private async dropInvitations(
+    tx: Prisma.TransactionClient,
+    where: Prisma.CollectionInvitationWhereInput,
+  ) {
+    const rows = await tx.collectionInvitation.findMany({ where, select: { id: true } });
+    if (!rows.length) return 0;
+    const ids = rows.map((row) => row.id);
+    await tx.collectionInvitation.deleteMany({ where: { id: { in: ids } } });
+    await cancelInvitationMail(tx, ids);
+    return ids.length;
   }
 
   async listShares(id: string, user: AuthUser): Promise<CollectionAccessList> {
@@ -471,8 +495,13 @@ export class CollectionsService {
     const linkNonce = access.viaLinkKey ? collection.linkNonce : null;
     await this.prisma.collectionSave.upsert({
       where: { collectionId_userId: { collectionId: collection.id, userId: user.userId } },
-      update: { linkNonce },
-      create: { collectionId: collection.id, userId: user.userId, linkNonce },
+      update: { linkNonce, title: collection.title },
+      create: {
+        collectionId: collection.id,
+        userId: user.userId,
+        linkNonce,
+        title: collection.title,
+      },
     });
     return { collectionId: collection.id, saved: true };
   }
@@ -520,12 +549,18 @@ export class CollectionsService {
               (await this.policy.resolve(s.collection, user, linkKey(s.collection.id, s.linkNonce)))
                 .canRead,
           );
+        const savedAt = s.savedAt.toISOString();
+        // Revoked: only what they saw. Readable: the live collection, its title kept as last seen.
+        if (!available) return { id: s.collection.id, title: s.title, savedAt, available };
+        if (s.title !== s.collection.title)
+          await this.prisma.collectionSave.update({
+            where: { collectionId_userId: { collectionId: s.collectionId, userId: user.userId } },
+            data: { title: s.collection.title },
+          });
         return {
           ...this.toPublicCollection(s.collection),
-          ...(available
-            ? { hub: s.collection.hub }
-            : { description: null, tags: [], linkKey: null }),
-          savedAt: s.savedAt.toISOString(),
+          hub: s.collection.hub,
+          savedAt,
           available,
         };
       }),
@@ -880,16 +915,11 @@ export class CollectionsService {
         id: row.id,
         title: row.title,
         current: row.id === id,
-        visibility: wireToken(row.visibility, ["public", "link", "private"]),
+        visibility: wireToken(row.visibility, visibilities),
       })),
       // Readers don't see a section until it holds a link (Editing shows it with a hint).
       sections: rows
-        .filter(
-          (row, index) =>
-            row.kind === ResourceKind.HEADING &&
-            rows[index + 1] !== undefined &&
-            rows[index + 1].kind !== ResourceKind.HEADING,
-        )
+        .filter((_, index) => isShownSection(rows, index))
         .map((heading) => ({ id: heading.id, title: heading.titleOverride ?? "" })),
       saved: saved > 0,
     };
@@ -1058,8 +1088,7 @@ export class CollectionsService {
         include: collectionTags,
         data: {
           hubId,
-          // Immutable creator/provenance: unchanged if ownership is later
-          // transferred (the owning hubId changes, the creator does not).
+          // Immutable provenance: who created it (collections never change hubs).
           creatorUserId: user.userId,
           title: dto.title,
           description: dto.description,
@@ -1131,12 +1160,7 @@ export class CollectionsService {
   private async sectionsShown(collectionIds: string[]) {
     if (!collectionIds.length) return new Map<string, number>();
     const rows = await this.prisma.$queryRaw<Array<{ collection_id: string; n: number }>>`
-      SELECT collection_id, COUNT(*)::int AS n FROM (
-        SELECT collection_id, kind,
-          LEAD(kind) OVER (PARTITION BY collection_id ORDER BY position) AS next
-        FROM resources WHERE collection_id = ANY(${collectionIds}::uuid[])
-      ) r
-      WHERE kind = ${ResourceKind.HEADING} AND next IS NOT NULL AND next <> ${ResourceKind.HEADING}
+      SELECT collection_id, COUNT(*)::int AS n FROM (${shownSectionsSql(collectionIds)}) s
       GROUP BY collection_id`;
     return new Map(rows.map((row) => [row.collection_id, row.n]));
   }
@@ -1156,7 +1180,7 @@ export class CollectionsService {
       ...this.toPublicCollection(item),
       saveCount: saves.get(item.id) ?? 0,
       sectionCount: sections.get(item.id) ?? 0,
-      resourceCount: item._count.resources - (sections.get(item.id) ?? 0),
+      resourceCount: item._count.resources,
       hub: {
         id: item.hub.id,
         handle: item.hub.handle,
@@ -1186,7 +1210,7 @@ export class CollectionsService {
       title: collection.title,
       description: collection.description,
       tags: collection.tags.map(({ tag }) => tag.name),
-      visibility: wireToken(collection.visibility, ["public", "link", "private"]),
+      visibility: wireToken(collection.visibility, visibilities),
       // Only callers that may read the collection build this view, so they may copy its link.
       linkKey: visibleLinkKey(collection),
       version: Number(collection.version),
@@ -1209,7 +1233,8 @@ const hubListing = { select: { id: true, handle: true, name: true } } as const;
 const collectionListingInclude = {
   ...collectionTags,
   hub: hubListing,
-  _count: { select: { resources: true } },
+  // Links only: headings are sections, counted on their own.
+  _count: { select: { resources: { where: { kind: { not: ResourceKind.HEADING } } } } },
 } satisfies Prisma.CollectionInclude;
 type CollectionListingRow = Prisma.CollectionGetPayload<{
   include: typeof collectionListingInclude;

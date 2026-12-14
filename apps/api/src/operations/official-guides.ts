@@ -197,9 +197,6 @@ export const officialGuides: Guide[] = [
             "",
             ["hubs"],
           ),
-          link("transfer", "Hand a hub over", "Offer it to a manager of 7 days; they accept.", "", [
-            "hubs",
-          ]),
         ],
       },
       {

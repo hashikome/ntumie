@@ -235,7 +235,7 @@ describe("Export (e2e)", () => {
       expect(md).not.toContain(target);
     }
     const impact = await request(app.getHttpServer())
-      .get(`/api/v1/collections/${target}/impact?action=delete`)
+      .get(`/api/v1/collections/${target}/impact`)
       .auth(bearer, { type: "bearer" })
       .expect(200);
     await request(app.getHttpServer())
@@ -272,6 +272,26 @@ describe("Export (e2e)", () => {
       `- [A noted page](<${url}>) — What the page is about\n  Note: Why it's here`,
     );
     expect(md).not.toContain("Planned later");
+    // Expanded, a referenced collection's empty sections are left out too.
+    const outer = await createCollection(`outer-${sfx}`);
+    await request(app.getHttpServer())
+      .post(`/api/v1/collections/${outer}/resources/collection`)
+      .auth(bearer, { type: "bearer" })
+      .send({ linkedCollectionId: c, position: 0 })
+      .expect(201);
+    const expanded = (
+      await exportAs({ format: "markdown", collectionIds: [outer], expand: true }).expect(201)
+    ).body.toString();
+    expect(expanded).toContain("A noted page");
+    expect(expanded).not.toContain("Planned later");
+  });
+
+  it("never ends a long title's file name with a dash", async () => {
+    // The 80th character of the slug falls on the dash between two words.
+    const long = await createCollection(`${"a".repeat(79)} tail`);
+    const res = await exportAs({ format: "markdown", collectionIds: [long] }).expect(201);
+    expect(res.headers["content-disposition"]).toContain(`${"a".repeat(79)}.md`);
+    expect(res.headers["content-disposition"]).not.toContain("-.md");
   });
 
   it("rejects the whole request when any collection is unreadable", async () => {

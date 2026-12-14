@@ -11,8 +11,16 @@ import { openSignInFlow, type SignInFlow, sealSignInFlow } from "./sign-in-flow"
 export function sealFlow(flow: SignInFlow) {
   return sealSignInFlow(flow, webServerConfig().sourceSecret);
 }
-export async function readFlow(cookieName = "sign_in_flow"): Promise<SignInFlow | null> {
-  return openSignInFlow((await cookies()).get(cookieName)?.value, webServerConfig().sourceSecret);
+export async function readFlow(
+  cookieName = "sign_in_flow",
+  lifetime?: number,
+): Promise<SignInFlow | null> {
+  return openSignInFlow(
+    (await cookies()).get(cookieName)?.value,
+    webServerConfig().sourceSecret,
+    Date.now(),
+    lifetime,
+  );
 }
 export async function formData(request: Request, action = ""): Promise<URLSearchParams> {
   return readFormData(request, webServerConfig().publicOrigin, action);

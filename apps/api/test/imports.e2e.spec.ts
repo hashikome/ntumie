@@ -8,6 +8,7 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
+import { ensurePersonalHub } from "../src/modules/hubs/hub-onboarding";
 import { importJobService } from "../src/modules/imports/import-jobs";
 import { expireImportDrafts } from "../src/modules/imports/import-maintenance";
 import { IMPORT_ROWS } from "../src/modules/imports/import-parser";
@@ -29,8 +30,9 @@ async function person(hub = true) {
     name: "Importer",
   });
   const token = result.headers["set-auth-token"] as string;
-  if (hub) await api().post("/api/v1/hubs").auth(token, { type: "bearer" }).send({}).expect(201);
-  return { token, id: result.body.user.id as string };
+  const id = result.body.user.id as string;
+  if (hub) await db.$transaction((tx) => ensurePersonalHub(tx, id));
+  return { token, id };
 }
 async function draft(addresses: string[], actor = token) {
   const created = (

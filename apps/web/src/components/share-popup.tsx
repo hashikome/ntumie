@@ -175,8 +175,9 @@ export function SharePopup({
             {copied ? "Copied" : "Copy"}
           </button>
         </div>
+        {/* A div, not a p: it may hold the Reset link form. */}
         {note && (
-          <p className="share-note">
+          <div className="share-note">
             {note}{" "}
             {resetLink && (
               <form
@@ -207,7 +208,7 @@ export function SharePopup({
                 </button>
               </form>
             )}
-          </p>
+          </div>
         )}
         <p className="share-note" role="status">
           {status}

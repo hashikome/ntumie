@@ -5,6 +5,7 @@ import { redirectResponse } from "./form-server";
 import { type ApiPath, sessionCookie, withQuery } from "./http";
 import { parseImportTags } from "./import-tags";
 import { pendingActionCookie, readLastAccount } from "./pending-action";
+import { visibilityFrom } from "./read-settings";
 
 import { serverSend } from "./server-transport";
 import { isUuid } from "./validation";
@@ -186,9 +187,4 @@ export async function startImport(request: Request) {
   } catch {
     return redirectResponse(`${home}?notice=import-invalid`);
   }
-}
-
-// A read setting from a form, Public unless it names another.
-function visibilityFrom(value: FormDataEntryValue | null): "public" | "link" | "private" {
-  return value === "link" || value === "private" ? value : "public";
 }
