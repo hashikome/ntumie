@@ -95,3 +95,14 @@ export function dayBoundary(value: string, end: boolean, timeZone: string) {
   }
   return new Date(low - (end ? 1 : 0)).toISOString();
 }
+
+/** A time zone the browser sent, if it names one this runtime knows. */
+export function validZone(value: unknown): string | undefined {
+  if (typeof value !== "string" || !value || value.length > 64) return undefined;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return value;
+  } catch {
+    return undefined;
+  }
+}

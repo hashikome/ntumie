@@ -134,6 +134,10 @@ Each hub has exactly one **owner** (`hubs.owner_user_id`), and any number of **m
   hub row, because a transfer or another change to its people can change the caller's role.
 - A hub's Audit log: the owner and managers see every event in the hub and its collections, editors
   their own; sign-in and security events stay personal ([ADR-0024](0024-one-audit-log.md)).
+- Manage › Access (everyone with access across the hub's collections, by person, and its link-only
+  collections with their links) and Manage › Comments (every discussion on them) are for those who
+  run the hub. Their changes go through each collection's own share, setting and moderation rules;
+  the hub-wide lists only gather them.
 
 ## Rationale
 

@@ -33,6 +33,16 @@ describe("web HTTP boundary", () => {
     expect(safeReturn("/home/elsewhere")).toBe("/");
     expect(safeReturn("/hub")).toBe("/");
   });
+  it("returns to Manage › Access and Manage › Comments with their filters", () => {
+    const id = "019a0000-0000-7000-8000-000000000001";
+    for (const path of ["/manage/access", `/manage/access/${id}`, "/manage/comments"])
+      expect(safeReturn(path)).toBe(path);
+    expect(safeReturn(`/manage/comments?collection=${id}&state=hidden&cursor=x`)).toBe(
+      `/manage/comments?collection=${id}&state=hidden`,
+    );
+    expect(safeReturn("/manage/comments?state=deleted")).toBe("/manage/comments");
+    expect(safeReturn("/manage/access/elsewhere")).toBe("/");
+  });
   it("submits native form enhancements with bounded same-origin requests and safe errors", async () => {
     const body = new URLSearchParams({ displayName: "Draft" });
     const success = await submitForm("/forms/profile-save", body, (async (

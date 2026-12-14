@@ -1,10 +1,9 @@
-import { Body, Controller, Get, Post, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Post, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { CurrentUser } from "src/common/decorators/current-user.decorator";
 import { AuthGuard } from "src/common/guards/auth.guard";
 import type { AuthUser } from "src/common/interfaces/auth-user.interface";
 import { apiOk } from "src/common/utils/response.util";
-import { CursorQueryDto } from "../../common/dto/cursor-query.dto";
 import { HubsService } from "../hubs/hubs.service";
 import { CollectionsService } from "./collections.service";
 import { CurrentHubDto } from "./dto/current-hub.dto";
@@ -25,12 +24,6 @@ export class MeController {
   @Post("current-hub")
   async currentHub(@CurrentUser() user: AuthUser, @Body() dto: CurrentHubDto) {
     return apiOk(await this.hubs.setCurrentHub(user.userId, dto.hubId));
-  }
-
-  @Get("people")
-  async people(@CurrentUser() user: AuthUser, @Query() query: CursorQueryDto) {
-    const result = await this.collectionsService.listPeople(user, query);
-    return apiOk(result.items, result.meta);
   }
 
   @Get("shared")

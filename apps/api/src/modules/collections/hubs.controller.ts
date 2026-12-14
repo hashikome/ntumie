@@ -25,6 +25,7 @@ import { CollectionsService } from "./collections.service";
 import { AcceptInvitationDto } from "./dto/create-share.dto";
 import { HandleAvailabilityDto } from "./dto/handle-availability.dto";
 import { HubCollectionsQueryDto } from "./dto/hub-collections-query.dto";
+import { HubAccessQueryDto, HubCommentsQueryDto } from "./dto/hub-manage-query.dto";
 import { ChangeHubRoleDto, InviteToHubDto } from "./dto/hub-people.dto";
 import { StartHubDto } from "./dto/start-hub.dto";
 import { UpdateHubDto } from "./dto/update-hub.dto";
@@ -182,7 +183,7 @@ export class HubsController {
     return apiOk(await this.people.remove(hubId, user.userId, userId));
   }
 
-  // Manage › Overview and Manage › Collections, for the hub's people.
+  // Manage › Overview (for those who run the hub) and Manage › Collections (for the hub's people).
   @UseGuards(AuthGuard)
   @Get(":hubId/manage/overview")
   async overview(
@@ -201,6 +202,28 @@ export class HubsController {
   ) {
     const { data, nextCursor } = await this.manage.collections(hubId, user.userId, query);
     return apiOk(data, { nextCursor });
+  }
+
+  // Manage › Comments and Manage › Access, for those who run the hub.
+  @UseGuards(AuthGuard)
+  @Get(":hubId/manage/comments")
+  async manageComments(
+    @Param("hubId", new ParseUUIDPipe()) hubId: string,
+    @CurrentUser() user: AuthUser,
+    @Query() query: HubCommentsQueryDto,
+  ) {
+    const { data, nextCursor } = await this.manage.comments(hubId, user.userId, query);
+    return apiOk(data, { limit: query.limit ?? 20, nextCursor });
+  }
+
+  @UseGuards(AuthGuard)
+  @Get(":hubId/manage/access")
+  async manageAccess(
+    @Param("hubId", new ParseUUIDPipe()) hubId: string,
+    @CurrentUser() user: AuthUser,
+    @Query() query: HubAccessQueryDto,
+  ) {
+    return apiOk(await this.manage.access(hubId, user.userId, query));
   }
 
   // Hub collection list: members see all; others see the public subset.

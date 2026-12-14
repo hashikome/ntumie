@@ -244,7 +244,7 @@ describe("Manage › Hub: profile, overview and collections (e2e)", () => {
         accepted: true,
       },
     });
-    const open = await ask("Is compost enough?");
+    await ask("Is compost enough?");
     await ask("Spam", "hidden");
     // An invitation into the hub waits; a lapsed one doesn't count.
     for (const days of [1, -1])
@@ -275,14 +275,13 @@ describe("Manage › Hub: profile, overview and collections (e2e)", () => {
       questionsWaiting: 1,
       importsWaiting: 1,
       invitationsWaiting: 1,
-      newestWaiting: { collectionId: latest.id, commentId: open.id },
     });
     expect(overview.latestCollections.map((row) => row.title)).toEqual(["Latest", "Older"]);
     expect(overview.latestCollections[0]).toMatchObject({ saves: 1, visibility: "public" });
-    expect(overview.latestComments.map((row) => [row.body, row.hidden])).toEqual([
-      ["Spam", true],
-      ["Is compost enough?", false],
-      ["Which soil first?", false],
+    expect(overview.latestComments.map((row) => [row.body, row.state, row.replies])).toEqual([
+      ["Spam", "hidden", 0],
+      ["Is compost enough?", "waiting", 0],
+      ["Which soil first?", "answered", 1],
     ]);
     expect(overview.latestComments[0]).toMatchObject({
       collectionId: latest.id,

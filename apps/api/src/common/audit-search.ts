@@ -1,5 +1,8 @@
 import {
+  type AuditKind,
   auditActionLabels,
+  auditKindKeys,
+  auditKinds,
   auditOutcomeLabels,
   auditReadActions,
   auditStateLabels,
@@ -13,11 +16,40 @@ function label(column: Prisma.Sql, labels: Record<string, string>) {
   return Prisma.sql`COALESCE(${JSON.stringify(labels)}::jsonb ->> ${column}, ${column})`;
 }
 
+// An action pattern as SQL: `family.*` is every action of the family (LIKE's own wildcards escaped).
+const actionIs = (patterns: readonly string[]) =>
+  Prisma.join(
+    patterns.map((pattern) =>
+      pattern.endsWith(".*")
+        ? Prisma.sql`a.action LIKE ${`${pattern.slice(0, -1).replaceAll("_", "\\_")}%`}`
+        : Prisma.sql`a.action = ${pattern}`,
+    ),
+    " OR ",
+  );
+
+/** The Kind filter (auditKinds): its category and actions, or every other action of its category. */
+function kindSql(key: AuditKind) {
+  const kind = auditKinds[key];
+  if (kind.actions)
+    return Prisma.sql`(a.category = ${kind.category} AND (${actionIs(kind.actions)}))`;
+  const named = auditKindKeys.flatMap((other) => {
+    const actions = auditKinds[other].actions;
+    return auditKinds[other].category === kind.category && actions ? actions : [];
+  });
+  return Prisma.sql`(a.category = ${kind.category} AND NOT (${actionIs(named)}))`;
+}
+
+/**
+ * The matching events' IDs, newest first. `titlesIn` is the reader's current hub: its own events
+ * about a collection still in it are searched by the collection's title too (they may open it);
+ * no other event's title is ever read, so search can't reveal a title the reader can't see.
+ */
 export async function auditSearchIds(
   db: Pick<Prisma.TransactionClient, "$queryRaw">,
   filters: Awaited<ReturnType<typeof resolveAuditFilters>>,
   page: ReturnType<typeof auditPage>,
   access: Prisma.Sql,
+  titlesIn: string | null,
 ): Promise<string[]> {
   if (!access) throw new Error("Audit search requires authorization");
   const target = Prisma.sql`CASE
@@ -33,7 +65,7 @@ export async function auditSearchIds(
     ${label(Prisma.sql`a.before_state`, auditStateLabels)},
     ${label(Prisma.sql`a.after_state`, auditStateLabels)})`;
   const text = Prisma.sql`lower(concat_ws(' ',
-    u.username, COALESCE(a.actor_user_id::text, ${actorFallback}),
+    u.username, c.title, COALESCE(a.actor_user_id::text, ${actorFallback}),
     ${label(Prisma.sql`a.action`, auditActionLabels)},
     COALESCE((${target})::text, CASE WHEN ${read} THEN 'No individual target' ELSE 'Not recorded' END),
     COALESCE(${label(Prisma.sql`a.outcome`, auditOutcomeLabels)}, 'Not recorded'),
@@ -56,6 +88,7 @@ export async function auditSearchIds(
     conditions.push(
       Prisma.sql`${filters.targetId}::uuid IN (a.target_user_id, a.collection_id, a.invitation_id, a.resource_id, a.hub_id)`,
     );
+  if (filters.kind) conditions.push(kindSql(filters.kind));
   if (filters.action) conditions.push(Prisma.sql`a.action = ${filters.action}`);
   else if (filters.include !== "reads")
     conditions.push(Prisma.sql`NOT (${read} AND (a.outcome IS NULL OR a.outcome = 'success'))`);
@@ -69,6 +102,8 @@ export async function auditSearchIds(
     conditions.push(Prisma.sql`strpos(${text}, ${term}) > 0`);
   const rows = await db.$queryRaw<{ id: string }[]>(Prisma.sql`
     SELECT a.id FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id
+    LEFT JOIN collections c ON c.id = a.collection_id AND a.category = 'content'
+      AND a.hub_id = ${titlesIn}::uuid AND c.hub_id = ${titlesIn}::uuid
     WHERE ${Prisma.join(conditions, " AND ")}
     ORDER BY a.created_at DESC, a.id DESC LIMIT ${page.limit + 1}
   `);

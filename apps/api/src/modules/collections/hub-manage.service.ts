@@ -1,20 +1,32 @@
 import { Injectable } from "@nestjs/common";
 import type {
+  HubAccess,
+  HubAccessPerson,
   HubCollectionRow,
   HubCollectionRows,
   HubCommentRow,
+  HubCommentState,
+  HubComments,
   HubOverview,
 } from "@ntumie/types";
 import { isUUID } from "class-validator";
 import { CursorQueryDto } from "../../common/dto/cursor-query.dto";
 import { ResourceKind } from "../../common/enums/resource-kind.enum";
 import { appError } from "../../common/errors/app-exception";
-import { decodeCursor, encodeCursor } from "../../common/utils/cursor.util";
+import {
+  decodeCursor,
+  encodeCursor,
+  readTimeIdCursor,
+  timeIdCursor,
+} from "../../common/utils/cursor.util";
 import { wireToken } from "../../common/utils/wire-token";
 import { PrismaService } from "../../database/prisma.service";
 import type { Prisma } from "../../generated/prisma/client";
 import { hubRole, runsHub } from "../hubs/current-hub";
+import { hubPeopleOf } from "../hubs/hub-people";
+import type { HubAccessQueryDto, HubCommentsQueryDto } from "./dto/hub-manage-query.dto";
 import { visibilities } from "./dto/visibility";
+import { linkKey } from "./link-key";
 
 const PAGE = 50;
 const LATEST = 3;
@@ -28,6 +40,29 @@ const rowSelect = {
     select: { resources: { where: { kind: { not: ResourceKind.HEADING } } }, saves: true },
   },
 } satisfies Prisma.CollectionSelect;
+
+// A discussion is a question (a top-level comment) with its replies; deleted ones stay out. One
+// definition of each state serves Comments' segments and Overview's waiting count.
+const answeredReply = {
+  accepted: true,
+  state: "visible",
+} satisfies Prisma.CollectionCommentWhereInput;
+const discussionStates = {
+  all: { state: { in: ["visible", "hidden"] } },
+  waiting: { state: "visible", replies: { none: answeredReply } },
+  answered: { state: "visible", replies: { some: answeredReply } },
+  hidden: { state: "hidden" },
+} satisfies Record<"all" | HubCommentState, Prisma.CollectionCommentWhereInput>;
+const discussionSelect = {
+  id: true,
+  body: true,
+  state: true,
+  createdAt: true,
+  collection: { select: { id: true, title: true } },
+  author: { select: { id: true, username: true } },
+  replies: { where: answeredReply, select: { id: true }, take: 1 },
+  _count: { select: { replies: { where: { state: { in: ["visible", "hidden"] } } } } },
+} satisfies Prisma.CollectionCommentSelect;
 
 // Manage's hub pages: every collection in the hub, whoever can see it, and the hub at a glance.
 // Each read takes the hub explicitly and checks the person's role in it; the current hub is only
@@ -90,21 +125,11 @@ export class HubManageService {
   async overview(hubId: string, userId: string): Promise<HubOverview> {
     await this.requireRole(hubId, userId, true);
     const inHub = { collection: { hubId } };
-    // A question waits until one of its visible replies is marked as the answer.
-    const waiting: Prisma.CollectionCommentWhereInput = {
-      ...inHub,
-      parentId: null,
-      state: "visible",
-      replies: { none: { accepted: true, state: "visible" } },
-    };
-    const [saves, questionsWaiting, newest, importsWaiting, invitationsWaiting, latest, comments] =
+    const [saves, questionsWaiting, importsWaiting, invitationsWaiting, latest, comments] =
       await Promise.all([
         this.prisma.collectionSave.count({ where: inHub }),
-        this.prisma.collectionComment.count({ where: waiting }),
-        this.prisma.collectionComment.findFirst({
-          where: waiting,
-          select: { id: true, collectionId: true },
-          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        this.prisma.collectionComment.count({
+          where: { ...inHub, parentId: null, ...discussionStates.waiting },
         }),
         this.prisma.importDraft.count({
           where: { hubId, userId, closed: false, expiresAt: { gt: new Date() } },
@@ -118,15 +143,8 @@ export class HubManageService {
         }),
         // Hidden ones too: those who run the hub see them.
         this.prisma.collectionComment.findMany({
-          where: { ...inHub, parentId: null, state: { in: ["visible", "hidden"] } },
-          select: {
-            id: true,
-            body: true,
-            state: true,
-            createdAt: true,
-            collection: { select: { id: true, title: true } },
-            author: { select: { id: true, username: true } },
-          },
+          where: { ...inHub, parentId: null, ...discussionStates.all },
+          select: discussionSelect,
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           take: LATEST,
         }),
@@ -134,23 +152,216 @@ export class HubManageService {
     return {
       saves,
       questionsWaiting,
-      newestWaiting: newest ? { collectionId: newest.collectionId, commentId: newest.id } : null,
       importsWaiting,
       invitationsWaiting,
       latestCollections: latest.map(toRow),
-      latestComments: comments.map(
-        (c): HubCommentRow => ({
-          id: c.id,
-          collectionId: c.collection.id,
-          collectionTitle: c.collection.title,
-          body: c.body,
-          author: c.author,
-          hidden: c.state === "hidden",
-          createdAt: c.createdAt.toISOString(),
-        }),
+      latestComments: comments.map(toDiscussion),
+    };
+  }
+
+  /**
+   * Manage › Comments, for those who run the hub: its discussions newest first, in one collection
+   * or all and one state or all, with each state's count across the hub. The cursor is bound to
+   * the hub and the filters it was made for.
+   */
+  async comments(
+    hubId: string,
+    userId: string,
+    query: HubCommentsQueryDto,
+  ): Promise<{
+    data: HubComments;
+    nextCursor: string | null;
+  }> {
+    await this.requireRole(hubId, userId, true);
+    const state = query.state ?? "all";
+    const collectionId = query.collectionId ?? null;
+    const collections = await this.prisma.collection.findMany({
+      where: { hubId },
+      select: { id: true, title: true },
+      orderBy: [{ title: "asc" }, { id: "asc" }],
+    });
+    if (collectionId && !collections.some((collection) => collection.id === collectionId))
+      throw appError("not_found");
+    const scope = { h: hubId, c: collectionId, s: state };
+    const cursor = query.cursor ? readTimeIdCursor<typeof scope>(query.cursor) : null;
+    if (
+      query.cursor &&
+      (!cursor || cursor.h !== hubId || cursor.c !== collectionId || cursor.s !== state)
+    )
+      throw appError("invalid_cursor");
+    const limit = query.limit ?? 20;
+    const inHub = { collection: { hubId }, parentId: null };
+    const count = (key: keyof typeof discussionStates) =>
+      this.prisma.collectionComment.count({ where: { ...inHub, ...discussionStates[key] } });
+    const [all, waiting, answered, hidden, rows] = await Promise.all([
+      count("all"),
+      count("waiting"),
+      count("answered"),
+      count("hidden"),
+      this.prisma.collectionComment.findMany({
+        where: {
+          ...inHub,
+          ...discussionStates[state],
+          ...(collectionId ? { collectionId } : {}),
+          ...(cursor
+            ? {
+                OR: [
+                  { createdAt: { lt: cursor.createdAt } },
+                  { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+                ],
+              }
+            : {}),
+        },
+        select: discussionSelect,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: limit + 1,
+      }),
+    ]);
+    const page = rows.slice(0, limit);
+    const last = page.at(-1);
+    return {
+      data: {
+        collections,
+        counts: { all, waiting, answered, hidden },
+        comments: page.map(toDiscussion),
+      },
+      nextCursor: rows.length > limit && last ? timeIdCursor(last, scope) : null,
+    };
+  }
+
+  /**
+   * Manage › Access, for those who run the hub: everyone with access to its collections (or one of
+   * them), by person, and its link-only collections with their links. The hub's managers and editors
+   * are listed with their hub role on every collection; their direct shares stay unlisted while the
+   * role covers them (Q11), as in Manage access. The owner isn't listed.
+   */
+  async access(hubId: string, userId: string, query: HubAccessQueryDto): Promise<HubAccess> {
+    await this.requireRole(hubId, userId, true);
+    const collections = await this.prisma.collection.findMany({
+      where: { hubId },
+      select: { id: true, title: true, visibility: true, linkNonce: true, version: true },
+      orderBy: [{ title: "asc" }, { id: "asc" }],
+    });
+    const only = query.collectionId
+      ? collections.find((collection) => collection.id === query.collectionId)
+      : null;
+    if (query.collectionId && !only) throw appError("not_found");
+    const scope = only ? [only] : collections;
+    const ids = scope.map((collection) => collection.id);
+    const order = new Map(ids.map((id, index) => [id, index]));
+    const titles = new Map(scope.map((collection) => [collection.id, collection.title]));
+    const [hubPeople, shares, invitations] = await Promise.all([
+      hubPeopleOf(this.prisma, hubId),
+      this.prisma.collectionShare.findMany({
+        where: { collectionId: { in: ids } },
+        select: {
+          collectionId: true,
+          role: true,
+          user: { select: { id: true, name: true, username: true } },
+        },
+        orderBy: [{ createdAt: "asc" }, { userId: "asc" }],
+      }),
+      this.prisma.collectionInvitation.findMany({
+        where: { collectionId: { in: ids }, expiresAt: { gt: new Date() } },
+        select: { id: true, collectionId: true, email: true, role: true },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      }),
+    ]);
+    const inHub = new Set(hubPeople.map((person) => person.userId));
+    const people = new Map<string, HubAccessPerson>();
+    const grant = (
+      key: string,
+      person: Omit<HubAccessPerson, "grants" | "key">,
+      collectionId: string,
+      role: string,
+      invitationId: string | null = null,
+    ) => {
+      const row = people.get(key) ?? { key, ...person, grants: [] };
+      row.grants.push({
+        collectionId,
+        title: titles.get(collectionId) ?? "",
+        role: wireToken(role, ["viewer", "contributor"]),
+        invitationId,
+      });
+      people.set(key, row);
+    };
+    for (const share of shares)
+      if (!inHub.has(share.user.id))
+        grant(
+          share.user.id,
+          {
+            userId: share.user.id,
+            name: share.user.name,
+            username: share.user.username,
+            hubRole: null,
+          },
+          share.collectionId,
+          share.role,
+        );
+    for (const invitation of invitations)
+      grant(
+        invitation.email,
+        { userId: null, name: invitation.email, username: null, hubRole: null },
+        invitation.collectionId,
+        invitation.role,
+        invitation.id,
+      );
+    for (const row of people.values())
+      row.grants.sort(
+        (a, b) => (order.get(a.collectionId) ?? 0) - (order.get(b.collectionId) ?? 0),
+      );
+    const roles = hubPeople.flatMap((person) =>
+      person.role === "owner"
+        ? []
+        : [
+            {
+              key: person.userId,
+              userId: person.userId,
+              name: person.name,
+              username: person.username,
+              hubRole: person.role,
+              grants: scope.map((collection) => ({
+                collectionId: collection.id,
+                title: collection.title,
+                role: null,
+                invitationId: null,
+              })),
+            } satisfies HubAccessPerson,
+          ],
+    );
+    return {
+      collections: collections.map(({ id, title }) => ({ id, title })),
+      collection: only ? { id: only.id, title: only.title } : null,
+      people: [...people.values(), ...roles],
+      links: scope.flatMap((collection) =>
+        collection.visibility === "link" && collection.linkNonce
+          ? [
+              {
+                id: collection.id,
+                title: collection.title,
+                linkKey: linkKey(collection.id, collection.linkNonce),
+                version: Number(collection.version),
+              },
+            ]
+          : [],
       ),
     };
   }
+}
+
+function toDiscussion(
+  c: Prisma.CollectionCommentGetPayload<{ select: typeof discussionSelect }>,
+): HubCommentRow {
+  return {
+    id: c.id,
+    collectionId: c.collection.id,
+    collectionTitle: c.collection.title,
+    body: c.body,
+    author: c.author,
+    state: c.state === "hidden" ? "hidden" : c.replies.length ? "answered" : "waiting",
+    replies: c._count.replies,
+    createdAt: c.createdAt.toISOString(),
+  };
 }
 
 function toRow(c: Prisma.CollectionGetPayload<{ select: typeof rowSelect }>): HubCollectionRow {

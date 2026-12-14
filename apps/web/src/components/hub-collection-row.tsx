@@ -6,7 +6,7 @@ import { Updated } from "./local-time";
 
 // A collection's row in Manage (prototype manage.js content and overview): its title, then, in
 // Collections, its read setting when it isn't public and Held; its counts and when it was updated;
-// Access for those who run the hub.
+// Access (Manage › Access filtered to it) for those who run the hub.
 export function HubCollectionLine({
   row,
   full = false,
@@ -35,7 +35,7 @@ export function HubCollectionLine({
         {plural(row.saves, "save")} · updated <Updated at={row.updatedAt} />
       </span>
       {access && (
-        <a className="linkish" href="/manage/access">
+        <a className="linkish" href={`/manage/access/${row.id}`}>
           Access
         </a>
       )}

@@ -1,5 +1,4 @@
 import type {
-  HubPerson,
   ManagedCollection,
   ManagedCollectionAction,
   OperatorAccount,
@@ -68,20 +67,6 @@ export function accountsRows(items: OperatorAccount[]): ManageRow[] {
           )}
         </td>
         <td data-label="Sessions">{a.sessions}</td>
-      </tr>
-    ),
-  }));
-}
-
-export function peopleRows(items: HubPerson[]): ManageRow[] {
-  return items.map((person) => ({
-    id: person.userId,
-    content: (
-      <tr key={person.userId}>
-        <td data-label="Username">
-          <span className="ops-primary">{person.username}</span>
-        </td>
-        <td data-label="Collections">{person.collectionCount}</td>
       </tr>
     ),
   }));

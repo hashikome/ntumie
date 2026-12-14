@@ -1,26 +1,65 @@
 "use client";
 
-import { type AuditLogEntry, auditReadActions } from "@ntumie/types";
-import { useEffect, useRef, useState } from "react";
-import { auditActionLabel, auditTarget } from "../lib/audit-presentation";
+import { type AuditLogEntry, auditOutcomeLabels } from "@ntumie/types";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { auditActionLabel, auditState } from "../lib/audit-presentation";
 import { readAuditPage } from "../lib/browser-api";
 import type { Failure } from "../lib/http";
+import { hubRoleLabel } from "../lib/hub-roles";
 import { refreshInApp } from "../lib/navigation";
-import { shortIds } from "../lib/short-id";
-import { AuditEffect, AuditOutcome } from "./audit-effect";
-import { AuditIdValue } from "./audit-identity";
+import { calendarDate } from "../lib/time";
 import { Retry } from "./feedback";
-import { LocalTime } from "./local-time";
-import { TimeZoneFallbackNote } from "./time-zone";
+import { Icon, type IconName } from "./icon";
+import { useTimeZone } from "./time-zone";
 
+const kindIcon: Record<string, IconName> = {
+  signin: "lock",
+  security: "lock",
+  access: "people",
+  collections: "pencil",
+  hub: "grid",
+  import: "stack",
+  account: "people",
+  hold: "eye",
+  staff: "gear",
+};
+const refused = (event: AuditLogEntry) =>
+  event.outcome === "denied" || event.outcome === "rejected";
+// A change's field, as the row's detail names it.
+const field = (event: AuditLogEntry) =>
+  event.action.startsWith("collection.transferred_")
+    ? "Hub"
+    : event.action.startsWith("share.")
+      ? "Access"
+      : event.action.startsWith("hub.member")
+        ? "Role"
+        : event.action.startsWith("collection.") && event.kind !== "hold"
+          ? "General access"
+          : event.action.startsWith("link.")
+            ? "Link"
+            : event.kind === "account" || event.kind === "hold" || event.kind === "staff"
+              ? "Status"
+              : "Value";
+
+/**
+ * The Audit log's events (prototype manage.js auditLog): days as headings, one sentence a row with
+ * an icon for its kind (sign-ins and security stand out, a refused attempt is marked), who did it,
+ * what it acted on, and its time; a row opens in place to what happened, what changed, who, when and
+ * its reference. Rows are details elements, so they open without a script. Load more continues the
+ * same filters; where-from (address, device) and sessions aren't recorded, so they aren't shown.
+ */
 export function AuditEvents({
   initial,
   nextCursor,
   filters,
+  hub,
+  operator,
 }: {
   initial: AuditLogEntry[];
   nextCursor?: string | null;
   filters: string;
+  hub: { id: string; name: string } | null;
+  operator: boolean;
 }) {
   const [items, setItems] = useState(initial);
   const [cursor, setCursor] = useState(nextCursor);
@@ -28,7 +67,8 @@ export function AuditEvents({
   const [error, setError] = useState<Failure>();
   const [announcement, setAnnouncement] = useState("");
   const active = useRef<AbortController | null>(null);
-  const table = useRef<HTMLTableElement>(null);
+  const { timeZone, ready } = useTimeZone();
+  const zone = ready && timeZone ? timeZone : "UTC";
   useEffect(() => {
     active.current?.abort();
     active.current = null;
@@ -52,9 +92,6 @@ export function AuditEvents({
       window.removeEventListener("reader:suspend", stop);
     };
   }, []);
-  useEffect(() => {
-    if (announcement && !cursor) table.current?.focus({ preventScroll: true });
-  }, [announcement, cursor]);
   async function more() {
     if (!cursor || active.current) return;
     const controller = new AbortController();
@@ -85,85 +122,184 @@ export function AuditEvents({
       `${additions.length} more events loaded.${result.meta?.nextCursor ? "" : " All events loaded."}`,
     );
   }
-  const ids = shortIds(
-    items.flatMap((event) =>
-      [
-        event.id,
-        event.actorUserId,
-        event.targetUserId,
-        event.hubId,
-        event.collectionId,
-        event.resourceId,
-        event.invitationId,
-      ].filter((id): id is string => !!id),
-    ),
-  );
-  return (
-    // biome-ignore lint/a11y/noNoninteractiveTabindex: The scrollable event region needs keyboard focus for Page Up/Down and End.
-    <section className="ops-table-scroll" aria-label="Audit events" tabIndex={0}>
-      <TimeZoneFallbackNote />
-      {items.length ? (
-        <table className="ops-table" ref={table} tabIndex={-1} aria-busy={pending}>
-          <caption className="sr-only">Audit Log, newest first</caption>
-          <thead>
-            <tr>
-              <th scope="col">Timestamp</th>
-              <th scope="col">Actor</th>
-              <th scope="col">Action</th>
-              <th scope="col">Target</th>
-              <th scope="col">Outcome</th>
-              <th scope="col">Change</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((event) => {
-              const targetId = auditTarget(event);
-              return (
-                <tr key={event.id}>
-                  <td data-label="Timestamp">
-                    <LocalTime at={event.createdAt} variant="international" />
-                  </td>
-                  <td data-label="Actor">
-                    {event.actorUsername && (
-                      <span className="ops-secondary" title="Current username">
-                        {event.actorUsername}
-                      </span>
-                    )}
-                    {event.actorUserId ? (
-                      <AuditIdValue
-                        id={event.actorUserId}
-                        kind="User"
-                        display={ids.get(event.actorUserId)}
-                      />
-                    ) : (
-                      event.authority || event.actorKind
-                    )}
-                  </td>
-                  <td data-label="Action">
-                    <span className="ops-primary">{auditActionLabel(event.action)}</span>
-                  </td>
-                  <td data-label="Target">
-                    {targetId ? (
-                      <AuditIdValue id={targetId} kind="Target" display={ids.get(targetId)} />
-                    ) : (auditReadActions as readonly string[]).includes(event.action) ? (
-                      "No individual target"
-                    ) : (
-                      "Not recorded"
-                    )}
-                  </td>
-                  <td data-label="Outcome">
-                    <AuditOutcome event={event} />
-                  </td>
-                  <td data-label="Change">
-                    <AuditEffect event={event} />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+
+  const today = calendarDate(new Date().toISOString(), zone);
+  const yesterday = calendarDate(new Date(Date.now() - 86_400_000).toISOString(), zone);
+  const dayLabel = (day: string) =>
+    day === today
+      ? "Today"
+      : day === yesterday
+        ? "Yesterday"
+        : new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", {
+            day: "numeric",
+            month: "long",
+            ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
+            timeZone: "UTC",
+          });
+  const clock = (at: string, seconds = false) =>
+    new Date(at).toLocaleTimeString("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      ...(seconds ? { second: "2-digit" } : {}),
+      hourCycle: "h23",
+      timeZone: zone,
+    });
+  const days = [...new Set(items.map((event) => calendarDate(event.createdAt, zone)))];
+
+  // What the event acted on: a collection still in this hub (linked), the hub, or the account.
+  const target = (event: AuditLogEntry): ReactNode => {
+    if (event.collectionTitle)
+      return <a href={`/c/${event.collectionId}`}>{event.collectionTitle}</a>;
+    if (event.action.startsWith("hub.") && hub && event.hubId === hub.id) return hub.name;
+    if (event.kind === "account" && event.targetUserId && event.targetUsername)
+      return operator ? (
+        <a href={`/manage/accounts/${event.targetUserId}`}>{event.targetUsername}</a>
       ) : (
-        <p className="empty">No events match these filters.</p>
+        event.targetUsername
+      );
+    return null;
+  };
+  const actor = (event: AuditLogEntry) =>
+    event.actorUsername ??
+    event.authority ??
+    (event.actorKind === "user" ? "Deleted account" : event.actorKind);
+
+  const row = (term: string, value: ReactNode) => (
+    <div key={term}>
+      <dt>{term}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+  const section = (title: string, rows: ReactNode[]) =>
+    rows.some(Boolean) ? (
+      <section className="au-sec">
+        <h3>{title}</h3>
+        <dl className="au-dl">{rows}</dl>
+      </section>
+    ) : null;
+
+  const detail = (event: AuditLogEntry) => {
+    const on = target(event);
+    const outcome = event.outcome ? (auditOutcomeLabels[event.outcome] ?? event.outcome) : null;
+    const person =
+      event.targetUsername && event.targetUserId !== event.actorUserId && event.kind !== "account"
+        ? event.targetUsername
+        : null;
+    const changed = event.beforeState || event.afterState;
+    return (
+      <div className="au-exp">
+        {outcome && (
+          <div className="au-exp-head">
+            <p className={`au-outcome ${refused(event) ? "bad" : "ok"}`}>
+              <Icon name={refused(event) ? "x" : "check"} />
+              {outcome}
+            </p>
+          </div>
+        )}
+        <div className="au-cols">
+          <div>
+            {section("What happened", [
+              on && row("On", on),
+              row("Event", <code>{event.action}</code>),
+              person && row("Person", person),
+              event.reason && row("Reason", event.reason.replaceAll("_", " ")),
+            ])}
+            {changed && event.action !== "sessions.revoke" && (
+              <section className="au-sec">
+                <h3>What changed</h3>
+                <table className="au-changes">
+                  <thead>
+                    <tr>
+                      <th scope="col">Field</th>
+                      <th scope="col">Before</th>
+                      <th scope="col">After</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>{field(event)}</td>
+                      <td>{event.beforeState ? auditState(event.beforeState) : "—"}</td>
+                      <td>{event.afterState ? auditState(event.afterState) : "—"}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </section>
+            )}
+          </div>
+          <div>
+            {section("Who", [
+              row("Person", actor(event)),
+              event.actorRole && row("Role", hubRoleLabel[event.actorRole]),
+            ])}
+            {section("When", [
+              row(
+                "Local time",
+                `${dayLabel(calendarDate(event.createdAt, zone))}, ${clock(event.createdAt, true)} (${zone})`,
+              ),
+              row("UTC", <code>{event.createdAt.replace(/\.\d+Z$/, "Z")}</code>),
+            ])}
+          </div>
+        </div>
+        {section("Reference", [row("Event ID", <code>{event.id}</code>)])}
+        {!outcome && !changed && (
+          <p className="set-hint">No more details were recorded for this event.</p>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <section className="au-events" aria-label="Audit events" aria-busy={pending}>
+      {items.length ? (
+        days.map((day) => (
+          <section key={day} className="au-day" aria-labelledby={`au-${day}`}>
+            <h2 className="au-date" id={`au-${day}`}>
+              {dayLabel(day)}
+            </h2>
+            <ul className="au-list">
+              {items
+                .filter((event) => calendarDate(event.createdAt, zone) === day)
+                .map((event) => {
+                  const on = target(event);
+                  const label = auditActionLabel(event.action);
+                  const security = event.kind === "signin" || event.kind === "security";
+                  return (
+                    <li key={event.id}>
+                      <details
+                        className={`au-row${security || refused(event) ? " sec" : ""}${refused(event) ? " denied" : ""}`}
+                      >
+                        <summary className="au-line">
+                          <span className="au-ic" aria-hidden="true">
+                            <Icon
+                              name={refused(event) ? "x" : (kindIcon[event.kind ?? ""] ?? "pencil")}
+                            />
+                          </span>
+                          <span className="au-s">
+                            <b>{actor(event)}</b> {label.charAt(0).toLowerCase() + label.slice(1)}
+                            {refused(event) && <span className="op-denied"> · denied</span>}
+                            {on && <span className="au-target"> · {on}</span>}
+                          </span>
+                          <span className="op-end">
+                            <time className="au-t" dateTime={event.createdAt}>
+                              {clock(event.createdAt)}
+                            </time>
+                            <span className="au-chev" aria-hidden="true">
+                              <Icon name="down" />
+                            </span>
+                          </span>
+                        </summary>
+                        {detail(event)}
+                      </details>
+                    </li>
+                  );
+                })}
+            </ul>
+          </section>
+        ))
+      ) : (
+        <section className="mg-card">
+          <p className="set-hint">Nothing matches.</p>
+        </section>
       )}
       <p className="sr-only" role="status">
         {announcement}
@@ -178,14 +314,14 @@ export function AuditEvents({
             </p>
           )}
           {error?.code === "invalid_cursor" ? (
-            <a className="button" href={`/manage/audit?${filters}`}>
+            <a className="btn" href={`/manage/audit?${filters}`}>
               Reload events
             </a>
           ) : error ? (
             <Retry seconds={error.retryAfter} action={() => void more()} />
           ) : (
             <a
-              className="button"
+              className="btn"
               href={href}
               aria-disabled={pending}
               onClick={(event) => {

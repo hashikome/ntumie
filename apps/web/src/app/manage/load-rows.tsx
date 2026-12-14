@@ -1,15 +1,9 @@
 "use server";
-import type {
-  HubPerson,
-  ManagedCollection,
-  OperatorAccount,
-  ServiceInvitationView,
-} from "@ntumie/types";
+import type { ManagedCollection, OperatorAccount, ServiceInvitationView } from "@ntumie/types";
 import {
   accountsRows,
   invitationsRows,
   managedCollectionsRows,
-  peopleRows,
   teamRows,
 } from "../../components/manage-rows";
 import type { ManageRow } from "../../components/manage-table";
@@ -17,7 +11,7 @@ import { type ApiPath, failure, type Result, withCursor } from "../../lib/http";
 import { openSearch } from "../../lib/manage-search";
 import { serverRead } from "../../lib/server-api";
 
-type List = "managed-collections" | "accounts" | "people" | "team" | "invitations";
+type List = "managed-collections" | "accounts" | "team" | "invitations";
 
 // A continuation read returns server-rendered rows so operation forms retain
 // their server-generated IDs. Each request uses the current session and API policy;
@@ -48,10 +42,6 @@ export async function loadManageRows(
         `/api/v1/operations/accounts?${params}` as ApiPath,
       );
       return result.ok ? { ...result, data: accountsRows(result.data) } : result;
-    }
-    case "people": {
-      const result = await serverRead<HubPerson[]>(withCursor("/api/v1/me/people", cursor));
-      return result.ok ? { ...result, data: peopleRows(result.data) } : result;
     }
     case "team": {
       const result = await serverRead<OperatorAccount[]>(

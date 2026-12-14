@@ -30,6 +30,7 @@ export async function resolveAuditFilters(prisma: PrismaService, query: AuditLog
       : undefined,
     targetId: query.targetId?.toLowerCase(),
     action: query.action,
+    kind: query.kind,
     from: query.from,
     to: query.to,
   };

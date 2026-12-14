@@ -4,11 +4,8 @@ import { queryValue } from "./http";
 
 export function auditQuery(query: Record<string, string | string[] | undefined>) {
   const filters = new URLSearchParams({ limit: "20" });
-  for (const key of ["q", "actor", "targetId", "hub", "action", "from", "to", "cursor"]) {
-    const value = queryValue(
-      key === "from" || key === "to" ? (query[`${key}Instant`] ?? query[key]) : query[key],
-      key === "cursor" ? 4096 : key === "q" ? 200 : 64,
-    );
+  for (const key of ["q", "actor", "targetId", "hub", "action", "kind", "from", "to", "cursor"]) {
+    const value = queryValue(query[key], key === "cursor" ? 4096 : key === "q" ? 200 : 64);
     if (!value) continue;
     filters.set(
       key,

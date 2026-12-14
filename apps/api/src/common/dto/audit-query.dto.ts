@@ -1,8 +1,10 @@
+import { type AuditKind, auditKindKeys } from "@ntumie/types";
 import { IsIn, IsISO8601, IsOptional, IsString, IsUUID, Matches, MaxLength } from "class-validator";
 import { CursorQueryDto } from "./cursor-query.dto";
 
 export class AuditLogQueryDto extends CursorQueryDto {
   @IsOptional() @IsString() @MaxLength(48) action?: string;
+  @IsOptional() @IsIn(auditKindKeys) kind?: AuditKind;
   @IsOptional() @IsString() @MaxLength(200) q?: string;
   // Routine reads are left out unless asked for; the Manage page never asks.
   @IsOptional() @IsIn(["reads"]) include?: "reads";

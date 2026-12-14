@@ -347,6 +347,17 @@ export function safeReturn(value: unknown): string {
       ? `/settings?section=${section}`
       : "/settings";
   }
+  // Manage › Access (the hub, or one collection) and Manage › Comments with its filters.
+  if (/^\/manage\/access(?:\/[a-f0-9-]{36})?$/.test(parsed.pathname)) return parsed.pathname;
+  if (parsed.pathname === "/manage/comments") {
+    const query = new URLSearchParams();
+    const collection = parsed.searchParams.get("collection");
+    const state = parsed.searchParams.get("state");
+    if (isUuid(collection)) query.set("collection", collection);
+    if (state === "waiting" || state === "answered" || state === "hidden")
+      query.set("state", state);
+    return `/manage/comments${query.size ? `?${query}` : ""}`;
+  }
   if (parsed.pathname === "/manage/import-export")
     return parsed.searchParams.get("tab") === "review"
       ? "/manage/import-export?tab=review"

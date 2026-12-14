@@ -222,7 +222,7 @@ describe("bounded audit evidence (HTTP)", () => {
       target.body.data.every((row: { collectionId: string }) => row.collectionId === c.id),
     ).toBe(true);
     for (const term of [
-      "Change who can read",
+      "Changed general access",
       "Succeeded",
       "Only people with access → Public",
       c.id.split("-").at(-1) ?? c.id,

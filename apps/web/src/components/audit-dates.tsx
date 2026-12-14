@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 
-import { calendarDate, dayBoundary } from "../lib/time";
+import { calendarDate } from "../lib/time";
 import { useTimeZone } from "./time-zone";
 
 function dateInput(value: string | undefined, timeZone: string) {
@@ -9,11 +9,18 @@ function dateInput(value: string | undefined, timeZone: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : calendarDate(value, timeZone);
 }
 
-export function AuditDates({ from, to }: { from?: string; to?: string }) {
-  const { timeZone, ready } = useTimeZone();
+// Custom's two days; a choice applies once both are set and the range reads forward.
+export function AuditDates({
+  from,
+  to,
+  onChange,
+}: {
+  from?: string;
+  to?: string;
+  onChange?: () => void;
+}) {
+  const { timeZone } = useTimeZone();
   const zone = timeZone ?? "UTC";
-  const [enhanced, setEnhanced] = useState(false);
-  useEffect(() => setEnhanced(true), []);
   const [start, setStart] = useState(() => dateInput(from, zone));
   const [end, setEnd] = useState(() => dateInput(to, zone));
   useEffect(() => {
@@ -22,31 +29,30 @@ export function AuditDates({ from, to }: { from?: string; to?: string }) {
   }, [from, to, zone]);
   return (
     <>
-      <label>
+      <label className="mg-date">
         From
         <input
           type="date"
           name="from"
           value={start}
-          onChange={(event) => setStart(event.target.value)}
+          onChange={(event) => {
+            setStart(event.target.value);
+            if (end && event.target.value && event.target.value <= end) onChange?.();
+          }}
         />
       </label>
-      <label>
+      <label className="mg-date">
         To
-        <input type="date" name="to" value={end} onChange={(event) => setEnd(event.target.value)} />
+        <input
+          type="date"
+          name="to"
+          value={end}
+          onChange={(event) => {
+            setEnd(event.target.value);
+            if (start && event.target.value && start <= event.target.value) onChange?.();
+          }}
+        />
       </label>
-      <input
-        type="hidden"
-        name="fromInstant"
-        disabled={!ready || !enhanced}
-        value={ready ? dayBoundary(start, false, zone) : ""}
-      />
-      <input
-        type="hidden"
-        name="toInstant"
-        disabled={!ready || !enhanced}
-        value={ready ? dayBoundary(end, true, zone) : ""}
-      />
     </>
   );
 }

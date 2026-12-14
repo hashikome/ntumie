@@ -181,6 +181,9 @@ const auditShape = {
   action: string,
   role: nullableString,
   createdAt: iso,
+  kind: nullableString,
+  collectionTitle: nullableString,
+  actorRole: nullableString,
 } satisfies Shape<AuditLogEntry>;
 
 function shape(

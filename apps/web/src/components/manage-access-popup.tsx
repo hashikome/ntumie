@@ -59,6 +59,7 @@ export function ManageAccessPopup({
   access,
   link,
   returnTo,
+  acrossHub,
 }: {
   collection: {
     id: string;
@@ -73,6 +74,7 @@ export function ManageAccessPopup({
   access: CollectionAccessList;
   link: string;
   returnTo: string;
+  acrossHub: boolean;
 }) {
   const popover = `access-${useId().replace(/:/g, "")}`;
   const [enhanced, setEnhanced] = useState(false);
@@ -517,6 +519,11 @@ export function ManageAccessPopup({
             ),
           )}
         </ul>
+        {acrossHub && (
+          <p className="share-more">
+            <a href={`/manage/access/${collection.id}`}>Everyone with access across your hub</a>
+          </p>
+        )}
         <h3 className="share-sub">General access</h3>
         <form className="share-general" action="/forms/access-visibility" method="post">
           <input type="hidden" name="id" value={collection.id} />

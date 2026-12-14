@@ -183,11 +183,8 @@ describe("activity and attribution", () => {
         .send({ emails: [email], role: "viewer" })
         .expect(201);
     }
-    const people = async () =>
-      (await api().get("/api/v1/me/people").auth(token, { type: "bearer" }).expect(200)).body
-        .data as Array<{ userId: string; collectionCount: number }>;
-    const before = await people();
-    expect(before.map((p) => p.collectionCount)).toEqual([1, 1]);
+    const shares = () => prisma.collectionShare.count({ where: { collectionId: { in: ids } } });
+    expect(await shares()).toBe(2);
     const owned = await api()
       .get(`/api/v1/collections/${ids[0]}`)
       .auth(token, { type: "bearer" })
@@ -199,85 +196,8 @@ describe("activity and attribution", () => {
         .set("x-link-key", owned.body.data.linkKey)
         .expect(200);
     }
-    expect(await prisma.collectionShare.count({ where: { collectionId: ids[0] } })).toBe(1);
-    expect(await people()).toEqual(before);
+    expect(await shares()).toBe(2);
     // Without the key the stranger is a stranger again.
     await api().get(`/api/v1/collections/${ids[0]}`).auth(stranger, { type: "bearer" }).expect(404);
-  });
-
-  it("scopes People to the authenticated owner, deduplicates grants and binds cursors to the hub", async () => {
-    const account = await signInWithCode(
-      app.getHttpServer(),
-      {
-        email: `people-owner-${randomUUID()}@example.com`,
-        name: "People owner",
-      },
-      { plan: "premium" },
-    );
-    const token = account.headers["set-auth-token"] as string;
-    const ids: string[] = [];
-    for (let i = 0; i < 2; i++) {
-      const created = await api()
-        .post("/api/v1/collections")
-        .auth(token, { type: "bearer" })
-        .send({ visibility: "private", title: "Private people fixture" })
-        .expect(201);
-      ids.push(created.body.data.id);
-      for (const email of [editorEmail, readerEmail])
-        await api()
-          .post(`/api/v1/collections/${created.body.data.id}/shares`)
-          .auth(token, { type: "bearer" })
-          .send({ emails: [email] })
-          .expect(201);
-    }
-    await api().get("/api/v1/me/people").expect(401);
-    const first = await api()
-      .get("/api/v1/me/people?limit=1")
-      .auth(token, { type: "bearer" })
-      .expect(200);
-    expect(first.body.data).toHaveLength(1);
-    expect(first.body.data[0].collectionCount).toBe(2);
-    expect(first.body.data[0]).not.toHaveProperty("email");
-    const cursor = first.body.meta.nextCursor;
-    const second = await api()
-      .get(`/api/v1/me/people?limit=1&cursor=${encodeURIComponent(cursor)}`)
-      .auth(token, { type: "bearer" })
-      .expect(200);
-    expect(second.body.data).toHaveLength(1);
-    expect(second.body.data[0].userId).not.toBe(first.body.data[0].userId);
-    expect(second.body.meta.nextCursor).toBeNull();
-    await api()
-      .get(`/api/v1/me/people?cursor=${encodeURIComponent(cursor)}`)
-      .auth(owner, { type: "bearer" })
-      .expect(400);
-    await api().get("/api/v1/operations/accounts").auth(token, { type: "bearer" }).expect(403);
-    for (const id of ids)
-      await api()
-        .delete(`/api/v1/collections/${id}/shares/${editorId}`)
-        .auth(token, { type: "bearer" })
-        .expect(200);
-    const current = await api()
-      .get("/api/v1/me/people")
-      .auth(token, { type: "bearer" })
-      .expect(200);
-    expect(current.body.data).toHaveLength(1);
-    expect(current.body.data[0].userId).not.toBe(editorId);
-    // A service grant adds no hub or collection access.
-    const service = await signInWithCode(
-      app.getHttpServer(),
-      {
-        email: `people-operator-${randomUUID()}@example.com`,
-        name: "Service reader",
-      },
-      { plan: "premium" },
-    );
-    await prisma.operatorGrant.create({
-      data: { userId: service.body.user.id, authority: "people-isolation-test" },
-    });
-    const own = await api()
-      .get("/api/v1/me/people")
-      .auth(service.headers["set-auth-token"], { type: "bearer" })
-      .expect(200);
-    expect(own.body.data).toEqual([]);
   });
 });

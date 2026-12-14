@@ -153,13 +153,6 @@ export const maxShareEmails = 20;
 /** The longest message an invitation carries. */
 export const maxShareMessageLength = 1000;
 
-// Current collaborators in the authenticated owner's hub, not service accounts.
-export interface HubPerson {
-  userId: string;
-  username: string;
-  collectionCount: number;
-}
-
 export type ManagedCollectionAction =
   | "open"
   | "edit"

@@ -88,6 +88,94 @@ export interface AuditLogEntry {
   outcome: string | null;
   beforeState: string | null;
   afterState: string | null;
+  /** Which of the log's kinds the event is (the Kind filter and the row's icon), if any. */
+  kind: AuditKind | null;
+  /**
+   * The collection's title, only for the current hub's own events about a collection still in it:
+   * the log's readers there may open it. Null otherwise, and never for the team's events.
+   */
+  collectionTitle: string | null;
+  /** The actor's role in the current hub now, for the hub's own events. */
+  actorRole: import("./operations.js").HubRole | null;
+}
+
+/**
+ * The Audit log's kinds (prototype manage.js KINDS and TEAM_KINDS). Each names its category and the
+ * actions it holds (`family.*` for every action of a family); Security is every other event of its
+ * category, so a new sign-in-and-account action lands there.
+ */
+export const auditKinds = {
+  signin: {
+    label: "Sign-ins",
+    category: "authentication",
+    actions: ["security.sign_in.*", "code.*"],
+  },
+  security: { label: "Security", category: "authentication", actions: null },
+  access: {
+    label: "Access",
+    category: "content",
+    actions: [
+      "share.*",
+      "link.*",
+      "collection.visibility_changed",
+      "collection.published",
+      "collection.unpublished",
+    ],
+  },
+  collections: {
+    label: "Collections",
+    category: "content",
+    actions: [
+      "collection.created",
+      "collection.updated",
+      "collection.deleted",
+      "collection.transferred_out",
+      "collection.transferred_in",
+      "item.*",
+      "items.reordered",
+      "comment.*",
+    ],
+  },
+  hub: { label: "Hub", category: "content", actions: ["hub.*"] },
+  import: { label: "Import", category: "content", actions: ["items.imported"] },
+  account: {
+    label: "Accounts",
+    category: "operation",
+    actions: ["account.*", "accounts.*", "sessions.revoke"],
+  },
+  hold: {
+    label: "Holds",
+    category: "operation",
+    actions: [
+      "collection.hold",
+      "collection.release",
+      "collection.restrict_access",
+      "collections.list",
+      "collection.inspect",
+    ],
+  },
+  staff: {
+    label: "Team",
+    category: "operation",
+    actions: ["invitation.*", "operator.*", "admin.*", "operators.list", "invitations.list"],
+  },
+} as const satisfies Record<
+  string,
+  { label: string; category: string; actions: readonly string[] | null }
+>;
+export type AuditKind = keyof typeof auditKinds;
+export const auditKindKeys = Object.keys(auditKinds) as AuditKind[];
+
+/** Which kind an action of this category is, by the same rules the Kind filter uses. */
+export function auditKindOf(category: string, action: string): AuditKind | null {
+  const matches = (pattern: string) =>
+    pattern.endsWith(".*") ? action.startsWith(pattern.slice(0, -1)) : action === pattern;
+  const named = auditKindKeys.find((key) => {
+    const kind = auditKinds[key];
+    return kind.category === category && kind.actions?.some(matches);
+  });
+  if (named) return named;
+  return category === "authentication" ? "security" : null;
 }
 export const authenticationAuditActions = [
   "account.deactivate.confirm",

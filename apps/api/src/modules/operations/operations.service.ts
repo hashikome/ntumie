@@ -1,16 +1,18 @@
 import { createHash } from "node:crypto";
 import { Injectable } from "@nestjs/common";
-import type {
-  AuditLogEntry,
-  ManagedCollection,
-  ManagedCollectionAction,
-  OperationAction,
-  OperationCommand,
-  OperationReason,
-  OperationResult,
-  OperatorAccount,
-  OperatorAccountDetail,
-  OperatorCollection,
+import {
+  type AuditLogEntry,
+  auditKindOf,
+  type HubRole,
+  type ManagedCollection,
+  type ManagedCollectionAction,
+  type OperationAction,
+  type OperationCommand,
+  type OperationReason,
+  type OperationResult,
+  type OperatorAccount,
+  type OperatorAccountDetail,
+  type OperatorCollection,
 } from "@ntumie/types";
 import { isUUID } from "class-validator";
 import { recheckSession } from "src/common/authority.interceptor";
@@ -37,7 +39,7 @@ import { availableAccountActions } from "../../operations/account-actions";
 import { visibilities } from "../collections/dto/visibility";
 import { availableCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
-import { currentHub, hubRole, runsHub } from "../hubs/current-hub";
+import { currentHub, hubRole, rolesInHub, runsHub } from "../hubs/current-hub";
 import type { AccountListQueryDto } from "./operations.dto";
 
 export type OperatorRequest = RequestWithId & { user: AuthUser };
@@ -547,8 +549,9 @@ export class OperationsService {
       );
       const work = async () => {
         const hub = await currentHub(this.prisma, userId);
-        // Those who run the hub read all of its events; an editor reads their own in it (step 5
-        // scopes the log across the hub).
+        // The current hub's own events (decision Q7): those who run it read everyone's in it, an
+        // editor their own. Sign-ins and security events are each person's own; the team's
+        // authority adds its events and never another hub's content.
         const everyone = hub ? runsHub(await hubRole(this.prisma, userId, hub.id)) : false;
         const filters = await resolveAuditFilters(this.prisma, query);
         const page = auditPage(
@@ -560,7 +563,13 @@ export class OperationsService {
             AND (${everyone} OR a.actor_user_id = ${userId}::uuid))
           OR (a.category = 'authentication' AND a.actor_user_id = ${userId}::uuid)
           OR (${operator} AND a.category IN ('operation', 'authentication')))`;
-        const searchIds = await auditSearchIds(this.prisma, filters, page, accessSql);
+        const searchIds = await auditSearchIds(
+          this.prisma,
+          filters,
+          page,
+          accessSql,
+          hub?.id ?? null,
+        );
         const rows = await this.prisma.auditLog.findMany({
           // Filtering (including the exact PostgreSQL timestamp cursor) already ran in SQL.
           where: { id: { in: searchIds } },
@@ -577,6 +586,26 @@ export class OperationsService {
           },
         });
         const usernames = await auditUsernames(this.prisma, rows);
+        // Titles and roles only for the current hub's own events, whose readers are in it.
+        const own = rows.filter((r) => r.category === "content" && hub && r.hubId === hub.id);
+        const [titles, roles] = hub
+          ? await Promise.all([
+              this.prisma.collection
+                .findMany({
+                  where: {
+                    id: { in: own.flatMap((r) => (r.collectionId ? [r.collectionId] : [])) },
+                    hubId: hub.id,
+                  },
+                  select: { id: true, title: true },
+                })
+                .then((found) => new Map(found.map((c) => [c.id, c.title]))),
+              rolesInHub(
+                this.prisma,
+                hub.id,
+                own.flatMap((r) => (r.actorUserId ? [r.actorUserId] : [])),
+              ),
+            ])
+          : [new Map<string, string>(), new Map<string, HubRole>()];
         const items: AuditLogEntry[] = rows.map((r) => ({
           id: r.id,
           createdAt: r.createdAt.toISOString(),
@@ -596,6 +625,13 @@ export class OperationsService {
           outcome: r.outcome,
           beforeState: r.beforeState,
           afterState: r.afterState,
+          kind: auditKindOf(r.category, r.action),
+          ...(own.includes(r)
+            ? {
+                collectionTitle: titles.get(r.collectionId ?? "") ?? null,
+                actorRole: roles.get(r.actorUserId ?? "") ?? null,
+              }
+            : { collectionTitle: null, actorRole: null }),
         }));
         return auditResult(this.prisma, items, page, filters);
       };

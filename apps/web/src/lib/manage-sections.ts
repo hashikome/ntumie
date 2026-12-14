@@ -5,6 +5,7 @@ import type { IconName } from "../components/icon";
 export type ManagePage =
   | "overview"
   | "content"
+  | "comments"
   | "access"
   | "people"
   | "profile"
@@ -26,10 +27,10 @@ export type ManageItem =
 // The hub's part of Manage for each role (prototype manage.js SECTIONS). Owners and managers run the
 // hub: its everyday pages, then Hub › (Access, People, Profile), then Import. Editors work on its
 // collections: Collections, People (read only, with Leave) and the Audit log (decision Q6).
-// Comments arrive with their page (step 5).
 const runnerPages = [
   "overview",
   "content",
+  "comments",
   "access",
   "people",
   "profile",
@@ -46,7 +47,7 @@ const hubPages: Record<HubRole, readonly ManagePage[]> = {
 const page = {
   overview: { href: "/manage", label: "Overview", icon: "home" },
   content: { href: "/manage/content", label: "Collections", icon: "stack" },
-  // Access is today's people list until Manage › Access replaces it (step 5).
+  comments: { href: "/manage/comments", label: "Comments", icon: "comment" },
   access: { href: "/manage/access", label: "Access" },
   people: { href: "/manage/people", label: "People" },
   profile: { href: "/manage/hub", label: "Profile" },
@@ -106,6 +107,7 @@ export function manageItems(session: SessionView): ManageItem[] {
   return [
     ...link("overview"),
     ...link("content"),
+    ...link("comments"),
     ...group("hub", "Hub", "grid", ["access", "people", "profile"]),
     ...group("import", "Import", "stack", ["import", "import-review"]),
     ...link("accounts"),

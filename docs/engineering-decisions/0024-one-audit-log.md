@@ -1,6 +1,7 @@
 # ADR-0024: One audit log for every domain
 
-**Status:** accepted  
+**Status:** accepted; widened 2026-12-14 for hubs run by owners, managers and editors (ADR-0079,
+decision Q7 of the slice 3 plan)  
 **Date:** 2026-10-09
 
 ## Context
@@ -19,9 +20,16 @@ replay fields before removing the three former tables; it never invents effects.
 Unique replay keys, actor constraints and bounded content effects remain enforced.
 
 `GET /api/v1/manage/audit` supplies one chronological, filtered, cursor-paginated
-timeline. Owners see their hub's content events and their own authentication
-records. Operators/admins additionally see operation and authentication evidence;
-their service role grants no access to foreign private hub history. Authorization
+timeline, scoped to the reader's current hub with their role in it checked on every
+read. Those who run the hub (its owner and managers) see every content event in it, by
+anyone; an editor sees only their own events in it. Everyone sees their own sign-in and
+security (authentication) records, never another person's. Operators/admins
+additionally see operation and authentication evidence; their service role grants no
+access to foreign private hub history. A content event of the current hub carries the
+title of its collection while that collection is still in the hub (its readers can open
+it), and search matches that title; no other event's title is read, so search cannot
+reveal one. Each event also names its kind (Sign-ins, Security, Access, Collections,
+Hub, Import, and the team's Accounts, Holds and Team), which the Kind filter narrows by. Authorization
 and filters run before pagination, so a foreign hub filter returns nothing
 unauthorized; cursor timestamps preserve PostgreSQL microsecond precision. There is
 no other audit route and no UI context switch: every client uses `/manage/audit` and

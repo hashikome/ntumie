@@ -10,7 +10,6 @@ import type {
   DiscoverOverview,
   HubCard,
   HubPage,
-  HubPerson,
   OperationReason,
   PopularTag,
   SavedCollection,
@@ -32,7 +31,7 @@ import { wireToken } from "../../common/utils/wire-token";
 import { emailConfig } from "../../email/config";
 import { availableCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
-import { currentHub, hubRole, hubsOf, runsHub } from "../hubs/current-hub";
+import { hubRole, hubsOf, runsHub } from "../hubs/current-hub";
 import { ensurePersonalHub } from "../hubs/hub-onboarding";
 import { hubPeopleOf, ownedHubLinks } from "../hubs/hub-people";
 import { HubsService } from "../hubs/hubs.service";
@@ -963,39 +962,6 @@ export class CollectionsService {
       },
       etag: toVersionEtag(Number(collection.version)),
       lastModified: collection.updatedAt.toUTCString(),
-    };
-  }
-
-  async listPeople(user: AuthUser, query: CursorQueryDto) {
-    const hubId = (await currentHub(this.prisma, user.userId))?.id;
-    const limit = query.limit ?? 20;
-    if (!hubId) {
-      if (query.cursor) throw appError("invalid_cursor");
-      return { items: [], meta: { limit, nextCursor: null } };
-    }
-    const cursor = query.cursor ? decodeCursor<{ id: string; hubId: string }>(query.cursor) : null;
-    if (query.cursor && (!cursor || !isUUID(cursor.id) || cursor.hubId !== hubId))
-      throw appError("invalid_cursor");
-    const shares: Prisma.CollectionShareWhereInput = {
-      collection: { hubId },
-    };
-    const rows = await this.prisma.user.findMany({
-      where: { shares: { some: shares }, ...(cursor ? { id: { lt: cursor.id } } : {}) },
-      orderBy: { id: "desc" },
-      take: limit + 1,
-      select: { id: true, username: true, _count: { select: { shares: { where: shares } } } },
-    });
-    const items: HubPerson[] = rows.slice(0, limit).map((person) => ({
-      userId: person.id,
-      username: person.username,
-      collectionCount: person._count.shares,
-    }));
-    return {
-      items,
-      meta: {
-        limit,
-        nextCursor: rows.length > limit ? encodeCursor({ id: items.at(-1)?.userId, hubId }) : null,
-      },
     };
   }
 

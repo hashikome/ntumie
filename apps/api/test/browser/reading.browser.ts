@@ -2198,51 +2198,28 @@ it("appends filtered audit events, retains rows on retry and hides Load more at 
       expect(denied.status()).toBe(401);
       await browserSignIn(page, op.email, "/manage/audit");
       await page.getByRole("searchbox", { name: "Search", exact: true }).fill(op.id);
-      await page.getByLabel("Action", { exact: true }).selectOption("account.suspend");
-      await page.getByRole("button", { name: "Apply filters", exact: true }).click();
+      await page.getByLabel("Kind", { exact: true }).selectOption("account");
+      if (!js) await page.getByRole("button", { name: "Apply", exact: true }).click();
       // Filters submit in the background; the unfiltered page already has 20 rows.
-      await page.waitForURL((url) => url.searchParams.get("action") === "account.suspend");
-      const rows = page.locator(".ops-table tbody tr");
+      await page.waitForURL((url) => url.searchParams.get("kind") === "account");
+      const rows = page.locator(".au-row");
       await browserExpect(rows).toHaveCount(20);
       expect(page.url()).not.toContain(op.email);
-      // Local-time hydration may change the visible timestamp; event instants
-      // and the other cells must survive pagination/retry unchanged.
+      // Event instants and sentences must survive pagination/retry unchanged.
       const snapshots = () =>
         rows.evaluateAll((entries) =>
           entries.map((row) =>
             [
               row.querySelector("time")?.getAttribute("datetime"),
-              ...Array.from(row.querySelectorAll("td"))
-                .slice(1)
-                .map((cell) => cell.textContent),
+              row.querySelector(".au-s")?.textContent,
             ].join("|"),
           ),
         );
       const first = await snapshots();
       const load = page.getByRole("link", { name: "Load more", exact: true });
       const href = await load.getAttribute("href");
-      expect(href).toContain("action=account.suspend");
+      expect(href).toContain("kind=account");
       expect(href).toContain(`q=${op.id}`);
-      const panel = page.getByRole("region", { name: "Audit events", exact: true });
-      const top = await page
-        .locator(".ops-filters")
-        .evaluate((el) => el.getBoundingClientRect().top);
-      await panel.focus();
-      await panel.press("End");
-      await browserExpect.poll(() => panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-      expect(await page.evaluate(() => scrollY)).toBe(0);
-      expect(
-        await page.locator(".ops-filters").evaluate((el) => el.getBoundingClientRect().top),
-      ).toBe(top);
-      await browserExpect(
-        page.getByRole("columnheader", { name: "Timestamp", exact: true }),
-      ).toBeInViewport();
-      const gap = await load.evaluate((el) => {
-        const table = document.querySelector(".ops-table");
-        if (!table) throw new Error("Missing audit table");
-        return el.getBoundingClientRect().top - table.getBoundingClientRect().bottom;
-      });
-      expect(gap).toBeGreaterThanOrEqual(24);
       if (js) {
         const address = page.url();
         await page.route(
@@ -2270,9 +2247,6 @@ it("appends filtered audit events, retains rows on retry and hides Load more at 
         await browserExpect(
           page.getByRole("status").filter({ hasText: "All events loaded." }),
         ).toBeAttached();
-        await panel.focus();
-        await panel.press("End");
-        await page.screenshot({ path: "/tmp/audit-load-more-desktop.png" });
       } else {
         await load.focus();
         await load.press("Enter");
@@ -2369,14 +2343,13 @@ describe("management: production browser journey", () => {
         ).toBeVisible();
         await ready(page, `/manage/collections/${id}`);
         await page.getByRole("link", { name: "View this collection's operator history" }).click();
-        await browserExpect(page.locator("h1")).toHaveText("Audit Log");
-        await browserExpect(page.locator(".ops-table")).toContainText(
-          "Hold collection publication",
-        );
-        await page.getByLabel("Action", { exact: true }).selectOption("collection.release");
-        await page.getByRole("button", { name: "Apply filters", exact: true }).click();
-        await browserExpect(page.locator(".ops-table tbody tr")).toHaveCount(1);
-        await browserExpect(page.getByRole("link", { name: "Clear filters" })).toBeVisible();
+        await browserExpect(page.locator("h1")).toHaveText("Audit log");
+        await browserExpect(page.locator(".au-events")).toContainText("held a collection");
+        await browserExpect(page.locator(".au-events")).toContainText("released a hold");
+        await page.getByLabel("Kind", { exact: true }).selectOption("hold");
+        if (!js) await page.getByRole("button", { name: "Apply", exact: true }).click();
+        await browserExpect(page).toHaveURL(/kind=hold/);
+        await browserExpect(page.locator(".au-row").first()).toContainText("released a hold");
         for (const width of [320, 390, 768, 1280]) {
           await page.setViewportSize({ width, height: 900 });
           expect(
@@ -6500,7 +6473,7 @@ it("lists the current hub's collections in Manage, and sums the hub up in Overvi
       );
       await browserExpect(gardenRow.getByRole("link", { name: "Access" })).toHaveAttribute(
         "href",
-        "/manage/access",
+        `/manage/access/${garden.id}`,
       );
       await browserExpect(page.locator("main")).not.toContainText("Swapping seeds");
       if (js) await review(page, "manage-collections");
@@ -6517,7 +6490,7 @@ it("lists the current hub's collections in Manage, and sums the hub up in Overvi
       await browserExpect(todo).toHaveText(["1 question is waiting for an answer"]);
       await browserExpect(todo.locator("a")).toHaveAttribute(
         "href",
-        new RegExp(`^/c/${garden.id}#comment-`),
+        "/manage/comments?state=waiting",
       );
       const latest = page.locator('section[aria-labelledby="ov-latest"] .mg-row');
       await browserExpect(latest).toHaveCount(3);
@@ -6531,7 +6504,10 @@ it("lists the current hub's collections in Manage, and sums the hub up in Overvi
         "href",
         new RegExp(`^/c/${garden.id}#comment-`),
       );
-      await browserExpect(page.getByRole("link", { name: "All comments" })).toHaveCount(0);
+      await browserExpect(page.getByRole("link", { name: "All comments" })).toHaveAttribute(
+        "href",
+        "/manage/comments",
+      );
       if (js) await review(page, "manage-overview");
       await noOverflow(page);
     } finally {
@@ -6867,6 +6843,7 @@ it("frames Manage by role: the owner's side list, a page outside the role, and n
       await browserExpect(nav.getByRole("link")).toHaveText([
         "Overview",
         "Collections",
+        "Comments",
         "Audit log",
       ]);
       await browserExpect(nav.getByRole("link", { name: "Overview" })).toHaveAttribute(
@@ -6889,7 +6866,9 @@ it("frames Manage by role: the owner's side list, a page outside the role, and n
       if (!js) await hubItem.locator("summary").click();
       else await hubItem.locator("summary").click();
       await hubItem.getByRole("link", { name: "Access", exact: true }).click();
-      await browserExpect(page.locator(".ops-table")).toContainText(person.username);
+      await browserExpect(page.locator("section[aria-labelledby=pp-h]")).toContainText(
+        `@${person.username}`,
+      );
       // The page's own group stays open, its name bold.
       await browserExpect(hubItem).toHaveAttribute("open", "");
       await browserExpect(hubItem.locator("summary")).toHaveClass("here");
@@ -6898,9 +6877,10 @@ it("frames Manage by role: the owner's side list, a page outside the role, and n
         "page",
       );
       await nav.getByRole("link", { name: "Collections", exact: true }).click();
+      await browserExpect(page.locator("h1")).toHaveText("Collections");
       await browserExpect(page.locator(".mg-card")).toContainText("My private managed collection");
       await nav.getByRole("link", { name: "Audit log", exact: true }).click();
-      await browserExpect(page.locator(".ops-table")).toContainText("Create collection");
+      await browserExpect(page.locator(".au-events")).toContainText("started a collection");
       expect((await page.request.get(`${origin}/manage/audit/more`)).status()).toBe(200);
       // The service's pages aren't part of an owner's role.
       for (const path of ["/manage/accounts", "/manage/team", "/manage/collections"]) {
@@ -6956,6 +6936,7 @@ it("frames Manage by role: the owner's side list, a page outside the role, and n
     await browserExpect(nav.getByRole("link")).toHaveText([
       "Overview",
       "Collections",
+      "Comments",
       "Accounts",
       "Collection review",
       "Team",
@@ -7086,13 +7067,6 @@ it("appends Manage table pages with fixed headers, retry and native fallback", a
       creatorUserId: op.id,
     })),
   });
-  await prisma.collectionShare.createMany({
-    data: people.map((p) => ({
-      collectionId: collections[0].id,
-      userId: p.id,
-      role: "viewer",
-    })),
-  });
   await prisma.serviceInvitation.createMany({
     data: people.map((p) => ({
       role: "operator",
@@ -7106,7 +7080,6 @@ it("appends Manage table pages with fixed headers, retry and native fallback", a
   });
   const paths = [
     "/manage/accounts",
-    "/manage/access",
     "/manage/collections",
     "/manage/collections",
     "/manage/team",
@@ -7266,84 +7239,36 @@ it("normalizes hub and service audit identities with full ID copying and stable 
     const { page, close } = await freshPage(js);
     try {
       await browserSignIn(page, op.email, "/manage/audit");
-      await browserExpect(page.getByRole("link", { name: "Clear filters" })).toHaveCount(0);
-      const actorCells = page.locator('td[data-label="Actor"]');
+      // A deleted account's events say so; the reader's own carry their username.
+      const rows = page.locator(".au-row");
+      await browserExpect(rows.filter({ hasText: "Deleted account" })).toHaveCount(2);
+      const link = rows.filter({ hasText: "added a link" });
+      await browserExpect(link.locator(".au-s b")).toHaveText(user.username);
+      // A collection no longer in the hub has no title to show, so the row names none.
+      await browserExpect(link.locator(".au-target")).toHaveCount(0);
+      await link.locator("summary .au-ic").click();
+      await browserExpect(link.locator(".au-exp")).toContainText("item.link_added");
+      await browserExpect(link.locator(".au-exp")).toContainText("Owner");
+      const suspended = rows.filter({ hasText: "suspended an account" });
+      await suspended.locator("summary .au-ic").click();
+      await browserExpect(suspended.locator(".au-exp")).toContainText("spam");
+      await browserExpect(suspended.locator(".au-changes")).toContainText("Active");
+      await browserExpect(suspended.locator(".au-changes")).toContainText("Suspended");
       await browserExpect(
-        actorCells
-          .locator("code")
-          .filter({ hasText: op.id.split("-").at(-1) })
-          .first(),
-      ).toBeVisible();
-      const itemTarget = page
-        .locator("tr")
-        .filter({ hasText: "Add link" })
-        .locator('td[data-label="Target"]');
-      await browserExpect(itemTarget.locator("code")).toHaveText("dddd12345678");
-      await browserExpect(itemTarget.locator("[title]")).toHaveAttribute("title", resourceId);
-      await browserExpect(itemTarget.locator("details")).toHaveCount(0);
-      await browserExpect(
-        page
-          .locator("tr")
-          .filter({ hasText: "Update collection details" })
-          .first()
-          .locator('td[data-label="Target"] code'),
-      ).toHaveText("cccc12345678");
-      const actorCell = actorCells.filter({ has: page.locator('code:text-is("aaaa12345678")') });
-      await browserExpect(actorCell.locator("[title]")).toHaveAttribute("title", missing);
-      await browserExpect(actorCell.locator("details")).toHaveCount(0);
-      if (!js)
-        await browserExpect(page.getByRole("button", { name: "Copy user ID" })).toHaveCount(0);
-      if (js) {
-        await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-        await itemTarget.getByRole("button", { name: "Copy target ID", exact: true }).click();
-        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(resourceId);
-        await browserExpect(itemTarget.getByRole("status")).toHaveText("Copied");
-        await browserExpect(itemTarget.getByRole("status")).toBeEmpty();
-        const actorCopy = actorCell.getByRole("button", { name: "Copy user ID", exact: true });
-        await actorCopy.focus();
-        await actorCopy.press("Enter");
-        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(missing);
-        await browserExpect(actorCopy).toContainText("aaaa12345678");
-        await browserExpect(actorCell.getByRole("status")).toHaveText("Copied");
-      }
+        suspended.getByRole("link", { name: user.username }).first(),
+      ).toHaveAttribute("href", `/manage/accounts/${op.id}`);
       await page.screenshot({ path: `/tmp/audit-identities-expanded-${js}.png` });
+      // Searching a username keeps that person's events only.
       await page.getByRole("searchbox", { name: "Search", exact: true }).fill(user.username);
-      await page.getByRole("button", { name: "Apply filters", exact: true }).click();
+      await page.getByRole("searchbox", { name: "Search", exact: true }).press("Enter");
       await browserExpect(page).toHaveURL(new RegExp(`q=${user.username}`));
-      await browserExpect(
-        actorCells.locator("code").filter({ hasText: "aaaa12345678" }),
-      ).toHaveCount(0);
+      await browserExpect(rows.filter({ hasText: "Deleted account" })).toHaveCount(0);
       expect(page.url()).not.toContain("scope=");
       await browserExpect(page.getByRole("navigation", { name: "Management context" })).toHaveCount(
         0,
       );
       await page.screenshot({ path: `/tmp/audit-identities-hub-${js}.png` });
-      await ready(page, "/manage/audit");
-      await page.getByRole("searchbox", { name: "Search", exact: true }).fill(user.username);
-      await page.getByRole("button", { name: "Apply filters", exact: true }).click();
-      await browserExpect(page).toHaveURL(new RegExp(`q=${user.username}`));
-      await browserExpect(page.locator('td[data-label="Actor"] code').first()).toHaveText(
-        op.id.split("-").at(-1) ?? op.id,
-      );
-      await page.screenshot({ path: `/tmp/audit-identities-service-${js}.png` });
-      await browserExpect(page.locator(".ops-table thead th")).toHaveText([
-        "Timestamp",
-        "Actor",
-        "Action",
-        "Target",
-        "Outcome",
-        "Change",
-      ]);
-      let actorId = op.id;
-      if (js) {
-        await page
-          .locator('td[data-label="Actor"]')
-          .first()
-          .getByRole("button", { name: "Copy user ID", exact: true })
-          .click();
-        actorId = await page.evaluate(() => navigator.clipboard.readText());
-        expect(actorId).toBe(op.id);
-      }
+      const actorId = op.id;
       await ready(page, "/manage/accounts");
       await page
         .getByRole("searchbox", { name: "User ID, username, email or hub handle", exact: true })
@@ -7423,7 +7348,7 @@ it("filters audit calendar days in the saved timezone with native and enhanced f
       await browserExpect(page.getByLabel("From", { exact: true })).toHaveValue("2026-03-07");
       await page.getByLabel("From", { exact: true }).fill("2026-03-08");
       await page.getByLabel("To", { exact: true }).fill("2026-03-08");
-      await page.getByRole("button", { name: "Apply filters", exact: true }).click();
+      if (!js) await page.getByRole("button", { name: "Apply", exact: true }).click();
       // The fields already show the typed days; wait for the submitted result.
       await page.waitForURL((url) => url.searchParams.get("to")?.startsWith("2026-03-09") ?? false);
       await browserExpect(page.getByLabel("From", { exact: true })).toHaveValue("2026-03-08");
@@ -7483,58 +7408,59 @@ it("shows recorded audit effects, honest legacy gaps, international dates and no
     const { page, close } = await freshPage(js, "Africa/Dar_es_Salaam");
     try {
       await browserSignIn(page, op.email, "/manage/audit");
-      const table = page.locator(".ops-table");
-      await browserExpect(table).not.toContainText("View audit");
-      const changed = table
-        .locator("tbody tr")
-        .filter({ hasText: "Only people with access → Anyone with the link" });
-      await browserExpect(changed.locator('td[data-label="Outcome"]')).toHaveText("Succeeded");
-      await browserExpect(changed.locator('td[data-label="Change"]')).toHaveText(
-        "Only people with access → Anyone with the link",
-      );
-      await browserExpect(changed.locator('td[data-label="Target"] code')).toHaveText(
-        id.split("-").at(-1) ?? id,
-      );
-      await browserExpect(table.locator("tbody tr").filter({ hasText: "No change" })).toContainText(
-        "No change",
-      );
-      await browserExpect(
-        table.locator("tbody tr").filter({ hasText: "Create collection" }),
-      ).toContainText("Not recorded");
+      const events = page.locator(".au-events");
+      await browserExpect(events).not.toContainText("viewed the audit log");
+      const changed = page
+        .locator(".au-row")
+        .filter({ hasText: "changed general access" })
+        .filter({ has: page.getByRole("link", { name: "Audit evidence fixture" }) })
+        .first();
+      // Rows show the reader's clock: the browser's zone, or UTC without a script.
       await browserExpect(changed.locator("time")).toHaveText(
-        /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/,
+        (js ? expectedLocal : expectedUtc).slice(11, 16),
       );
-      await browserExpect(changed.locator("time")).toHaveText(js ? expectedLocal : expectedUtc);
+      await changed.locator("summary .au-ic").click();
+      await browserExpect(changed.locator(".au-outcome")).toHaveText("Succeeded");
+      await browserExpect(changed.locator(".au-changes tbody")).toHaveText(
+        "General accessOnly people with accessAnyone with the link",
+      );
+      await browserExpect(changed.locator(".au-exp")).toContainText(
+        `${js ? expectedLocal.slice(11) : expectedUtc.slice(11)} (${js ? "Africa/Dar_es_Salaam" : "UTC"})`,
+      );
+      const unchanged = page.locator(".au-row").filter({ hasText: "removed someone's access" });
+      await unchanged.locator("summary .au-ic").click();
+      await browserExpect(unchanged.locator(".au-outcome")).toHaveText("No change");
+      // An event recorded without its effect says so rather than inventing one.
+      const created = page.locator(".au-row").filter({ hasText: "started a collection" });
+      await created.locator("summary .au-ic").click();
+      await browserExpect(created.locator(".au-exp")).toContainText(
+        "No more details were recorded for this event.",
+      );
+      // Custom days, in the reader's zone.
       const day = (js ? expectedLocal : expectedUtc).slice(0, 10);
+      await page.getByLabel("When", { exact: true }).selectOption("custom");
+      if (!js) await page.getByRole("button", { name: "Apply", exact: true }).click();
       await page.getByLabel("From", { exact: true }).fill(day);
       await page.getByLabel("To", { exact: true }).fill(day);
-      await page.getByRole("button", { name: "Apply filters", exact: true }).click();
-      // The fields already show the typed day; wait for the submitted result.
+      if (!js) await page.getByRole("button", { name: "Apply", exact: true }).click();
       await page.waitForURL((url) => url.searchParams.has("from") && url.searchParams.has("to"));
       await browserExpect(page.getByLabel("From", { exact: true })).toHaveValue(day);
       const start = new Date(`${day}T00:00:00.000Z`).getTime() - (js ? 3 * 3600000 : 0);
       const query = new URL(page.url()).searchParams;
       expect(query.get("from")).toBe(new Date(start).toISOString());
       expect(query.get("to")).toBe(new Date(start + 86400000 - 1).toISOString());
+      expect(query.get("range")).toBe("custom");
 
       await page
         .getByRole("searchbox", { name: "Search", exact: true })
         .fill("Only People Anyone Succeeded");
-      await page.getByRole("button", { name: "Apply filters", exact: true }).click();
-      await browserExpect(table.locator("tbody tr")).toHaveCount(1);
-      await browserExpect(table.locator('td[data-label="Change"]')).toHaveText(
-        "Only people with access → Anyone with the link",
-      );
+      await page.getByRole("searchbox", { name: "Search", exact: true }).press("Enter");
+      await browserExpect(page.locator(".au-row")).toHaveCount(1);
+      await browserExpect(page.locator(".au-row")).toContainText("changed general access");
       await browserExpect(page.getByRole("searchbox", { name: "Search", exact: true })).toHaveValue(
         "only people anyone succeeded",
       );
-      await page.getByRole("searchbox", { name: "Search", exact: true }).fill("");
-      await Promise.all([
-        page.waitForURL((url) => !url.searchParams.get("q"), { waitUntil: "load" }),
-        page.getByRole("button", { name: "Apply filters", exact: true }).click(),
-      ]);
       await page.evaluate(() => document.fonts.ready);
-
       for (const width of [320, 390, 768, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         await browserExpect
@@ -7546,20 +7472,10 @@ it("shows recorded audit effects, honest legacy gaps, international dates and no
       await page.screenshot({ path: `/tmp/audit-effects-dark-${js}.png`, fullPage: true });
       // Routine reads stay out of the page; it offers no switch for them.
       await browserExpect(page.getByRole("checkbox")).toHaveCount(0);
-      await page.getByRole("link", { name: "Clear filters" }).click();
-      await browserExpect(table).not.toContainText("View audit");
-      await browserExpect(page.getByRole("link", { name: "Clear filters" })).toHaveCount(0);
-      await page.getByRole("combobox", { name: "Action", exact: true }).selectOption("audit.read");
-      await page.getByRole("button", { name: "Apply filters", exact: true }).click();
-      await browserExpect(table).toContainText("Read only");
       await ready(page, `/manage/audit?targetId=${invitationId}`);
-      const invitation = table
-        .locator("tbody tr")
-        .filter({ hasText: "Verify invitation acceptance" });
-      await browserExpect(invitation.locator('td[data-label="Target"] code')).toHaveText(
-        invitationId.split("-").at(-1) ?? invitationId,
-      );
-      await browserExpect(invitation).toContainText("Verifying → Accepted");
+      const invitation = page.locator(".au-row").filter({ hasText: "verified a team invitation" });
+      await invitation.locator("summary .au-ic").click();
+      await browserExpect(invitation.locator(".au-changes")).toContainText("Verifying");
       await page.screenshot({ path: `/tmp/audit-effects-service-${js}.png`, fullPage: true });
     } finally {
       await close();
@@ -9281,6 +9197,220 @@ it("shows hub roles in Manage access, the discussion, the people menu and the sw
     }
   }
 }, 90000);
+
+it("runs Manage › Access, Comments and the Audit log across the hub, with and without JavaScript", async () => {
+  for (const js of [true, false]) {
+    await prisma.requestBudget.deleteMany();
+    const owner = await hubPerson("Neema Juma", true);
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.body.user.id } });
+    const manager = await hubPerson("Juma Otieno");
+    const editor = await hubPerson("Achieng Odhiambo");
+    const reader = await hubPerson("Peter Mwangi");
+    await joinHub(owner, hub.id, manager, "manager");
+    await joinHub(owner, hub.id, editor, "editor");
+    const token = (who: typeof owner) => who.headers["set-auth-token"] as string;
+    const username = async (who: typeof owner) =>
+      (await prisma.user.findUniqueOrThrow({ where: { id: who.body.user.id } })).username;
+    const create = async (title: string, visibility: string) =>
+      (
+        await request(app.getHttpServer())
+          .post("/api/v1/collections")
+          .auth(token(owner), { type: "bearer" })
+          .send({ title, visibility })
+          .expect(201)
+      ).body.data.id as string;
+    const seeds = await create("Seed library", "private");
+    const compost = await create("Compost notes", "link");
+    await request(app.getHttpServer())
+      .post(`/api/v1/collections/${seeds}/shares`)
+      .auth(token(owner), { type: "bearer" })
+      .send({ emails: [reader.body.user.email], role: "viewer" })
+      .expect(201);
+    await request(app.getHttpServer())
+      .post(`/api/v1/collections/${seeds}/comments`)
+      .auth(token(reader), { type: "bearer" })
+      .send({ body: "Which beans first?" })
+      .expect(201);
+    // The editor's change shows in the log of those who run the hub.
+    await request(app.getHttpServer())
+      .patch(`/api/v1/collections/${seeds}`)
+      .auth(token(editor), { type: "bearer" })
+      .send({ description: "What to sow first", version: 1 })
+      .expect(200);
+
+    let { page, close } = await signedPage(js, manager);
+    try {
+      // Overview's waiting question opens Comments on Waiting; All comments opens them all.
+      await ready(page, "/manage");
+      await browserExpect(page.getByRole("link", { name: "All comments" })).toHaveAttribute(
+        "href",
+        "/manage/comments",
+      );
+      await page.getByRole("link", { name: "1 question is waiting for an answer" }).click();
+      await browserExpect(page).toHaveURL(`${origin}/manage/comments?state=waiting`);
+      await browserExpect(page.locator("h1")).toHaveText("Comments");
+      const segments = page.getByRole("navigation", { name: "Show" }).getByRole("link");
+      await browserExpect(segments).toHaveText(["All 1", "Waiting 1", "Answered 0", "Hidden 0"]);
+      await browserExpect(segments.nth(1)).toHaveAttribute("aria-current", "page");
+      const row = page.locator("section[aria-label=Discussions] .mg-row");
+      await browserExpect(row).toHaveCount(1);
+      await browserExpect(row).toContainText("Which beans first?");
+      await browserExpect(row).toContainText("Seed library");
+      await browserExpect(row.locator(".mg-pill")).toHaveText("Waiting");
+      await browserExpect(row.locator("a.mg-cm-t")).toHaveAttribute(
+        "href",
+        new RegExp(`^/c/${seeds}#comment-`),
+      );
+      if (js) await review(page, "manage-comments");
+      await row.getByRole("button", { name: "Hide" }).click();
+      await browserExpect(page.getByText("Hidden from readers")).toBeVisible();
+      await browserExpect(segments).toHaveText(["All 1", "Waiting 0", "Answered 0", "Hidden 1"]);
+      await segments.nth(3).click();
+      await browserExpect(row.locator(".mg-pill")).toHaveText("Hidden");
+      await row.getByRole("button", { name: "Show" }).click();
+      await browserExpect(page.getByText("Shown to readers")).toBeVisible();
+      await browserExpect(segments).toHaveText(["All 1", "Waiting 1", "Answered 0", "Hidden 0"]);
+      await page.getByLabel("Collection", { exact: true }).selectOption(compost);
+      if (!js) await page.getByRole("button", { name: "Show", exact: true }).click();
+      await browserExpect(page).toHaveURL(new RegExp(`collection=${compost}`));
+      await browserExpect(page.getByText("Nothing matches.")).toBeVisible();
+
+      // Manage › Collections' Access opens Access filtered to the collection.
+      await ready(page, "/manage/content");
+      await page
+        .locator(".mg-row")
+        .filter({ hasText: "Seed library" })
+        .getByRole("link", { name: "Access" })
+        .click();
+      await browserExpect(page).toHaveURL(`${origin}/manage/access/${seeds}`);
+      await browserExpect(page.locator("h1")).toHaveText("Access: Seed library");
+      const people = page.locator("section[aria-labelledby=pp-h] .mg-person");
+      await browserExpect(people).toHaveCount(3);
+      await browserExpect(people.nth(0)).toContainText("Peter Mwangi");
+      await browserExpect(people.nth(1)).toContainText("Manager of this hub");
+      await browserExpect(people.nth(1).locator(".share-role")).toHaveText("Manager");
+      await browserExpect(people.nth(2).locator(".share-role")).toHaveText("Editor");
+      await browserExpect(people.filter({ hasText: "Neema Juma" })).toHaveCount(0);
+      await browserExpect(page.getByText("This collection isn't shared by link.")).toBeVisible();
+      const grant = people.nth(0).getByLabel("Access to Seed library for Peter Mwangi");
+      await grant.selectOption("contributor");
+      if (!js) await people.nth(0).getByRole("button", { name: "Save" }).click();
+      await browserExpect(
+        page.getByText(js ? "Contributor on Seed library" : "Access changed."),
+      ).toBeVisible();
+      await browserExpect(grant).toHaveValue("contributor");
+      if (js) {
+        // Remove asks first.
+        await grant.selectOption("remove");
+        const confirm = page.locator(".access-pop:popover-open");
+        await browserExpect(
+          confirm.getByRole("heading", { name: "Remove Peter Mwangi from “Seed library”?" }),
+        ).toBeVisible();
+        await confirm.getByRole("button", { name: "Cancel" }).click();
+        await browserExpect(grant).toHaveValue("contributor");
+      }
+      // Everyone across the hub: both collections, Shared by link with Compost notes.
+      await page.getByRole("link", { name: "Everyone with access across your hub" }).click();
+      await browserExpect(page).toHaveURL(`${origin}/manage/access`);
+      await browserExpect(page.locator("h1")).toHaveText("Access");
+      await browserExpect(people.nth(1).locator(".mg-grants li")).toHaveCount(2);
+      const links = page.locator("section[aria-labelledby=ln-h] .mg-row");
+      await browserExpect(links).toHaveCount(1);
+      await browserExpect(links).toContainText("Compost notes");
+      await browserExpect(links).toContainText(`/c/${compost}?k=`);
+      if (js) {
+        await page.getByLabel("Find a person").fill("achieng");
+        await browserExpect(people).toHaveCount(1);
+        await browserExpect(people).toContainText("Achieng Odhiambo");
+        await review(page, "manage-access", async () => {
+          await page.getByLabel("Find a person").fill("");
+        });
+        await page.getByLabel("Find a person").fill("");
+      } else await browserExpect(page.getByLabel("Find a person")).toHaveCount(0);
+      const before = await links.locator("small").textContent();
+      await links.getByRole("button", { name: "Reset link" }).click();
+      await browserExpect(
+        page.getByText("New link made. The old link no longer works."),
+      ).toBeVisible();
+      await browserExpect(links.locator("small")).not.toHaveText(before ?? "");
+      // The collection select moves between the whole hub and one collection.
+      await page.getByLabel("Collection", { exact: true }).selectOption(compost);
+      if (!js) await page.getByRole("button", { name: "Show", exact: true }).click();
+      await browserExpect(page).toHaveURL(`${origin}/manage/access/${compost}`);
+      await browserExpect(page.locator("h1")).toHaveText("Access: Compost notes");
+      await links.getByRole("button", { name: "Turn off" }).click();
+      await browserExpect(page.getByText("This collection isn't shared by link.")).toBeVisible();
+      expect(
+        (await prisma.collection.findUniqueOrThrow({ where: { id: compost } })).visibility,
+      ).toBe("private");
+      await noOverflow(page);
+
+      // Manage access's popup links to the collection's Access.
+      await ready(page, `/c/${seeds}`);
+      const popup = await openAccess(page, js);
+      await browserExpect(
+        popup.getByRole("link", { name: "Everyone with access across your hub" }),
+      ).toHaveAttribute("href", `/manage/access/${seeds}`);
+      await page.keyboard.press("Escape");
+
+      // The Audit log: the editor's change, opened in place.
+      await ready(page, "/manage/audit");
+      await browserExpect(page.locator("h1")).toHaveText("Audit log");
+      const event = page
+        .locator(".au-row")
+        .filter({ hasText: "changed a collection's details" })
+        .first();
+      await browserExpect(event).toContainText(await username(editor));
+      await browserExpect(event.getByRole("link", { name: "Seed library" })).toBeVisible();
+      await event.locator("summary .au-ic").click();
+      await browserExpect(event.locator(".au-exp")).toContainText("collection.updated");
+      await browserExpect(event.locator(".au-exp")).toContainText("Editor");
+      if (js)
+        await review(page, "manage-audit", async () => {
+          await page
+            .locator(".au-row")
+            .filter({ hasText: "changed a collection's details" })
+            .first()
+            .locator("summary .au-ic")
+            .click();
+        });
+      await page.getByLabel("Kind", { exact: true }).selectOption("access");
+      if (!js) await page.getByRole("button", { name: "Apply", exact: true }).click();
+      await browserExpect(page).toHaveURL(/kind=access/);
+      await browserExpect(page.locator(".au-row").first()).toContainText("access");
+      await browserExpect(
+        page.locator(".au-row").filter({ hasText: "changed a collection's details" }),
+      ).toHaveCount(0);
+      await page.getByLabel("When", { exact: true }).selectOption("7");
+      if (!js) await page.getByRole("button", { name: "Apply", exact: true }).click();
+      await browserExpect(page).toHaveURL(/range=7/);
+      await browserExpect(page.locator(".au-day h2").first()).toHaveText("Today");
+      await noOverflow(page);
+    } finally {
+      await close();
+    }
+
+    // An editor: neither Comments nor Access, and only their own events in the log.
+    ({ page, close } = await signedPage(js, editor));
+    try {
+      for (const path of ["/manage/comments", "/manage/access", `/manage/access/${seeds}`]) {
+        await ready(page, path);
+        await browserExpect(
+          page.getByText("This page isn't part of your role here."),
+        ).toBeVisible();
+      }
+      await ready(page, "/manage/audit");
+      await browserExpect(
+        page.locator(".au-row").filter({ hasText: "changed a collection's details" }),
+      ).toHaveCount(1);
+      await browserExpect(
+        page.locator(".au-row b").filter({ hasText: await username(owner) }),
+      ).toHaveCount(0);
+    } finally {
+      await close();
+    }
+  }
+}, 120000);
 
 it("shows handle cooldown and retirement rules and recovers accounts through native forms", async () => {
   for (const js of [true, false]) {

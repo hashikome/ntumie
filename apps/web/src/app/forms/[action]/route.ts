@@ -84,7 +84,7 @@ import { readOwnProfile, readSession } from "../../../lib/session";
 import { resendTiming } from "../../../lib/sign-in-flow";
 import { looksLikeEmail, maxSupportMessage, supportSentCookie } from "../../../lib/support";
 import { appearanceCookie } from "../../../lib/theme";
-import { dayBoundary } from "../../../lib/time";
+import { calendarDate, dayBoundary, validZone } from "../../../lib/time";
 import {
   captureUrl,
   isDraftPath,
@@ -569,8 +569,8 @@ async function commentForm(
       "comment-saved",
     ],
     "comment-delete": [`/api/v1/comments/${id}`, "DELETE", {}, "comment-deleted"],
-    "comment-hide": [`/api/v1/comments/${id}/hide`, "POST", {}, "done"],
-    "comment-show": [`/api/v1/comments/${id}/show`, "POST", {}, "done"],
+    "comment-hide": [`/api/v1/comments/${id}/hide`, "POST", {}, "comment-hidden"],
+    "comment-show": [`/api/v1/comments/${id}/show`, "POST", {}, "comment-shown"],
     "comment-accept": [`/api/v1/comments/${id}/accept`, "POST", {}, "comment-answer"],
     "comment-unaccept": [`/api/v1/comments/${id}/unaccept`, "POST", {}, "done"],
     "comment-pin": [`/api/v1/comments/${id}/pin`, "POST", {}, "comment-pinned"],
@@ -929,16 +929,25 @@ async function signOutForm(request: Request, _form: URLSearchParams): Promise<Re
 async function manageSearchForm(_request: Request, form: URLSearchParams): Promise<Response> {
   if (form.get("page") === "audit") {
     const query = Object.fromEntries(form);
-    const timeZone = (await readOwnProfile())?.timeZone;
-    if (timeZone) {
+    // Days are the reader's: their saved time zone, else the browser's, else UTC.
+    const zone = (await readOwnProfile())?.timeZone ?? validZone(form.get("zone")) ?? "UTC";
+    const range = ["today", "7", "30", "custom"].find((value) => value === form.get("range"));
+    for (const key of ["from", "to", "fromInstant", "toInstant"]) delete query[key];
+    if (range === "custom") {
       // Native forms cannot recompute hidden instants as dates are edited.
-      // Resolve their calendar days with the saved preference here as well.
       for (const key of ["from", "to"]) {
-        if (!query[key]) continue;
-        const instant = dayBoundary(query[key], key === "to", timeZone);
+        const day = form.get(key);
+        if (!day) continue;
+        const instant = dayBoundary(day, key === "to", zone);
         if (!instant) return redirectResponse("/manage/audit?notice=filters-unavailable");
-        query[`${key}Instant`] = instant;
+        query[key] = instant;
       }
+    } else if (range) {
+      // Today, or the last 7 or 30 days counting today.
+      const days = range === "today" ? 1 : Number(range);
+      const today = Date.parse(`${calendarDate(new Date().toISOString(), zone)}T12:00:00Z`);
+      const first = new Date(today - (days - 1) * 86_400_000).toISOString().slice(0, 10);
+      query.from = dayBoundary(first, false, zone);
     }
     const { filters } = auditQuery(query);
     filters.delete("cursor");
@@ -947,7 +956,9 @@ async function manageSearchForm(_request: Request, form: URLSearchParams): Promi
       if (result.status === 401) return redirectResponse("/sign-in?returnTo=%2Fmanage%2Faudit");
       return redirectResponse("/manage/audit?notice=filters-unavailable");
     }
-    return redirectResponse(`/manage/audit?${auditContinuation(result.meta)}`);
+    const next = auditContinuation(result.meta);
+    if (range) next.set("range", range);
+    return redirectResponse(`/manage/audit?${next}`);
   }
   // Account searches may include email; keep them sealed in the page URL.
   const query = new URLSearchParams();

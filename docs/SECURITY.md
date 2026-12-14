@@ -188,9 +188,12 @@ under [ADR-0021](engineering-decisions/0021-bounded-audit-effects.md); the write
 allowlists states by action. No arbitrary payloads or historical content snapshots.
 Collection management rechecks ownership under a row lock before mutation.
 
-`GET /api/v1/manage/audit` derives access from the current session: owners see
-their hub content and their authentication events; service authority additionally
-permits operation/authentication evidence, never foreign private content. Caller
+`GET /api/v1/manage/audit` derives access from the current session and the reader's
+role in their current hub: its owner and managers see every content event in it, an
+editor their own; everyone sees their own authentication events; service authority
+additionally permits operation/authentication evidence, never foreign private content.
+Collection titles are attached to (and searched in) only the current hub's own content
+events, for collections still in it. Caller
 hub IDs and foreign pagination cursors cannot widen access. Each read also
 records `audit.read`. Historical rows stay with their original hub. Audit identifiers deliberately have no
 cascading foreign keys: deleting a collection cannot erase its history.

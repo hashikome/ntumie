@@ -97,6 +97,8 @@ const messages: Record<string, string> = {
   "export-failed": "We couldn't make that file. Try again in a moment.",
   "comment-answer": "Marked as the answer.",
   "comment-pinned": "Pinned to the top.",
+  "comment-hidden": "Hidden from readers",
+  "comment-shown": "Shown to readers",
   "comment-empty": "Write something before posting (up to 2,000 characters).",
   "comment-unavailable": "We couldn't update that comment. Reload the page and try again.",
 };
@@ -125,6 +127,8 @@ const toasts = new Set([
   "comment-deleted",
   "comment-answer",
   "comment-pinned",
+  "comment-hidden",
+  "comment-shown",
 ]);
 const info = new Set(["invitation-accepted", "declined", "signin"]);
 const errors = new Set([

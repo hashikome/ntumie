@@ -1,22 +1,31 @@
-import type { AuditLogEntry } from "@ntumie/types";
+import { type AuditKind, type AuditLogEntry, auditKindKeys } from "@ntumie/types";
 import type { Metadata } from "next";
 import { AuditEvents } from "../../../components/audit-events";
 import { AuditFilters } from "../../../components/audit-filters";
 import { NotInRole } from "../../../components/manage-refusals";
 import { OperatorFailure } from "../../../components/operator-failure";
 import { auditContinuation, auditQuery } from "../../../lib/audit-query";
-import type { ApiPath } from "../../../lib/http";
+import { type AuditRange, auditRanges } from "../../../lib/audit-ranges";
+import { type ApiPath, queryValue } from "../../../lib/http";
 import { manageAccess } from "../../../lib/manage-access";
 import { operatorRead } from "../../../lib/operator-read";
-export const metadata: Metadata = { title: "Audit Log · Manage" };
+export const metadata: Metadata = { title: "Audit log · Manage" };
 export const dynamic = "force-dynamic";
 
+const hubKinds: AuditKind[] = ["access", "collections", "hub", "import"];
+const teamKinds: AuditKind[] = ["account", "hold", "staff"];
+
+// The Audit log (prototype manage.js auditLog; ADR-0024: one log for everyone). The API decides what
+// each reader sees: the current hub's events (everyone's for those who run it, an editor's own),
+// their own sign-ins and security events, and the team's events for the team. Retention is
+// docs/SECURITY.md's (sign-ins 90 days, the team's events a year, changes kept), not the prototype's.
 export default async function Page({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  if (!(await manageAccess("audit", "/manage/audit")).allowed) return <NotInRole />;
+  const { allowed, hub, role, session } = await manageAccess("audit", "/manage/audit");
+  if (!allowed) return <NotInRole />;
   const query = await searchParams;
   const { filters } = auditQuery(query);
   const result = await operatorRead<AuditLogEntry[]>(
@@ -25,16 +34,56 @@ export default async function Page({
   );
   if (!result.ok) return <OperatorFailure error={result} />;
   const next = auditContinuation(result.meta);
+  const range = queryValue(query.range);
+  const when: AuditRange =
+    auditRanges.find(([value]) => value === range)?.[0] ??
+    (queryValue(query.from) || queryValue(query.to) ? "custom" : "all");
+  if (when !== "all") next.set("range", when);
+  const kinds = auditKindKeys.filter(
+    (key) =>
+      key === "signin" ||
+      key === "security" ||
+      (hub && hubKinds.includes(key)) ||
+      (session.operator && teamKinds.includes(key)),
+  );
+  // What this reader's log holds, as the prototype's line says it.
+  const holds = [
+    hub
+      ? role === "editor"
+        ? "your changes to your hub's collections"
+        : "changes to your hub and collections"
+      : "",
+    "your sign-ins",
+    session.admin
+      ? "everything the team does or is refused"
+      : session.operator
+        ? "the team's actions"
+        : "",
+  ].filter(Boolean);
+  const line = `${holds.length > 1 ? `${holds.slice(0, -1).join(", ")} and ${holds.at(-1)}` : holds[0]}`;
   return (
-    <section className="reader ops-page ops-list-page">
-      <h1>Audit Log</h1>
-      <p className="meta">Recorded activity, changes and results.</p>
-      <AuditFilters query={query} />
+    <div className="mg-page">
+      <h1 id="mg-h">Audit log</h1>
+      <p className="set-hint mg-sub">
+        {line.charAt(0).toUpperCase() + line.slice(1)}. Never edited; sign-ins are kept for 90 days
+        {session.operator ? " and the team's events for a year" : ""}.
+      </p>
+      <AuditFilters
+        q={queryValue(query.q) ?? queryValue(query.actor) ?? queryValue(query.targetId) ?? ""}
+        kind={queryValue(query.kind) ?? ""}
+        kinds={kinds}
+        range={when}
+        from={queryValue(query.from)}
+        to={queryValue(query.to)}
+        failed={queryValue(query.notice) === "filters-unavailable"}
+      />
       <AuditEvents
         initial={result.data}
         nextCursor={result.meta?.nextCursor}
         filters={next.toString()}
+        hub={hub ? { id: hub.id, name: hub.name } : null}
+        operator={Boolean(session.operator)}
       />
-    </section>
+    </div>
   );
 }

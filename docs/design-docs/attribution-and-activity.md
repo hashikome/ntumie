@@ -59,14 +59,16 @@ attribution. See [people and hubs](people-and-hubs.md).
 ## Unified audit timeline
 
 `GET /api/v1/manage/audit` returns the authorized timeline and records its own
-reads. Content history is restricted to the signed-in owner's hub; own authentication
+reads. Content history is restricted to the reader's current hub (everyone's events for
+its owner and managers, an editor's own); own authentication
 events and permitted service evidence share the same model and endpoint. Hub audit has no automatic expiry; deletion
 and retention requirements are tracked in [SECURITY.md](../SECURITY.md).
 
-[Manage › Audit Log](manage-workspace.md) presents this history across the hub
-with Load more, one Search field for displayed row content, Action and From/To
-dates. Search matches current actor labels/IDs, actions, target IDs, outcomes
-and recorded changes within the owner's feed before pagination.
+[Manage › Audit log](manage-workspace.md) presents this history across the hub
+with Load more, one Search field for displayed row content, Kind and When.
+Search matches current actor labels/IDs, actions, target IDs, the hub's own
+collection titles, outcomes and recorded changes within the reader's feed before
+pagination.
 
 The log is for actions that change something: the API leaves successful routine
 reads out unless a request asks with `include=reads`, and the Manage page never

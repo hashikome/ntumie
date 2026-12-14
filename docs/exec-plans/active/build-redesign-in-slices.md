@@ -326,6 +326,29 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     every hub's collections. Q11: shares kept, unlisted while a hub role covers them. Left for later
     steps: Ownership and Transfer (6), Access across the hub and the Audit log's hub scope (5),
     the self-delete guard (6).
+  - [x] (2026-12-14) Step 5: Access, Comments and the Audit log across the hub. Manage › Hub › Access
+    (`/manage/access`, `/manage/access/<collection>`; `GET hubs/:hubId/manage/access`, those who run the
+    hub): everyone with access across its collections by person (Reader / Contributor / Remove, Remove
+    asking first; managers and editors with their fixed hub role, their direct shares unlisted (Q11);
+    invited addresses), Shared by link (Copy link, Reset link, Turn off with Undo), the collection
+    select, Find a person in the browser only; changes through `/forms/access-role|link-reset|
+    access-visibility`. Manage › Collections' Access and Manage access's "Everyone with access across
+    your hub" (for a collection in the current hub) open it filtered. Manage › Comments
+    (`/manage/comments`, owner and manager; `GET hubs/:hubId/manage/comments`, cursor bound to hub and
+    filters): discussions newest first, collection select, All / Waiting / Answered / Hidden counted
+    across the hub, Hide or Show through the discussion's own moderation (`comment-hidden|shown`
+    notices), a row opens its discussion; Overview's waiting questions open it on Waiting, and Latest
+    comments gets All comments. The Audit log (Q7, ADR-0024 widened): the current hub's events
+    (everyone's for owner and managers, an editor's own), each person's sign-ins, the team's for the
+    team; entries carry `kind`, `collectionTitle` (the current hub's own events only, also searched)
+    and `actorRole`; the page rebuilt to the prototype (day headings, past-tense sentences, rows open in
+    place, Search, Kind, When with Custom days resolved in the reader's zone). Removed: `GET me/people`,
+    `listPeople`, `HubPerson`, `peopleRows`, the old Access list, Overview's `newestWaiting` stand-in,
+    the audit table (`AuditEffect`, `auditTarget`, the Action filter, `audit-filter*` CSS).
+    Deviations: no Subscribers or Blocked (Q8); no Where from or session filter (not recorded); Kind
+    offers the kinds the reader's role can hold; Search applies on Enter; every unanswered discussion
+    is Waiting (no "?" test, no Comment pill); an event has no address of its own; Access isn't
+    paginated; retention copy follows SECURITY.md.
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace
   `plans/shared-identity/tasks/sign-in-service.md`, with 07cb2ac, 11f6340, 7de69be, 30fff23 (Ntumie's API joins `auth-signin-ntumie`) and 8d25c44 (auth emails codes and links;
   pages `/sign-in/new-password?token=`, `/invitations/accept?token=`, `/sign-in?invite=`): an invited existing

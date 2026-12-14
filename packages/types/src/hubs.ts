@@ -103,31 +103,91 @@ export interface HubCollectionRows {
   collections: HubCollectionRow[];
 }
 
-/** A comment in Manage › Overview's Latest comments. */
+/**
+ * Where a discussion stands: a question waits until one of its visible replies is marked as the
+ * answer; hidden is hidden from readers, whatever its answer.
+ */
+export type HubCommentState = "waiting" | "answered" | "hidden";
+
+/** A discussion (a question and its replies) in Manage › Comments and Overview's Latest comments. */
 export interface HubCommentRow {
   id: string;
   collectionId: string;
   collectionTitle: string;
   body: string;
   author: { id: string; username: string } | null;
-  hidden: boolean;
+  state: HubCommentState;
+  /** Its replies the hub's people see (hidden ones included, deleted ones not). */
+  replies: number;
   createdAt: IsoTimestamp;
+}
+
+/** Manage › Comments: a page of the hub's discussions, newest first, and how many each state holds. */
+export interface HubComments {
+  /** Every collection of the hub, for the collection select. */
+  collections: { id: string; title: string }[];
+  /** Across the hub's collections, whichever collection or state the page shows. */
+  counts: { all: number } & Record<HubCommentState, number>;
+  comments: HubCommentRow[];
 }
 
 /** Manage › Overview: the hub at a glance and what needs someone. */
 export interface HubOverview {
   /** Saves of the hub's collections, all time. */
   saves: number;
-  /** Questions with no marked answer. */
+  /** Questions with no marked answer (Manage › Comments' Waiting). */
   questionsWaiting: number;
-  /** The newest of them, whose discussion the line opens until Manage › Comments gathers them. */
-  newestWaiting: { collectionId: string; commentId: string } | null;
   /** The person's imports into this hub still waiting for review. */
   importsWaiting: number;
   /** Invitations into the hub sent and not yet accepted (lapsed ones aside). */
   invitationsWaiting: number;
   latestCollections: HubCollectionRow[];
   latestComments: HubCommentRow[];
+}
+
+/** A collection someone was given, in Manage › Access: their access, or their hub role's. */
+export interface HubAccessGrant {
+  collectionId: string;
+  title: string;
+  /** Null for the hub's managers and editors: their hub role covers it and is fixed here. */
+  role: import("./common.js").ShareRole | null;
+  /** Set for an invitation not yet accepted: its access changes or goes through it. */
+  invitationId: string | null;
+}
+
+/**
+ * Someone with access to the hub's collections, by person: an account (with the hub role it holds,
+ * if any) or an address invited and not yet joined.
+ */
+export interface HubAccessPerson {
+  /** The account's id, or the invited address. */
+  key: string;
+  userId: string | null;
+  name: string;
+  /** Null for an invited address. */
+  username: string | null;
+  hubRole: import("./operations.js").HubMemberRole | null;
+  grants: HubAccessGrant[];
+}
+
+/** A link-only collection, with its link for those who run the hub. */
+export interface HubLinkShare {
+  id: string;
+  title: string;
+  linkKey: string;
+  version: number;
+}
+
+/**
+ * Manage › Access: who has access across the hub's collections (or one of them), and those shared by
+ * link. `collections` lists every collection of the hub for the filter.
+ */
+export interface HubAccess {
+  collections: { id: string; title: string }[];
+  /** The collection the page is filtered to, or null for the whole hub. */
+  collection: { id: string; title: string } | null;
+  people: HubAccessPerson[];
+  links: HubLinkShare[];
 }
 
 /** One of a hub's people (Manage › Hub › People): its owner, a manager or an editor. */

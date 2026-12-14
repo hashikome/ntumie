@@ -36,13 +36,12 @@ export default async function Page({
   if (!result.ok) return <OperatorFailure error={result} />;
   const o = result.data;
   const todo: [string, string][] = [];
-  // The newest waiting question's discussion, until Manage › Comments gathers them (step 5).
-  if (o.questionsWaiting && o.newestWaiting)
+  if (o.questionsWaiting)
     todo.push([
       o.questionsWaiting === 1
         ? "1 question is waiting for an answer"
         : `${o.questionsWaiting} questions are waiting for an answer`,
-      `/c/${o.newestWaiting.collectionId}#comment-${o.newestWaiting.commentId}`,
+      "/manage/comments?state=waiting",
     ]);
   if (o.importsWaiting)
     todo.push([
@@ -102,7 +101,7 @@ export default async function Page({
         {o.latestComments.length ? (
           <ul className="mg-rows">
             {o.latestComments.map((c) => (
-              <li key={c.id} className={`mg-row mg-cm${c.hidden ? " is-hidden" : ""}`}>
+              <li key={c.id} className={`mg-row mg-cm${c.state === "hidden" ? " is-hidden" : ""}`}>
                 {c.author && <Avatar userId={c.author.id} />}
                 <a className="mg-cm-t" href={`/c/${c.collectionId}#comment-${c.id}`}>
                   <span className="mg-cm-q">{c.body}</span>
@@ -116,6 +115,13 @@ export default async function Page({
           </ul>
         ) : (
           <p className="set-hint">No comments yet.</p>
+        )}
+        {o.latestComments.length > 0 && (
+          <p>
+            <a className="linkish" href="/manage/comments">
+              All comments
+            </a>
+          </p>
         )}
       </section>
     </div>

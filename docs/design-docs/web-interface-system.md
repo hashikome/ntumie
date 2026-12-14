@@ -252,8 +252,9 @@ selected state and an Appearance saved confirmation. Light is the default.
 
 Manage is one role-aware workspace with Your home's frame (`lib/manage-sections.ts`): its side
 list holds the pages the person's role opens in their current hub, then the service's. An owner
-or manager sees Overview (`/manage`), Collections (`/manage/content`), a Hub item opening Access
-(`/manage/access`), People (`/manage/people`) and Profile (`/manage/hub`), Import (New import,
+or manager sees Overview (`/manage`), Collections (`/manage/content`), Comments
+(`/manage/comments`), a Hub item opening Access (`/manage/access`, and `/manage/access/<collection>`
+filtered to one), People (`/manage/people`) and Profile (`/manage/hub`), Import (New import,
 Review) and the Audit log last; an editor sees Collections (where Manage opens for them), People
 (read only, with Leave) and the Audit log; operators also see Accounts, Collection review (public and held collections) and Analytics,
 and admins Team and Invitations. A page outside the role says "This page isn't part of your role
@@ -273,21 +274,19 @@ with a search by collection ID or link. Details use labelled identity/status row
 actions with consequences, a required bounded reason and confirmation. Account
 suspension, reactivation and session revocation are separate forms. Collection
 moderation uses minimal IDs/hold state; operators read any content through the
-ordinary reader. `/manage/audit` has one Search field for displayed actor, action, target, outcome and change,
-Action and From/To dates. Search matches all words case-insensitively, including partial IDs; it stays
-bound to continuation. Explicit identity filters resolve to full IDs. Audit rows display the last UUID
-segment for Actor and Target; hover reveals the full ID, and clicking copies it
-with temporary “Copied” feedback.
-Current usernames accompany actor IDs. Actions use explicit labels; targets follow
-the action's entity rather than a generic ID precedence. Audit Log columns are
-Timestamp, Actor, Action, Target, Outcome and Change, in that order. Outcome
-shows the recorded result separately; Change shows
-bounded hub effects and existing service states/reasons; missing evidence stays
-explicitly unavailable. The log shows actions and decisions only; routine reads stay
-out ([ADR-0072](../engineering-decisions/0072-audit-log-leaves-reads-out.md)). Audit timestamps use the account's preferred timezone, or the device
-in Automatic mode, as `YYYY-MM-DD HH:mm:ss`, with seconds and date rollover,
-without per-row offsets. Automatic without JS is labelled UTC; explicit choices
-render correctly on the server and without JS (ADR-0045).
+ordinary reader. `/manage/audit` (prototype manage.js auditLog) groups events under day headings
+in the reader's time zone (Today, Yesterday, then the date); each row is one sentence (the actor's
+username, the action in the past tense, then what it acted on: a collection still in the hub,
+linked, the hub's name, or an account for operators) with an icon for its kind and its time, and
+opens in place (a details element, so without a script too) to What happened (On, the event's
+machine name, the person, the reason), What changed (Field, Before, After), Who (person, current
+hub role), When (local and UTC) and the event ID. Sign-in and security rows and refused attempts
+stand out. Filters: Search (all words, case-insensitive, including partial IDs), Kind (the kinds
+the reader's log can hold) and When (All time, Today, Last 7 days, Last 30 days, Custom with two
+days); a choice applies at once, Search on Enter, and Apply without a script. Days resolve in the
+account's time zone, else the browser's, else UTC. The log shows actions and decisions only;
+routine reads stay out ([ADR-0072](../engineering-decisions/0072-audit-log-leaves-reads-out.md)).
+Where an event came from (address, device) and sessions aren't recorded, so the page shows neither.
 Desktop timestamps stay on one line. Missing Change values read “Not recorded”.
 Accounts switches to labelled rows below 1024px to accommodate its identity and
 session columns; other Manage tables retain their narrower breakpoint.
