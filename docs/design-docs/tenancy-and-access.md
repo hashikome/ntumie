@@ -5,16 +5,25 @@ independent collections, per-collection access through one policy service.
 Settled in [ADR-0001](../engineering-decisions/0001-drive-tenancy-model.md);
 product behavior in [PRODUCT.md](../../PRODUCT.md).
 
-## Accepted commercial boundary (implementation pending)
+## Private is premium
 
-[ADR-0028](../engineering-decisions/0028-free-public-curation-paid-private-sharing.md)
-adds owner entitlements and private quotas to the existing authorization model.
-Public sharing and contributor invitations are free; free private collections are
-owner-only. Private access links and both viewer/contributor invitations require
-the owner's paid entitlement, not the recipient's. Payment never grants access by
-itself. Check public-to-private transitions, existing grants, transfers, invitation
-acceptance and entitlement expiry so contributor grants cannot bypass private
-sharing requirements. Current development code does not yet enforce this boundary.
+[ADR-0078](../engineering-decisions/0078-private-collections-are-premium.md) amends
+[ADR-0075](../engineering-decisions/0075-three-read-settings-and-derived-link-keys.md):
+an account has a plan, `free` (the default) or `premium` (`users.plan`; no plans are
+sold yet). Public and link-only collections are free and unlimited. Only a premium
+account makes a collection private; otherwise the API refuses with
+`premium_required` (`requirePlanFor`, `apps/api/src/modules/hubs/plan.ts`). A
+remembered default of private falls back to Public for a free account.
+
+A private collection whose owner is on the free plan is **read-only**: the policy
+resolves `canWriteContent: false` and `readOnly: true` for its owner and contributors,
+who keep `keeps` (Export and comment moderation). Its people keep reading and
+commenting; content writes and adding people fail with `collection_read_only`, and
+accepting an open invitation is refused inside the transaction (`requireUnlocked`), so
+the invitation is kept. The owner may still delete it, remove people, change roles, or
+make it public or link-only, which unlocks it. Premium private collections have no
+people limit. The operator's Set to Only people with access works whatever the plan.
+Payment never grants access by itself.
 
 ## Collaborators
 
@@ -29,24 +38,28 @@ operators private-content access.
 A single policy service (`CollectionPolicyService`) is the one source of truth.
 For a collection it resolves the strongest independent grant:
 
-1. **Owner** — owns the collection's hub: read, write content and manage.
+1. **Owner** — owns the collection's hub: read, write content (unless read-only)
+   and manage.
 2. **Direct share** — viewer or contributor on that collection.
-3. **Active link** — its valid token or recorded link share while enabled.
-4. **Published** — the collection itself is published: read.
+3. **Link key** — a valid key (`?k=` or the `x-link-key` header) while the read
+   setting is `link`: read and save, never comment.
+4. **Public** — the read setting is `public`: read.
 
 Otherwise the collection is **not found** (404, so callers cannot probe for
 things they can't access). Reads that fail resolve to 404; writes a viewer may
 not perform resolve to 403.
 
-- **Manage** (import, publish, share, delete, settings, rename) is **owner-only**.
-- **Contributor** scope is content-only: resources and tags within the shared
-  collection. Contributors never manage.
-- A link grant is recorded against the opened collection only. Manage Access
-  selects people and counts their collections using direct grants or remembered
-  link grants whose collection still has link sharing enabled. Disabled link
-  grants remain stored but do not count as current access.
+- **Manage** (import, read setting, Reset link, people, delete) is **owner-only**.
+- **Contributor** scope is content: the collection's title and description, its
+  items, sections, notes and tags, unless the collection is read-only. Contributors
+  never manage.
+- Opening a link never creates a share: the key is checked on each request and
+  nothing is remembered, so Shared with me lists only people added. A held
+  collection can be made private, never opened wider.
+- The link key is derived (HMAC of the collection ID and its `link_nonce`), never
+  stored, and compared in constant time; Reset link replaces the nonce.
 - Collection-reference metadata and exports authorize the destination separately.
-  A source share token is never forwarded to another collection.
+  A source's link key is never forwarded to another collection.
 
 `resolveMany` evaluates a batch using fresh account, availability, hub-owner and
 share reads within that operation. It uses the same policy as single-collection
@@ -64,13 +77,13 @@ Roles come in two separate scopes ([ADR-0013](../engineering-decisions/0013-perm
 
 | Role | Scope | Comes from | Can |
 | --- | --- | --- | --- |
-| `owner` | Every collection in the hub | Owning the hub (`hub.ownerUserId`); moves with a collection transfer | Read, write content, manage; hub-wide management in [Manage](manage-workspace.md); blocking is planned |
+| `owner` | Every collection in the hub | Owning the hub (`hub.ownerUserId`) | Read, write content, manage; hub-wide management in [Manage](manage-workspace.md); blocking is planned |
 | `contributor` | One collection | A direct share (`CollectionShare`) | Read, write content |
-| `viewer` | One collection | A direct share, or a recorded link share | Read |
+| `viewer` | One collection | A direct share (`CollectionShare`) | Read |
 | `operator`, `admin` | The service, site-wide | An accepted, verified invitation (`OperatorGrant`, `AdminGrant`) | Run service operations; never read private collections ([service-operations.md](service-operations.md)) |
 
 The collection's **creator** (`creatorUserId`) is a record, not a role: set once,
-kept through transfers, shown only as attribution, never consulted for access.
+shown only as attribution, never consulted for access.
 
 Role names are stable identifiers in the API and database; each surface picks
 its own label: the discussion badges replies from the owner or a contributor as
@@ -94,48 +107,42 @@ Account/collection restrictions are evaluated before the access grants
 above, and on list/export/auth paths. A suspended owner cannot authenticate and
 their hub's content is unavailable to others. A held collection remains
 available to its active owner for correction, but unavailable to non-owners;
-publication, sharing and transfer cannot bypass the hold. References confer no access.
+no read setting change, new person or accepted invitation can bypass the hold. References confer no access.
 Recovery preserves owner settings without restoring revoked sessions/grants.
 Actions and audit are atomic. The linked contract owns concurrency, authority
 lifecycle, privacy and retention details. The web console (`/manage`) searches
 accounts by email or handle, resolves a public collection from its link, manages
 the operator team and filters the audit; search text never appears in URLs.
 
-## Discover filters (planned)
+## Search and discovery
 
-Search by text and tags, and filters by tag. **Popular tags** are the most-used
-tags on published collections over the last 90 days; private collections never
-contribute. No date-range filter until there is a concrete use for one.
+Discover and in-hub search are built ([ADR-0074](../engineering-decisions/0074-search-in-postgres.md)):
+visitors' indexes cover `visibility = 'public'` collections only, and in-hub search
+covers what the viewer can read. **Popular tags** come from public collections
+active in the last 90 days; other collections never contribute. No date-range filter.
 
-## Ownership transfer
+## Ownership
 
-- **Collection transfer** (`POST /collections/:id/transfer`): an owner transfers
-  one collection to an existing contributor. The collection moves to their hub, creating it atomically if absent;
-  its resource references keep pointing to unchanged destinations. Recipient
-  shares on this collection are removed, the previous owner receives contributor
-  access, and the immutable creator is untouched. Self-transfer is rejected.
-  Matching collection titles in the destination do not block transfer.
-- **Account/hub transfer** is not a model. Account email is fixed; see
-  [identity and handles](identity-and-handles.md).
+Collections and hubs are never transferred
+([ADR-0077](../engineering-decisions/0077-collections-stay-in-their-hub-and-comments-are-always-on.md)):
+a collection stays in the hub it was created in, and the account email is fixed (see
+[identity and handles](identity-and-handles.md)).
 
-## Publication and discovery
+## Public collections and saves
 
-- **Publish** puts a collection on the product-wide **Discover** surface
-  (`GET /discover`, public, cursor-paginated, recency-ordered initially). Anyone
-  can view; account holders **save** into their **saved/** surface. Saving
-  requires publication; a save goes dormant on unpublish and revives on
-  republish.
-- **Publication is independent.** Only explicitly published collections appear
-  in public lists. A published source does not expose any referenced collection.
-  Its unreadable references remain neutral unavailable entries.
-- **Planned discovery search uses tags and text.** The current feed is ordered
-  by recency; text/tag search and in-hub search are not implemented. The handle
-  is not a global search facet.
-  If you already know the hub you want, you go to it directly (`/@handle`) and
-  browse that hub's publications. When you open a published
-  collection, you can see **which hub published it** and follow that to explore
-  more of their collections. So the handle serves direct navigation and
-  attribution/click-through, while Discover lists published collections.
+- **Public** puts a collection on **Discover** (`GET /discover`) and its hub's
+  page; Anyone with the link and Only people with access are never listed. A hub
+  is public only while it has a public collection (`hubs.public_collection_count`).
+- **Each setting is independent.** A public source does not expose any referenced
+  collection; its unreadable references remain neutral unavailable entries.
+- **Saves.** Anyone who can read a collection can save it, link readers included;
+  a save made through a link keeps that link's nonce and opens only while the link
+  works. A save the person can no longer read stays in Saved as "Currently
+  unavailable", showing only `collection_saves.title` (the title as they last saw
+  it) and when they saved it, with no live title, setting or activity; it revives
+  when they can read it again.
+- The handle is not a global search facet: someone who knows the hub goes to
+  `/@handle`, and a collection's page links to its hub.
 - **shared/ vs saved/** — never mixed. shared/ is access *granted to you*
-  (`CollectionShare`); saved/ is what *you chose to keep* from the public
-  surface (`CollectionSave`). A share grants access; a save grants nothing.
+  (`CollectionShare`); saved/ is what *you chose to keep* from what you can
+  read (`CollectionSave`). A share grants access; a save grants nothing.

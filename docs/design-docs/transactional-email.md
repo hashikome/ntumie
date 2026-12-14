@@ -19,13 +19,15 @@ Implemented messages:
 
 - sign-in codes, including first-link and protected-action confirmation purposes;
 - account deactivation/deletion and eligible recovery codes;
-- service admin/operator invitations and their acceptance codes.
+- service admin/operator invitations and their acceptance codes;
+- collection invitations from Manage access, to an account added at once or to an
+  address without one (one email for both, with the owner's message; replies go to
+  the owner);
+- Contact support and feedback messages to the support inbox (replies go to the
+  writer).
 
 Other message kinds require their own product workflow and template work:
 
-- collection-share notification (a collection was shared directly with an
-  account);
-- targeted collection-share invitation to an unregistered email (planned);
 - account-security notification;
 - high-priority operational alert when explicitly configured.
 
@@ -116,11 +118,13 @@ workspace's `backlog/messaging-delivery.md`). Ntumie's mail other than codes
 draws on `EMAIL_DAILY_SHARE` a day, 20 by default, per UTC day (`email/daily-share.ts`, the
 counts in `request_budgets`). Contact support and feedback keep 5 of it: they send at once
 and never wait behind invitations, and past 5 a day they are refused (`support_limit`,
-"Try again tomorrow"). Collection invitations take the rest (`email_outbox.counted`); past
-it an invitation waits in the outbox until 00:00 UTC. Sign-in and verification codes are
-never counted or held, and nothing else can spend the allowance they depend on. Each account may also send at most 10 collection invitation emails a
-day (`invitation_limit`); past that nothing is queued and the person is asked to try
-again tomorrow.
+"Try again tomorrow"). Collection invitations take the rest (`email_outbox.counted`), each charged
+once however many delivery tries (`email_outbox.charged_at`); past it an invitation
+waits in the outbox until 00:00 UTC. Sign-in and verification codes are
+never counted or held, and nothing else can spend the allowance they depend on. Each account may also send at most 10 sharing emails (new people,
+invitations, role changes) per UTC day (`invitation_limit`); past that nothing is queued and the person is asked to try
+again tomorrow. Contact support also allows 3 messages a day per source (the
+`support` request budget), so no single source can spend the day's support reserve.
 
 Email and link-metadata lookups use durable PostgreSQL intent and BullMQ
 dispatch; exports are synchronous and do not queue. Run delivery in a separate worker process
@@ -148,6 +152,13 @@ never carries the code):
   review an admin or operator role, with its expiry and a review URL. Opening
   the link grants no role; acceptance requires a fresh invitation-bound email
   code. It uses the shared email footer but carries no authentication proof.
+- **collection invitation** (`renderCollectionInvitation`) — a collection shared as
+  a reader or a contributor, with the person's own message and the collection's
+  address (for an account) or a `/c/invite#token=…` link (for an address without
+  one); the invitation lasts 30 days. The link carries no authentication proof:
+  accepting needs the invited address's own verified session.
+- **support message** (`renderSupportMessage`) — a Contact support or feedback
+  message to the support inbox, with the writer's address and username when known.
 - **Retained, inactive: email-change confirmation** (`renderEmailChangeConfirmation`) — to the
   **current** address, naming the target address; step one of the
   retired double-verified account-email change
@@ -157,7 +168,7 @@ never carries the code):
   address in the retired workflow. Neither template has a current public issuer
   or completion route (ADR-0041).
 
-Collection-share notification remains separate sharing work. Password reset
+Password reset
 is not a product feature; sign-in uses mailbox codes.
 
 **Visual direction (decided):** Substack-style minimal transactional layout —

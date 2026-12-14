@@ -18,10 +18,10 @@ free/paid boundaries and public creation default in ADR-0028.
 | Mixed-source AI organization | Put related exports and loose links in one draft; receive proposed collections and sections | Reviewed-import contracts first; provenance, deduplication, user changes, bounded cost and explicit commit |
 | Useful returning readership | Keep a guide current and let readers follow updates and ask questions | Implemented discussion plus planned subscriptions and broader notifications; specify update grouping and unsubscribe behavior before claiming every edit sends a notification |
 | Paid convenience | Deliver paid AI curation and DOCX import | Keep bookmarks/CSV import free; measure complete successful jobs and actual processing cost before choosing prices |
-| Paid private collaboration | Free public collaboration and limited owner-only private storage; paid private collaboration | ADR-0028 supersedes the conflicting ADR-0016 guarantee; invitations and link grants remain backend policy operations; readers and invited contributors do not buy a plan just to participate |
+| Paid private collaboration | Free collaboration on public and link-only collections; private collections are premium (ADR-0078, built with the Upgrade fake door) | ADR-0028 supersedes the conflicting ADR-0016 guarantee; invitations remain backend policy operations; readers and invited contributors do not buy a plan just to participate |
 | Link health | Paid unavailable/recovery updates and redirect suggestions for owner approval | [Link-health design](../design-docs/link-health.md), ADR-0029; confirm failures, prevent repeated alerts, validate every redirect hop, version and scope approvals with a required explanation; generic PUT/PATCH cannot change URLs; never rewrite silently |
 | Richer Gravatar profile display | Paid users can choose to display more than an avatar | Public avatar integration is implemented; select richer fields, consent, refresh and backend entitlements; never replace local identity with provider data |
-| Private capacity | Implement a private-collection allowance and larger paid allowances | No cap on how many collections a person makes; the cap is on private collections, its number the owner's to set. When a subscription ends with more private collections than the cap, all of them stay private and become read-only, and no new private collection can be made until the person is under the cap again; none is ever made public or deleted (owner decision). Define what is counted, concurrent limit enforcement and transfers before implementation |
+| Private collections | Private ("Only people with access") is premium: no free allowance, no people limit for now (Paul, 14 December 2026); public and link-only stay free and unlimited | Built with an Upgrade fake door that records interest; existing private collections of free accounts stay private and become read-only (no edits, no adding people; deleting, removing people or opening it to Public or link-only stays possible), and none is ever made public or deleted; paid tiers and any limits are decided with subscriptions |
 
 ## Settled boundaries and remaining details
 
@@ -29,24 +29,19 @@ free/paid boundaries and public creation default in ADR-0028.
   owner-approved redirect changes. Set cadence, monitored-link quotas, confirmation
   thresholds, notification delivery and review retention before implementation.
 
-- Bookmarks/CSV import, unlimited public collections, public links and public
-  contributor invitations are free. New collections default to public, with an
-  explicit private choice. Private owner-only collections have a free allowance.
-- AI curator, DOCX import, private links and private invitations are paid. Both
-  viewer and contributor invitations to private collections require the owner's
-  entitlement. Invited people do not need paid plans.
-- Set numeric private allowances, prices, cadence and processing budgets. Define
-  failed/partial-job charging, quota concurrency, transfers and downgrade/grace rules.
-- Deliver visibility choice and backend defaults together across capture and import;
-  never retroactively publish existing private content. Drafts remain private.
-- Prevent public-to-private and transfer flows from retaining free contributor
-  access to private collections. Apply the same effective policy at read time.
+- Bookmarks/CSV import, unlimited collections, link sharing and contributor
+  invitations are free. New collections default to Public, with Anyone with the
+  link and Only people with access as visible choices. Private collections are
+  premium (ADR-0078); a free account's existing private collections are read-only.
+- AI curator, DOCX import and private collections are paid, by the owner. Invited
+  people do not need paid plans.
+- Set paid tiers and any limits per tier, prices, cadence and processing budgets. Define
+  failed/partial-job charging and downgrade/grace rules.
+- Never make a private collection public on its own. Drafts remain private.
 
-Owner-only private storage is the more permissive refinement of the conversation's
-initial “pay for anything private” idea. Do not implement both as conflicting
-rules. The phrase “pay to keep secrets” is brainstorming humor, not product copy.
-Keep owner access, export and deletion available when a plan ends; never silently
-publish private content or delete excess collections.
+The phrase “pay to keep secrets” is brainstorming humor, not product copy. Keep
+owner access, export and deletion available when a plan ends; never silently make
+private content public or delete collections.
 
 ## Delivery
 
@@ -58,10 +53,9 @@ owns the accepted packaging; [PRODUCT.md](../../PRODUCT.md) owns delivery order.
 
 Accepted follow-up direction: [ADR-0050](../engineering-decisions/0050-community-entities-and-intake-integration.md).
 Join community means owner-invited membership (including approved join requests),
-not self-service subscription. Members can view all collections the owner publishes
-for community members. It grants no contribution rights. Design invitation lifecycle,
-revocation, transfer and subscription migration before implementation. This is separate
-from the collection-draft import and published-by-default milestone.
+not self-service subscription. Members can view all collections the owner shares
+with community members. It grants no contribution rights. Design invitation lifecycle,
+revocation and subscription migration before implementation.
 
 ### Community onboarding and resource-library use case
 
@@ -127,8 +121,8 @@ runtime changes. Do not activate this alongside other selected implementation wo
 **Changes and acceptance:**
 
 1. Model distinct communities under a hub and explicitly associate its collections.
-   Prove one community's membership does not grant access to another or publish
-   private content; retain independent direct grants and public access.
+   Prove one community's membership does not grant access to another or make
+   private content public; retain independent direct grants and public access.
 2. Support direct invitations and the complete application → owner review →
    invitation → verified acceptance journey. Neither submission nor approval alone
    grants access. Specify request abuse controls and subscription migration.
@@ -136,10 +130,10 @@ runtime changes. Do not activate this alongside other selected implementation wo
    team permissions, or other applicants' records. Enforce this in both APIs.
 4. Deduplicate retried outcomes and invitations; reconcile failed delivery and
    reject stale/unauthorized outcomes after changed decisions or deleted communities.
-5. Verify membership revocation, ownership transfer, invitation/account binding,
+5. Verify membership revocation, invitation/account binding,
    and access to collections and visible discussions through the central policy.
 6. Apply paid-owner entitlements without requiring members to pay. Set limits and
-   lapse behavior explicitly; never publish private content when a plan ends.
+   lapse behavior explicitly; never make private content public when a plan ends.
 
 **Evidence:** the documented founder onboarding experience motivates the work;
 ADR-0050 records the accepted boundary. No community runtime, intake service, or

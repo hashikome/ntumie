@@ -1,6 +1,8 @@
 # ADR-0050: Distinct communities and reusable intake
 
-**Status:** accepted direction; implementation deferred
+**Status:** accepted direction; implementation deferred; the global `published` flag is the
+read setting of [ADR-0075](0075-three-read-settings-and-derived-link-keys.md) (a community audience
+must not set it to Public)
 
 **Date:** 2026-10-11
 

@@ -1,6 +1,6 @@
 # ADR-0018: People and hubs are separate identities
 
-**Status:** accepted  
+**Status:** accepted; collections are not transferred either ([ADR-0077](0077-collections-stay-in-their-hub-and-comments-are-always-on.md))
 **Date:** 2026-10-08; person pages dropped 2026-12-08  
 **Amends:** ADR-0001 (a hub is optional; still one per person, owned by them, never transferred).
 

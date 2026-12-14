@@ -168,11 +168,11 @@ features on the way (fake doors) is in the database:
 Open `http://localhost:3004` after `bun run dev` for the landing page. `/discover`
 and `/c/<id>` are available alongside public hubs, About, Help (`/help`),
 Privacy and Terms, settings, notifications, passwordless sign-in, capture,
-collection editing, sections and reordering, the Share popup, Manage access
-(`/c/<id>/access`), discussion, History and `/manage`. On start the API creates
+Editing in place (`/c/<id>?mode=editing`), the Share popup, Manage access and
+Export (the reader's toolbar), discussion and `/manage`. On start the API creates
 the ntumie. account, its @ntumie hub and five official guides when they are
 missing. Reviewed
-imports are available at `/manage/import-export`; preview cards and notes remain planned. The
+imports are available at `/manage/import-export`; preview cards remain planned. The
 root orchestrator sets `BETTER_AUTH_URL=http://localhost:4004` (or `PORT`),
 `WEB_ORIGIN=http://localhost:3004` (or `WEB_PORT`)
 and the trusted `API_INTERNAL_ORIGIN=http://127.0.0.1:4004` (or `PORT`). Use

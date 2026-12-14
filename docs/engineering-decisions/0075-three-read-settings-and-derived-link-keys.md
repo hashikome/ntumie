@@ -1,6 +1,6 @@
 # ADR-0075: Three read settings and derived link keys
 
-**Status:** accepted
+**Status:** accepted; the free private allowance is replaced by [ADR-0078](0078-private-collections-are-premium.md) (private is premium)
 
 **Date:** 2026-12-13
 

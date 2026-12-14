@@ -1,6 +1,7 @@
 # ADR-0047: Same-owner collection references through ordinary link capture
 
-**Status:** accepted
+**Status:** accepted; heading cleanup on deletion amended by [ADR-0076](0076-editing-in-place.md)
+(headings stay, even when a section is left empty); collections are not transferred ([ADR-0077](0077-collections-stay-in-their-hub-and-comments-are-always-on.md))
 
 **Date:** 2026-10-10
 

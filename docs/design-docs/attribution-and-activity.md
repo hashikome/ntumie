@@ -1,14 +1,13 @@
 # Attribution and activity
 
-Status: API and web contributors/History are implemented. Expanded item details
-show `addedBy` as a linked username and timestamp; unknown attribution shows only
-the timestamp. Manage's
+Status: the API's attribution and the bar's Contributors list are implemented; the
+reader shows no per-item credit and there is no per-collection history page. Manage's
 hub audit view is implemented but provisional; notes and blocking are planned. Decision:
 [ADR-0015](../engineering-decisions/0015-attribution-from-activity-records.md).
 
 Audit strategy and redesign are deferred to a dedicated milestone after
 fundamental operations ([ADR-0020](../engineering-decisions/0020-logging-after-core-operations.md)).
-The existing History and attribution contract continues. Its use of audit rows
+The existing attribution contract continues. Its use of audit rows
 does not settle the future relationship between activity and audit evidence.
 
 The [bounded effect contract](../engineering-decisions/0021-bounded-audit-effects.md)
@@ -20,17 +19,19 @@ Content-category records in `audit_logs` are the append-only source for attribut
 entry records the hub, actor, action, target IDs and database time in the same
 transaction as the change. It contains no names, emails, tokens or authored text.
 
-New publication, share-link, direct-access and transfer entries also retain nullable
+Read-setting, direct-access and invitation entries also retain nullable
 `beforeState`, `afterState` and `outcome` columns, exposed as `effect` (or null) in
-the hub audit API. State values are validated per action: publication/link enabled
-state, share source+role (or none), and transfer hub UUIDs. Outcome distinguishes
+the hub audit API. State values are validated per action: the read setting
+(`collection.visibility_changed`: public, link or private) and the share role (or
+none). Outcome distinguishes
 success from no change. The mutation's locked state supplies the evidence;
 audit failure rolls back the operation. Generic field diffs are not captured.
 Historical entries and uncovered actions keep null effects.
 
-Implemented actions cover collection creation/details/publication/deletion,
-link-sharing and direct shares, transfers, item additions/updates/removal/reorder/
-import, discussion moderation and answer selection, hub name/handle changes,
+Implemented actions cover collection creation/details/read setting/deletion, Reset
+link (`link.reset`), direct shares and invitations (`share.invited`,
+`share.invitation_changed`, `share.invitation_revoked`), item
+additions/updates/removal/reorder/import, discussion moderation and answer selection, hub name/handle changes,
 and audit reads. `auditActions` in `packages/types/src/audit.ts` defines the
 contract; its `contentActions` subset defines who counts as a contributor.
 Notes, blocking and reviewed-import commits add events when those workflows ship.
@@ -44,14 +45,10 @@ Notes, blocking and reviewed-import commits add events when those workflows ship
 - The collection's part of the bar shows its contributors: up to three avatars,
   with every username in the button's label, opening a Contributors list of
   avatar + username rows. Names are plain text (a person has no page). Never
-  show display names. Attribution never grants History access.
-- `/c/<id>/history` is available to owners and contributors. Its API,
-  `GET /api/v1/collections/:id/activity`, is cursor-paginated, returns 404 for
-  unreadable collections and 403 for readers. Contributors see content and moderation
-  only; the owner can also see sharing, link and transfer events.
-- History returns the item's current readable representation or null after
-  removal; it is not a snapshot of deleted text. Optional `resource_id` has no
-  cascading foreign key, so deleting an item cannot erase its history.
+  show display names.
+- The owner reads a collection's record in Manage's audit log. Optional
+  `resource_id` has no cascading foreign key, so deleting an item cannot erase its
+  history.
 
 `PersonRef` uses `{ userId, username }`; people appear as plain-text usernames
 (a person has no page), without names or email. A person needs no hub to receive
@@ -61,8 +58,7 @@ attribution. See [people and hubs](people-and-hubs.md).
 
 `GET /api/v1/manage/audit` returns the authorized timeline and records its own
 reads. Content history is restricted to the signed-in owner's hub; own authentication
-events and permitted service evidence share the same model and endpoint. Transfers leave historical entries in their original hub and write a
-receiving event to the destination. Hub audit has no automatic expiry; deletion
+events and permitted service evidence share the same model and endpoint. Hub audit has no automatic expiry; deletion
 and retention requirements are tracked in [SECURITY.md](../SECURITY.md).
 
 [Manage › Audit Log](manage-workspace.md) presents this history across the hub

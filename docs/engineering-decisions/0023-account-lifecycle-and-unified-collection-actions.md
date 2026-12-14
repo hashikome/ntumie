@@ -1,6 +1,10 @@
 # ADR-0023: Account lifecycle and unified collection actions
 
-- Status: Accepted
+- Status: Accepted; the collection action destinations are amended by
+  [ADR-0076](0076-editing-in-place.md) (Edit opens Editing in the reader; no History or action-route
+  pages) and [ADR-0075](0075-three-read-settings-and-derived-link-keys.md) (the read setting replaces
+  publish/unpublish); collections are never transferred
+  ([ADR-0077](0077-collections-stay-in-their-hub-and-comments-are-always-on.md))
 - Date: 2026-10-09
 - Amends: ADR-0014's separate collection contexts and the original service-operations no-deletion boundary.
 

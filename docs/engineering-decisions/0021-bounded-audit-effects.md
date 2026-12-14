@@ -1,7 +1,10 @@
 # ADR-0021: Capture bounded effects for core audit actions
 
 **Status:** accepted; which events a request sees is
-[ADR-0072](0072-audit-log-leaves-reads-out.md)'s  
+[ADR-0072](0072-audit-log-leaves-reads-out.md)'s; publication and share-link effects
+are replaced by the read-setting and Reset link events of
+[ADR-0075](0075-three-read-settings-and-derived-link-keys.md); transfer effects are not written
+([ADR-0077](0077-collections-stay-in-their-hub-and-comments-are-always-on.md))  
 **Date:** 2026-10-09
 
 ## Context

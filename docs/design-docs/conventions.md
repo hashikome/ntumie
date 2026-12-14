@@ -6,7 +6,7 @@ one, because three layers meet here.
 ## Casing
 
 - **JSON field keys → camelCase.** Every request and response key is
-  camelCase: `hubId`, `linkedCollectionId`, `linkSharingEnabled`,
+  camelCase: `hubId`, `linkedCollectionId`, `linkKey`,
   `requestId`, `nextCursor`, `redisQueue`. The whole
   stack is TypeScript (Prisma models, DTOs, response mappers, and
   clients), so camelCase keeps payloads transform-free from the database row
@@ -71,9 +71,11 @@ Useful actionable codes include:
 | `handle_invalid`, `handle_reserved` | Correct the requested handle |
 | `handle_change_cooldown` | Keep the current handle; display the profile’s next eligible change date |
 | `duplicate_resource`, `position_conflict` | Resolve the existing resource/order |
-| `invalid_reorder`, `invalid_transfer` | Correct the operation |
-| `transfer_requires_contributor` | Grant the recipient contributor access first |
-| `collection_not_published` | Saving requires publication |
+| `invalid_reorder` | Correct the operation |
+| `premium_required` | Only people with access needs the premium plan; offer Upgrade |
+| `collection_read_only` | A private collection on its owner's free plan takes no content changes or new people; it unlocks when made public or link-only |
+| `invitation_limit`, `support_limit` | Today's sharing emails or support messages are used; try again tomorrow |
+| `comment_needs_access` | Only people added to the collection can comment |
 | `too_many_requests` | Respect Retry-After before another attempt |
 | `service_unavailable`, `dependencies_unavailable` | Show a retryable unavailable state |
 

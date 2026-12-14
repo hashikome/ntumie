@@ -35,7 +35,7 @@ separate worker; exports do not use that queue.
 
 ## In the reader
 
-The keeper's toolbar (owner and contributors) has **Export**: a popup asking for PDF (the
+The keeper's toolbar (owner and contributors, a read-only private collection included) has **Export**: a popup asking for PDF (the
 default), Word or Markdown, each with what it is for. It is a plain form posted to
 `/forms/collection-export`, whose handler passes the API's file straight through as a download,
 so it works without JavaScript; a failure returns to the collection with a notice. Exporting

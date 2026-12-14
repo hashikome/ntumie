@@ -32,9 +32,9 @@ inheriting access. Folder names are preserved, rather than replaced with
 
 ## Ownership prerequisite
 
-Imports are owner-only management actions. The person must already own a hub;
-imports never create one implicitly. The import page prompts a hubless
-person to Create hub before uploading. Only collections owned by that hub may
+Imports are owner-only management actions. Like any first collection, an import
+creates the person's missing hub when a draft starts (ADR-0069; it stays hidden
+until a collection is committed into it). Only collections owned by that hub may
 be destinations, including an existing target shared with other people.
 Contributors can edit items but cannot import, even if they own another hub.
 The API enforces ownership and target existence independently of client guidance.
@@ -95,7 +95,7 @@ Bookmark folders form a tree, translated automatically:
 - Strip browser-owned containers at the export boundary: the toolbar marker or
   recognized Bookmarks bar/Toolbar/Menu, Other/Mobile/Unfiled bookmarks names.
   Preserve similarly named folders nested inside user folders.
-- Every meaningful root folder becomes a named collection draft, with publishing enabled by default and an explicit opt-out before import.
+- Every meaningful root folder becomes a named collection draft, Public by default, with its read setting chosen before import.
 - A deeper folder with children becomes another named collection, referenced
   from its parent collection by immutable ID. A leaf child becomes a section,
   using its own name, inside the nearest collection. Sections never nest.
@@ -122,11 +122,11 @@ CSV keeps its separate creation contract below.
 Optional row corrections affect only that row. The legacy single/split, per-folder
 mapping and publication controls are removed. Existing draft placement is migrated;
 already imported resources and receipt IDs remain intact. Manual corrections remain.
-New collection drafts default to published, with an independent Published choice before Import. Drafts stay private until submission; existing collection visibility is preserved.
+New collection drafts default to Public, with their own read setting chosen before Import. Drafts stay private until submission; existing collection read settings are preserved.
 
 Create section headings only alongside an accepted item. Preserve source locations
 in the draft. Partial commits reuse headings and insert repaired rows within their
-section. Reference receipts are not foreign keys: owner deletion/transfer cleanup
+section. Reference receipts are not foreign keys: owner deletion cleanup
 must not cause a later import batch to recreate a deliberately removed reference.
 
 ## Limits
@@ -156,8 +156,8 @@ must not cause a later import batch to recreate a deliberately removed reference
 - `POST /api/v1/imports/:id/selection` retries, removes, or assigns a collection to selected unfiled rows;
   `POST /api/v1/imports/:id/revalidate` retries all failed rows; `POST /api/v1/imports/:id/drop-failed`.
 - `GET /api/v1/imports/:id/collections/:collectionId` → collection-scoped counts.
-- `PATCH …/collections/:collectionId` persists `published` before creation.
-- `POST …/collections/:collectionId/commit` queues ready links with an optional `published` choice, atomically; `DELETE …/collections/:collectionId` discards only that collection draft.
+- `PATCH …/collections/:collectionId` persists `visibility` before creation.
+- `POST …/collections/:collectionId/commit` queues ready links with an optional `visibility` choice, atomically; `DELETE …/collections/:collectionId` discards only that collection draft.
 - `GET …/rows?collectionId=` scopes pagination to that draft collection.
 - `POST /api/v1/imports/:id/commit` → per-destination counts; idempotent per row.
 - `DELETE /api/v1/imports/:id` discards a draft.
@@ -173,7 +173,7 @@ and contracts are removed. Clients must stage, review and submit a commit.
 
 ## CSV: bulk creation
 
-CSV creates new collections, published by default with a per-collection choice. It never matches, appends to or updates an
+CSV creates new collections, Public by default with a per-collection read setting. It never matches, appends to or updates an
 existing collection, even if its title is identical. Repeated titles in this
 file group rows into one new collection; repeated section titles inside that
 collection group their resources. A later upload creates another set of collections;
@@ -211,8 +211,7 @@ The web start page offers a downloadable template. CSV preview displays its
 prescribed collections, optional sections and row validation results. It has
 no destination or arrangement controls, and the backend rejects these mutations
 for CSV drafts. Import confirmation still stages and commits ready rows in
-bounded batches. Sections are created only with a ready resource; their
-nonempty invariant is rechecked atomically on commit.
+bounded batches. Sections are created only with a ready resource.
 
 ## Web
 
@@ -230,7 +229,7 @@ rows display their actual saved collection and section. Flat rows insert before
 references and section headings.
 
 Review lists collection drafts rather than file contents. Each opens a scoped table
-with its own counts and Published preference (default enabled). Import queues all
+with its own counts and read setting (Public by default). Import queues all
 currently ready links in that collection, independently of selection/pagination.
 The existing worker processes durable jobs in 100-link authority transactions;
 ready row IDs are snapshotted at submission. Failed/processing links wait for a
@@ -243,10 +242,10 @@ account status, hub ownership, destination policy and expiry each batch.
 Row actions appear after selection: Revalidate N links, confirmed Remove N links,
 or placement for unfiled links. Refresh is always first; Import is last before
 Clear selection. There is no separate selected count. Selection is limited to 50
-pending rows; imported/skipped rows cannot be selected. Publishing belongs to the
-whole collection draft. The Import submission includes an unsaved publishing
-choice atomically. Once a destination exists, its normal collection controls own
-publishing; subsequent jobs preserve that setting. View collection opens the saved
+pending rows; imported/skipped rows cannot be selected. The read setting belongs to
+the whole collection draft. The Import submission includes an unsaved read setting
+atomically. Once a destination exists, its Manage access owns the setting;
+subsequent jobs preserve it. View collection opens the saved
 result; completion reports remaining failed/processing links. Related child drafts
 remain separately reviewable; ancestor references retain the bookmark mapping.
 Discard on the review list removes only that draft and preserves saved content.

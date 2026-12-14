@@ -1,6 +1,7 @@
 # ADR-0030: One selected item in the collection URL
 
-**Status:** accepted for item lists outside the reader; replaced in the reader 2026-12-08  
+**Status:** replaced: in the reader 2026-12-08; the item lists outside it went with the edit pages
+under [ADR-0076](0076-editing-in-place.md)  
 **Date:** 2026-10-10  
 **Amends:** ADR-0027 (since replaced by [ADR-0076](0076-editing-in-place.md)), item expansion only.
 

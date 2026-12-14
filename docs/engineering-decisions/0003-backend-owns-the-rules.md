@@ -45,8 +45,8 @@ go through the same-origin `/forms` boundary; the mechanics are in
 The existing web client consumes exported request types as well as response
 shapes and backend-provided capabilities. Constructed payloads use shared input
 types; decorated API DTOs implement them. Exact typecheck assertions cover DTO
-keys and types, including optional fields, to catch drift such as commentsEnabled
-being accepted by the backend but missing from UpdateCollectionRequest.
+keys and types, including optional fields, to catch drift such as a field the backend
+accepts but the shared request type lacks.
 
 This shares the wire vocabulary, not business logic. API DTOs/services still own
 runtime validation, authorization and transitions. Form state and untrusted

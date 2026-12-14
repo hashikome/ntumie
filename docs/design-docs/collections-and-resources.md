@@ -65,15 +65,15 @@ reveals an unreadable destination's title. Legacy cross-owner references are
 unavailable. Collections are independent; references create no structural parent
 or inherited grant.
 
-Owners preview `GET /collections/:id/impact?action=delete|transfer` before lifecycle
-changes. Deletion removes incoming same-owner references; transfer removes incoming
-and outgoing references that would cross owners. The preview lists affected
-collections and headings that become empty. Confirmation includes `impactToken`;
-changed impact returns a conflict and a fresh preview. APIs may omit the token
-only when no references are affected. Cleanup and audit commit with the mutation.
-Other collections, ordinary URLs and other items remain. Web forms show **Keep
-collection** and explicit confirmation and preserve account-bound commands through
-sign-in.
+Owners preview `GET /collections/:id/impact` before deleting.
+Deletion removes incoming same-owner references and keeps their sections' headings,
+even when that leaves a section empty. The preview lists affected collections with
+their reference counts. Confirmation includes `impactToken`; changed impact returns
+a conflict and a fresh preview. APIs may omit the token only when no references are
+affected. Cleanup and audit commit with the mutation. Other collections, ordinary
+URLs and other items remain. The web's **Delete collection** popup (the keeper's
+toolbar) reads the impact when it opens, then offers Cancel and Delete.
+Collections are never transferred ([ADR-0077](../engineering-decisions/0077-collections-stay-in-their-hub-and-comments-are-always-on.md)).
 Resources carry no summary; heading descriptions are authored section context. Titles and tags clarify links; headings organize guides.
 
 ## Sections (implemented)
@@ -87,71 +87,47 @@ it holds a link. Deleting a heading keeps its items, which join the section abov
 
 The reader (`/c/<id>`) has no disclosures or open items: each link reads straight
 through, and links and sections are anchors (`#item-<id>`, `#section-<id>`); see
-[the reader](web-product-experience.md#the-reader). What follows describes the
-item lists that still use disclosures (a collection's edit page).
+[the reader](web-product-experience.md#the-reader). Readers, the outline, the side
+list, listings and counts, hub search and exports (expanded references included)
+skip a section until it holds a link, through one rule
+(`apps/api/src/modules/collections/sections-shown.ts`); Editing and Save a link's
+destinations show every section.
 
-Each native disclosure groups the items until the next heading. Section and item
-rows use hover/cursor feedback without plus/minus indicators; native keyboard
-expansion remains available. Descriptions stay
-visible below headings even when the items collapse. Collapsed sections show a
-**Show items** cue within the clickable heading area; it disappears when opened
-and works without JavaScript. There are no global Expand/Collapse controls.
-Reloading restores open sections and opens the item selected in the URL, scrolling
-it into view. Collapsing a section with JavaScript clears its selected item.
-Only one item can be
-expanded at a time. With JavaScript, opening/closing an item updates/removes its
-`?item=<id>` URL parameter without a page reload, preserving other parameters.
-Direct item links open the item and scroll it into view. Cursor responses include an
-optional `meta.section` resource when a page starts inside a section, so native
-pagination preserves context without duplicating resources.
+In Editing a handle drags a line or opens Move up, Move down and Remove; Alt+↑/↓
+moves it. `PATCH /collections/:id/resources/:resourceId/move` moves one item up,
+down or before another (`direction` or `beforeId`), resolved against the current order in the backend; a section
+move carries its items, and a link moved off a section's end joins the next or
+previous one. Moves advance the versions of the rows they shift and reject stale
+submissions, so the editor reads the list again after every change of order.
+`POST …/resources/heading` creates a heading before a given item, or at the end, and
+a link can be added at any position; positions shift atomically under the unique
+(collection, position) rule. Cursor responses include an optional `meta.section`
+resource when a page starts inside a section.
 
-**Reorder** on the Edit page opens an owner/contributor list with drag-to-place-before and native
-Move up/Move down buttons. Moves save immediately; section moves carry all their
-items, including items beyond the visible page. Individual items can move between
-sections, subject to the backend's nonempty rule. Compact relative commands carry
-source and drag-target versions; expired sessions use account-bound continuation.
-Full-order and relative moves advance versions and reject stale submissions.
-Clicking non-interactive expanded item content collapses its details; title,
-attribution links retain navigation, copy controls remain actionable, and selecting text does not
-collapse the item. Native summaries retain keyboard/no-JavaScript toggling.
-
-Reviewed [bulk imports](bulk-import.md) organize folders as nonempty sections
+Reviewed [bulk imports](bulk-import.md) organize folders as sections
 or separate owned collections. Partial commits preserve section and link order.
 Save a link targets a section of the chosen collection (see the capture command below).
 
-## Preview cards and notes (planned)
+## Preview cards (planned)
 
 Hovering a link (or focusing it; on phones, a details button) shows a card with
 the page's metadata: title, domain, site name and the page's description — what
 the resource is about. No images or icons. The note (up to 280
-characters) is shown in full in the item's details; whether a short version
-also appears on the card is decided once the screen is built. The card offers
-**View** (details) and, for the owner and contributors, **Edit** (tags, note, section,
-remove).
+characters) is shown in full under the link in the reader; whether a short
+version also appears on the card is decided once the card is built.
 
-## Item details (implemented)
+## Item reads and attribution
 
-Link and collection-reference rows expand metadata and attribution inline using
-native disclosures. Known contributors appear as **Added by [username]** followed
-by the timestamp; the username is plain text. The backend records
-the actual adding user for new resources. Items predating contributor tracking
-can have no recorded author; those show the timestamp alone rather than guessing
-from current ownership. Historical credit requires evidence of the original
-contributor. Inactive or deleted people are not exposed through this attribution.
-Title links open the resource destination. **Copy link to this item** copies
-the containing collection address with its token/cursor and `?item=<itemId>`,
-without navigating. Success is announced; clipboard failure shows a selectable
-URL. The copy label stays consistent before and after hydration. Without
-JavaScript, **Open item link to copy its address** is a native permalink. At the
-collection ID address, the URL opens authorized item context inline, including an
-item beyond the first page. Reloading restores default section visibility and
-URL-selected content. See [sharing](sharing.md) for the complete copy contract.
+The backend records the actual adding user for new resources (ADR-0015); items
+predating contributor tracking can have no recorded author, and credit is never
+guessed from current ownership. The reader shows no per-item credit; the bar lists
+the collection's contributors.
 
 `GET /collections/:id/resources/:resourceId` authorizes the containing collection
 first, looks up the item within that collection and hub, and uses the same
 viewer-filtered representation as resource lists. An item beyond page one is
 read directly. Missing or foreign items return 404; malformed IDs return 400.
-Reference destinations are authorized independently, never with the source token.
+Reference destinations are authorized independently, never with the source's link key.
 
 ## Tags
 
@@ -200,7 +176,7 @@ The command
 uses the existing collection policy and resource canonicalization, and shares
 the authority transaction. Its destination is first, new, or an explicit owned
 collection ID. First-save concurrency uses a nullable immutable collection ID
-on the hub, never a title; only unshared collections matching the intent's publication choice can be
+on the hub, never a title; only unshared collections matching the intent's read setting can be
 implicitly reused by intents begun before that first collection was created.
 Returning intents require a destination choice. Retry receipts recheck current
 ownership/access and resource existence; deletion never recreates content on replay.

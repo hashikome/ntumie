@@ -2,20 +2,18 @@
 
 Status: accepted product direction in
 [ADR-0028](../engineering-decisions/0028-free-public-curation-paid-private-sharing.md);
-public creation defaults and explicit private choices are implemented. Billing,
-entitlements and private quotas are not yet implemented. Current development
-sharing permissions must not be described as the enforced launch commercial model.
+private collections are premium under
+[ADR-0078](../engineering-decisions/0078-private-collections-are-premium.md).
+Public creation defaults, the three read settings, the account plan
+(`users.plan`) and the Upgrade fake door are implemented; billing is not, and no
+plans are sold yet (premium is set in the database).
 
 ## Free and paid boundaries
 
 | Capability | Intended model |
 | --- | --- |
-| Public collections | Free, unlimited collection count; public by default for new collections |
-| Public links and collaboration | Free public sharing and contributor invitations |
-| Owner-only private collections | Free within a private-collection allowance; count still to be set |
-| More private collections | Larger paid allowances; counts and pricing still to be set |
-| Private access links | Requires the owner's paid private-sharing entitlement |
-| Private viewer or contributor invitations | Requires the owner's paid private-sharing entitlement; invitees need no paid plan |
+| Public and link-only collections | Free and unlimited, with contributor invitations; Public by default for new collections |
+| Private collections (Only people with access) | Premium, by the owner, with no people limit for now; invitees need no paid plan. Until plans are sold, choosing Private on the free plan is the **Upgrade** fake door |
 | Bookmarks and CSV import | Free, through reviewed imports; operational file/job limits still apply |
 | Richer Gravatar profile display | Planned paid information beyond avatars; fields, consent and entitlements still to be specified |
 | AI curator | Paid proposals for collections, sections, tags and context, reviewed before import |
@@ -24,12 +22,11 @@ sharing permissions must not be described as the enforced launch commercial mode
 
 The goal is to make creating and sharing useful guides easy. Free ordinary imports
 help people bring existing libraries over. AI organization and DOCX extraction
-charge for additional convenience. Private sharing is paid regardless of whether
-the invited person is a viewer or contributor; inviting a contributor cannot be
-used to give free access to a private collection.
+charge for additional convenience. Restricting who can read is the paid line;
+being unlisted costs nothing to offer and stays free.
 
 The owner pays. A participant's paid plan cannot substitute for the owner's
-entitlement. Public invitations remain free. Payment changes neither the roles
+entitlement. Invitations to public and link-only collections stay free. Payment changes neither the roles
 nor the policy boundary: contributors work inside invited collections, never the
 hub, and cannot import or perform owner operations.
 
@@ -44,39 +41,43 @@ It never silently rewrites saved URLs. Ordinary metadata fetching remains free.
 
 ## Creation and visibility
 
-New collections default to public, with an explicit private choice showing the
-remaining private allowance. Apply the same backend default consistently to manual
-creation, capture-created collections and new import destinations. Show the selected
-visibility before the user submits or commits; do not make publication a hidden
-side effect. Import drafts and uploaded files are private working data, not public
-collections. Existing destination visibility is preserved when adding items.
+New collections default to Public, with Anyone with the link and Only people with
+access as visible choices, consistently for Save a link, Start a collection and new
+import destinations; the last explicit choice is remembered for the next new
+collection, except that a remembered Private falls back to Public on the free plan.
+On the free plan Only people with access carries a Premium tag. The selected setting shows before the person saves or commits. Import
+drafts and uploaded files are private working data, not collections. Existing
+destinations keep their setting when items are added. Nothing ever makes a private
+collection public on its own.
 
-Do not retroactively publish existing private collections. Implement the new
-creation default together with complete visibility choice/feedback in clients,
-including first-save and native forms. Owner-only private collections stay useful
-without a paid plan within their allowance. Reaching a limit offers a deliberate
-choice to upgrade, remove a private collection or publish one; never auto-publish.
+## The plan and the Upgrade fake door
 
-## Enforcement and lifecycle
+The plan check is the API's, in the policy service (`apps/api/src/modules/hubs/plan.ts`).
+A free account choosing Private, through Manage access, Save a link, Start a collection
+or an import draft, is refused with `premium_required`; the web records
+`private_collections` interest (`POST /api/v1/interest`,
+[ADR-0070](../engineering-decisions/0070-product-analytics-and-fake-doors.md)), says
+"Plans are coming. We noted that you asked." and leaves the setting as it was.
 
-The backend owns entitlement lookup, quota accounting, grant eligibility and read
-policy. No client or agent can bypass them. Apply checks to invitation issue and
-acceptance, link creation/use/rotation, public-to-private changes and transfers.
-An owner must not invite contributors for free while public, then switch to private
-and retain unauthorized free private sharing. Concurrent creation/unpublishing must
-not oversubscribe a private allowance.
+A free account's existing private collection stays private and is read-only
+(`collection_read_only`): its people keep reading and commenting, nobody edits its
+content or adds people, and accepting an open invitation is refused while the
+invitation is kept. The owner may delete it, remove people, change roles, or make it
+public or link-only, which unlocks it (going back to private is premium again); its
+keepers keep Export and comment moderation. The reader shows the owner "This private
+collection is read-only on the free plan. Make it public or link-only to change it, or
+upgrade." with Upgrade, and Manage access shows that line instead of the invite field.
+The operator's Set to Only people with access is moderation and works on any
+collection.
 
-Settle grant suspension/revocation, grace periods and existing recipients on downgrade
-before implementation. Every entry point must follow the same effective policy,
-including remembered link grants. Preserve owner reading, export and deletion;
-never erase excess collections or silently widen access. Transfer checks the new
-owner's quota and entitlements atomically without granting contributors hub rights.
-Unlimited public collection count does not remove abuse prevention, request budgets,
-file-size limits or worker concurrency bounds.
+When billing exists, grant suspension, grace periods and what happens to existing
+people on downgrade must be settled first. Preserve owner reading, export and
+deletion; never erase collections or silently widen access. Unlimited collections
+don't remove abuse prevention, request budgets, file-size limits or worker bounds.
 
 ## Commercial details still open
 
-Set private allowance counts, prices, billing cadence, extra capacity, and AI/DOCX
+Set paid tiers and any limits per tier, prices, billing cadence, extra capacity, and AI/DOCX
 usage budgets, plus monitoring cadence and link-health allowances. Compare recurring private collaboration with credits or one-off
 processing purchases. Define successful/partial/failed/cancelled-job charging and
 idempotent usage before taking payment. Provider choice and data retention remain

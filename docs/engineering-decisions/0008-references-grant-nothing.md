@@ -1,6 +1,7 @@
 # ADR-0008: References grant no access and reveal nothing unreadable
 
-**Status:** accepted; creation scope and lifecycle amended by [ADR-0047](0047-owner-scoped-collection-references.md)
+**Status:** accepted; creation scope and lifecycle amended by [ADR-0047](0047-owner-scoped-collection-references.md);
+share tokens are link keys under [ADR-0075](0075-three-read-settings-and-derived-link-keys.md), and never travel to targets either
 **Date:** 2026-10-07
 
 ## Context

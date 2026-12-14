@@ -242,6 +242,20 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     `/forms/collection-export`, which passes the API's file through, so it works without a script.
     The API refuses readers (403); files are named after the title; each link carries its page's
     description and its note; sections with no links are left out.
+  - [x] (2026-12-14) Step 6b: Private is premium (Paul, 14 December 2026; ADR-0078; API e2e 334, browser 126): public and link-only collections are
+    free and unlimited; making a collection private is a premium feature with no free allowance.
+    A free account choosing "Only people with access" (Save a link's audience pill, Share, Manage
+    access, import drafts) gets the Upgrade fake door, recording interest, and the collection keeps
+    its setting; the API refuses `visibility: private` from a free account (403). Existing private
+    collections of a free account (production's unpublished ones become private) stay private and
+    become read-only: those already added keep reading; no content edits and no adding people (the
+    Upgrade fake door instead); the owner may still delete it, remove people, or switch it to Public
+    or Anyone with the link, which unlocks it. Premium private collections have no people limit for now: the 3-person
+    cap and its Upgrade door go (paid tiers are decided with subscriptions). The operator's "Set to
+    Only people with access" still works (moderation, not a plan feature). A remembered default of
+    private falls back to Public for a free account. An entitlement on the account marks premium
+    (no plans are sold yet). Recorded in a new ADR amending ADR-0075, with PRODUCT.md, monetization,
+    tenancy-and-access, sharing and the backlog row.
 - [ ] Slice 3 Hubs.
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace
   `plans/shared-identity/tasks/sign-in-service.md`, with 07cb2ac, 11f6340, 7de69be, 30fff23 (Ntumie's API joins `auth-signin-ntumie`) and 8d25c44 (auth emails codes and links;
@@ -287,6 +301,18 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   (azp/aud Ntumie's client, issued within 5 minutes), never the person's ID; a failed refresh sends
   them to sign in again; anything else is 403 not-allowed. `person` still takes `{sub}`. Prototype
   these two Settings pages in Ntumie's prototype first (Paul asked).
+  Sign-in service changes (relayed by auth, 14 December 2026; auth branch product-emails, contract
+  workspace 0d8cf6c, unreleased): `invitations` takes optional `team`, `as`, `inviter` (wording only)
+  and answers with `sub`; new `invitations/revoke {email}` (the link then answers expired); every
+  product's sign-in emails share one layout ("This link/invitation expires in …", a "Sent to
+  <address> …" footer and a note). Turn off authenticator is neutral, never red (design-taste.md
+  644b4ba; prototype and ui-patterns amended).
+  Settings rule (Paul, 14 December 2026, relayed from the Soko session; workspace design-taste.md):
+  a setting is changed in place or in a dialog, never in a form that expands elsewhere on the page.
+  Change name, Change email (the new address, then its code) and Change password each open a dialog,
+  after Confirm it's you when one is due; HashiNet's Settings is the model. The prototype's expanding
+  forms (settings.js `sec.pw`, `form.sec-setup row-open`, and any like them) are amended before slice
+  5 builds them.
   Prototyped (13 December 2026): one Settings list, no split by owner in the interface (Paul: "identify
   the roles, not split them in the interface"). Who keeps what:
   - Sign-in service (Zitadel): full name (first and last, `name`), email (`email/change`), passkeys,

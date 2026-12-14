@@ -3,8 +3,9 @@
 ## Purpose
 
 Ntumie turns the links people collect into curated, shareable collections.
-Each user may own one hub (their publishing space, the tenant root); collections are
-shared per collection, Google-Drive style, or published to Discover.
+Each user may own one hub (their publishing space, the tenant root); each collection
+is Public (on Discover), Anyone with the link or Only people with access, and is
+shared per collection, Google-Drive style.
 
 This is the repository's stable system-architecture authority. Product purpose,
 users, scope and acceptance criteria belong in `PRODUCT.md`; the visual system
@@ -18,9 +19,8 @@ User (1:0..1) Hub → Collections → Resources (links, references, headings)
 
 People have usernames and names, shown as plain text (a person has no page of their own); hubs
 have independent handles and names and their own pages.
-Signup creates an account and, when explicitly selected, a named hub with a matching
-initial username/handle. Otherwise first link/collection creation or receipt of a
-transferred collection creates its hub in the same transaction. See
+A hub is created only with its first collection, in the same transaction
+(ADR-0069). Hubs and collections are never transferred (ADR-0077). See
 [people and hubs](docs/design-docs/people-and-hubs.md).
 
 There are no memberships, invitations into hubs or hub roles.
@@ -29,7 +29,7 @@ join.
 
 The collection URL contract ([ADR-0053](docs/engineering-decisions/0053-id-only-collection-addresses.md))
 uses `/c/<collectionId>` for all collection addresses and handles only for hub
-resolution. Collection IDs and addresses survive renames and transfers; current
+resolution. Collection IDs and addresses survive renames; current
 authorization still applies.
 
 ## System Shape
@@ -78,12 +78,12 @@ ref/               disposable, git-ignored implementation context
 | --- | --- |
 | `auth` (`apps/api/src/auth`) | better-auth adapter + app-owned signup hooks and shared transactional authentication completion; handler mounted in `app.setup.ts` |
 | `common/guards` | `AuthGuard`/`OptionalAuthGuard` via `resolveSessionUser` |
-| `hubs` | one-hub-per-user ownership + handle management (`HubsService`), collection access policy — owner → direct share → link → published independently for each collection (`CollectionPolicyService`) |
+| `hubs` | one-hub-per-user ownership + handle management (`HubsService`), the account plan (`plan.ts`: private is premium, read-only on the free plan), collection access policy — owner → direct share → link key → public, independently for each collection (`CollectionPolicyService`) |
 | `email` (`apps/api/src/email`) | encrypted PostgreSQL outbox, BullMQ relay/worker, capture/Resend providers, signed delivery webhooks and cleanup |
 | `sharing` | canonical previews (`site`, `hub`, `collection`), share entries and reported opens at `/share`; creator/resource-owner analytics and admin metadata obey existing access boundaries |
 | `users` | self-service profile at `/profile` (username, full name, optional hub identity); there is no public person endpoint |
-| `collections` | collection CRUD, Save a link (`/capture`), publish/unpublish, link + direct sharing, ownership transfer, saves, `/discover`, public hub pages + handle resolution (`/hubs/by-handle/:handle`), `/me/{shared,saved,people}`, the immutable ID lookup (`GET /collections/:id`) |
-| `resources` | items (links with server-resolved titles, same-owner collection references, headings), tags, reorder with version checks, public-address rule, link preview |
+| `collections` | collection CRUD, Save a link (`/capture`), read settings and derived link keys, people and invitations by email, saves, `/discover`, public hub pages + handle resolution (`/hubs/by-handle/:handle`), `/me/{shared,saved,people}`, the immutable ID lookup (`GET /collections/:id`) |
+| `resources` | items (links with server-resolved titles, same-owner collection references, headings that may be empty), notes, tags, moves with version checks, public-address rule, link preview |
 | `imports` | private reviewed bookmarks/CSV/TXT drafts, shared metadata lookups and owner-authorized batched commits |
 | `recovery` | service-authenticated, encrypted temporary payload storage for oversized interrupted web actions; no domain access authority |
 | `exports` | synchronous export (`POST /exports`): markdown/PDF/Word, one document per collection, zipped when several — programmatic renderers, no queue |
@@ -100,7 +100,8 @@ ref/               disposable, git-ignored implementation context
 User            — global identity (better-auth). userId immutable; name (the
                   full name) and username editable; account email fixed (ADR-0041).
                   Private timeZone preference is nullable (Automatic/device); explicit
-                  IANA choices persist across devices (ADR-0045).
+                  IANA choices persist across devices (ADR-0045). plan free|premium:
+                  only premium makes a collection private (ADR-0078).
                   Avatars use the backend Gravatar/generated projection; stored vendor
                   image URLs do not select the displayed picture. No role column.
 Hub             — the user's optional publishing space. hubId immutable; ownerUserId
@@ -109,16 +110,17 @@ Hub             — the user's optional publishing space. hubId immutable; owner
 HubHandleReservation — issued handle and originating hub ID; survives hub deletion.
 Collection      — belongs to a hub (hubId = owner). creatorUserId immutable
                   (provenance). title (not unique), description,
-                  published, linkSharingEnabled, share_token_hash, version.
+                  visibility (public|link|private), link_nonce (the link key is
+                  derived from it, never stored), version.
 Resource        — an item in a collection; the smallest unit of content.
                   kind = external_link (its own canonical `url`, one per
                   collection) | collection_link (linkedCollectionId) | heading.
                   title_override holds a section's text (never a link's
                   title), added_by_user_id (who added it), tags (ItemTag relation),
                   position, version. What belongs to
-                  an item (address, page title, target, section text) is
-                  fixed; tags, position and heading descriptions are editable
-                  context; per-item notes remain planned.
+                  an item (address, page title, target) is fixed; a heading's
+                  text and description, a link's note, tags and position are
+                  editable (ADR-0076).
 Tag             — UUIDv7 identity with a unique normalized name.
 ItemTag         — item/tag association, retaining the item's tag order.
 CollectionTag   — stored collection/tag association with an internal item count;
@@ -132,11 +134,13 @@ LinkMetadata    — one row per canonical address: page title, description,
 ShareEntry/ShareOpen — authenticated share requests and idempotent reported opens;
 separate from grants, with creator history, owner aggregates and admin metadata.
 
-CollectionShare — (collectionId, userId, role viewer|contributor, source
-                  direct|link). Per-collection access without any hub
-                  membership. Feeds the shared/ surface.
-CollectionSave  — (collectionId, userId, savedAt). A social-style bookmark of a
-                  published collection. Feeds the saved/ surface.
+CollectionShare — (collectionId, userId, role viewer|contributor). Per-collection
+                  access without any hub membership. Feeds the shared/ surface.
+CollectionInvitation — (collectionId, email, role, tokenHash, expiresAt). An
+                  invitation to an address; accepted, it becomes a share.
+CollectionSave  — (collectionId, userId, savedAt, linkNonce, title). A bookmark of
+                  any collection the person can read; the last-seen title is
+                  what an unavailable save shows. Feeds the saved/ surface.
 CollectionComment — the collection's discussion (`docs/design-docs/discussion.md`).
 CaptureReceipt  — user-scoped retry identity for Save a link (ids and an input
                   fingerprint only).
@@ -164,7 +168,7 @@ Operator tables — OperatorGrant, AdminGrant, ServiceInvitation, CollectionHold
 ## Client Surfaces
 
 **Web** is the full surface (explore, hub page, collections, resources, tags,
-sharing, transfer, saves, account); `PRODUCT.md` §5 lists what it has today. **Extension** is a
+sharing, saves, account); `PRODUCT.md` §5 lists what it has today. **Extension** is a
 constrained capture companion (authenticate, pick collection, capture the tab
 or selection via popup/context-menu/shortcut) using the existing
 external-resource endpoint; no management surface, no reimplementation of
@@ -220,14 +224,14 @@ explicit shared boundary.
    handle never breaks a saved reference.
 2. **At most one hub per user.** The hub is the tenant root and has one owner
    (`hub.ownerUserId`, unique). Every hub-owned query carries `hubId`; a route
-   id never proves access. Accounts may read, comment, receive shares and save published collections without a hub.
-3. **Ownership is a transferable relationship, not identity.** A collection's
-   owner is its `hubId`; a resource belongs to its collection. Transferring a
-   collection reassigns the owning hub; the immutable **creator**
-   (`collection.creatorUserId`) never changes.
+   id never proves access. Accounts may read, comment, receive shares and save collections without a hub.
+3. **Ownership is a relationship, not identity.** A collection's owner is its
+   `hubId`; a resource belongs to its collection. Collections and hubs are never
+   transferred; the immutable **creator** (`collection.creatorUserId`) is a record,
+   never a role.
 4. **Collaboration is per-collection, Drive-style.** The only ways a non-owner
-   gains access are a direct share (viewer/contributor), an active share link, or
-   publication. There is no hub membership or content-admin bypass. The hub
+   gains access are a direct share (viewer/contributor), a valid link key while
+   the read setting is `link`, or the `public` setting. There is no hub membership or content-admin bypass. The hub
    owner manages their space, subject to service availability
    restrictions; operator authority never grants collection access.
 5. **Collections are independent.** A grant applies to one collection and its

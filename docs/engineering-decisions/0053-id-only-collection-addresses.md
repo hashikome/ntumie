@@ -1,6 +1,8 @@
 # ADR-0053: Collection addresses use only immutable collection IDs
 
-**Status:** accepted; implemented
+**Status:** accepted; implemented; item links are anchors (`#item-<id>`), per
+[ADR-0030](0030-one-selected-item-in-the-url.md)'s reader section; collections are not transferred
+([ADR-0077](0077-collections-stay-in-their-hub-and-comments-are-always-on.md))
 
 **Date:** 2026-10-11
 

@@ -15,7 +15,7 @@
 
 - Reviewed import edits carry a draft revision; stale mutations fail with 409.
   Commit takes at most 100 ready rows under the authority transaction, rechecks
-  owner access, and atomically writes collections, nonempty sections, resources,
+  owner access, and atomically writes collections, sections, resources,
   audit entries and immutable import receipts. Failures/pending rows remain in
   the draft; a database or audit failure rolls back the whole batch. Completed
   replay imports zero rows. Source order within each import group survives later repairs and batches.
@@ -66,10 +66,18 @@
 ## Audit and abuse budgets
 
 - Sensitive collection management commits its audit row atomically; audit
-  failure rolls back the action. Transfer history remains in its original hub
-  and a receiving event is written to the destination hub in that transaction.
+  failure rolls back the action. History remains in its original hub.
 - Request budgets use atomic PostgreSQL upsert/count rollover across replicas.
   Store failure is fail-closed (503); dependency probes bypass the budget.
+  Contact support's budget is 3 a day per source.
+- Daily counters in `request_budgets` (the same upsert) bound mail: 10 sharing
+  emails per account per UTC day, spent in the transaction that queues them so a
+  refused batch queues and counts nothing; and Ntumie's daily mail share, with 5
+  reserved for support, charged once per email however many delivery tries
+  (`email_outbox.charged_at`) ([transactional email](design-docs/transactional-email.md)).
+- The plan's read-only rule is checked inside the transaction that adds people or
+  accepts an invitation (`requireUnlocked`), so a refused acceptance keeps the
+  invitation.
 - Every minute each API replica removes at most 1,000 counters expired for
   more than a day using `SKIP LOCKED`; maintenance failure emits a sanitized
   event and retries on the next interval. No overlapping maintenance per
@@ -86,7 +94,7 @@
 The [operator contract](design-docs/service-operations.md) is implemented.
 Account restrictions, session/proof/grant revocation and audit writes
 commit atomically with the auth transaction boundary. Content holds
-serialize with publication, resource-reference, sharing and transfer mutations. Actions
+serialize with read-setting, resource-reference and sharing mutations. Actions
 use expected versions and scoped operation IDs; stale/conflicting submissions
 fail safely. The web never retries uncertain network outcomes automatically;
 verification can resume an explicitly submitted action once for its original
@@ -122,10 +130,10 @@ and audit commit together. Revisit contention with measured traffic before incre
 
 ## Collection reference cleanup
 
-Delete and transfer confirmations bind to a fingerprint of the target and affected
+Delete confirmations bind to a fingerprint of the target and affected
 collection/resource state. Recompute under the authority transaction; conflicts
-return to a fresh preview. Remove only the owner's reference rows and section
-headings made empty, audit those removals, and commit with the lifecycle change.
+return to a fresh preview. Remove only the owner's reference rows, keeping their
+sections' headings, audit those removals, and commit with the lifecycle change.
 A failed cleanup or audit rolls everything back. Ordinary URLs have no reference
 lifecycle. See [ADR-0047](engineering-decisions/0047-owner-scoped-collection-references.md).
 

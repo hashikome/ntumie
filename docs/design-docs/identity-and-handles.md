@@ -51,8 +51,7 @@ otherwise the first collection does (ADR-0044, ADR-0069).
 **Implemented:** [ADR-0053](../engineering-decisions/0053-id-only-collection-addresses.md)
 makes `/c/<collectionId>` the only collection address, including browse links.
 `/@handle` resolves hubs only; no hub or handle is embedded in collection URLs.
-Collection IDs and addresses survive ownership transfer; access remains subject
-to current policy. Collection slugs and their uniqueness/lookup contracts are
+Collections are never transferred; access remains subject to current policy. Collection slugs and their uniqueness/lookup contracts are
 removed; obsolete routes return 404 without aliases.
 
 Durable references carry only the immutable id of the thing itself; every
@@ -61,15 +60,15 @@ the address. The public URL shapes are:
 
 | URL | Job |
 | --- | --- |
-| `/c/<collectionId>` | **Permalink** — any collection. Survives title renames and ownership transfers. Backed by `GET /api/v1/collections/:id`. |
+| `/c/<collectionId>` | **Permalink** — any collection. Survives title renames. Backed by `GET /api/v1/collections/:id`. |
 | `/c/<collectionId>#item-<resourceId>` | One link within its authorized collection (an anchor; the reader shows every link, so it lands there). |
 | `/h/<hubId>` | Stable hub page, backed by `GET /api/v1/hubs/:hubId`. Survives handle and name changes; hubs are not transferable. |
 | `/@handle` | Hub page. Backed by `GET /api/v1/hubs/by-handle/:handle`. |
 
 Owners see their own collections at both hub address forms; visitors see only
-published collections. The web resolves the authenticated profile's immutable
+public collections. The web resolves the authenticated profile's immutable
 hub ID before selecting the owner list endpoint. `/hub` is the signed-in
-shortcut to the viewer's own `/h/<hubId>`, or an explicit Create hub page when no hub exists. Settings provides an explicit `?view=public` preview,
+shortcut to the viewer's own `/h/<hubId>`, or Start a collection (`/start`) when no hub exists. Settings provides an explicit `?view=public` preview,
 which always uses public queries. This view choice never grants API access.
 
 Rules that keep it drift-proof:
@@ -87,7 +86,7 @@ including from collaborators. Recovery restores availability but requires a new
 sign-in; old sessions and service privileges remain revoked. Operator restrictions
 cannot be lifted through self-service.
 
-Deletion schedules permanent cleanup after 14 days. Export/transfer advice appears
+Deletion schedules permanent cleanup after 14 days. Export advice appears
 before confirmation; whole-account export automation remains planned. Cancellation
 before the deadline leaves the account inactive for explicit reactivation. Cleanup
 removes owned content and anonymizes retained contributions using existing behavior.

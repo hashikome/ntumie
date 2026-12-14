@@ -76,9 +76,9 @@ The owner blocks someone where that person appears — a comment's menu
 a collaborator row — like Instagram or TikTok; Manage › Access lists blocked
 accounts to unblock. The block applies to the whole hub. Blocking keeps the
 account from taking part: it cannot comment on, subscribe, collaborate on, or open
-link-shared collections of that hub, and existing collaborations and subscriptions
-end. Published collections stay readable to everyone, the blocked account
-included — publishing is for the public, not only the people you like.
+link-only collections of that hub, and existing collaborations and subscriptions
+end. Public collections stay readable to everyone, the blocked account
+included — Public is for the public, not only the people you like.
 Blocking is private (the blocked person is not told) and reversible.
 
 ## Routes
@@ -95,13 +95,10 @@ context, without conflating service grants and collection access.
 ## Collection actions
 
 Share is the collection's own [Share popup](sharing.md), in the reader's bar, so
-the Share action opens the collection. Its owner's access controls (people, the
-link) are at `/c/<id>/access`; link and access operations return there.
-Other confirmable operations open `/c/<id>/actions` with a validated local return
-path, preserving filters and working without JavaScript; its contextual link
-reads “Back to collections” for the management list, “Back to collection” for the
-reader and “Back to hub” for a hub. Direct visits fall back to the collection.
-There is no separate Cancel control.
+the Share action opens the collection. Its owner's access controls (people,
+invitations, the read setting, the link) are the reader toolbar's Manage access
+popup, and Delete collection is in the same toolbar
+(`apps/web/src/lib/collection-action-path.ts` maps each action to its place).
 
 Collections lists Collection, Hub, Visibility, Status and Updated without
 context tabs or an Action column. Clicking a row opens its action dialog; the
@@ -112,9 +109,12 @@ uses the site's canvas, typography, blue links and separated header/footer, with
 Escape/Close returning focus to the collection name. Native disclosure links are available only
 without JavaScript. Choosing a permitted action closes the popup immediately and
 navigates directly to its destination, including when the destination loads slowly.
-Owner actions include edit, add a link, publish/unpublish,
-share/manage access, transfer and delete. Contributors can open/history/share the
-URL; service operators can hold/release eligible distribution. Private held rows
+Actions follow the API's `availableActions`: anyone who can read gets Open and
+Share; the owner and contributors get **Edit** (`/c/<id>?mode=editing`) and **Add a
+link** (`/capture?collection=<id>`); the owner gets **Delete**, which opens the
+collection, whose toolbar has the Delete collection popup. Service operators can
+hold/release eligible distribution and set a collection to Only people with access
+on `/manage/collections/<id>`. Private held rows
 show only IDs/hub/hold metadata. See [ADR-0023](../engineering-decisions/0023-account-lifecycle-and-unified-collection-actions.md).
 
 Collection pagination preserves PostgreSQL creation-time precision by anchoring

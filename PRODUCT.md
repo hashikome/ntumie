@@ -34,7 +34,7 @@ Needs:
 
 - Save a link quickly into the right collection.
 - Organize collections into guides and keep them current.
-- Share or publish the good ones; manage who has access.
+- Share the good ones, or make them public; manage who has access.
 - Find again what they saved, shared with them, or followed.
 
 ### Contributor
@@ -51,7 +51,7 @@ Needs:
 
 ### Reader
 
-Opens a collection someone sent, shared or published — with or without an
+Opens a collection someone sent, shared or made public — with or without an
 account — and discovers more through Discover and hubs they subscribe to.
 
 Needs:
@@ -87,7 +87,7 @@ see private content.
 
 Ntumie turns the links people collect into **collections**: ordered,
 shareable guides with one stable address. A collection can be read by anyone it
-is shared with, published for anyone to discover, followed, discussed, and
+is shared with, made public for anyone to discover, followed, discussed, and
 downloaded as a document.
 
 ```txt
@@ -103,11 +103,11 @@ improvement.
 
 Ntumie supports free public curation and paid convenience:
 
-- Everyone can create unlimited public collections, share their links, invite
-  public contributors, and import bookmarks/CSV for free.
-- Private collections have a free owner-only allowance. Paid plans enable private
-  sharing and larger private allowances; AI curation and DOCX import are paid
-  convenience features (§1.13). Recipients do not need a paid plan.
+- Everyone can create unlimited public and link-only collections, share them,
+  invite contributors, and import bookmarks/CSV for free.
+- Private collections (Only people with access) are premium. AI curation and
+  DOCX import are paid convenience features (§1.13). Recipients do not need a
+  paid plan.
 
 The product grew from its author's own need to organize and share useful
 resources. It was formerly called LinkHub. Nothing is deployed yet (§5).
@@ -120,7 +120,7 @@ resources. It was formerly called LinkHub. Nothing is deployed yet (§5).
 - Sharing is one stable address, with access controlled per collection, the way
   Google Drive shares a file.
 - What is shared stays current: readers always see the latest version.
-- The best collections can be published, discovered, followed, discussed and
+- The best collections can be made public, discovered, followed, discussed and
   kept.
 - Collections can leave the product as Word, Markdown or PDF documents.
 
@@ -144,7 +144,7 @@ invented here.
 
 - A first link is saved in the first visit.
 - People return to collections shared with them (returning readers).
-- Collections get shared, published and followed.
+- Collections get shared, made public and followed.
 - Owners keep collections current (items added or changed after the first
   week).
 - Professional curators would pay for the Curator account (validated with a
@@ -181,24 +181,27 @@ bright window, scans several links, then continues on a laptop.
 
 ### Free Public Curation, Paid Convenience
 
-New collections default to public, with an explicit private choice. Public
-collection count, public sharing and public contributor invitations are free.
-Bookmarks and CSV imports are free. A limited allowance of owner-only private
-collections is free; private links and invitations require the owner's paid
-entitlement for both viewers and contributors. AI curator and DOCX import
+New collections default to Public, with Anyone with the link and Only people
+with access as the other choices. Public and link-only collections, their
+sharing and contributor invitations are free and unlimited. Bookmarks and CSV
+imports are free. Only people with access needs the premium plan (`users.plan`,
+free by default; no plans are sold yet): a free account choosing it gets an
+Upgrade fake door that records the interest (ADR-0078). AI curator and DOCX import
 (including Google Docs exported as DOCX) are paid features.
 
 See
-[ADR-0028](docs/engineering-decisions/0028-free-public-curation-paid-private-sharing.md)
-and [monetization](docs/design-docs/monetization.md). Prices and private allowance
-counts remain open. Billing and quotas are not yet implemented; existing development collections are never automatically published.
+[ADR-0028](docs/engineering-decisions/0028-free-public-curation-paid-private-sharing.md),
+[ADR-0075](docs/engineering-decisions/0075-three-read-settings-and-derived-link-keys.md),
+[ADR-0078](docs/engineering-decisions/0078-private-collections-are-premium.md)
+and [monetization](docs/design-docs/monetization.md). Prices remain open. Billing
+is not implemented; nothing ever makes a private collection public on its own.
 
 ### Open Product Decisions
 
-- **Prices and allowances:** free/paid private-collection counts, billing cadence,
+- **Prices and plans:** prices, billing cadence, any limits per paid tier,
   AI/DOCX budgets, monitoring cadence/allowances, final paid-plan naming and provider selection.
-- **Lifecycle:** grant suspension/revocation, grace periods, transfers and
-  over-limit behavior on downgrade, plus failed/partial-job charging.
+- **Lifecycle:** grant suspension/revocation, grace periods and over-limit
+  behavior on downgrade, plus failed/partial-job charging.
   Free/paid boundaries and public creation defaults are settled by ADR-0028;
   track delivery in the [curation backlog](docs/backlog/curation-and-paid-services.md).
 
@@ -256,45 +259,42 @@ the API, no web screens yet), or **Planned**.
 ### 1.1 Saving Links
 
 Purpose: get a link into the right collection in seconds. Status: Built.
-New collections default to published. Each import collection draft can disable
-publishing before submission; explicit API publication choices remain supported.
-Existing collections retain their publication and sharing settings.
+A new collection is Public unless the person chooses Anyone with the link or
+Only people with access; each import collection draft has its own choice.
+Existing collections keep their read setting.
 
-- **First link (signed out):** the home page's main action is **Save your
-  first link**. The person pastes one or two links (tags optional), then
-  verifies their email with a six-digit code — it is sign in plus add the
-  link. Sending a code creates nothing; verifying signs them in (creating the
-  account if new) and saves the links: with no hub yet, the hub is created on
-  the spot with a new collection (published by default) named with the date ("Saved links,
-  7 Oct"); with a hub that has collections, they choose where the links go.
-  Existing accounts are never turned away. Saving is atomic and safe to retry;
-  no profile, title or handle setup comes first. Ordinary **Sign in** never silently
-  creates an account. Explicit account creation offers an optional named hub, off
-  by default; otherwise ownership can create it later (ADR-0044).
-- **Start a collection** *(approved 14 October 2026; replaces Save your first link
-  in the [cobalt redesign plan](docs/exec-plans/active/implement-cobalt-redesign.md))*:
-  the visitor names one idea (a blank name falls back to the dated default),
-  pastes one first link with an optional note, and chooses who can see it
-  (Published by default). Email and code follow as above. Starting always
-  creates a new collection, for new and existing accounts alike, and lands in it
-  with what to do next.
-- **Save a link (signed in):** always in the header; it opens as a dialog over
-  the page (a full-height sheet on phones), and `/capture` is the same form as
-  a page. One link per save; more is bulk work
-  (**Bulk import links**, §1.2). The link shows the page's title and site once
-  found; non-addresses, private or example addresses and domains that don't
-  exist are refused before saving, and a real site with no title is still
-  saved. The collection list starts with **New collection…**, then the
-  collection the person is on (preselected, "You are here") and their most
-  recent ones, with **Show all N collections**; on phones the list opens over
-  the sheet from a single field. A link lands at the end of the
-  chosen section (the last one by default; **No section** puts it before the
-  first). Tags and a note of up to 280 characters are optional. A new
-  collection is named in place, with an optional description and who can see
-  it; a blank name gets a dated default that never repeats, and the visibility
-  choice is remembered for the next new collection. Existing destinations keep
-  their sharing settings.
-- Both first-link and signed-in forms resolve the page title and validate the
+- **Start a collection (signed out):** the home page's main action. The visitor
+  names one idea (a blank name falls back to the dated default), pastes one first
+  link with an optional note, and chooses who can see it (Public by default),
+  then verifies their email with a six-digit code — it is sign in plus start the
+  collection. Sending a code creates nothing; verifying signs them in (creating
+  the account if new) and creates the collection, with the hub on the spot when
+  there is none yet ("<First>'s collections", ADR-0069). Starting always creates
+  a new collection, for new and existing accounts alike, and lands in it with
+  what to do next. Existing accounts are never turned away; saving is atomic and
+  safe to retry; no profile, title or handle setup comes first. Ordinary
+  **Sign in** never silently creates an account.
+- **Start a collection (signed in)** is Save a link with **New collection**
+  chosen.
+- **Save a link (signed in):** the bar's **+** opens a panel over the page (a
+  full-height sheet on phones), and `/capture` is the same panel as a page. One
+  link per save; more is bulk work (**Bulk import links**, §1.2). The link shows
+  the page's title and site once found; non-addresses, private or example
+  addresses and domains that don't exist are refused before saving, and a page
+  that can't be reached can still be saved without a preview. **Collection** and
+  **Section** fields each open a step in the panel: search, **New collection**,
+  the collection the person is on ("You are here"), the last used, and link
+  counts; a section, **New section** (named there; an unnamed one is refused
+  with "Name the new section.") or **Above the sections**, starting at the
+  section last saved into. Destinations are every collection the person may
+  write, contributor shares included. A note (280) and tags (at most 8) are
+  added only when asked for. A new collection has an audience pill and no name
+  field: it gets a dated name that never repeats ("Saved links, 13 Dec"), the
+  read setting is remembered for the next new collection, and it opens in
+  Editing with its name selected (§1.3). After saving, the collection opens at
+  the link with "Saved to <section> in <collection>". Existing destinations keep
+  their read setting.
+- Both Start a collection and Save a link resolve the page title and validate the
   public address before saving. This is a lightweight title/status check;
   richer previews belong on collection items (§1.4), not in the add-link form.
 - Saved links must open for everyone they're shared with: localhost, loopback
@@ -338,15 +338,15 @@ design: `docs/design-docs/bulk-import.md`, ADR-0012.
 - Review lists **collection drafts**. **Import** queues all ready links in that
   collection and the worker completes bounded batches without further clicks.
   Failed/processing links remain for repair; later jobs reuse the same collection.
-- Each draft collection has its own Published choice, enabled by default. Drafts
-  remain private until import. Existing collections retain their publishing state.
+- Each draft collection has its own read setting, Public by default. Drafts
+  stay private until import. Existing collections keep their read setting.
 - Limits: 5,000 links and 10 MB per draft, 3 open drafts, 30-day expiry.
 - Lives in Manage › Import (§1.9), with New import for uploads and Review for unfinished imports. File-format guidance lives in Help (`/help`).
 
 ### 1.3 Collections And Guides
 
 Purpose: read and keep a collection current as a guide. Status: reading,
-details, attribution, section authoring and reordering Built.
+Editing and attribution Built.
 
 - A collection page shows its title, description, tags, owner and last update,
   then its items in order. Missing titles are resolved when it is opened.
@@ -372,9 +372,7 @@ details, attribution, section authoring and reordering Built.
   link opens in Editing with its dated name selected. Editing needs JavaScript;
   without it the mode menu offers Compact and Detailed. Contributors change the
   title and description; the read setting, people and deleting are the owner's.
-- Sharing uses the common sharing page. The right column shows Contributors
-  above Discussion, independently of the collection header while scrolling. The
-  header shows up to three collection-tag chips, ranked by the number of items
+- The header shows up to three collection-tag chips, ranked by the number of items
   using each tag (highest first, alphabetical ties), then **+N tags** for the remaining
   stored tags; empty collections show no tags.
 - **Sections**: a new section starts after the chosen line and takes the lines
@@ -385,16 +383,15 @@ details, attribution, section authoring and reordering Built.
   reloads the collection and says so, never silently overwriting.
 - **Attribution** (ADR-0015): like commits and contributors on
   GitHub, every change is recorded as "who did what to which item". The
-  collection shows its **creator** and a **Contributors** section with usernames
-  and a total; expanded items credit their adding username and timestamp; contributors can open
-  the collection's history.
+  collection's bar lists its **Contributors** by username; the owner reads the
+  record in Manage's audit log.
 
 ### 1.4 Link Previews And Notes
 
 Purpose: tell similar links apart and give them context, without leaving the
-collection. Status: link metadata Built (the worker looks it up; the web shows
-titles and item details); notes API built (cobalt redesign M2: create, edit and
-clear, links only, up to 280 characters), web display planned; preview cards Planned.
+collection. Status: link metadata Built (the worker looks it up; the reader
+shows titles, sites and, in Detailed, descriptions); notes Built (written in
+Editing, shown under the link); preview cards Planned.
 
 - **Link metadata:** each link stores its title, description and site name,
   looked up in the background. Text only: no images or icons are fetched or
@@ -402,13 +399,9 @@ clear, links only, up to 280 characters), web display planned; preview cards Pla
 - **Preview card:** hovering a link (or focusing it; on phones, a details
   button) shows the title, domain, site name and the page's description — what
   the resource is about, like a link card in Google Docs.
-- The card has at most two actions: **View** (anyone who can read) opens the
-  item's details, which have their own address and work without JavaScript;
-  **Edit** (contributors) opens the item's edit form — tags, note, section,
-  remove.
-- **Note:** up to 280 characters of context a contributor writes about a link —
-  why it's here, what to look for. Readers see it in full in the details;
-  whether part of it shows on the card is decided once the screen is built.
+- **Note:** up to 280 characters of context a contributor writes about a link in
+  Editing — why it's here, what to look for. Readers see it in full under the
+  link; whether part of it shows on the card is decided once the card is built.
 
 - **Add to my collection (planned):** the source collection owner controls whether
   people may copy its links through this action. Read access alone is insufficient.
@@ -418,29 +411,49 @@ clear, links only, up to 280 characters), web display planned; preview cards Pla
 
 ### 1.5 Sharing And Access
 
-Purpose: give exactly the right people access to one collection. Status: API
-only; access requests and targeted invitations Planned.
+Purpose: give exactly the right people access to one collection. Status:
+Built; access requests Planned. Decisions:
+[ADR-0075](docs/engineering-decisions/0075-three-read-settings-and-derived-link-keys.md),
+[ADR-0028](docs/engineering-decisions/0028-free-public-curation-paid-private-sharing.md).
 
-Planned commercial boundary (ADR-0028): public links and contributor invitations
-are free. Private access links and invitations to either viewers or contributors
-require the owner’s paid entitlement. Free private collections are owner-only.
-Changing a public collection to private must not retain contributor access as a
-way around the paid requirement. Entitlements are not yet enforced.
-
-- **Link sharing:** anyone with the link can read; the owner can rotate or turn
-  it off, cutting off link-based access immediately. Signed-in people who open
-  it find the collection under Shared with me while the link stays on.
-- **Direct sharing:** to an account by email as Can view (default) or Can contribute,
-  independent of the link and individually revocable. This is the only
-  collaboration mechanism.
-- **Targeted sharing by invitation** *(planned)*: sharing with an email address
-  that has no account sends an invitation; the share activates once the person
-  verifies their email and has an account. Reading without an account works
-  through link sharing and publishing, as in Google Drive; a targeted share
-  needs an identity to authorize.
-- **Publishing:** the collection appears on Discover and its hub's public page.
-  Publication, like every grant, applies only to that collection; referenced
-  collections need their own.
+- **One read setting, three values**, chosen when a collection starts and
+  changed in **Manage access › General access** (with Undo): **Public** (on
+  Discover and the hub, readable by anyone), **Anyone with the link** (anyone
+  with its address `/c/<id>?k=<key>`; never listed) and **Only people with
+  access** (the owner and people added). The link's key is derived from a
+  per-collection nonce, never stored; **Reset link** makes a new one and the old
+  address stops working at once. Changing the setting keeps the key, so Undo
+  restores the same link. Like every grant, the setting applies only to that
+  collection; referenced collections need their own.
+- **Manage access** (the owner, from the keeper's toolbar) is one popup: **Add
+  people by email** as Can view (default) or Can contribute, with an optional
+  message; **People with access**, each with a role to change or **Remove**;
+  **General access**; and **Copy link**. An address with an active account is
+  added at once; any other gets an invitation, valid 30 days, accepted by that
+  address's verified session through the emailed link (`/c/invite`), including
+  after signing up. Both get an email. Removing someone also deletes their
+  pending invitation, and cancels its email if it hasn't gone yet; a role
+  change replaces an unsent invitation email with one naming the new role. Each
+  account sends at most 10 sharing emails (new people, invitations, role
+  changes) per UTC day. A signed-out invitee signs in and returns to the
+  invitation (`/c/invite/continue`).
+- **Private is premium** ([ADR-0078](docs/engineering-decisions/0078-private-collections-are-premium.md)). A free account choosing
+  Only people with access gets **Upgrade**, a fake door that records the
+  interest; the API refuses it (`premium_required`). Premium private collections
+  have no people limit. A free account's existing private collection stays
+  private and is **read-only**: its people keep reading and commenting, nobody
+  edits its content or adds people (`collection_read_only`), and accepting an
+  open invitation is refused (the invitation is kept). The owner may still
+  delete it, remove people, change roles, or make it public or link-only, which
+  unlocks it; keepers keep Export and comment moderation. The owner sees a
+  read-only note with Upgrade, and Manage access shows that line instead of the
+  invite field. Nothing ever makes a private collection public or deletes it
+  because of a plan.
+- **Link readers** read and save a link-only collection but don't comment, and
+  opening a link never adds anyone: **Shared with me** lists only collections the
+  person was added to. A direct share is the only collaboration mechanism.
+- A collection on hold can be made private but not opened wider, and takes no
+  new people.
 - **Request access** *(planned)*: signed-in people who can't open a collection
   can ask for Can view or Can contribute; the owner answers in Manage › Access. The
   request always reads "sent", so it never reveals whether a private
@@ -449,15 +462,15 @@ way around the paid requirement. Entitlements are not yet enforced.
   after a preview of the same-owner references to it, which go with it; their
   sections' headings stay. Other collections and ordinary URLs remain; a changed
   impact requires fresh confirmation (ADR-0047). Collections and hubs are never
-  transferred.
+  transferred ([ADR-0077](docs/engineering-decisions/0077-collections-stay-in-their-hub-and-comments-are-always-on.md)).
 
 ### 1.6 Discover, Subscriptions And Your Home
 
-Purpose: find good collections and come back to them. Status: Discover Built;
-saves API only; subscriptions and home tabs Planned
+Purpose: find good collections and come back to them. Status: Discover, Save
+and the owner's Shared with me and Saved lists Built; subscriptions Planned
 (`docs/design-docs/hub-home-and-following.md`).
 
-- **Discover** lists published collections, newest first, page by page, and
+- **Discover** lists public collections, newest first, page by page, and
   searches them: matching hubs first, then collections by best match with the
   matched words marked, a removable tag filter, and popular tags when nothing
   matches ([ADR-0074](docs/engineering-decisions/0074-search-in-postgres.md)).
@@ -465,7 +478,7 @@ saves API only; subscriptions and home tabs Planned
 - **Search this hub** (Ctrl K in the reader) finds the collections, sections
   and links the viewer can read in that hub.
 - **Public hub page:** the hub's name, handle, description, the planned **Join community** action, and
-  published collections. One Share popup serves hubs, collections and the site,
+  public collections. One Share popup serves hubs, collections and the site,
   with site sharing on the About Ntumie page. Planned
   hub counts prioritize subscribers and total collection saves: readers saving
   curated collections to return to. Individual resource copies are a separate
@@ -473,7 +486,7 @@ saves API only; subscriptions and home tabs Planned
 - **Join community** *(accepted direction; not implemented)*: owners invite people
   by email; a hub can contain distinct, goal-specific communities. Join requests
   require owner approval and an invitation. Accepted
-  members can view all collections published for that community. They gain no
+  members can view all collections shared with that community. They gain no
   editing rights; collection contributor invitations remain separate. Membership
   is not an open subscription. Existing subscription behavior remains until a
   dedicated migration; followers are never silently granted community access.
@@ -484,10 +497,12 @@ saves API only; subscriptions and home tabs Planned
   Direct invitations need no form. See
   [ADR-0050](docs/engineering-decisions/0050-community-entities-and-intake-integration.md)
   and the [integration backlog](docs/backlog/curation-and-paid-services.md#community-access-and-intake-integration-task).
-- **Save** a published collection like saving a document in Google Drive. If
-  it is unpublished, the save goes dormant — it keeps its place labelled
-  "Currently unavailable", can't be opened or downloaded, can be removed, and
-  no snapshot is kept — and comes back when it is republished.
+- **Save** any collection you can read, like saving a document in Google
+  Drive; link readers can save too, and a save made through a link stays open
+  only while that link works. When you can no longer read a saved collection
+  it stays in Saved as "Currently unavailable", showing only its title as you
+  last saw it and when you saved it (no live title, setting or activity); it
+  can be removed, and it comes back when you can read it again.
 - **Your home:** your own hub page, Google-Drive style — **My collections**,
   **Shared with me**, **Saved**, **Subscriptions**. Settings offers "View your public hub".
 
@@ -501,15 +516,16 @@ Purpose: questions and answers next to the resources. Status: Built.
   item's Discuss action); replies inherit their question's. Comments are up to
   2,000 characters. *(API built in the cobalt redesign M2; web in M4.)*
 - Anyone signed in who can read it can comment and reply, so help never waits
-  on the contributors; signed-out readers are invited to sign in.
+  on the contributors; signed-out readers are invited to sign in. A link reader
+  who wasn't added reads the discussion but doesn't write in it.
 - Contributors' replies are badged **Contributor**. The question's author or a
   contributor can mark one reply per question as the answer (shown first);
   contributors hide comments (still visible to them). Each question shows up to
   100 replies, with **More replies**.
 - The owner can pin one question to the top of the discussion; pinning another
   replaces it.
-- An author's name links to their hub only when that hub is public and shows its
-  owner; otherwise it is plain text.
+- An author's name links to their hub whenever that hub is public; otherwise it
+  is plain text.
 - Authors edit or delete their own comments; a question with replies keeps a
   placeholder.
 - A collection on hold takes no new comments. Comments never grant access to anything.
@@ -519,7 +535,7 @@ Purpose: questions and answers next to the resources. Status: Built.
 Purpose: one inbox for everything that concerns you. Status: invitation
 notifications Built; the rest Planned (`docs/design-docs/notifications.md`).
 
-- Kinds, scoped by role: subscriptions (a subscribed hub published), comments, saves
+- Kinds, scoped by role: subscriptions (a subscribed hub made a collection public), comments, saves
   and subscriptions to your hub, sharing, invitations, imports, and service notices
   for operators.
 - **Settings › Notifications** at `/settings`: a switch per kind and per subscribed
@@ -534,22 +550,25 @@ with sections and actions determined by their capabilities. The shared shell,
 owner Collections/Access/Audit and service controls (§1.12) are built.
 See `docs/design-docs/manage-workspace.md` for implemented and planned sections.
 Accounts is service-wide; Access is the owner's current collection access list.
-Hubs, collections and the site share through one Share popup (WhatsApp, X, LinkedIn, Email, and the link with Copy; a phone's own share sheet on phones) with durable ID addresses. A collection owner's access controls live at `/c/<id>/access` (Manage access). A shared API resolves addresses/access and creates entries with default or custom plain-text messages and optional structured creation context. Authenticated Copy returns a `via`-tagged address; successful client loads report idempotent opens with forgiving optional attribution/context and a client occurrence time. New opens return 201, retries 200; metadata warnings do not prevent recording. Creator activity, resource-owner aggregate analytics and admin service metadata have separate API boundaries. Counts represent share requests and reported opens, not confirmed delivery or unique people. Manage Analytics is available to operators and admins, with all-time service share/open totals, resource/destination breakdowns and manual Refresh. Personal analytics dashboards and paid API credentials remain deferred.
+Hubs, collections and the site share through one Share popup (WhatsApp, X, LinkedIn, Email, and the link with Copy; a phone's own share sheet on phones) with durable ID addresses. A collection owner's access controls are the reader toolbar's **Manage access** popup (§1.5). A shared API resolves addresses/access and creates entries with default or custom plain-text messages and optional structured creation context. Authenticated Copy returns a `via`-tagged address; successful client loads report idempotent opens with forgiving optional attribution/context and a client occurrence time. New opens return 201, retries 200; metadata warnings do not prevent recording. Creator activity, resource-owner aggregate analytics and admin service metadata have separate API boundaries. Counts represent share requests and reported opens, not confirmed delivery or unique people. Manage Analytics is available to operators and admins, with all-time service share/open totals, resource/destination breakdowns and manual Refresh. Personal analytics dashboards and paid API credentials remain deferred.
 
 Collections and Audit Log each use one permission-scoped view without My hub / Service tabs. All audit events share one AuditLog model (ADR-0024).
 
 Further owner capabilities:
 
+- **Collections** rows (owner and contributors): **Edit** opens the collection
+  in Editing (`/c/<id>?mode=editing`), **Add a link** opens Save a link on it,
+  and the owner's **Delete** opens the collection, whose toolbar has Delete
+  collection.
 - **The owner:** **Collections** (all collections as a table),
   **Comments** across the hub (hide, show, mark answers), **Access** (access
-  requests, every share, link-shared collections; each collection's Manage
-  access opens it filtered), **Invitations** (send and track collection-access
+  requests, every share, link-only collections), **Invitations** (send and track collection-access
   invitations), **Access** (accepted collaborators and their granted access,
   subscribers and blocked accounts),
   **Import**, and **Activity** — the hub's audit trail.
 - **Blocking** happens where a person appears — a comment, a subscriber, an
   access request, a share — and is undone in Access. A blocked account can't
-  comment, subscribe, be shared into or open link-shared collections; published
+  comment, subscribe, be shared into or open link-only collections; public
   collections stay public to everyone.
 
 ### 1.10 Download And Export
@@ -624,7 +643,7 @@ self-service account lifecycle, public Gravatar avatars and passwordless securit
   stay in the same tab regardless of ownership; native links preserve browser
   shortcuts and no-referrer behavior.
 - **Account identity:** user UUID and the chosen email are fixed. Profile updates
-  can change names and bios, never identity fields. Controlled email change is
+  can change names, never identity fields. Controlled email change is
   backlog (ADR-0041): any future process requires a dedicated POST action with
   identity proof and relevant owner/operator notifications, not ordinary PUT/PATCH.
   A separate account gets its own identity and does not inherit access.
@@ -645,7 +664,7 @@ self-service account lifecycle, public Gravatar avatars and passwordless securit
   proof, to exactly the applicable reactivation or deletion-cancellation action.
   Ordinary sign-in shows no generic recovery link; the saved destination survives.
 - **Account deletion:** a separate email-confirmed action with a 14-day grace
-  period and export/transfer advice. Cancellation keeps the account inactive.
+  period and export advice. Cancellation keeps the account inactive.
   Final cleanup removes the hub and owned collections, anonymizes contributions,
   and permanently reserves the hub handle. Self-service never lifts operator restrictions.
 - **Single sign-on** *(planned)*: one account across ns products through the ns
@@ -667,6 +686,9 @@ Built.
   reactivation allows a fresh sign-in and restores sharing except where a
   collection is held. A hold keeps a public collection available to its owner
   for correction but hidden from everyone else; only operators release it.
+  **Set to Only people with access** takes a collection out of public and link
+  view, whatever the owner's plan and even when it is held; it reads nothing
+  inside the collection.
 - Every action carries a reason and is audited with its effect; sensitive
   actions ask the operator to confirm it's them with a fresh code. Operators
   never see private content, impersonate anyone, edit credentials or delete
@@ -685,22 +707,26 @@ Status: Built (the Privacy notice and Terms are drafts with points marked to con
   designed product, including parts later slices build.
 - **Contact support** (`/help/contact`) sends a message of up to 2,000 characters
   to the support inbox; replies go to the writer (signed in, the account's
-  email). Every email's support link points here.
+  email). Every email's support link points here. Each source sends at most 3
+  a day, and support keeps 5 of Ntumie's daily mail share, so it never waits
+  behind invitations; past that it asks to try again tomorrow.
 - **Landing** (`/`) and **About** (`/about`) introduce Ntumie; Privacy
   (`/privacy`) and Terms (`/terms`) are drafts. Public pages share one footer.
 
 ### 1.13 Curator Accounts
 
-Purpose: charge for private collaboration and additional curation convenience.
+Purpose: charge for private collections and additional curation convenience.
 Status: accepted direction, not built; “Curator” is a working plan name, not a
 professional-only eligibility rule. Contract: ADR-0028 and
 [monetization](docs/design-docs/monetization.md).
 
-- **Free:** unlimited public collections, public link sharing and contributor
-  invitations, bookmarks/CSV import, and a limited owner-only private allowance.
-- **Paid private sharing:** the owner can enable private links and invite viewers
-  or contributors. Invitees need no paid plan and retain normal collection roles.
-- **Private capacity:** larger paid allowances; exact free/paid counts remain open.
+- **Free:** unlimited public and link-only collections, link sharing and
+  contributor invitations, bookmarks/CSV import.
+- **Premium private collections:** Only people with access, with no people limit
+  (ADR-0078). Invitees need no paid plan and keep normal collection roles. Until
+  plans are sold, choosing Private on the free plan is an **Upgrade** fake door
+  that records the interest, and a free account's private collections are
+  read-only.
 - **AI curator:** paid suggestions for collections, sections, tags and context,
   with explicit review before commit; titles still come from the pages.
 - **DOCX import:** paid extraction of resource documents, including Google Docs
@@ -718,23 +744,29 @@ professional-only eligibility rule. Contract: ADR-0028 and
   credentials and richer curator presentation. Selling access to content is a
   separate uncommitted idea, not the meaning of paid private sharing.
 
-New committed collections default to public with the private choice visible before
-submission. Drafts remain private; existing destinations keep their visibility.
-The backend must enforce quotas and owner entitlements across invitations, links,
-publication changes, transfers and expiry. No quota or billing event silently
-publishes or deletes existing private content. See [assisted curation](docs/design-docs/ai-curation.md).
+New committed collections default to Public with the other read settings visible
+before submission. Drafts stay private; existing destinations keep their read
+setting. The backend enforces the plan in the policy service across setting
+changes, content writes, invitations and acceptance. No quota
+or billing event silently makes a private collection public or deletes it. See [assisted curation](docs/design-docs/ai-curation.md).
 
 ### Acceptance Criteria
 
-- An unpublished collection is invisible to strangers: not on Discover, not on
-  the hub page, "not found" to direct requests.
-- A share-link reader can read but never write; rotating or disabling the link
-  cuts off link-based access immediately.
-- A direct-share contributor can change items and tags in that one
-  collection, and cannot import, publish, manage sharing, delete it or see anything
-  else in the hub.
-- Saving a collection requires it to be published; the save survives
-  unpublishing (dormant) and comes back on republish.
+- A collection that isn't Public is never listed: not on Discover, not on the
+  hub page. Only people with access is "not found" to everyone else; Anyone with
+  the link is "not found" without its current key.
+- A link reader can read and save but never write or comment; Reset link, or a
+  change to Only people with access, cuts off link-based access immediately.
+- A direct-share contributor can change the collection's title, description,
+  items and tags, and cannot import, change its read setting, manage access,
+  delete it or see anything else in the hub.
+- Only a premium account makes a collection private (`premium_required`); a free
+  account's private collection is read-only (`collection_read_only`) until its
+  owner makes it public or link-only, and is never opened wider or deleted for
+  them.
+- Anyone who can read a collection can save it; a save the person can no longer
+  read stays listed as unavailable with only its last-seen title and save date,
+  and comes back when they can read it again.
 - Each person owns at most one hub, created explicitly or on first ownership
   (not sign-in or import), with a unique handle; never derived from their email.
   Owners can rename handles once every 30 days; retired spellings are never
@@ -744,9 +776,10 @@ publishes or deletes existing private content. See [assisted curation](docs/desi
   assignments are the stored union of their own item tags, maintained in the same
   transaction as item changes. A link keeps one canonical address, at most once
   per collection.
-- Guides use ordered sections with optional descriptions of at most 500 characters;
-  each section contains at least one web link or collection reference.
-- Stale reorders and edits are rejected (409) instead of overwriting concurrent
+- Guides use ordered sections with optional descriptions of at most 500 characters.
+  A section may be empty; readers, the outline, side list, counts and exports show
+  it only once it holds a link or collection reference.
+- Stale moves and edits are rejected (409) instead of overwriting concurrent
   changes.
 - Malformed import rows produce per-row errors, never silent partial
   corruption.
@@ -755,7 +788,7 @@ publishes or deletes existing private content. See [assisted curation](docs/desi
   editable (ADR-0076). The planned owner-approved redirect workflow is the
   sole URL-update exception (ADR-0029), requiring a recorded explanation; generic
   PUT/PATCH URL editing stays unavailable.
-- References never inherit direct shares, link access or publication. A contributor
+- References never inherit direct shares, link access or a Public setting. A contributor
   can reference a readable collection in the source's hub, then tag, reorder or
   remove the reference without access to its target. Confirmed target deletion
   removes the owner's incoming references and keeps their sections' headings;
@@ -784,16 +817,16 @@ or start a collection; someone who only reads or contributes by invitation
 needs none. Collection bookmarks belong to the person and require no hub. Imports
 need owner authority and, like any first collection, create the missing hub
 (ADR-0069; the hub stays hidden until a collection is committed into it). The account
-menu always offers Hub, with explicit creation when absent. *(Changing, approved 14 October 2026,
-[ADR-0069](docs/engineering-decisions/0069-hubs-come-with-the-first-collection.md):
-no empty hubs. A hub is created only with the first collection; sign-up and Create hub
-stop creating one, and those places invite starting a collection instead.)* The hub owns every collection in it and its subscribers, and is the
+menu always offers Hub. There are no empty hubs
+([ADR-0069](docs/engineering-decisions/0069-hubs-come-with-the-first-collection.md)):
+a hub, named "<First>'s collections", is created only with the first collection,
+and places that would create one invite starting a collection instead. The hub owns every collection in it and its subscribers, and is the
 face wherever those appear: its page reads "Hub name" over "@handle". People act
 as themselves — commenting, contributing, invited by email — and appear by their
 username as plain text; a person has no page. Hubs live at `/@handle`; usernames
 and handles are separate namespaces, and the app's route words are reserved. Permanent identities are
-immutable ids, so renaming breaks no link. A hub is never transferred (its
-owner's fingerprint); collections are. Others **subscribe** to hubs; people
+immutable ids, so renaming breaks no link. Hubs and collections are never
+transferred ([ADR-0077](docs/engineering-decisions/0077-collections-stay-in-their-hub-and-comments-are-always-on.md)). Others **subscribe** to hubs; people
 aren't followed. No memberships or organizations (ADR-0017, rejected).
 
 ### Collections And Items
@@ -807,8 +840,8 @@ decided by how it was added, never by inspecting a URL:
   typed.
 - **Section** (a heading): a text label that groups the items below it,
   without creating a separate collection or permission boundary. Optional plain-text
-  context is limited to 500 characters; every section has at least one web link
-  or collection reference.
+  context is limited to 500 characters. A section may be empty; readers see it
+  once it holds a web link or collection reference (ADR-0076).
 - **Collection reference**: points to another collection by its permanent id,
   within the same owner's hub. Source owners and contributors may add it when
   they can independently read the target; references can be reused and may form cycles. It grants no access:
@@ -835,16 +868,16 @@ Roles come in two separate scopes (ADR-0013):
 | Role | Scope | Can |
 | --- | --- | --- |
 | Owner | Their hub and every collection in it | Everything |
-| Contributor — "Can contribute" | One collection | Change its content; never publish, share or delete |
+| Contributor — "Can contribute" | One collection | Change its content, title and description; never its read setting, people or deletion |
 | Viewer — "Can view" | One collection | Read |
 | Operator, Admin | The service (`/manage`) | Run the service; never read private content |
 
 Contributors and viewers are a collection's **collaborators**, invited by name;
-unlike a share link, their access can't be forwarded.
+unlike a link-only address, their access can't be forwarded.
 
 Per collection, everyone who can change its content is a **contributor** (the discussion
 badge, attribution). The collection's **creator** is a record of who created
-it, kept through transfers, never a role. "Curator" names the professional
+it, never a role. "Curator" names the professional
 account type, not a role.
 
 ### Backend Authority
@@ -852,7 +885,7 @@ account type, not a role.
 The API decides every rule, permission and derived state; the web and the
 browser extension are replaceable surfaces, and hidden controls are never a
 permission. Access to a collection resolves per collection, strongest first:
-owner → direct share → active share link → published. Anything else is "not
+owner → direct share → a valid link key while the setting is Anyone with the link → Public. Anything else is "not
 found", so private collections can't be probed.
 
 ## 3. Non-functional requirements
@@ -899,11 +932,11 @@ are scoped, revocable and rate-limited per plan.
   audited with its reason.
 - A complete audit logging strategy and redesigned audit experience are deferred
   to their own milestone after fundamental operations. Existing recording and
-  History remain in place; they do not imply a complete audit system. Wide event
+  Manage's audit log do not imply a complete audit system. Wide event
   logging has a separate later milestone (§5;
   [ADR-0020](docs/engineering-decisions/0020-logging-after-core-operations.md)).
 - The interim [core audit slice](docs/engineering-decisions/0021-bounded-audit-effects.md)
-  captures publication, share-link, direct-access and transfer state changes and
+  captures read-setting, link-reset and direct-access state changes and
   distinguishes no-op commands. The audit reader shows recorded effects/results;
   older entries retain unknown details. Full audit strategy remains deferred.
 - Import drafts expire after 30 days; account deletion has a 14-day grace
@@ -931,18 +964,16 @@ Nothing is deployed; everything built runs and is verified locally. The API
 | --- | --- | --- |
 | 1.1 Saving links | Built | Built |
 | 1.2 Bulk import (reviewed drafts) | Built | Built |
-| 1.3 Collections: reading, details | Built | Built |
-| 1.3 Section authoring and descriptions | Built | Built |
-| 1.3 Item reordering | Built | Built |
-| 1.3 Other item organization and references | Not yet | Built |
-| 1.3 Attribution and history | Built | Built |
-| 1.4 Link metadata (title, description, site name) | Titles and inline details | Built |
-| 1.4 Item details routes | Built | Built |
-| 1.4 Preview cards, notes | Planned | Planned |
-| 1.5 Sharing, publishing, transfer | Built | Built |
-| 1.5 Access requests, targeted invitations | Planned | Planned |
+| 1.3 Collections: reading | Built | Built |
+| 1.3 Editing in place (sections, notes, tags, moves, references) | Built | Built |
+| 1.3 Attribution | Contributors in the bar; Manage audit log | Built |
+| 1.4 Link metadata (title, description, site name) | Built | Built |
+| 1.4 Notes | Built | Built |
+| 1.4 Preview cards | Planned | Planned |
+| 1.5 Read settings, Manage access, invitations by email | Built | Built |
+| 1.5 Access requests | Planned | Planned |
 | 1.6 Discover | Built | Built |
-| 1.6 Saves, shared with me | Not yet | Built |
+| 1.6 Saves, shared with me | Built | Built |
 | 1.6 Search: Discover and in-hub | Built | Built |
 | 1.6 Subscriptions, your home | Planned | Planned |
 | 1.7 Discussion | Built | Built |
@@ -980,10 +1011,9 @@ Delivery sequence and remaining work (completed foundations are marked):
    ([people-and-hubs](docs/design-docs/people-and-hubs.md)). Subscriptions remain
    in the home/subscriptions slice below.
 4. **Collaborators and routes** — done: collection roles are **viewer** and
-   **contributor**; items open by `?item=<id>` on `/c/<collectionId>`,
-   including native links and authorized reads beyond the first page.
+   **contributor**; every collection lives at `/c/<collectionId>`, its links and
+   sections as anchors.
    [Implementation and verification](docs/exec-plans/completed/deliver-collaborators-and-routes.md).
-   Preview cards, notes and item editing remain in their later milestones.
 5. **Manage** for the hub owner (§1.9) — core built; remaining extensions in
    [manage-workspace](docs/design-docs/manage-workspace.md).
 6. **Bulk import** (§1.2) — built;
@@ -993,17 +1023,17 @@ Delivery sequence and remaining work (completed foundations are marked):
 8. **Your home and subscriptions** (§1.6) —
    [hub-home-and-following](docs/design-docs/hub-home-and-following.md):
    subscribers, collection bookmarks/saves and meaningful hub engagement counts.
-9. **Link previews and notes** (§1.4), with Add to my collection.
-10. **Remaining web organization and downloads** (§1.3, §1.5, §1.10) —
-    item/reference editing and export. Sections, reordering, contextual sharing,
-    publishing and transfer are built; the Share popup links to WhatsApp, X,
-    LinkedIn and Email, and site sharing lives on `/about`.
+9. **Link preview cards** (§1.4), with Add to my collection.
+10. **Keeping a collection** (§1.3, §1.5, §1.10) — done: read settings, Manage
+    access with invitations by email, Editing in place and one collection's
+    Export; the Share popup links to WhatsApp, X, LinkedIn and Email, and site
+    sharing lives on `/about`. Exporting several collections from Manage remains.
 11. **Account** (§1.11) — controlled email change is backlog; standard profile edits exclude email and user UUID. Passkeys, confirmed Google onboarding/sign-in, authenticator-app codes and protected recovery are built.
     Hub-handle changes with a 30-day cooldown and permanent retirement are built
     (ADR-0043). Self-service deactivation/recovery and deletion/cancellation are
     built (ADR-0033/0040).
 12. **Browser extension** (§3).
-13. **Targeted sharing by invitation** (§1.5).
+13. **Access requests** (§1.5).
 14. **Shared Hashikome identity** (§1.11) — `docs/design-docs/identity-sso.md`.
 15. **Audit logging strategy and redesign** — dedicated milestone after the
     fundamental product and service operations above are complete. Start from
@@ -1025,9 +1055,8 @@ Delivery sequence and remaining work (completed foundations are marked):
     unreviewed importer.
 
 Collection addresses use `/c/<collectionId>` for every collection address,
-with handles resolving hub pages only. Collection slugs and their transfer
-conflicts are removed; IDs and URLs survive ownership transfers while current access policy
-still applies. Implementation and evidence are recorded in the
+with handles resolving hub pages only; there are no collection slugs. IDs and
+URLs survive renames while current access policy still applies. Implementation and evidence are recorded in the
 [implementation plan](docs/exec-plans/completed/use-id-only-collection-addresses.md),
 under [ADR-0053](docs/engineering-decisions/0053-id-only-collection-addresses.md).
 
@@ -1041,4 +1070,4 @@ under [ADR-0053](docs/engineering-decisions/0053-id-only-collection-addresses.md
 Community direction: [ADR-0050](docs/engineering-decisions/0050-community-entities-and-intake-integration.md)
 records future owner-invited membership of one community within a hub, granting
 viewer access to the collections shared with it. Implementation and subscription migration are
-deferred; current imports use existing publishing and access controls.
+deferred; current imports use the existing read settings and access controls.

@@ -16,40 +16,51 @@ JavaScript; Copy needs a script, and the field can be selected by hand.
 Targets carry immutable IDs, never names or handles: `{ kind: "hub" | "collection",
 id }` or `{ kind: "site" }`. Tracked addresses from the API use the configured
 public origin and `/h/{hubId}`, `/c/{collectionId}` or `/`, so handle changes never
-break them. A collection's popup shows `/c/{collectionId}` (with its `s` token
-only when it is link-only). A hub's popup (its page and the owner's hub) shows and
+break them. A collection's popup shows `/c/{collectionId}`, with `?k=<key>` when it
+is Anyone with the link; everyone who may read a link-only collection gets its full
+address. A hub's popup (its page and the owner's hub) shows and
 sends `/h/{hubId}`, so a shared hub link survives a handle change.
 
-Copying a link grants no additional access. Public collection addresses omit
-access tokens. An explicitly supplied private collection token is retained only
-for that collection; owner-only controls still require API capabilities. A
-collection owner's access controls (people, the link, publishing) live at
-`/c/<id>/access`, **Manage access** in the reader's toolbar.
+Copying a link grants no additional access. Public collection addresses omit the
+key, and a key is honoured only for its own collection while its read setting is
+`link`. A collection owner's access controls (people, invitations, the read
+setting, Reset link, Copy link) are the **Manage access** popup in the reader's
+toolbar (`apps/web/src/components/manage-access-popup.tsx`); see
+[tenancy and access](tenancy-and-access.md) and
+[ADR-0075](../engineering-decisions/0075-three-read-settings-and-derived-link-keys.md).
 
-## Sharing an exact item
+## Manage access
 
-Expanded items in item lists (a collection's edit page) offer “Copy link to this
-item”. The browser copies an absolute collection address with `item={resourceId}`
-and the matching `#item-{resourceId}` anchor, keeping the supplied collection
-access context. The reader marks every item with that anchor and reads the whole
-collection, so the anchor lands on the item; the reader itself does not read
-`item=`. Copying stays on the current page and confirms “Link copied.”; it grants
-no access or creates a tracked share entry. Resource titles continue to open the resource destination.
+The owner's popup, each control also a plain form to `/forms/access-*` and
+`/forms/link-reset` so it works without a script:
 
-When clipboard access fails, a labeled read-only URL appears for manual copying.
-Without JavaScript, the existing item permalink remains a native link. The
-fictional homepage demo keeps its direct external resource link instead.
-
-## Accepted commercial boundary (implementation pending)
-
-[ADR-0028](../engineering-decisions/0028-free-public-curation-paid-private-sharing.md)
-adds owner entitlements and private quotas to the existing authorization model.
-Public sharing and contributor invitations are free; free private collections are
-owner-only. Private access links and both viewer/contributor invitations require
-the owner's paid entitlement, not the recipient's. Payment never grants access by
-itself. Check public-to-private transitions, existing grants, transfers, invitation
-acceptance and entitlement expiry so contributor grants cannot bypass private
-sharing requirements. Current development code does not yet enforce this boundary.
+- **Add people by email**: an address opens the send step (more addresses as chips,
+  Can view or Can contribute, an optional message). `POST /collections/:id/shares`
+  adds an active account at once and invites any other address
+  (`collection_invitations`, valid 30 days, a hashed token in the emailed
+  `/c/invite#token=…` link). Only the invited address's verified session accepts
+  (`POST /collections/invitations/accept`); signed out, the token waits in a sealed
+  cookie through sign-in or sign-up and the person returns to `/c/invite/continue`.
+  A share replaces any invitation to the same address.
+- **People with access**: each person or open invitation has a role select and
+  **Remove** (asked in the same card). Removing a person, or withdrawing an
+  invitation, deletes the open invitation and cancels its email if it hasn't gone.
+  Changing an invitation's role replaces an unsent email with one naming the new role
+  and a new link (not charged again); one already sent keeps its link, which takes the
+  invitation's role on acceptance.
+- **General access**: the read setting (`PATCH /collections/:id {visibility,
+  version}`), with Undo; **Reset link** (`POST /collections/:id/link/reset`).
+- **Copy link**.
+- **Limits**: Only people with access is premium
+  ([ADR-0078](../engineering-decisions/0078-private-collections-are-premium.md)); on
+  the free plan choosing it is the **Upgrade** fake door recording
+  `private_collections` interest ([ADR-0070](../engineering-decisions/0070-product-analytics-and-fake-doors.md)),
+  and a private collection already there is read-only: the popup shows the read-only
+  line with Upgrade instead of the invite field, while people, roles and General
+  access stay. Each account sends at most 10 sharing emails (new people, invitations,
+  role changes) per UTC day (`invitation_limit`); see
+  [transactional email](transactional-email.md). A held collection takes no new
+  people.
 
 ## API contract
 
@@ -124,10 +135,11 @@ Preview returns `ShareDescriptor` directly inside `data`: resource fields plus a
 default `message`, without a tracking ID. Custom message text belongs in POST
 JSON and the response, never URL parameters. Clients render messages as text.
 The API owns configured public origin (`BETTER_AUTH_URL`, fallback
-`http://localhost:3004`), URL construction, visibility, token validation and
-capabilities. `access` is public, link (valid explicit private token), or
-restricted (recipients need existing access). Unknown/inaccessible resources
-return 404 without a name. Public URLs never carry private tokens.
+`http://localhost:3004`), URL construction, visibility, link-key validation and
+capabilities. `access` is public, link (the collection is Anyone with the link and
+the address carries its key), or restricted (recipients need existing access).
+Unknown/inaccessible resources return 404 without a name. Public URLs never carry a
+key.
 
 ### Entry search and analytics
 
@@ -240,15 +252,14 @@ event. `shareAttributionFromParams` explicitly selects recognized URL parameters
 No additional server call is needed to generate event IDs. These are reported
 opens, not unique humans, confirmed delivery, referral credit or all page views.
 
-Tokens use the existing `x-share-token` header or `s` query fallback, with the
-header taking precedence. Tokens are never stored in share records, open events,
-request telemetry or idempotency input digests. The creator must supply a still
-valid token when re-resolving a private link; history cannot restore a revoked
-link. A deleted/inaccessible resource becomes `resource: null` in the creator's
+Link keys use the `x-link-key` header or `k` query fallback, with the header
+taking precedence. Keys are never stored in share records, open events, request
+telemetry or idempotency input digests. The creator must supply a still valid key
+when re-resolving a link-only collection; history cannot restore a reset link. A deleted/inaccessible resource becomes `resource: null` in the creator's
 entry; their stored message remains their historical content. Service metadata
 never resolves resource content. Creator account deletion cascades entries and
 open events. All responses are private/no-store; cookie POSTs require matching
-Origin. Recording/reading never creates an access grant or rotates a token.
+Origin. Recording/reading never creates an access grant or resets a link.
 
 ### Web flow and extension points
 
@@ -256,9 +267,8 @@ Opening the popup records nothing. With JavaScript and a signed-in session, Copy
 posts once through the `/forms/share-create` form route (`POST /api/v1/share` with
 `context.destination: "copy_link"` and an operation UUID), updates the field with
 the tracked `via` URL, and copies it. Repeated copies reuse that entry.
-Copying a newly generated or rotated collection link uses this same flow with
-the collection target and issued token. Each new token resets copy state;
-repeated copies of that token reuse its share entry.
+Copying a link-only collection's address uses this same flow with its key. Reset
+link resets copy state; repeated copies of the same key reuse its share entry.
 Copy omits the message, so its entry uses the API fallback `Share {kind}`; the
 clipboard receives only the URL. A retry after failure reuses the operation UUID.
 If preparing or copying fails, the field is selected for copying by hand.
@@ -286,11 +296,8 @@ analytics system.
 
 ## Interrupted sharing tasks
 
-Sign-in return validation keeps `/c/<id>/access` with a valid collection token
-`s`, so a link made after signing in is shown there once. If a collection
-operation returns 401, the web keeps its command and inputs in the existing
+If a Manage access form returns 401, the web keeps its command and inputs in the
 15-minute encrypted, account-bound pending-action cookie. Successful verification
 replays it only for that account through the API, which checks current permissions.
-A resumed link creation or rotation carries its one-time token to Manage access,
-where the new link and its Share popup are shown once. PUT writes use the same signed per-visitor request
-budget attribution as other form mutations.
+Form writes use the same signed per-visitor request budget attribution as other
+form mutations.

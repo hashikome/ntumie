@@ -77,11 +77,11 @@ lives in the linked design documents.
 - [0026-username-availability.md](0026-username-availability.md) — Lowercase usernames; hyphens affect spelling but not availability.
 
 
-- [0028-free-public-curation-paid-private-sharing.md](0028-free-public-curation-paid-private-sharing.md) — Free public collections and ordinary imports; paid private sharing, AI and DOCX; a free allowance of three private collections; access, analytics, API and AI constraints.
+- [0028-free-public-curation-paid-private-sharing.md](0028-free-public-curation-paid-private-sharing.md) — Free public collections and ordinary imports; paid private sharing, AI and DOCX; private collections premium (amended by ADR-0075 and ADR-0078); access, analytics, API and AI constraints.
 
 - [0029-link-health-and-approved-redirects.md](0029-link-health-and-approved-redirects.md) — Paid monitoring, unavailable/recovery updates and explicit owner-approved URL redirects.
 
-- [0030-one-selected-item-in-the-url.md](0030-one-selected-item-in-the-url.md) — One expanded item, synchronized URL and direct-link scrolling; amends the replaced ADR-0027's global expansion.
+- [0030-one-selected-item-in-the-url.md](0030-one-selected-item-in-the-url.md) — Replaced: the reader has no open item, and the item lists it governed went with the edit pages (ADR-0076); a candidate for removal.
 
 - [0031-direct-disclosures-without-global-controls.md](0031-direct-disclosures-without-global-controls.md) — Remove global Expand/Collapse controls; direct disclosures and reload preserve the reading workflow.
 - [0032-relational-item-and-collection-tags.md](0032-relational-item-and-collection-tags.md) — Shared tag identities, item assignments and a transactionally maintained collection-tag relation.
@@ -112,7 +112,7 @@ lives in the linked design documents.
 
 - [0046-shared-authentication-completion.md](0046-shared-authentication-completion.md) — One transactional completion operation for session assurance, invitation completion and account-bound sign-in auditing across all methods.
 
-- [0047-owner-scoped-collection-references.md](0047-owner-scoped-collection-references.md) — Same-owner references via Add a link; confirmed, atomic deletion and transfer cleanup.
+- [0047-owner-scoped-collection-references.md](0047-owner-scoped-collection-references.md) — Same-owner references via Add a link; confirmed, atomic deletion cleanup.
 
 
 
@@ -156,3 +156,5 @@ lives in the linked design documents.
 - [0074 — Search runs in Postgres](0074-search-in-postgres.md): full-text search with trigram typo tolerance behind `SearchService`; in-hub search through the policy service; search text never logged or sent to analytics; when a dedicated engine is warranted.
 - [0075-three-read-settings-and-derived-link-keys.md](0075-three-read-settings-and-derived-link-keys.md) — One read setting (Public, Anyone with the link, Only people with access); link keys derived from a nonce, Reset link; a private collection free for up to 3 people.
 - [0076-editing-in-place.md](0076-editing-in-place.md) — Collections are edited in the reader; section titles are editable; a section may be empty and readers see it once it holds a link; contributors rename.
+- [0077-collections-stay-in-their-hub-and-comments-are-always-on.md](0077-collections-stay-in-their-hub-and-comments-are-always-on.md) — A collection stays in the hub where it was made; every collection takes comments (no switch).
+- [0078-private-collections-are-premium.md](0078-private-collections-are-premium.md) — Public and link-only are free and unlimited; private is premium; a free account's private collections stay private and read-only.

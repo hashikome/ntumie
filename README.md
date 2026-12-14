@@ -15,11 +15,12 @@ Next.js web app uses its HTTP contracts.
 
 - Save links into ordered collections with tags, sections, and references to
   other collections in the same owner's hub. Each person may own one hub.
-- Publish collections, share them directly with viewers or contributors, or
-  enable link sharing. New collections default to published; callers can
-  explicitly choose private. References never grant access to their targets.
+- Make each collection Public, Anyone with the link or Only people with access,
+  and share it with viewers or contributors by email; Public is the default.
+  Edit a collection in place in the reader. References never grant access to
+  their targets.
 - Review bookmarks HTML, CSV, and plain-text imports before saving them.
-  Each collection draft has its own publication choice and background import
+  Each collection draft has its own read setting and background import
   job; failed rows remain available for repair. Drafts stay private until import.
 - Export collections as Markdown, PDF, or Word documents, zipped when several
   collections are selected. Exports are synchronous downloads.

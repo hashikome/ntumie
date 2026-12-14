@@ -17,14 +17,14 @@ Each document distinguishes implemented contracts from planned behavior.
 ## Domain and system
 
 - [tenancy-and-access.md](tenancy-and-access.md): the access model (owner →
-  direct share → active link → published), service-operation restrictions,
-  ownership transfer, publication and discovery.
+  direct share → link key → public), the premium plan's read-only rule, service-operation
+  restrictions, saves and discovery.
 - [passwordless-security.md](passwordless-security.md): passkeys, Google sign-in and confirmed account creation, TOTP, recovery and authentication assurance.
 - [identity-and-handles.md](identity-and-handles.md): person usernames, hub handles and names, passwordless sign-in, fixed account email and the web
   URL scheme.
 - [collections-and-resources.md](collections-and-resources.md): item kinds and
-  their API, link titles and public addresses, tags, and the Save a link
-  command.
+  their API, link titles and public addresses, sections and Editing in place,
+  tags, deletion impact and the Save a link command.
 - [discussion.md](discussion.md): comments, replies, answers, moderation and
   pagination.
 - [email-verification.md](email-verification.md): the one verification flow and
@@ -53,7 +53,7 @@ Each document distinguishes implemented contracts from planned behavior.
 
 ## Web
 
-- [sharing.md](sharing.md): one Share popup for hubs, collections and the site; share entries, opens and analytics.
+- [sharing.md](sharing.md): one Share popup for hubs, collections and the site; Manage access and invitations by email; share entries, opens and analytics.
 
 - [ui-patterns.md](ui-patterns.md): which screen is the reference for each reusable piece (side lists, person rows, invite, revoke, popups); kept as the owner settles them.
 - [web-product-experience.md](web-product-experience.md): journeys, copy
@@ -74,7 +74,8 @@ Each document distinguishes implemented contracts from planned behavior.
   infra's deploy agent, GHCR images and stack files.
 - [identity-sso.md](identity-sso.md): shared Hashikome identity: auth.hashikome.com (Zitadel) behind Ntumie's own sign-in, called by its API; no single sign-on between products (integration pending).
 - [monetization.md](monetization.md): accepted free public curation and paid private sharing, AI/DOCX and
-  monitoring; billing, quotas and public creation defaults await implementation.
+  monitoring; premium private collections and the Upgrade fake door are built,
+  billing awaits implementation.
 
 Foundation comparison and delivery history live in the
 [completed adoption record](../exec-plans/completed/foundation-adoption-decisions.md).

@@ -152,7 +152,7 @@ Never send:
 
 - names, email addresses, or other contact details;
 - passwords, hashes, tokens, cookies, authorization headers, session tokens,
-  share tokens, or API keys;
+  link keys, invitation tokens, or API keys;
 - raw request or response bodies by default;
 - collection titles, resource URLs/notes, or other user-authored content;
 - direct hub IDs, user IDs, collection IDs, resource IDs, or other domain-record
@@ -162,11 +162,11 @@ Never send:
 Use explicit serializers and redaction rules before emitting logs or telemetry.
 Do not attach arbitrary request objects, error context, or user objects to
 Sentry. Disable or scrub headers, cookies, request bodies, and query parameters
-(the browser-friendly `?s=<share token>` in particular) unless a reviewed
+(a link-only collection's `?k=<key>` in particular) unless a reviewed
 allowlist permits specific fields.
 
 Operational logs should record event shape and outcome, not business payloads.
-For example, record `operation=collection.publish`, `outcome=ok`, with a
+For example, record `operation=collection.visibility_changed`, `outcome=ok`, with a
 `hub_ref` and selected `entity_ref` when needed for investigation. Keep the raw
 affected hub, collection, and user identifiers in the internal audit record.
 
@@ -190,7 +190,7 @@ Track:
 - API request count, error rate, and latency;
 - database latency and pool pressure;
 - background-job success, failure, and duration (email delivery);
-- publication and share-link activity counts (aggregate, no identifiers);
+- read-setting changes and link-reset counts (aggregate, no identifiers);
 - email delivery, bounce, complaint, and suppression counts.
 
 ## Initial Traces
@@ -202,7 +202,7 @@ Trace:
 - database calls where instrumentation is compatible with the Bun runtime;
 - email delivery jobs and synchronous export requests;
 - collection-policy resolution on hot read paths;
-- publication and share-link acceptance flows.
+- read-setting, invitation and link-key acceptance flows.
 
 ## Local Development
 

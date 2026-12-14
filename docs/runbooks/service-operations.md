@@ -80,7 +80,7 @@ submission once; network errors never trigger automatic retries.
 - **Suspend account:** ends sessions, invalidates outstanding proofs and removes
   operator authority; hides the owned hub/content from others. Records and
   sharing settings remain. You cannot suspend yourself.
-- **Reactivate account:** allows fresh sign-in. Existing publication/sharing may
+- **Reactivate account:** allows fresh sign-in. Existing public, link and shared access may
   return except where separate collection holds remain; old sessions/proofs
   and operator grants stay revoked.
 - **End all sessions:** forces fresh sign-in without changing account availability.
@@ -89,13 +89,16 @@ submission once; network errors never trigger automatic retries.
   Inspect it with normal reader access, then hold its distribution to all
   non-owners, including shares, links and sections. The active owner can read
   and correct it. No private preview is retained for the operator.
-- **Release hold:** restores only access permitted by current publication,
-  sharing, account state and any independent collection hold. It never republishes
-  a collection. Review those consequences before confirming.
+- **Release hold:** restores only access permitted by the current read setting,
+  shares, account state and any independent collection hold. It never makes a
+  collection public. Review those consequences before confirming.
+- **Set to Only people with access:** on the collection's page in
+  `/manage/collections`, with a reason (spam, harmful content, owner request).
+  It makes the collection private at once, whatever the owner's plan and even when
+  it is held, and reads nothing inside it. Only the owner can
+  open it wider again.
 
-Owners can edit collection details and add links in the web; owners and
-contributors can author sections and reorder items. Additional content edits
-use the API where no complete web journey exists. Owners see a restriction notice and
+Owners and contributors correct content in the reader's Editing mode. Owners see a restriction notice and
 the configured support link on their collection page. The hold's active record
 remains independent of the audit history.
 

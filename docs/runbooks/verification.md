@@ -167,15 +167,16 @@ missing-service or missing-browser case becomes a skipped pass.
 
 The journey covers explore and public hubs/continuation (including no JavaScript),
 ID URLs, collection and reference reading, explicit public previews for owners, handle/title
-rename durability, hidden/missing equivalence, unpublish/history, token
-rotation, session expiry, real browser-cookie issuance, error recovery and
+rename durability, hidden/missing equivalence, read-setting changes, Reset
+link, session expiry, real browser-cookie issuance, error recovery and
 Origin enforcement for unsafe requests. It also checks keyboard interaction,
 saved section metadata, independent client read budgets, forged source headers,
 Escape-cancelled document navigation and reload recovery after access revocation,
 320/390/768/1280 px widths, enlarged text, reduced motion and clipboard fallback.
 API suites cover readiness and dependency failures with isolated fixtures;
 shared development services stay running. Browser journeys also cover account
-settings, capture, discussion, attribution/History, invitations and operations.
+settings, Save a link, Editing in place, Manage access and invitations, Export,
+discussion, attribution and operations.
 Reader acceptance includes home/About preview layout and native footer links,
 desktop resource continuation, and the browser-local same-tab preference with
 and without JavaScript. Authentication journeys exercise six-digit email entry;

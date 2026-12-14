@@ -1,6 +1,8 @@
 # ADR-0069: Hubs come with the first collection
 
-Status: Accepted
+Status: Accepted; "published" is the Public read setting under
+[ADR-0075](0075-three-read-settings-and-derived-link-keys.md); no collection transfer
+([ADR-0077](0077-collections-stay-in-their-hub-and-comments-are-always-on.md))
 Date: 2026-10-14
 
 Replaced the optional **Start with a hub** on account creation (first chosen in

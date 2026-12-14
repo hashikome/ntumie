@@ -2,7 +2,9 @@
 
 **Status:** accepted; amended by
 [ADR-0018](0018-people-and-hubs-are-separate.md) (a hub is optional, created on
-first use, still one per person and never transferred)  
+first use, still one per person and never transferred); the access order's link
+and publication steps replaced by [ADR-0075](0075-three-read-settings-and-derived-link-keys.md)
+(a link key while the setting is Anyone with the link, then Public)  
 **Date:** 2026-10-07
 
 ## Context

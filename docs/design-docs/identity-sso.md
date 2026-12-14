@@ -51,8 +51,7 @@ Ntumie
    local user as an external identity. Primary and foreign keys keep the local UUIDv7 user ID.
 2. **Product enrollment is explicit.** An account in auth does not enroll the person in Ntumie by
    itself. First use runs Ntumie's own sign-up and app-owned onboarding; the
-   [people-and-hubs design](people-and-hubs.md) creates a hub only on first save, collection
-   creation or receipt of a collection transfer.
+   [people-and-hubs design](people-and-hubs.md) creates a hub only with the first collection.
 3. **Sessions stay local.** auth checks who the person is; Ntumie issues and ends its own session.
 4. **Authorization stays Ntumie's.** Hub ownership, collection policy and service-role grants
    resolve from Ntumie's state, never from anything auth holds.

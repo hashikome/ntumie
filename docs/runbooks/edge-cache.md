@@ -9,7 +9,7 @@ ADR-0066):
   person's page);
 - no cookies except Cloudflare's own, no Authorization, no client-router (RSC) headers;
 - query keys limited to `cursor`, `item`, `cc`, `rt`, `rc`, `via`, `notice`, `compose`
-  (share tokens `s`, previews `view` and `_rsc` stay private);
+  (link keys `k`, previews `view` and `_rsc` stay private);
 - the render answered 200 with HTML, set no cookie and every API read succeeded.
 
 Everything else stays `private, no-store`. Browsers never reuse these pages
@@ -68,8 +68,8 @@ unknown profile (404), `/capture` and `/sign-in` stayed `private, no-store`
 
 ## Staleness and rollback
 
-Signed-out visitors may see a page up to about two minutes old: an unpublished
-collection, a distribution hold or a renamed hub can take that long to disappear
+Signed-out visitors may see a page up to about two minutes old: a collection
+made private or link-only, a distribution hold or a renamed hub can take that long to disappear
 from the edge. Purge `https://ntumie.link/c/<id>` (or the zone) in the Cloudflare
 dashboard when a change must vanish immediately. To roll back, disable the Cache
 Rule and purge the zone; the origin change alone caches nothing.

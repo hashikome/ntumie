@@ -1,6 +1,6 @@
 # ADR-0068: Partner hub credit
 
-Status: Accepted
+Status: Accepted; collections are not transferred ([ADR-0077](0077-collections-stay-in-their-hub-and-comments-are-always-on.md))
 Date: 2026-10-14
 
 Narrows [ADR-0017](0017-hubs-are-entities-with-members.md) (rejected): that

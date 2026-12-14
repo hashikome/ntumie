@@ -17,9 +17,13 @@
   content-access bypasses. Service-operator authority is separate; it
   grants account operations and distribution restrictions, never private reads.
 - Collection access resolves through `CollectionPolicyService`: hub owner
-  (full access) → direct share (viewer/contributor) → active link → published;
-  grants apply only to that collection. References grant no access, and share
-  tokens never travel to referenced targets. A reference whose target the
+  (full access) → direct share (viewer/contributor) → a valid link key while the
+  read setting is `link` (read and save, never comment) → `public`; grants apply
+  only to that collection. References grant no access, and link keys never travel
+  to referenced targets. Only a premium account makes a collection private
+  (`premium_required`), and a private collection on its owner's free plan is
+  read-only (`collection_read_only`); the check lives in the policy service and
+  `hubs/plan.ts`, never only in the interface (ADR-0078). A reference whose target the
   reader cannot open carries no target id, title or stored title override.
   Reference creation requires source write, target read and the same hub; pasted
   query tokens never authorize conversion. Foreign or unreadable collection URLs
@@ -83,10 +87,14 @@ administrator database credentials; migrations get their own `DATABASE_URL_FILE`
   returned only to callers who may read the collection, compared in constant
   time, and kept out of logs, telemetry and caches (allowlisted query parameters
   only) and referrers (`strict-origin`) on the web. Auth verification challenges are expiring and purpose-bound; consuming
-  proof requires POST, never a state-changing GET. Do not conflate share-link
+  proof requires POST, never a state-changing GET. Do not conflate link-key
   reads with the one-time auth challenge lifecycle.
 - Reset link and a change of read setting take effect immediately; opening a
   link never grants a share.
+- A collection invitation's token travels only in the emailed link's fragment
+  (`/c/invite#token=…`); only its hash is stored, it expires after 30 days, and
+  only a verified session of the invited address accepts it. A share or a removal
+  deletes the person's open invitation, so an old link can't bring them back.
 - Application secrets reach services through deployment-secret `_FILE`
   inputs; never logged, never baked into images, never committed.
 
@@ -123,7 +131,7 @@ one public origin. Next never proxies API paths (ADR-0036).
 
 - `BETTER_AUTH_URL` is the public backend origin; `WEB_ORIGIN` is the web
   destination and the sole allowed browser Origin. Exact-origin credentialed
-  CORS allows GET/HEAD/POST/PUT/PATCH/DELETE, with content-type, x-share-token
+  CORS allows GET/HEAD/POST/PUT/PATCH/DELETE, with content-type, x-link-key
   and idempotency-key headers. Only X-Request-Id and Retry-After are exposed.
   Preflight is handled before auth and request budgets; no wildcard or suffix
   origin matching is allowed. Unapproved origins get no CORS permission.
@@ -168,7 +176,7 @@ one public origin. Next never proxies API paths (ADR-0036).
 
 ## Auditability
 
-Content changes, discussion moderation, collection management, sharing, transfer
+Content changes, discussion moderation, collection management, sharing
 and hub name/handle changes write content-category records in `audit_logs` in the action’s PostgreSQL
 transaction. [Attribution and activity](design-docs/attribution-and-activity.md)
 owns the action catalog and reader-facing history contract.
@@ -183,8 +191,7 @@ Collection management rechecks ownership under a row lock before mutation.
 their hub content and their authentication events; service authority additionally
 permits operation/authentication evidence, never foreign private content. Caller
 hub IDs and foreign pagination cursors cannot widen access. Each read also
-records `audit.read`. Transfers write source/recipient events, and historical
-rows stay with their original hub. Audit identifiers deliberately have no
+records `audit.read`. Historical rows stay with their original hub. Audit identifiers deliberately have no
 cascading foreign keys: deleting a collection cannot erase its history.
 
 Content audit evidence is durable; authentication and operation categories retain
@@ -220,7 +227,7 @@ Auth audits retain 90 days; collection audit/deletion policy remains separate.
 Documents are `private, no-store` except fully rendered signed-out public pages,
 which the web origin may mark for about a minute of edge caching (ADR-0066). The
 origin refuses that for any app cookie, Authorization, client-router request,
-share token, preview, non-200, Set-Cookie or failed/writing API call; Cloudflare
+query parameter outside the allowlist (a link key among them), preview, non-200, Set-Cookie or failed/writing API call; Cloudflare
 must also bypass its cache on session, appearance and device-preference cookies
 ([runbook](runbooks/edge-cache.md)). Signed-in responses are never shared.
 

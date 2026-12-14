@@ -42,8 +42,8 @@ appearing in navigation.
 ## Capabilities
 
 An explicitly authorized operator can find an account, deactivate, suspend or
-reactivate it, revoke its sessions, place or release a publication hold, and
-review the recorded operations. Admins may also schedule or cancel deletion of
+reactivate it, revoke its sessions, place or release a distribution hold, set a
+collection to Only people with access, and review the recorded operations. Admins may also schedule or cancel deletion of
 non-admin accounts. Two product capabilities apply: `service_admin` manages users
 and operator invitations/access, while `service_operator` performs account and
 moderation work. Neither confers private-content access. There is no configurable
@@ -55,11 +55,12 @@ admins manage operator accounts. Admin account suspension is unavailable.
 | Find accounts | Paginated account table searchable by exact user ID or username, email and hub handle fragments (`GET /operations/accounts?q=`); name, email/verification, immutable user/hub IDs, handle, creation date, account status and session count; permitted actions are on account detail | Email is operational personal data; no bulk export, secrets, private collection titles or browsing history; the search text is not written to the audit |
 | Suspend/reactivate | Change account availability with a required reason; suspension revokes all sessions and operator access | No ownership reassignment or credential editing; admin deletion follows ADR-0023 |
 | Revoke sessions | End all cookie and bearer sessions for the target account | Does not suspend it; a fresh sign-in is allowed |
-| Hold/release publication | Find a collection by ID or pasted link through `GET /manage/collections?q=`; restrict distribution of a currently public collection; inspect/release held rows without exposing private titles | Does not confer permission to read or edit its content |
+| Hold/release distribution | Find a collection by ID or pasted link through `GET /manage/collections?q=`; restrict distribution of a currently public collection; inspect/release held rows without exposing private titles | Does not confer permission to read or edit its content |
+| Set to Only people with access | `collection.restrict_access` with a required reason (spam, harmful content, owner request) sets the read setting to `private`, so it leaves Discover, the hub and every link at once; allowed whatever the owner's plan and even when the collection is held; the before and after settings are audited | Changes only the read setting: no content read, no people removed, and only the owner can open it wider again |
 | Review operator audit | Cursor-paginated table with one Search field for displayed row content, Action and From/To dates; rows show current usernames alongside IDs and recorded effects/results | No generic database browser or access to other users' hub audit feeds |
 
 Use ordinary public collection reads to inspect reported public material.
-Once the owner unpublishes it or a hold hides it, operators retain only the
+Once the owner makes it private or a hold hides it, operators retain only the
 minimal enforcement record (IDs, status, reason and timestamps). No content
 snapshot, private preview, export bypass or impersonation is created. A
 collection already readable through an operator's ordinary personal share
@@ -87,7 +88,7 @@ See [sharing](sharing.md) for creator and resource-owner API scopes.
 
 At startup (outside tests) the API ensures Ntumie's own account exists
 (`apps/api/src/operations/official-account.ts`, content in `official-guides.ts`):
-the account `ntumie.` (username `ntumie`), its hub @ntumie and five published
+the account `ntumie.` (username `ntumie`), its hub @ntumie and five public
 official guides whose links point at Help topics, all with fixed IDs. When the
 account's ID is missing they are created in one transaction under an advisory
 lock, so one replica creates them; when it is present nothing is touched, so
@@ -189,14 +190,13 @@ for deactivation and deletion. Suspension:
   proofs. Pending mail is cancelled where possible; mail already sent cannot
   authenticate after suspension or regain validity on reactivation.
 - Hides the suspended owner's hub and collections from all non-owners,
-  including public discovery, hub and collection ID reads, direct shares, link tokens,
+  including public discovery, hub and collection ID reads, direct shares, link keys,
   resources, sections and exports. The suspended owner has no authenticated
-  access either. Collections they merely created and later transferred to
-  someone else's hub are unaffected; current ownership determines scope.
-- Rejects new direct shares and ownership transfers to a suspended account,
+  access either; ownership determines scope.
+- Rejects new direct shares to a suspended account,
   using the same safe target-unavailable outcome as an ineligible/missing
   account. Existing grants remain stored but confer no suspended access.
-- Preserves records, publication choices, shares, saves and ownership. Saved
+- Preserves records, read settings, shares, saves and ownership. Saved
   rows become dormant using the existing safe saved-list contract; shared
   lists suppress unavailable entries. No private content is returned.
 
@@ -208,30 +208,31 @@ missing content (404), without exposing the suspension reason.
 
 Reactivation is explicit and reasoned. It allows fresh sign-in and restores
 existing distribution settings, except where collection holds still apply.
-The operator must be told that existing publication/share links may become
+The operator must be told that existing public and link-only access may become
 available again. It does not resurrect sessions, proofs, operator grants or
 cancelled mail. No new mass notification workflow is implied.
 
 ## Collection distribution holds
 
-A hold is separate from the owner's `published` setting. It is keyed by
+A hold is separate from the owner's read setting (`visibility`). It is keyed by
 immutable collection ID and applies only to that collection. Referencing it
 cannot grant access or bypass the hold. Renaming or old links cannot bypass it.
 
-- Apply a new hold only to material currently readable through publication,
+- Apply a new hold only to a collection currently readable without access or a
+  key (Public),
   checked under the mutation lock. A stale report for now-private content
   cannot authorize inspection or a new hold. Repeating an existing hold is
   idempotent even though the content is now hidden.
 - Non-owners lose reads/writes to the held collection, including direct shares
   and exports. Public lists filter before pagination; reference resources show
   a neutral unavailable entry without target titles or previews.
-- Active owners can read and correct content, unpublish, disable/revoke sharing,
+- Active owners can read and correct content, make it private, remove people,
   remove saves or delete their collection. They see the bounded hold reason and
-  support destination. They cannot publish, enable/grant sharing or transfer
-  until release. Managing a reference never changes a destination's hold.
+  support destination. They cannot open the read setting wider, add people or
+  have invitations accepted until release. Managing a reference never changes a destination's hold.
 - Releasing a hold restores only access allowed by current owner settings and
-  account state. It never publishes a private collection or changes another
-  collection's hold. Existing public/share access may return; unpublishing,
+  account state. It never makes a private collection public or changes another
+  collection's hold. Existing public/link access may return; making it private,
   deleting or suspending the owner does not erase enforcement history.
 
 Holds are independent across referenced collections. Account suspension and holds
@@ -267,8 +268,8 @@ general exception to hub scoping for content queries.
 Use the existing auth transaction/advisory lock when coordinating suspension,
 session creation, revocation and account recovery. Recheck actor authority and
 target state inside mutation transactions; lock account/collection
-rows in a consistent order with the domain services. A concurrent transfer,
-publication, resource-reference or share mutation must not escape a newly applied hold or
+rows in a consistent order with the domain services. A concurrent read-setting,
+resource-reference or share mutation must not escape a newly applied hold or
 suspension. Reads begun after a restriction commits must deny access; already
 returned/downloaded content cannot be recalled. Authenticated mutation races
 must be serialized so a revoked actor cannot commit a later privileged action.
@@ -349,7 +350,7 @@ belong to implementation, under the existing web design documents.
 Acceptance must prove active user versus operator versus suspended/revoked
 operator, cookie and bearer boundaries, cross-hub privacy, no implicit grants,
 rejected email changes/re-invitation, admin protection and invitation races, pending-code/session races, audit
-rollback, stale/replayed actions, and restriction races with transfer/reference creation.
+rollback, stale/replayed actions, and restriction races with sharing/reference creation.
 Exercise ID/reference/resource/export routes, public/shared/saved lists,
 independent reference-target holds, owner corrections, reactivation and explicit release.
 Use isolated synthetic users, disposable DB/queues and capture email. Check
@@ -391,8 +392,8 @@ to the nil UUID (no matches), never to an absent filter. Responses include
 then redirects using these canonical filters. Pagination carries the search text and explicit identity IDs. Cursors bind the caller, scope, filters and snapshot
 cutoff. Invalid date ranges and short target IDs are rejected.
 
-Service collection events capture nullable `hubId` at event time. Transfers,
-renames and deletion never change that context. Older events retain null: current
+Service collection events capture nullable `hubId` at event time. Renames
+and deletion never change that context. Older events retain null: current
 ownership is not evidence of historical ownership. A hub filter only matches
 recorded hub context; account actions are not implicitly attributed to the
 account's hub. The hub filter does not grant private-content access.

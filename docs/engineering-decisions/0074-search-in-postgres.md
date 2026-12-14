@@ -1,6 +1,7 @@
 # ADR-0074: Search runs in Postgres
 
-Status: Accepted
+Status: Accepted; "published" is the Public read setting under
+[ADR-0075](0075-three-read-settings-and-derived-link-keys.md)
 Date: 2026-11-27; analytics address rule widened 2026-12-08 (Help's `helpful`, non-web addresses)
 
 ## Context

@@ -10,11 +10,11 @@ Collection grants use `viewer` and `contributor`.
 | | Person (the account) | Hub (their publishing space) |
 | --- | --- | --- |
 | Identity | **username** and a name | **Hub name** and its own **@handle** |
-| Has one? | Everyone with an account | Optional — selected during signup with a name, created explicitly with Create hub, or on first saved link, first collection or collection transfer; at most one per person |
+| Has one? | Everyone with an account | Optional — created with the person's first collection (ADR-0069); at most one per person |
 | Owns | Account identity and private collection bookmarks | Every collection in it; planned hub subscriptions target its immutable ID |
-| Shows up as | Commenters, contributors, History entries (`username` as plain text; a comment author's name links to their hub when that hub is public and shows its owner); invited viewers and contributors in the owner's access list (name and email) | Collection pages, Discover, its own page (`Hub name @handle`, at `/@handle`) |
-| Others can | Grant collection access; email invitations are planned | **Subscribe** (planned) |
-| Transferable | — | Never (collections are) |
+| Shows up as | Commenters, contributors, audit entries (`username` as plain text; a comment author's name links to their hub whenever that hub is public); invited viewers and contributors in the owner's access list (name and email) | Collection pages, Discover, its own page (`Hub name @handle`, at `/@handle`) |
+| Others can | Add them to a collection, or invite their email address | **Subscribe** (planned) |
+| Transferable | — | Never (nor are collections) |
 
 The hub is the face: wherever something it owns appears, it shows as the hub.
 People act as themselves.
@@ -103,10 +103,8 @@ followed. See [hub home and subscriptions](hub-home-and-following.md).
 - `users.username` (unique, reserved words blocked); `hubs.handle` stays
   unique in its own namespace.
 - `hubs.owner_user_id` stays unique (one hub per person); a user may have none.
-- The account-creation hook assigns usernames and optionally creates the requested named
-  hub in the same transaction (ADR-0044). Explicit hub creation, first-link
-  saves, collection creation and incoming transfers create a missing hub under the
-  authority transaction; failed first-link saves leave none. Imports need owner
+- The account-creation hook assigns usernames; it creates no hub (ADR-0069). First-link saves and
+  collection creation create a missing hub under the authority transaction; failed first-link saves leave none. Imports need owner
   management authority and create the missing hub when a draft starts
   (ADR-0069; hidden until a collection is committed); bookmarks require no hub.
 - Person references in the API are `PersonRef { userId, username }`; hub
@@ -129,8 +127,8 @@ their own section.
 ## Public hub connection
 
 A public hub shows itself by its name and `@handle`; no public response names its
-owner. A comment author's name links to their hub when it has
-published collections. There is no setting for it and no personal bio: a person is
+owner. A comment author's name links to their hub whenever it has
+a public collection. There is no setting for it and no personal bio: a person is
 their picture, name and username beside what they write, and their hub is their
 public face.
 

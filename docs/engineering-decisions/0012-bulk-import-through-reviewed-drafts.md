@@ -1,6 +1,7 @@
 # ADR-0012: Bulk import through reviewed drafts
 
-**Status:** accepted  
+**Status:** accepted; the drafts' Published choice is a read setting under
+[ADR-0075](0075-three-read-settings-and-derived-link-keys.md)  
 **Date:** 2026-10-08
 
 Destination visibility follows [ADR-0028](0028-free-public-curation-paid-private-sharing.md); hubs

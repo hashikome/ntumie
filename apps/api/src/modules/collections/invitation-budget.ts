@@ -3,9 +3,9 @@ import { requestBudgetKey } from "../../common/middleware/request-budget";
 import { readSecret } from "../../config/secret";
 import type { Prisma } from "../../generated/prisma/client";
 
-// Sharing emails (invitations, new shares and role changes) per account per UTC day: the 3-person
-// cap is per collection, so on its own it doesn't bound sending, and every product shares one mail
-// budget. Past the limit nothing is queued and the popup says to try again tomorrow.
+// Sharing emails (invitations, new shares and role changes) per account per UTC day: nothing else
+// bounds how many people one account invites, and every product shares one mail budget. Past the
+// limit nothing is queued and the popup says to try again tomorrow.
 const DAILY_SHARING_EMAILS = 10;
 
 // Spends `emails` from today's allowance inside the transaction that queues them, so a refused batch

@@ -21,7 +21,7 @@ summary of what changed after completed work has been promoted out of `ref/`.
     section or a link, the owner pins one question, the question's author or a moderator marks the
     answer.
   - Share is one popup (WhatsApp, X, LinkedIn, Email, the link and Copy; the phone's share sheet);
-    the `/share` page is gone. Owners manage access at `/c/<id>/access`.
+    the `/share` page is gone.
   - A hub's page as visitors see it. Person profiles are removed, with `/people/<id>`, the people
     API and the profile share kind; a migration deletes profile share entries and the saved
     collections opt-in.
@@ -34,6 +34,44 @@ summary of what changed after completed work has been promoted out of `ref/`.
     when they are missing, never overwriting them; "ntumie" is a reserved handle and username.
   - The edge cache treats no bare top-level word as a profile; analytics keeps the "Was this
     helpful?" answer and drops the query of `mailto:` and other non-web addresses.
+- The redesign's second slice, Keeping a collection (built on `slice-2`, released with the
+  complete version):
+  - The profile's bio and the hub's "Show owner" are removed (migrations drop `users.bio` and
+    `hubs.show_owner`); a comment's author links to their hub whenever it's public.
+  - One read setting with three values, Public, Anyone with the link, Only people with access,
+    chosen when a collection starts and changed from Share (ADR-0075). Link keys derive from a
+    nonce, and Reset link makes a new one. Publish and unpublish, hashed share links, remembered
+    link shares and the private collection allowance are gone.
+  - Manage access is a popup in the owner's toolbar, replacing `/c/<id>/access`: invite by email
+    (an invitation is accepted at sign-up or from its link at `/c/invite`), viewer or contributor,
+    remove, General access with Undo, Copy link. Sharing emails stop at 10 a UTC day per account;
+    mail keeps a daily share with 5 messages reserved for support, which is refused past them, and
+    Contact support allows 3 a day per source. Removing someone deletes their pending invitation.
+  - Save a link is the prototype's panel (Collection and Section steps, collections shared with you
+    as a contributor, a new section, a note and up to 8 tags, Save without a preview). Start a
+    collection, signed in, is the same panel with New collection chosen: the collection gets a
+    dated name and opens in Editing. A first hub is named "<First>'s collections".
+  - Editing in place in the reader (`?mode=editing`, ADR-0076, replacing ADR-0027): the title,
+    description, section titles and descriptions, notes and tags edit where they are; "/" and +
+    add lines; a handle, its menu, Alt+arrows or drag move and remove them; every change saves on
+    its own. Contributors change the title and description. A section may be empty, hidden from
+    readers until it holds a link. The owner's toolbar has Manage access and Delete collection.
+    Editing needs JavaScript.
+  - Export one collection from the toolbar as PDF, Word or Markdown, for the owner and
+    contributors; files are named after the collection and carry each link's description and note.
+  - Private collections are premium (ADR-0078): public and link-only stay free and unlimited;
+    a free account choosing Private gets the Upgrade fake door and the API refuses it. A free
+    account's existing private collection stays private and read-only, its people still reading;
+    making it public or link-only unlocks it. Accounts carry a plan (`users.plan`, free by
+    default); the 3-person private cap is gone.
+  - A save the person can no longer read shows only the title they last saw. A withdrawn
+    invitation cancels its unsent email, and an email counts once against the daily share
+    however many tries it takes.
+  - Removed: the `/c/<id>/edit`, `/sections`, `/reorder`, `/history` and `/actions` pages, the
+    `?item=` item links, collection transfer, the activity endpoint, and the comments on/off switch
+    (a migration drops `collections.comments_enabled`), and `POST /api/v1/hubs`. Collections stay
+    in their hub and every collection takes comments (ADR-0077). Operators gain "Set to Only people
+    with access", which a hold doesn't refuse.
 - Local development, CI (verify, browser) and the release-image rehearsal run Redis 8.6.3, the
   version production's queue moved to on 6 December 2026, so every environment matches.
 - The onboarding guide no longer pins a commit: `check:guide-pin` is gone from `bun run verify`. It

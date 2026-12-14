@@ -96,18 +96,18 @@ Read, in this order:
    access to their destinations; Add a link recognizes readable same-hub collection addresses as references;
    other collection URLs remain ordinary links. Tags use normalized relations
    (API names remain arrays);
-   sharing = link / direct / publish; export reads like a Google Doc;
+   each collection is Public, Anyone with the link or Only people with access,
+   and is shared with people by email; export reads like a Google Doc;
    sign-in is passwordless: email codes and explicitly confirmed Google identity
    can create accounts; registered passkeys also sign in. Enrolled protection applies to
-   email/Google fallback. Hubs have one owner and never transfer, while
-   collections can. People have usernames and optional hubs; signup can explicitly
-   create a named hub, or the first successful ownership operation creates one
-   ([ADR-0069](../engineering-decisions/0069-hubs-come-with-the-first-collection.md),
-   approved for the cobalt redesign, makes the first collection the only way).
+   email/Google fallback. Hubs have one owner; neither hubs nor collections are
+   ever transferred. People have usernames and optional hubs; a hub comes with
+   the person's first collection
+   ([ADR-0069](../engineering-decisions/0069-hubs-come-with-the-first-collection.md)).
 2. [ARCHITECTURE.md](../../ARCHITECTURE.md) — the domain model, codemap,
    runtime and architectural invariants.
 3. [tenancy-and-access.md](../design-docs/tenancy-and-access.md) — the access
-   model (owner → direct share → active link → published, independently per
+   model (owner → direct share → link key → public, independently per
    collection) — and [identity-and-handles.md](../design-docs/identity-and-handles.md)
    for handles and the Web URL scheme: `/c/<id>` is the only collection address;
    `/@handle` resolves hubs (ADR-0053).
@@ -115,7 +115,7 @@ Read, in this order:
 
 **Checkpoint 2** — answer in your own words:
 
-- [ ] Why does `/c/<id>` survive title/handle renames and ownership transfer?
+- [ ] Why does `/c/<id>` survive title and handle renames?
 - [ ] Why does adding a collection reference never grant destination access?
 - [ ] Why does a route never carry `hubId` on writes?
 - [ ] What are the four access sources, and why do references not propagate them?
@@ -145,13 +145,13 @@ export T="<token>"
 # Profile is the client entry point: username, displayName, optional handle and hubId
 curl -s localhost:4004/api/v1/profile -H "Authorization: Bearer $T" | jq
 
-# Create two explicitly private collections (the default is published), then add a reference
+# Create two private collections (the default is public), then add a reference
 curl -s localhost:4004/api/v1/collections -H "Authorization: Bearer $T" \
   -H 'content-type: application/json' \
-  -d '{"title":"Software Engineering","published":false}' | jq .data.id
+  -d '{"title":"Software Engineering","visibility":"private"}' | jq .data.id
 curl -s localhost:4004/api/v1/collections -H "Authorization: Bearer $T" \
   -H 'content-type: application/json' \
-  -d '{"title":"Essentials","published":false}' | jq .data.id
+  -d '{"title":"Essentials","visibility":"private"}' | jq .data.id
 export GUIDE="<id1>" TARGET="<id2>"
 curl -s localhost:4004/api/v1/collections/$TARGET/resources/external \
   -H "Authorization: Bearer $T" -H 'content-type: application/json' \
@@ -161,9 +161,11 @@ curl -s localhost:4004/api/v1/collections/$GUIDE/resources/collection \
   -d "{\"linkedCollectionId\":\"$TARGET\",\"position\":0}" | jq
 # Tags come back lowercased. Reuse/cycles are allowed; permissions stay independent.
 
-# Publish → discovery → the URL-scheme reads
-curl -s -X POST localhost:4004/api/v1/collections/$GUIDE/publish \
-  -H "Authorization: Bearer $T" > /dev/null
+# Make it Public → discovery → the URL-scheme reads (the setting is version-checked)
+VERSION=$(curl -s localhost:4004/api/v1/collections/$GUIDE -H "Authorization: Bearer $T" | jq .data.version)
+curl -s -X PATCH localhost:4004/api/v1/collections/$GUIDE \
+  -H "Authorization: Bearer $T" -H 'content-type: application/json' \
+  -d "{\"visibility\":\"public\",\"version\":$VERSION}" > /dev/null
 curl -s localhost:4004/api/v1/discover | jq '.data[].id'
 # Read your actual hub handle from /profile; do not assume it matches your name.
 HANDLE=$(curl -s localhost:4004/api/v1/profile -H "Authorization: Bearer $T" | jq -r .data.handle)
@@ -171,11 +173,15 @@ curl -s "localhost:4004/api/v1/hubs/by-handle/$HANDLE" | jq .data.hub
 curl -s localhost:4004/api/v1/collections/$GUIDE | jq .data.id     # permalink
 curl -s localhost:4004/api/v1/collections/$TARGET | jq .error.code # not_found: target is still private
 
-# Link sharing: enable, note the ONE-TIME token, read anonymously with ?s=
-curl -s -X PUT localhost:4004/api/v1/collections/$GUIDE/link-sharing \
+# Anyone with the link: the key is derived, so the owner can read it again any time
+VERSION=$(curl -s localhost:4004/api/v1/collections/$GUIDE -H "Authorization: Bearer $T" | jq .data.version)
+KEY=$(curl -s -X PATCH localhost:4004/api/v1/collections/$GUIDE \
   -H "Authorization: Bearer $T" -H 'content-type: application/json' \
-  -d '{"enabled":true}' | jq
-curl -s "localhost:4004/api/v1/collections/$GUIDE?s=<token>" | jq .data.title
+  -d "{\"visibility\":\"link\",\"version\":$VERSION}" | jq -r .data.linkKey)
+curl -s localhost:4004/api/v1/collections/$GUIDE | jq .error.code          # not_found without the key
+curl -s "localhost:4004/api/v1/collections/$GUIDE?k=$KEY" | jq .data.title  # readable with it
+# Reset link makes a new key; the old address stops working at once.
+curl -s -X POST localhost:4004/api/v1/collections/$GUIDE/link/reset -H "Authorization: Bearer $T" | jq .data
 
 # Export: the response IS the file (-OJ honors Content-Disposition)
 curl -s -OJ localhost:4004/api/v1/exports -H "Authorization: Bearer $T" \
@@ -199,7 +205,7 @@ DRAFT_COLLECTION=$(curl -s localhost:4004/api/v1/imports/$DRAFT -H "Authorizatio
 VERSION=$(curl -s localhost:4004/api/v1/imports/$DRAFT -H "Authorization: Bearer $T" | jq .data.version)
 curl -s localhost:4004/api/v1/imports/$DRAFT/collections/$DRAFT_COLLECTION/commit \
   -H "Authorization: Bearer $T" -H 'content-type: application/json' \
-  -d "{\"version\":$VERSION,\"published\":false}" | jq .data
+  -d "{\"version\":$VERSION,\"visibility\":\"private\"}" | jq .data
 # The worker imports ready rows in batches. Read the collection again for jobState.
 curl -s localhost:4004/api/v1/imports/$DRAFT/collections/$DRAFT_COLLECTION \
   -H "Authorization: Bearer $T" | jq .data.collections
@@ -232,9 +238,11 @@ curl -s localhost:4004/api/v1/status | jq        # "ready" again
 # fatal event and exits 1 (ADR-0071); production restarts it every 30 s until
 # Redis is back. Locally, restart `bun run dev` if it exited.
 
-# Drill 2: existence-hiding — unpublish, then read anonymously
-curl -s -X POST localhost:4004/api/v1/collections/$GUIDE/unpublish \
-  -H "Authorization: Bearer $T" > /dev/null
+# Drill 2: existence-hiding — make it private, then read anonymously
+VERSION=$(curl -s localhost:4004/api/v1/collections/$GUIDE -H "Authorization: Bearer $T" | jq .data.version)
+curl -s -X PATCH localhost:4004/api/v1/collections/$GUIDE \
+  -H "Authorization: Bearer $T" -H 'content-type: application/json' \
+  -d "{\"visibility\":\"private\",\"version\":$VERSION}" > /dev/null
 curl -s localhost:4004/api/v1/collections/$GUIDE | jq .error.code   # not_found (not 403)
 ```
 
@@ -352,8 +360,9 @@ With `bun run dev` running, open the web on port 3004. Browse Discover, the
 @ntumie hub (created at API start with five official guides) and a collection;
 change the reader's view (Compact, a tag, Find) and watch the address keep it.
 Open Share and Help. Follow an independent reference. With a configured local
-sender and your own test account, save a link, edit the collection's details,
-read History and update Settings. These actions use development data; automated
+sender and your own test account, save a link (the bar's +), change the
+collection in place (the mode menu's Editing), open Manage access, Export it and
+update Settings. These actions use development data; automated
 browser fixtures use their own database and capture email.
 
 **Checkpoint 6:**

@@ -1,7 +1,8 @@
 # ADR-0028: Free public curation and paid private sharing
 
 **Status:** accepted; public creation defaults implemented, billing and entitlements pending;
-private collections amended by ADR-0075 (2026-12-13)
+private collections amended by ADR-0075 (2026-12-13), whose 3-person free allowance is replaced
+by [ADR-0078](0078-private-collections-are-premium.md) (private is premium)
 
 **Date:** 2026-10-10
 

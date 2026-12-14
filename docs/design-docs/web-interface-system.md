@@ -78,7 +78,7 @@ hover and feedback. Reduced motion makes transitions immediate.
 | Invalid cursor | Explain that the list changed | Reload the first page |
 | Anonymous/unauthorized collection | Indistinguishable unavailable page; may be private or no longer exist | Discover; signed-out readers can sign in and return to the same destination |
 | Expired authenticated session | Clear private content and cached identity | Working sign-in journey with safe local return URL |
-| Revoked share/unpublished collection | Remove formerly visible content on revalidation failure | Unavailable page |
+| Removed person, reset link or narrower read setting | Remove formerly visible content on revalidation failure | Unavailable page |
 | 429 | Brief retry message honoring `Retry-After` | Manual retry after the wait |
 | Timeout/offline/5xx | Bounded failure with retry and retained public shell | One deliberate retry, no automatic loop |
 | 409 write | Keep local draft separate from fresh server state | Review changes and retry with current version |
@@ -89,7 +89,7 @@ requests on session transitions and ignore results from the previous session
 generation. On return from background, re-check the session through the
 browser adapter: a different account or a definite 401 reloads; a network
 failure does not. Away for over ten minutes, or restored from bfcache, the page
-reloads to re-authorize everything (revoked shares, unpublished content). A revocation cannot erase a resource already read by a person; the
+reloads to re-authorize everything (removed people, reset links, narrower read settings). A revocation cannot erase a resource already read by a person; the
 acceptance concerns new requests and stale application/browser state.
 
 ## Runtime and HTTP boundary
@@ -130,11 +130,11 @@ Next.js supports explicit per-fetch `no-store`; the chosen framework version's
 page/router behavior must still be verified separately. See the official
 [fetch reference](https://nextjs.org/docs/app/api-reference/functions/fetch).
 
-Share tokens remain opaque and scoped to the opened collection and its own
+Link keys (`k`) remain opaque and scoped to the opened collection and its own
 resource reads. Never forward them to referenced collections, discovery, hub
-links, third-party links or unrelated API routes. Do not persist tokens in client
-storage. Signed-in reads may record access to that collection; rotation still
-requires fresh authorization on subsequent reads.
+links, third-party links or unrelated API routes. Do not persist keys in client
+storage. Reading through a key records nothing; Reset link requires fresh
+authorization on subsequent reads.
 
 Same-origin routing does not prove CSRF protection. The API rejects untrusted
 origins on every cookie-authenticated mutation,
@@ -160,7 +160,7 @@ inspects the production bundle for synthetic secret canaries.
 
 Use the actual web origin and isolated API/database fixtures. Exercise discovery,
 hub, collection ID and reference reads; cursor continuation; anonymous
-404 equivalence; session expiry; cross-user isolation; unpublish/link rotation;
+404 equivalence; session expiry; cross-user isolation; read-setting changes and Reset link;
 timeout and unavailable API. Check cookie issuance and browser-origin auth,
 then every mutation content type including multipart before shipping writes.
 Cover 409 reload/retry at the adapter and as a real browser journey when its
@@ -210,7 +210,7 @@ Invalid-cursor recovery stays on the current hub or reader; duplicate rows are
 suppressed and announcements count newly appended items. Hub rows, copied links
 and collection references use immutable ID URLs (ADR-0053). Next's encoded
 dynamic route parameters are decoded once before validating the literal `@`
-prefix and permitted path shapes. No share token reaches public hub discovery.
+prefix and permitted path shapes. No link key reaches public hub discovery.
 
 Client failures use the same reading width, plain-language messages and semantic
 status colors. Meaning never relies on color alone. Offer recovery where a task
@@ -365,7 +365,7 @@ picture, name, “@handle” (never the owner, never an email), description,
 collection saves and count, Subscribe (a fake door) and Share; its public
 collections follow as rows (links, saves, updated), with **Find in <hub>**
 opening the hub's search.
-Hub creation and update dates are not displayed. Published collections has its own heading
+Hub creation and update dates are not displayed. Public collections have their own heading
 and quiet count; empty feedback sits immediately beneath it, never at the foot
 of the page. No row separators or decorative container borders are added.
 The count uses public visibility rules across all pages, excluding private or held content.
@@ -534,37 +534,11 @@ updated date. Keep the header divider; use spacing above the footer and omit rep
 row and example-content rules. Account navigation retains **Sign in**. Capture
 reuses labelled native controls, private defaults and explicit success/failure.
 
-Landing composition: two desktop columns, the hero message and capture action
-on the left and a compact interactive example collection on the right. Columns
-use a 3rem gap. The left message and action center within a stable 38rem stage
-beside the initial example; the example grows independently from its top edge.
-Changing its height must not move the left headline or action. The landing CTA
-uses a 2.75rem minimum height and 1rem text to anchor the invitation beside the
-preview. Mobile removes the stage height and stacks the hero and example.
-Keep the shared typeface, tinted-neutral palette and blue actions. The hero has
-only **Save your first link**; **Sign in** and **Discover** stay in the header.
-The supporting copy leads with turning good finds into useful guides, sharing
-knowledge and discovering other people's collections; there is no separate
-discovery section. Saving a link remains the concrete first action.
-The labelled example reuses `CollectionMeta`, `Tags`, `ResourceSections` and
-item disclosures, with one item open initially. Sections and items retain native
-keyboard and no-JavaScript disclosure behavior; resource titles open real
-external links. Preview mode suppresses fictional identity navigation, automatic URL selection
-updates and initial item scrolling. Both preview and reader offer **Copy link to
-this item** once its JavaScript handler is ready: a quiet text button, live copied confirmation
-and a selectable URL if clipboard access fails. Copying keeps the item open and
-never navigates. Preview addresses reopen the selected item on the landing page;
-real collection addresses reopen it inside its collection. Neither uses fictional
-collection routes. The button is absent before hydration; without JavaScript,
-a native **Open item link to copy its address** fallback remains available.
-The item context has an explicit client boundary shared by reader and preview,
-so development and production use the same presentation contract.
-It fetches no example records
-and omits the full reader sidebar and sharing controls.
-
-Collection owners can edit name, description and comment settings together.
-The editor preserves submitted values on errors through progressive form state,
-including without JavaScript. Backend policy and version checks remain authoritative.
+The landing page leads with the hero message and **Start a collection**, then a
+labelled sample collection under "How to read a collection" (a static figure
+naming its parts: the idea, sections, a resource with where it lives, and one
+address that keeps improving), then featured guides; see
+[web product experience](web-product-experience.md#navigation-and-entry).
 Hide collection pagination entirely when all results fit and no further cursor exists.
 
 Collection previews and readers show description and tags, hub context and
@@ -579,21 +553,16 @@ original creator or the last editor.
 
 ## Collection editing and hub routes
 
-Owners and contributors see one Edit button beside Share in the collection
-sheet's top bar at every screen width. It opens `/c/:id/edit`, with owner-only
-collection details and a paginated Items and sections area. The latter offers
-Add a link through the existing owner capture flow, Reorder, Add section and
-per-section description editing. History is a secondary link. Metadata uses a
-native form with name, description, comment settings and Save changes /
-Cancel; all editing paths work without JavaScript.
-Validation errors keep the draft. A version conflict keeps the draft, shows the
-latest saved name and lets the owner start again from the latest version or save
-the draft over it deliberately. Success returns to the reader with a toast.
-The edit page requires the API's `canEdit` capability; owner metadata additionally
-requires `canManage`. The API still decides every write. Visitors see read-only content.
+Editing happens in the reader (`/c/:id?mode=editing`, the keeper's mode menu), for
+the owner and contributors; see [the reader](web-product-experience.md#the-reader)
+and [ADR-0076](../engineering-decisions/0076-editing-in-place.md). Every line edits
+as its kind and saves on its own with its version; a version conflict reloads the
+list and says so. Editing needs JavaScript; without it the mode menu offers Compact
+and Detailed. The API's `canEdit` capability shows the mode; the API still decides
+every write. Visitors see read-only content.
 
 Both `/h/:hubId` and `/@handle` resolve the hub and show its authenticated owner
-their own collections. Everyone else receives only the public list. `/hub` redirects to an existing owned hub or offers explicit Create hub when
+their own collections. Everyone else receives only the public list. `/hub` redirects to an existing owned hub or to Start a collection when
 none exists; it is never the shared address. Settings alone offers View your
 public hub, using `?view=public`; that explicit preview always uses public list
 queries, including pagination. Copy links omit the preview flag and use the
@@ -645,7 +614,7 @@ collection-list rows use whitespace without decorative separators. Exact values 
 
 - Discussion: beside the sheet on wide screens, scrolling independently; below
   75rem a sheet of its own, opened from the bar. The pinned question comes first. Native forms post through `/forms/comment-*` and return to
-  the same collection URL (keeping an explicit share token) at the comment's
+  the same collection URL (keeping its link key) at the comment's
   anchor with a toast; errors show inside the discussion. Reply, Edit and Delete
   (with a confirm step) are disclosures; contributor replies carry a Contributor
   label and the accepted answer a green Answer marker. Native anchor jumps may
@@ -661,7 +630,7 @@ collection-list rows use whitespace without decorative separators. Exact values 
 
 Collection names are plain-text buttons that open action dialogs. Permitted
 actions on account details use the secondary button style. Native modal dialogs
-are portaled out of tables, centered, labelled, and retain keyboard Escape/focus behavior. Actions are direct links, with no intermediate selector or Run step. Without JavaScript, an expandable native list provides the same operation continuation. Share opens the collection's Share popup; owner-only access controls are at `/c/<id>/access`.
+are portaled out of tables, centered, labelled, and retain keyboard Escape/focus behavior. Actions are direct links, with no intermediate selector or Run step. Without JavaScript, an expandable native list provides the same operation continuation. Share opens the collection's Share popup; owner-only access controls are the reader toolbar's Manage access popup.
 
 Accounts rows open account detail directly. The account name is a plain-text form button for keyboard and JavaScript-free access, without an anchor; copy-ID controls do not navigate. No Select or Action column is shown. Account detail presents permitted action buttons at the bottom without a chooser dialog.
 
