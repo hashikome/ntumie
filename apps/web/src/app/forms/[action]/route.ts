@@ -27,6 +27,9 @@ import {
   accessVisibilityForm,
   collectionInviteOpenForm,
   collectionInviteResumeForm,
+  hubInviteOpen,
+  hubInviteResumeForm,
+  inviteToken,
   linkResetForm,
 } from "../../../lib/access-forms";
 import { auditContinuation, auditQuery } from "../../../lib/audit-query";
@@ -58,7 +61,12 @@ import {
   sessionCookie,
   withQuery,
 } from "../../../lib/http";
-import { currentHubForm, hubProfileForm, hubStartForm } from "../../../lib/hub-forms";
+import {
+  currentHubForm,
+  hubPeopleForm,
+  hubProfileForm,
+  hubStartForm,
+} from "../../../lib/hub-forms";
 import { importForm } from "../../../lib/import-forms";
 import { sealSearch } from "../../../lib/manage-search";
 import {
@@ -691,17 +699,13 @@ async function profileSaveForm(request: Request, form: URLSearchParams): Promise
   );
 }
 
-async function invitationOpenForm(_request: Request, form: URLSearchParams): Promise<Response> {
-  let token = form.get("token")?.trim() ?? "";
-  if (token.includes("#token=")) {
-    try {
-      token = new URL(token).hash.slice(7);
-    } catch {
-      token = "";
-    }
-  }
-  if (!/^[A-Za-z0-9_-]{43}$/.test(token))
-    return redirectResponse("/invitations/accept?notice=invalid");
+// `/invitations/accept`: an invitation into a hub is accepted at once (signed out, after sign-in);
+// the service's own is reviewed first. Only the hub's is ever accepted from here.
+async function invitationOpenForm(request: Request, form: URLSearchParams): Promise<Response> {
+  const token = inviteToken(form.get("token"));
+  if (!token) return redirectResponse("/invitations/accept?notice=invalid");
+  const hub = await hubInviteOpen(request, token);
+  if (hub) return hub;
   return redirectResponse("/invitations/review", [
     invitationCookie(sealInvitationFlow({ token, issued: Date.now() })),
   ]);
@@ -1099,4 +1103,6 @@ const formHandlers: Record<string, FormHandler> = {
   "current-hub": currentHubForm,
   "hub-start": hubStartForm,
   "hub-profile": hubProfileForm,
+  "hub-people": hubPeopleForm,
+  "hub-invite-resume": hubInviteResumeForm,
 };

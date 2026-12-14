@@ -4,6 +4,7 @@ import { maxShareEmails, maxShareMessageLength } from "@ntumie/types";
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { browserRead } from "../lib/browser-api";
 import { submitForm } from "../lib/http";
+import { hubRoleLabel } from "../lib/hub-roles";
 import { navigateInApp, refreshInApp } from "../lib/navigation";
 import {
   premiumLine,
@@ -53,7 +54,7 @@ const settingNotice = (value: Visibility, was: Visibility) =>
 // already there is read-only (no one new is added; people, roles and General access stay).
 export function ManageAccessPopup({
   collection,
-  owner,
+  viewerId,
   free,
   access,
   link,
@@ -67,7 +68,7 @@ export function ManageAccessPopup({
     held: boolean;
     readOnly: boolean;
   };
-  owner: { name: string; username: string };
+  viewerId: string;
   free: boolean;
   access: CollectionAccessList;
   link: string;
@@ -483,11 +484,16 @@ export function ManageAccessPopup({
         {errorLine}
         <h3 className="share-sub">People with access</h3>
         <ul className="share-people">
-          {person(
-            owner.name,
-            `${owner.name} (you)`,
-            `@${owner.username}`,
-            <span className="share-role">Owner</span>,
+          {/* The hub's people first, their roles fixed here (prototype shareHtml); then those added
+              who aren't in the hub. */}
+          {access.hubPeople.map((p) =>
+            person(
+              p.displayName,
+              p.userId === viewerId ? `${p.displayName} (you)` : p.displayName,
+              `@${p.username}`,
+              <span className="share-role">{hubRoleLabel[p.role]}</span>,
+              p.userId,
+            ),
           )}
           {access.people.map((p) =>
             person(

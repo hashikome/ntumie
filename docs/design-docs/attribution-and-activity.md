@@ -1,6 +1,7 @@
 # Attribution and activity
 
-Status: the API's attribution and the bar's Contributors list are implemented; the
+Status: the API's attribution is implemented, and the bar's Contributors list shows who can edit
+by role ([ADR-0079](../engineering-decisions/0079-hubs-run-by-owners-managers-and-editors.md)); the
 reader shows no per-item credit and there is no per-collection history page. Manage's
 hub audit view is implemented but provisional; notes and blocking are planned. Decision:
 [ADR-0015](../engineering-decisions/0015-attribution-from-activity-records.md).
@@ -32,20 +33,21 @@ Implemented actions cover collection creation/details/read setting/deletion, Res
 link (`link.reset`), direct shares and invitations (`share.invited`,
 `share.invitation_changed`, `share.invitation_revoked`), item
 additions/updates/removal/reorder/import, discussion moderation and answer selection, hub name/handle changes,
-and audit reads. `auditActions` in `packages/types/src/audit.ts` defines the
-contract; its `contentActions` subset defines who counts as a contributor.
+hub people (`hub.member_*`: invited, invitation resent or revoked, joined, role changed, removed,
+left; a role change records the manager/editor before and after), and audit reads. `auditActions`
+in `packages/types/src/audit.ts` defines the contract.
 Notes, blocking and reviewed-import commits add events when those workflows ship.
 
 ## Attribution and history
 
-- Collections return their immutable creator and contributors: up to five
-  people, most recent first, plus the total. Attribution grants no access.
+- Collections return their immutable creator. Attribution grants no access.
 - Resources return `addedBy`; `addedByUserId` is a read-efficient projection
   of the creating action. Unknown authorship stays null rather than fabricated.
-- The collection's part of the bar shows its contributors: up to three avatars,
-  with every username in the button's label, opening a Contributors list of
-  avatar + username rows. Names are plain text (a person has no page). Never
-  show display names.
+- The collection's part of the bar shows who can edit it (`keepers`, by role, not from
+  activity): the hub's owner, managers and editors, then the collection's own contributors. Up to
+  three avatars, every username in the button's label, opening a Contributors list of avatar,
+  username and role rows; a username links to the oldest hub its person owns, else it is plain
+  text. Never show display names.
 - The owner reads a collection's record in Manage's audit log. Optional
   `resource_id` has no cascading foreign key, so deleting an item cannot erase its
   history.

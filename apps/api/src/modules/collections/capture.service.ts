@@ -13,7 +13,7 @@ import { availableCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { hubsOf } from "../hubs/current-hub";
 import { ensurePersonalHub } from "../hubs/hub-onboarding";
-import { rememberedVisibility, unlockedCollections } from "../hubs/plan";
+import { hubOwnerPlan, rememberedVisibility, unlockedCollections } from "../hubs/plan";
 import { ResourcesService } from "../resources/resources.service";
 import { CollectionsService } from "./collections.service";
 import { CaptureDto } from "./dto/capture.dto";
@@ -112,16 +112,19 @@ export class CaptureService {
     if (!id) {
       if (!hub) throw appError("bad_request");
       // An explicit choice is remembered for the next new collection; without
-      // one, the last remembered choice applies, else Public (a free account's
-      // remembered private too: it's premium).
+      // one, the last remembered choice applies, else Public (remembered private too
+      // when the hub's owner is on the free plan: it's premium).
       const remembered = await this.prisma.user.findUnique({
         where: { id: user.userId },
-        select: { newCollectionVisibility: true, plan: true },
+        select: { newCollectionVisibility: true },
       });
       const visibility =
         dto.visibility ??
         wireToken(
-          rememberedVisibility(remembered?.newCollectionVisibility, remembered?.plan),
+          rememberedVisibility(
+            remembered?.newCollectionVisibility,
+            await hubOwnerPlan(this.prisma, hub.id),
+          ),
           visibilities,
         );
       const collection = await this.collections.create(user, {

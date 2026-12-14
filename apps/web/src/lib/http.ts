@@ -335,8 +335,12 @@ export function safeReturn(value: unknown): string {
     return `${parsed.pathname}${query.size ? `?${query}` : ""}${composing ? "#comment-composer" : ""}`;
   }
   if (isDraftPath(parsed.pathname)) return parsed.pathname;
-  // A collection invitation waiting through sign-in (lib/access-forms.ts).
-  if (parsed.pathname === "/c/invite/continue") return parsed.pathname;
+  // A collection's or a hub's invitation waiting through sign-in (lib/access-forms.ts).
+  if (
+    parsed.pathname === "/c/invite/continue" ||
+    parsed.pathname === "/invitations/accept/continue"
+  )
+    return parsed.pathname;
   if (parsed.pathname === "/settings") {
     const section = parsed.searchParams.get("section");
     return section === "notifications" || section === "device"

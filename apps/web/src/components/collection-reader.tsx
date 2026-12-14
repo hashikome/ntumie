@@ -241,21 +241,25 @@ export async function CollectionReader({
               ) : undefined
             }
             ownerActions={
-              owner && signedIn ? (
+              signedIn && (owner || collection.capabilities?.canDelete) ? (
                 <>
-                  <ManageAccess
-                    collection={collection}
-                    ownerName={signedIn.name}
-                    ownerUsername={signedIn.username}
-                    free={signedIn.plan !== "premium"}
-                    returnTo={returnTo}
-                  />
-                  <DeleteCollection
-                    id={id}
-                    title={collection.title}
-                    links={items.data.filter((item) => item.kind !== "heading").length}
-                    signInHref={`/sign-in?${new URLSearchParams({ returnTo })}`}
-                  />
+                  {owner && (
+                    <ManageAccess
+                      collection={collection}
+                      viewerId={signedIn.userId}
+                      free={!collection.capabilities?.premiumHub}
+                      returnTo={returnTo}
+                    />
+                  )}
+                  {/* Those who run the hub, and an editor for a collection they made. */}
+                  {collection.capabilities?.canDelete && (
+                    <DeleteCollection
+                      id={id}
+                      title={collection.title}
+                      links={items.data.filter((item) => item.kind !== "heading").length}
+                      signInHref={`/sign-in?${new URLSearchParams({ returnTo })}`}
+                    />
+                  )}
                 </>
               ) : undefined
             }

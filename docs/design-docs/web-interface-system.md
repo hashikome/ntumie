@@ -252,9 +252,10 @@ selected state and an Appearance saved confirmation. Light is the default.
 
 Manage is one role-aware workspace with Your home's frame (`lib/manage-sections.ts`): its side
 list holds the pages the person's role opens in their current hub, then the service's. An owner
-sees Overview (`/manage`), Collections (`/manage/content`), a Hub item opening Access
-(`/manage/people`) and Profile (`/manage/hub`), Import (New import, Review) and the Audit log
-last; operators also see Accounts, Collection review (public and held collections) and Analytics,
+or manager sees Overview (`/manage`), Collections (`/manage/content`), a Hub item opening Access
+(`/manage/access`), People (`/manage/people`) and Profile (`/manage/hub`), Import (New import,
+Review) and the Audit log last; an editor sees Collections (where Manage opens for them), People
+(read only, with Leave) and the Audit log; operators also see Accounts, Collection review (public and held collections) and Analytics,
 and admins Team and Invitations. A page outside the role says "This page isn't part of your role
 here"; someone with neither a hub nor a staff role gets Not available. Each hub page reads its hub
 by id and the API checks the role again.

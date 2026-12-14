@@ -15,27 +15,27 @@ datasource db {
 }
 
 model User {
-  id                     String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  username               String    @unique @db.VarChar(20)
-  selfDeactivated        Boolean   @default(false) @map("self_deactivated")
-  name                   String    @db.VarChar(255)
-  timeZone               String?   @map("time_zone") @db.VarChar(100)
+  id                      String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  username                String    @unique @db.VarChar(20)
+  selfDeactivated         Boolean   @default(false) @map("self_deactivated")
+  name                    String    @db.VarChar(255)
+  timeZone                String?   @map("time_zone") @db.VarChar(100)
   // The last read setting chosen for a new collection (public, link, private);
   // null means Public. Checked in SQL.
-  newCollectionVisibility String?  @map("new_collection_visibility") @db.VarChar(16)
+  newCollectionVisibility String?   @map("new_collection_visibility") @db.VarChar(16)
   // free or premium (private collections are premium). Checked in SQL.
-  plan                   String    @default("free") @db.VarChar(16)
-  email                  String    @unique @db.VarChar(255)
-  twoFactorEnabled       Boolean   @default(false) @map("two_factor_enabled")
-  emailVerified          Boolean   @default(false) @map("email_verified")
-  image                  String?
+  plan                    String    @default("free") @db.VarChar(16)
+  email                   String    @unique @db.VarChar(255)
+  twoFactorEnabled        Boolean   @default(false) @map("two_factor_enabled")
+  emailVerified           Boolean   @default(false) @map("email_verified")
+  image                   String?
   // Notification center: the badge counts items newer than seenAt; items at or
   // before clearedAt are hidden from the list.
-  notificationsSeenAt    DateTime? @map("notifications_seen_at") @db.Timestamptz(6)
-  notificationsClearedAt DateTime? @map("notifications_cleared_at") @db.Timestamptz(6)
-  lastLoginAt            DateTime? @map("last_login_at") @db.Timestamptz(6)
-  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt              DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  notificationsSeenAt     DateTime? @map("notifications_seen_at") @db.Timestamptz(6)
+  notificationsClearedAt  DateTime? @map("notifications_cleared_at") @db.Timestamptz(6)
+  lastLoginAt             DateTime? @map("last_login_at") @db.Timestamptz(6)
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
 
   accountState         String         @default("active") @map("account_state") @db.VarChar(16)
   operationsVersion    Int            @default(1) @map("operations_version")
@@ -45,24 +45,26 @@ model User {
   operatorGrant        OperatorGrant?
   adminGrant           AdminGrant?
 
-  importDrafts       ImportDraft[]
-  ownedHubs          Hub[]               @relation("HubOwner")
+  importDrafts              ImportDraft[]
+  ownedHubs                 Hub[]                  @relation("HubOwner")
   // The hub this person is in; honoured only while they still have a role in it.
-  currentHubId       String?             @map("current_hub_id") @db.Uuid
-  currentHub         Hub?                @relation("CurrentHub", fields: [currentHubId], references: [id], onDelete: SetNull, onUpdate: NoAction)
-  createdCollections Collection[]        @relation("CollectionCreator")
-  shares             CollectionShare[]
+  currentHubId              String?                @map("current_hub_id") @db.Uuid
+  currentHub                Hub?                   @relation("CurrentHub", fields: [currentHubId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  createdCollections        Collection[]           @relation("CollectionCreator")
+  shares                    CollectionShare[]
   collectionInvitationsSent CollectionInvitation[] @relation("CollectionInvitationsSent")
-  shareEntries       ShareEntry[]
-  saves              CollectionSave[]
-  sessions           Session[]
-  twoFactor          TwoFactor?
-  passkeys           Passkey[]
-  accounts           Account[]
-  comments           CollectionComment[] @relation("CommentAuthor")
-  hiddenComments     CollectionComment[] @relation("CommentHider")
-  addedResources     Resource[]          @relation("ResourceAddedBy")
-  featureInterest    FeatureInterest[]
+  hubMemberships            HubMember[]
+  hubInvitationsSent        HubInvitation[]        @relation("HubInvitationsSent")
+  shareEntries              ShareEntry[]
+  saves                     CollectionSave[]
+  sessions                  Session[]
+  twoFactor                 TwoFactor?
+  passkeys                  Passkey[]
+  accounts                  Account[]
+  comments                  CollectionComment[]    @relation("CommentAuthor")
+  hiddenComments            CollectionComment[]    @relation("CommentHider")
+  addedResources            Resource[]             @relation("ResourceAddedBy")
+  featureInterest           FeatureInterest[]
 
   @@index([deletionScheduledFor])
   @@index([currentHubId])
@@ -70,53 +72,94 @@ model User {
 }
 
 model Hub {
-  handleChangedAt          DateTime? @map("handle_changed_at") @db.Timestamptz(6)
-  id                       String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  ownerUserId              String    @map("owner_user_id") @db.Uuid
-  handle                   String    @unique @db.VarChar(60)
-  name                     String    @default("My hub") @db.VarChar(255)
-  description              String?
+  handleChangedAt       DateTime? @map("handle_changed_at") @db.Timestamptz(6)
+  id                    String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  ownerUserId           String    @map("owner_user_id") @db.Uuid
+  handle                String    @unique @db.VarChar(60)
+  name                  String    @default("My hub") @db.VarChar(255)
+  description           String?
   // The generated picture's seed: 0 draws from the hub's id, n from "<id>#<n>" (Shuffle).
-  pictureSeed              Int       @default(0) @map("picture_seed")
+  pictureSeed           Int       @default(0) @map("picture_seed")
   // Maintained by the collections_hub_counts trigger (ADR-0069): a hub with no
   // collections is hidden; it is public only with a public collection.
-  collectionCount          Int       @default(0) @map("collection_count")
-  publicCollectionCount    Int       @default(0) @map("public_collection_count")
-  createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt                DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  collectionCount       Int       @default(0) @map("collection_count")
+  publicCollectionCount Int       @default(0) @map("public_collection_count")
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
 
-  owner                    User          @relation("HubOwner", fields: [ownerUserId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  currentFor               User[]        @relation("CurrentHub")
+  owner                    User            @relation("HubOwner", fields: [ownerUserId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  currentFor               User[]          @relation("CurrentHub")
   importDrafts             ImportDraft[]
   collections              Collection[]
-  firstCaptureCollectionId String?       @map("first_capture_collection_id") @db.Uuid
-  firstCaptureCollection   Collection?   @relation("FirstCapture", fields: [firstCaptureCollectionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  members                  HubMember[]
+  invitations              HubInvitation[]
+  firstCaptureCollectionId String?         @map("first_capture_collection_id") @db.Uuid
+  firstCaptureCollection   Collection?     @relation("FirstCapture", fields: [firstCaptureCollectionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([ownerUserId])
   @@map("hubs")
 }
 
-model Collection {
-  id                 String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  hubId              String   @map("hub_id") @db.Uuid
-  title              String   @db.VarChar(255)
-  description        String?
-  // Who can read it: public, link (anyone with ?k=<key>) or private (people added). Checked in SQL.
-  visibility         String   @default("public") @db.VarChar(16)
-  // The link key is derived from it with the server secret; Reset link replaces it.
-  linkNonce          String?  @map("link_nonce") @db.VarChar(32)
-  creatorUserId      String?  @map("creator_user_id") @db.Uuid
-  version            BigInt   @default(1)
-  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+// A hub's managers and editors (its owner is hubs.owner_user_id, never a member). `since` restarts
+// when the role changes. Roles are checked in SQL.
+model HubMember {
+  hubId     String   @map("hub_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  role      String   @db.VarChar(16)
+  since     DateTime @default(now()) @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
 
-  firstCaptureHubs Hub[]               @relation("FirstCapture")
+  hub  Hub  @relation(fields: [hubId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([hubId, userId])
+  @@index([userId])
+  @@map("hub_members")
+}
+
+// An emailed invitation to join a hub as a manager or an editor: one per hub and address, 30 days;
+// only the token's hash is kept.
+model HubInvitation {
+  id          String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  hubId       String   @map("hub_id") @db.Uuid
+  email       String   @db.VarChar(255)
+  role        String   @db.VarChar(16)
+  invitedById String?  @map("invited_by_id") @db.Uuid
+  tokenHash   String   @unique @map("token_hash") @db.VarChar(64)
+  sentAt      DateTime @default(now()) @map("sent_at") @db.Timestamptz(6)
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  hub       Hub   @relation(fields: [hubId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  invitedBy User? @relation("HubInvitationsSent", fields: [invitedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@unique([hubId, email])
+  @@map("hub_invitations")
+}
+
+model Collection {
+  id            String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  hubId         String   @map("hub_id") @db.Uuid
+  title         String   @db.VarChar(255)
+  description   String?
+  // Who can read it: public, link (anyone with ?k=<key>) or private (people added). Checked in SQL.
+  visibility    String   @default("public") @db.VarChar(16)
+  // The link key is derived from it with the server secret; Reset link replaces it.
+  linkNonce     String?  @map("link_nonce") @db.VarChar(32)
+  creatorUserId String?  @map("creator_user_id") @db.Uuid
+  version       BigInt   @default(1)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  firstCaptureHubs Hub[]                  @relation("FirstCapture")
   hold             CollectionHold?
-  hub              Hub                 @relation(fields: [hubId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  creator          User?               @relation("CollectionCreator", fields: [creatorUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
-  resources        Resource[]          @relation("CollectionResources")
+  hub              Hub                    @relation(fields: [hubId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  creator          User?                  @relation("CollectionCreator", fields: [creatorUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  resources        Resource[]             @relation("CollectionResources")
   tags             CollectionTag[]
-  linkedBy         Resource[]          @relation("ResourceLinkedCollection")
+  linkedBy         Resource[]             @relation("ResourceLinkedCollection")
   shares           CollectionShare[]
   invitations      CollectionInvitation[]
   saves            CollectionSave[]

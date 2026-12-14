@@ -6500,7 +6500,7 @@ it("lists the current hub's collections in Manage, and sums the hub up in Overvi
       );
       await browserExpect(gardenRow.getByRole("link", { name: "Access" })).toHaveAttribute(
         "href",
-        "/manage/people",
+        "/manage/access",
       );
       await browserExpect(page.locator("main")).not.toContainText("Swapping seeds");
       if (js) await review(page, "manage-collections");
@@ -6879,7 +6879,7 @@ it("frames Manage by role: the owner's side list, a page outside the role, and n
       await browserExpect(nav.locator(".nav-sect summary")).toHaveText(["Hub", "Import"]);
       const originalUrl = page.url();
       await hubItem.locator("summary").click();
-      await browserExpect(hubItem.getByRole("link")).toHaveText(["Access", "Profile"]);
+      await browserExpect(hubItem.getByRole("link")).toHaveText(["Access", "People", "Profile"]);
       await importItem.locator("summary").click();
       await browserExpect(importItem.getByRole("link")).toHaveText(["New import", "Review"]);
       if (js) await browserExpect(hubItem.getByRole("link")).toHaveCount(0);
@@ -7106,7 +7106,7 @@ it("appends Manage table pages with fixed headers, retry and native fallback", a
   });
   const paths = [
     "/manage/accounts",
-    "/manage/people",
+    "/manage/access",
     "/manage/collections",
     "/manage/collections",
     "/manage/team",
@@ -8965,6 +8965,322 @@ it("lets a signed-out invitee open the invitation, make an account and land in t
     await close();
   }
 }, 60000);
+
+// A hub's people (slice 3, step 4): accounts by the API, an invitation's link from the outbox.
+const hubPerson = async (name: string, hub = false, plan: "free" | "premium" = "premium") =>
+  (hub ? signInHubOwner : signInWithCode)(
+    app.getHttpServer(),
+    {
+      email: `${name.toLowerCase().replace(/\s+/g, "-")}-${crypto.randomUUID()}@example.com`,
+      name,
+    },
+    { plan },
+  );
+const hubInviteLink = async (hubId: string, email: string) => {
+  const invitation = await prisma.hubInvitation.findFirstOrThrow({ where: { hubId, email } });
+  const mail = await prisma.emailOutbox.findFirstOrThrow({
+    where: {
+      challengeKey: emailKey(emailConfig().secret, "challenge", `hub-invitation:${invitation.id}`),
+      state: "pending",
+    },
+  });
+  const link = unseal(mail.payload ?? "", emailConfig().secret).text.match(
+    /\/invitations\/accept#token=[A-Za-z0-9_-]{43}/,
+  )?.[0];
+  if (!link) throw new Error("Missing hub invitation link");
+  return link;
+};
+const joinHub = async (
+  owner: Awaited<ReturnType<typeof hubPerson>>,
+  hubId: string,
+  who: Awaited<ReturnType<typeof hubPerson>>,
+  role: "manager" | "editor",
+) => {
+  const email = who.body.user.email as string;
+  await request(app.getHttpServer())
+    .post(`/api/v1/hubs/${hubId}/invitations`)
+    .auth(owner.headers["set-auth-token"], { type: "bearer" })
+    .send({ email, role })
+    .expect(201);
+  const token = (await hubInviteLink(hubId, email)).split("token=")[1];
+  await request(app.getHttpServer())
+    .post("/api/v1/hubs/invitations/accept")
+    .auth(who.headers["set-auth-token"], { type: "bearer" })
+    .send({ token })
+    .expect(201);
+};
+
+it("runs Manage › People by role: the owner invites, re-roles and removes; a manager invites editors; an editor reads and leaves", async () => {
+  for (const js of [true, false]) {
+    await prisma.requestBudget.deleteMany();
+    const owner = await hubPerson("Amina Hassan", true);
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.body.user.id } });
+    const manager = await hubPerson("Wanjiru Kamau");
+    const editor = await hubPerson("Peter Otieno");
+    await joinHub(owner, hub.id, manager, "manager");
+    await joinHub(owner, hub.id, editor, "editor");
+
+    // The owner: everyone, with role menus and Remove; Invite people offers both roles.
+    let { page, close } = await signedPage(js, owner);
+    try {
+      await ready(page, "/manage/people");
+      await browserExpect(page.locator("h1")).toHaveText("People");
+      await browserExpect(page.locator(".set-hint").first()).toContainText(
+        `3 people work on ${hub.name}.`,
+      );
+      const rows = page.locator("section[aria-labelledby=hp-h] .mg-row");
+      await browserExpect(rows).toHaveCount(3);
+      await browserExpect(rows.nth(0)).toContainText("Amina Hassan (you)");
+      await browserExpect(rows.nth(0)).toContainText("· Owner");
+      await browserExpect(rows.nth(1)).toContainText("Manager since");
+      await browserExpect(rows.nth(2)).toContainText("Editor since");
+      // The Hub item holds People, open on its page.
+      const nav = page.getByRole("navigation", { name: "Manage" });
+      await browserExpect(nav.getByRole("link", { name: "People" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      if (js) await review(page, "manage-people-owner");
+      await page.getByRole("button", { name: "Invite people" }).click();
+      const invite = page.locator("#hp-invite");
+      await browserExpect(invite.getByRole("heading", { name: "Invite people" })).toBeVisible();
+      await browserExpect(invite.getByRole("radio", { name: /Editor/ })).toBeChecked();
+      if (js) {
+        // A refusal shows in place.
+        await invite.getByLabel("Email").fill(editor.body.user.email);
+        await invite.getByRole("button", { name: "Send invitation" }).click();
+        await browserExpect(invite.getByRole("alert")).toHaveText("They're already in this hub.");
+      }
+      const invitee = `invitee-${crypto.randomUUID()}@example.com`;
+      await invite.getByLabel("Email").fill(invitee);
+      await invite.getByRole("radio", { name: /Manager/ }).check();
+      await invite.getByRole("button", { name: "Send invitation" }).click();
+      await browserExpect(page.getByText("Invitation sent.")).toBeVisible();
+      const pending = page.locator("section[aria-labelledby=hi-h] .mg-row");
+      await browserExpect(pending).toHaveCount(1);
+      await browserExpect(pending).toContainText(invitee);
+      await browserExpect(pending).toContainText("Manager · sent");
+      if (js) await review(page, "manage-people-invited");
+      // Resend asks first.
+      await pending.getByRole("button", { name: "Resend" }).click();
+      await browserExpect(
+        page.getByRole("heading", { name: `Send ${invitee} a new invitation?` }),
+      ).toBeVisible();
+      await page
+        .locator(".access-pop:popover-open")
+        .getByRole("button", { name: "Resend" })
+        .click();
+      await browserExpect(page.getByText("Sent again.")).toBeVisible();
+      await pending.getByRole("button", { name: "Revoke" }).click();
+      await page
+        .locator(".access-pop:popover-open")
+        .getByRole("button", { name: "Revoke" })
+        .click();
+      await browserExpect(pending).toHaveCount(0);
+      // The role menu changes a role at once.
+      const editorRow = rows.filter({ hasText: "Peter Otieno" });
+      await editorRow.getByLabel("Role for Peter Otieno").selectOption("manager");
+      if (!js) await editorRow.getByRole("button", { name: "Save" }).click();
+      await browserExpect(page.getByText("Role changed.")).toBeVisible();
+      await browserExpect(rows.filter({ hasText: "Peter Otieno" })).toContainText("Manager since");
+      await rows
+        .filter({ hasText: "Peter Otieno" })
+        .getByLabel("Role for Peter Otieno")
+        .selectOption("editor");
+      if (!js)
+        await rows
+          .filter({ hasText: "Peter Otieno" })
+          .getByRole("button", { name: "Save" })
+          .click();
+      await browserExpect(rows.filter({ hasText: "Peter Otieno" })).toContainText("Editor since");
+      await noOverflow(page);
+    } finally {
+      await close();
+    }
+
+    // A manager: invites editors only, removes editors, and leaves on their own row.
+    ({ page, close } = await signedPage(js, manager));
+    try {
+      await ready(page, "/manage/people");
+      const rows = page.locator("section[aria-labelledby=hp-h] .mg-row");
+      await browserExpect(
+        rows
+          .filter({ hasText: "Wanjiru Kamau (you)" })
+          .getByRole("button", { name: "Leave this hub" }),
+      ).toBeVisible();
+      await browserExpect(page.getByLabel("Role for Peter Otieno")).toHaveCount(0);
+      await browserExpect(
+        page.getByText(`Amina Hassan owns this hub. Only they can add managers or transfer it.`),
+      ).toBeVisible();
+      await page.getByRole("button", { name: "Invite people" }).click();
+      const invite = page.locator("#hp-invite");
+      await browserExpect(invite.getByRole("radio")).toHaveCount(0);
+      await browserExpect(invite).toContainText("Only the owner adds managers.");
+      await invite.getByRole("button", { name: "Close" }).click();
+      if (js) await review(page, "manage-people-manager");
+      await rows
+        .filter({ hasText: "Peter Otieno" })
+        .getByRole("button", { name: "Remove" })
+        .click();
+      const confirm = page.locator(".access-pop:popover-open");
+      await browserExpect(
+        confirm.getByRole("heading", { name: "Remove Peter Otieno?" }),
+      ).toBeVisible();
+      await browserExpect(confirm).toContainText(
+        "They stop editing this hub's collections at once. What they made stays.",
+      );
+      await confirm.getByRole("button", { name: "Remove" }).click();
+      await browserExpect(rows).toHaveCount(2);
+    } finally {
+      await close();
+    }
+    await joinHub(owner, hub.id, editor, "editor");
+
+    // An editor: Collections, People and the Audit log; People is read only, with Leave.
+    ({ page, close } = await signedPage(js, editor));
+    try {
+      await ready(page, "/manage");
+      await browserExpect(page).toHaveURL(`${origin}/manage/content`);
+      const nav = page.getByRole("navigation", { name: "Manage" });
+      await browserExpect(nav.getByRole("link")).toHaveText(["Collections", "People", "Audit log"]);
+      await nav.getByRole("link", { name: "People" }).click();
+      await browserExpect(page.locator("h1")).toHaveText("People");
+      await browserExpect(page.getByRole("button", { name: "Invite people" })).toHaveCount(0);
+      await browserExpect(page.getByRole("button", { name: "Remove" })).toHaveCount(0);
+      if (js) await review(page, "manage-people-editor");
+      await page.getByRole("button", { name: "Leave this hub" }).click();
+      const confirm = page.locator(".access-pop:popover-open");
+      await browserExpect(
+        confirm.getByRole("heading", { name: `Leave ${hub.name}?` }),
+      ).toBeVisible();
+      await browserExpect(confirm).toContainText(
+        "You can't undo this yourself: you'd have to be invited again.",
+      );
+      await confirm.getByRole("button", { name: "Leave" }).click();
+      await page.waitForURL(`${origin}/home?notice=hub-left`);
+      expect(
+        await prisma.hubMember.count({ where: { hubId: hub.id, userId: editor.body.user.id } }),
+      ).toBe(0);
+    } finally {
+      await close();
+    }
+  }
+}, 120000);
+
+it("lets a signed-out invitee of a hub make an account with the invited address and land in the hub", async () => {
+  await prisma.requestBudget.deleteMany();
+  const owner = await hubPerson("Neema Joseph", true);
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.body.user.id } });
+  const invitee = `hub-invitee-${crypto.randomUUID()}@example.com`;
+  await request(app.getHttpServer())
+    .post(`/api/v1/hubs/${hub.id}/invitations`)
+    .auth(owner.headers["set-auth-token"], { type: "bearer" })
+    .send({ email: invitee, role: "editor" })
+    .expect(201);
+  const link = await hubInviteLink(hub.id, invitee);
+  const { page, close } = await freshPage();
+  try {
+    await page.goto(origin + link);
+    await page.waitForURL(
+      `${origin}/sign-in?returnTo=${encodeURIComponent("/invitations/accept/continue")}`,
+    );
+    await browserSignIn(page, invitee, "/invitations/accept/continue");
+    await page.waitForURL(`${origin}/invitations/accept/continue`);
+    await page.getByRole("button", { name: "Accept invitation", exact: true }).click();
+    await page.waitForURL(`${origin}/home?notice=hub-joined`);
+    await browserExpect(page.locator(".banner h1")).toHaveText(hub.name);
+    const person = await prisma.user.findUniqueOrThrow({ where: { email: invitee } });
+    expect(
+      await prisma.hubMember.findUnique({
+        where: { hubId_userId: { hubId: hub.id, userId: person.id } },
+      }),
+    ).toMatchObject({ role: "editor" });
+    expect(person.currentHubId).toBe(hub.id);
+    // The switcher shows the role.
+    await page.getByRole("button", { name: /^Your account/ }).click();
+    await browserExpect(
+      page.getByRole("navigation", { name: "Account navigation" }).locator(".acct-hub"),
+    ).toContainText(`${hub.name}Editor`);
+    // Used once: the same link now says it's unavailable.
+    await page.goto(origin + link);
+    await browserExpect(page.locator("h1")).toHaveText("Invitation unavailable");
+  } finally {
+    await close();
+  }
+}, 60000);
+
+it("shows hub roles in Manage access, the discussion, the people menu and the switcher", async () => {
+  await prisma.requestBudget.deleteMany();
+  const owner = await hubPerson("Halima Said", true);
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.body.user.id } });
+  const manager = await hubPerson("Baraka Mushi");
+  const editor = await hubPerson("Zawadi Ally");
+  await joinHub(owner, hub.id, manager, "manager");
+  await joinHub(owner, hub.id, editor, "editor");
+  const id = (
+    await request(app.getHttpServer())
+      .post("/api/v1/collections")
+      .auth(owner.headers["set-auth-token"], { type: "bearer" })
+      .send({ title: "Seed library", visibility: "private" })
+      .expect(201)
+  ).body.data.id as string;
+  for (const who of [owner, manager, editor])
+    await request(app.getHttpServer())
+      .post(`/api/v1/collections/${id}/comments`)
+      .auth(who.headers["set-auth-token"], { type: "bearer" })
+      .send({ body: `From ${who.body.user.name}` })
+      .expect(201);
+  for (const js of [true, false]) {
+    const { page, close } = await signedPage(js, manager);
+    try {
+      await ready(page, `/c/${id}`);
+      // A manager runs the hub: Manage access, with the hub's people by role, fixed.
+      const popup = await openAccess(page, js);
+      const rows = popup.locator(".share-people .share-row");
+      await browserExpect(rows.nth(0)).toContainText("Halima Said");
+      await browserExpect(rows.nth(0).locator(".share-role")).toHaveText("Owner");
+      await browserExpect(rows.nth(1)).toContainText("Baraka Mushi (you)");
+      await browserExpect(rows.nth(1).locator(".share-role")).toHaveText("Manager");
+      await browserExpect(rows.nth(2).locator(".share-role")).toHaveText("Editor");
+      if (js)
+        await review(page, "manage-access-hub-roles", async () => {
+          await page.setViewportSize({ width: 1280, height: 900 });
+          await openAccess(page, js);
+        });
+      await page.keyboard.press("Escape");
+      // The people menu: everyone who can edit it, by role; the owner's name links to her hub.
+      await page.locator("header .people").click();
+      const menu = page.locator("#reader-people");
+      await browserExpect(menu.locator("li")).toHaveText([
+        /Halima Said|Owner/,
+        /Manager/,
+        /Editor/,
+      ]);
+      await browserExpect(menu.locator("li").first().locator("a")).toHaveAttribute(
+        "href",
+        `/h/${hub.id}`,
+      );
+      await browserExpect(menu.locator("li").nth(1)).toContainText("Manager");
+      await browserExpect(menu.locator("li").nth(2)).toContainText("Editor");
+      if (js)
+        await review(page, "people-menu-roles", async () => {
+          await page.setViewportSize({ width: 1280, height: 900 });
+          await page.locator("header .people").click();
+        });
+      await page.keyboard.press("Escape");
+      // The discussion's badges.
+      const badges = page.locator("#discussion .who-role");
+      await browserExpect(badges).toHaveText(["Editor", "Manager", "Owner"]);
+      // The switcher's role.
+      await page.getByRole("button", { name: /^Your account/ }).click();
+      await browserExpect(
+        page.getByRole("navigation", { name: "Account navigation" }).locator(".acct-hub"),
+      ).toContainText(`${hub.name}Manager`);
+    } finally {
+      await close();
+    }
+  }
+}, 90000);
 
 it("shows handle cooldown and retirement rules and recovers accounts through native forms", async () => {
   for (const js of [true, false]) {

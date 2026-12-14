@@ -37,7 +37,7 @@ import { availableAccountActions } from "../../operations/account-actions";
 import { visibilities } from "../collections/dto/visibility";
 import { availableCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
-import { currentHub } from "../hubs/current-hub";
+import { currentHub, hubRole, runsHub } from "../hubs/current-hub";
 import type { AccountListQueryDto } from "./operations.dto";
 
 export type OperatorRequest = RequestWithId & { user: AuthUser };
@@ -547,13 +547,17 @@ export class OperationsService {
       );
       const work = async () => {
         const hub = await currentHub(this.prisma, userId);
+        // Those who run the hub read all of its events; an editor reads their own in it (step 5
+        // scopes the log across the hub).
+        const everyone = hub ? runsHub(await hubRole(this.prisma, userId, hub.id)) : false;
         const filters = await resolveAuditFilters(this.prisma, query);
         const page = auditPage(
           query,
-          `global:${userId}:${operator}:${hub?.id ?? ""}:${JSON.stringify(filters)}`,
+          `global:${userId}:${operator}:${hub?.id ?? ""}:${everyone}:${JSON.stringify(filters)}`,
         );
         // One table and one keyset. Category preserves the existing authority boundary.
-        const accessSql = Prisma.sql`((a.category = 'content' AND a.hub_id = ${hub?.id ?? null}::uuid)
+        const accessSql = Prisma.sql`((a.category = 'content' AND a.hub_id = ${hub?.id ?? null}::uuid
+            AND (${everyone} OR a.actor_user_id = ${userId}::uuid))
           OR (a.category = 'authentication' AND a.actor_user_id = ${userId}::uuid)
           OR (${operator} AND a.category IN ('operation', 'authentication')))`;
         const searchIds = await auditSearchIds(this.prisma, filters, page, accessSql);

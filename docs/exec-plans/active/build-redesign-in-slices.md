@@ -303,6 +303,29 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     `profile/handle-availability`, `OperatorNav` and `ManageNavigation` with their CSS, the shared rows
     of Manage › Collections. Left for later steps: Comments, People and manager/editor sections (4, 5),
     Access by collection (5), Hide and Delete hub (6), Analytics and Subscribers (6).
+  - [x] (2026-12-14) Step 4: people and roles. Migration `20261214180000_hub_people` (`hub_members`,
+    `hub_invitations` with hashed single-use tokens, 30 days; the audit's `hub.member_*` actions and
+    manager/editor roles). `hubRole`/`hubsOf`/`currentHub` read memberships (owned first); the policy
+    resolves hub role → direct share → link key → public in its one plan query (`hubRoleSql`), with
+    `canDelete` (runs, or an editor's own collection: the one place `creator_user_id` counts) and
+    `hubRole` replacing `isOwner`; `availability.ts` lets the hub's people past holds and a stopped
+    owner. Private follows the hub owner's plan (`requireHubPlan`, `requireOwnerPlan` for Start a hub;
+    `SessionHub.premium`, `capabilities.premiumHub` for the Upgrade door). Manage › Hub › People
+    (`/manage/people`; Access moved to `/manage/access`): people with role and since, invitations with
+    Resend and Revoke, Invite people (Editor or Manager for the owner, editors for a manager), role
+    menu (owner), Remove and Leave with the prototype's confirmations; `HubPeopleService` locks the hub
+    row for every change. Invitations mail through the outbox (`renderHubInvitation`), spend the day's
+    sharing emails, and accept at `/invitations/accept` (a hub token is told from a service one by
+    `POST hubs/invitations/check`), signed out through sign-in or sign-up
+    (`/invitations/accept/continue`); accepting makes the hub current. Managers get the owner's Manage
+    but owner-only pages; editors Collections, People and their own Audit log events; imports are for
+    those who run the hub. Manage access lists the hub's people with fixed roles above the
+    collection's; the discussion badges Owner/Manager/Editor/Contributor; the bar's people menu lists
+    `keepers` by role (replacing the activity-derived contributors list and `contentActions`); names
+    link to the oldest hub their person owns (Q5); the switcher shows each role; Save a link offers
+    every hub's collections. Q11: shares kept, unlisted while a hub role covers them. Left for later
+    steps: Ownership and Transfer (6), Access across the hub and the Audit log's hub scope (5),
+    the self-delete guard (6).
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace
   `plans/shared-identity/tasks/sign-in-service.md`, with 07cb2ac, 11f6340, 7de69be, 30fff23 (Ntumie's API joins `auth-signin-ntumie`) and 8d25c44 (auth emails codes and links;
   pages `/sign-in/new-password?token=`, `/invitations/accept?token=`, `/sign-in?invite=`): an invited existing

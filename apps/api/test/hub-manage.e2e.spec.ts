@@ -224,7 +224,7 @@ describe("Manage › Hub: profile, overview and collections (e2e)", () => {
     const eshe = await person("eshe");
     const reader = await person("reader");
     const hub = await hubOf(eshe);
-    const older = await prisma.collection.create({
+    await prisma.collection.create({
       data: { hubId: hub.id, title: "Older", updatedAt: new Date(Date.now() - 86400000) },
     });
     const latest = await collection(hub.id, "Latest");
@@ -246,15 +246,17 @@ describe("Manage › Hub: profile, overview and collections (e2e)", () => {
     });
     const open = await ask("Is compost enough?");
     await ask("Spam", "hidden");
-    await prisma.collectionInvitation.create({
-      data: {
-        collectionId: older.id,
-        email: `invited-${randomUUID()}@example.com`,
-        role: "viewer",
-        tokenHash: randomUUID().replaceAll("-", ""),
-        expiresAt: new Date(Date.now() + 86400000),
-      },
-    });
+    // An invitation into the hub waits; a lapsed one doesn't count.
+    for (const days of [1, -1])
+      await prisma.hubInvitation.create({
+        data: {
+          hubId: hub.id,
+          email: `invited-${randomUUID()}@example.com`,
+          role: "editor",
+          tokenHash: randomUUID().replaceAll("-", ""),
+          expiresAt: new Date(Date.now() + days * 86400000),
+        },
+      });
     await prisma.importDraft.create({
       data: {
         userId: eshe.id,

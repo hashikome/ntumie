@@ -15,13 +15,15 @@ export const dynamic = "force-dynamic";
 // Manage › Overview, where Manage opens (prototype manage.js overview, YouTube Studio's dashboard):
 // the hub at a glance, what needs someone, the latest collections and comments. Subscribers, views
 // and Analytics come with subscriptions and analytics (slice 6). The service's staff without a hub
-// open on Accounts.
+// open on Accounts, and an editor on Collections.
 export default async function Page({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { allowed, hub, session } = await manageAccess("overview", "/manage");
+  const { allowed, hub, session, role } = await manageAccess("overview", "/manage");
+  // An editor's Manage opens on Collections (prototype manage.js render).
+  if (hub && role === "editor") redirect("/manage/content");
   if (!hub && session.operator) {
     const notice = queryValue((await searchParams).notice, 64);
     redirect(`/manage/accounts${notice ? `?${new URLSearchParams({ notice })}` : ""}`);

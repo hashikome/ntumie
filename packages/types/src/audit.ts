@@ -21,6 +21,13 @@ export const auditActions = [
   "hub.started",
   "hub.description_changed",
   "hub.picture_changed",
+  "hub.member_invited",
+  "hub.member_invitation_resent",
+  "hub.member_invitation_revoked",
+  "hub.member_joined",
+  "hub.member_role_changed",
+  "hub.member_removed",
+  "hub.member_left",
   "audit.read",
   // Content changes (ADR-0015): attribution is derived from these.
   "collection.created",
@@ -60,19 +67,6 @@ export interface AuditEffect {
   afterState: string;
   outcome: "success" | "no_change";
 }
-
-/** Actions that shape a collection's content: their actors are its contributors. */
-export const contentActions = [
-  "collection.created",
-  "collection.updated",
-  "item.link_added",
-  "item.reference_added",
-  "item.section_added",
-  "item.updated",
-  "item.removed",
-  "items.reordered",
-  "items.imported",
-] as const satisfies readonly AuditAction[];
 
 /** The single management timeline; internal replay hashes are never exposed. */
 export interface AuditLogEntry {

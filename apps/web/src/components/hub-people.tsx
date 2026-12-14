@@ -1,0 +1,486 @@
+"use client";
+import type { HubInvitationView, HubPeople, HubPersonView } from "@ntumie/types";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { submitForm } from "../lib/http";
+import { hubRoleLabel } from "../lib/hub-roles";
+import { navigateInApp } from "../lib/navigation";
+import { Avatar } from "./avatar";
+import { FocusOnOpen } from "./focus-on-open";
+import { Icon } from "./icon";
+import { LocalTime } from "./local-time";
+
+const failure = (code?: string) =>
+  code === "already_in_hub"
+    ? "They're already in this hub."
+    : code === "already_invited"
+      ? "That address already has an invitation waiting."
+      : code === "invitation_limit"
+        ? "You've sent today's invitations. Try again tomorrow."
+        : code === "forbidden"
+          ? "That isn't part of your role here."
+          : "That didn't work. Try again in a moment.";
+
+/**
+ * Manage › Hub › People (prototype settings.js hubPeople): the hub's owner, managers and editors, its
+ * invitations waiting, and what the reader's role lets them do. The owner invites anyone, changes
+ * roles and removes anyone; a manager invites, resends, revokes and removes for editors; managers and
+ * editors can leave. Every action is a plain form to /forms/hub-people, so it works without a script;
+ * with one, it answers in place. Transfer comes with step 6.
+ */
+export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerId: string }) {
+  const { hubId, name, role } = people;
+  const owner = role === "owner";
+  const canInvite = owner || role === "manager";
+  const [enhanced, setEnhanced] = useState(false);
+  useEffect(() => setEnhanced(true), []);
+  const ownerRow = people.people.find((p) => p.role === "owner");
+  const managers = people.people.filter((p) => p.role === "manager");
+  const editors = people.people.filter((p) => p.role === "editor");
+
+  const send = async (fields: Record<string, string>) => {
+    const result = await submitForm<unknown>(
+      "/forms/hub-people",
+      new URLSearchParams({ hubId, ...fields }),
+    );
+    if (!result.ok && result.status === 401) {
+      navigateInApp(`/sign-in?returnTo=${encodeURIComponent("/manage/people")}`);
+      return null;
+    }
+    return result;
+  };
+  // A confirmation's verb: with a script, the answer shows here or the page comes back with it.
+  const act = (fields: Record<string, string>, done: string) => async (event: FormEvent) => {
+    if (!enhanced) return;
+    event.preventDefault();
+    const form = event.currentTarget as HTMLFormElement;
+    const error = form.querySelector<HTMLElement>(".act-err");
+    const result = await send(fields);
+    if (!result) return;
+    if (result.ok)
+      return navigateInApp(
+        fields.op === "leave" ? "/home?notice=hub-left" : `/manage/people?notice=${done}`,
+        true,
+      );
+    if (error) {
+      error.textContent = failure(result.code);
+      error.hidden = false;
+    }
+  };
+
+  const since = (p: HubPersonView) => (
+    <>
+      {hubRoleLabel[p.role]} since <LocalTime at={p.since} variant="day" />
+    </>
+  );
+  const row = (p: HubPersonView, sub: ReactNode, acts: ReactNode = null) => (
+    <li key={p.userId} className="mg-row">
+      <Avatar userId={p.userId} />
+      <span className="mg-who">
+        <b>
+          {p.name}
+          {p.userId === viewerId && " (you)"}
+        </b>
+        <small>
+          @{p.username} · {sub}
+        </small>
+      </span>
+      <div className="mg-acts">{acts}</div>
+    </li>
+  );
+  // The owner changes a role in place, as Manage access does: at once, no confirmation.
+  const roleMenu = (p: HubPersonView) => (
+    <form action="/forms/hub-people" method="post" className="hp-role">
+      <input type="hidden" name="op" value="role" />
+      <input type="hidden" name="hubId" value={hubId} />
+      <input type="hidden" name="userId" value={p.userId} />
+      <label className="sr-only" htmlFor={`hr-${p.userId}`}>
+        Role for {p.name}
+      </label>
+      <select
+        className="quiet-select"
+        id={`hr-${p.userId}`}
+        name="role"
+        defaultValue={p.role}
+        onChange={async (event) => {
+          if (!enhanced) return;
+          const chosen = event.target.value;
+          event.target.value = p.role;
+          const result = await send({ op: "role", userId: p.userId, role: chosen });
+          if (result?.ok) navigateInApp("/manage/people?notice=hub-role-changed", true);
+        }}
+      >
+        <option value="manager">Manager</option>
+        <option value="editor">Editor</option>
+      </select>
+      <noscript>
+        <button className="btn sm quiet" type="submit">
+          Save
+        </button>
+      </noscript>
+    </form>
+  );
+  const remove = (p: HubPersonView) => {
+    const manager = p.role === "manager";
+    return (
+      <Confirm
+        id={`hp-remove-${p.userId}`}
+        opener="Remove"
+        question={`Remove ${p.name}?`}
+        text={
+          manager
+            ? "They stop running this hub at once. What they added stays."
+            : "They stop editing this hub's collections at once. What they made stays."
+        }
+        verb="Remove"
+        danger
+        fields={{ op: "remove", userId: p.userId }}
+        hubId={hubId}
+        onSubmit={act({ op: "remove", userId: p.userId }, "hub-removed")}
+      />
+    );
+  };
+  const leave = (
+    <Confirm
+      id="hp-leave"
+      opener="Leave this hub"
+      question={`Leave ${name}?`}
+      text="You can't undo this yourself: you'd have to be invited again."
+      verb="Leave"
+      danger
+      fields={{ op: "leave" }}
+      hubId={hubId}
+      onSubmit={act({ op: "leave" }, "hub-left")}
+    />
+  );
+  const managesInvitation = (v: HubInvitationView) =>
+    owner || (role === "manager" && v.role === "editor");
+  const lapsed = (v: HubInvitationView) => new Date(v.expiresAt).getTime() < Date.now();
+  const count = people.people.length;
+
+  return (
+    <>
+      <div className="op-head">
+        <div>
+          <h1 id="mg-h">People</h1>
+          <p className="set-hint">
+            {count} {count === 1 ? "person works" : "people work"} on {name}. Managers run it with
+            the owner: its people, profile and every collection. Editors make and edit every
+            collection, and delete only their own. Only the owner adds or removes managers,
+            transfers the hub or deletes it.
+          </p>
+        </div>
+        {canInvite && <Invite hubId={hubId} owner={owner} enhanced={enhanced} send={send} />}
+      </div>
+      <section className="mg-card" aria-labelledby="hp-h">
+        <h2 id="hp-h">People</h2>
+        <ul className="mg-rows">
+          {ownerRow && row(ownerRow, "Owner")}
+          {managers.map((p) =>
+            row(
+              p,
+              since(p),
+              owner ? (
+                <>
+                  {roleMenu(p)}
+                  {remove(p)}
+                </>
+              ) : p.userId === viewerId ? (
+                leave
+              ) : null,
+            ),
+          )}
+          {editors.map((p) =>
+            row(
+              p,
+              since(p),
+              canInvite ? (
+                <>
+                  {owner && roleMenu(p)}
+                  {remove(p)}
+                </>
+              ) : p.userId === viewerId ? (
+                leave
+              ) : null,
+            ),
+          )}
+        </ul>
+      </section>
+      {people.invitations.length > 0 && (
+        <section className="mg-card" aria-labelledby="hi-h">
+          <h2 id="hi-h">Pending invitations</h2>
+          <ul className="mg-rows">
+            {people.invitations.map((v) => (
+              <li key={v.id} className="mg-row">
+                <span className="avatar guest" aria-hidden="true">
+                  {v.email.charAt(0).toUpperCase()}
+                </span>
+                <span className="mg-who">
+                  <b>{v.email}</b>
+                  <small>
+                    {hubRoleLabel[v.role]} · sent <LocalTime at={v.sentAt} variant="day" /> ·{" "}
+                    {lapsed(v) ? "lapsed" : "expires"} <LocalTime at={v.expiresAt} variant="day" />
+                  </small>
+                </span>
+                <div className="mg-acts">
+                  {managesInvitation(v) && (
+                    <>
+                      <Confirm
+                        id={`hp-resend-${v.id}`}
+                        opener="Resend"
+                        quiet={false}
+                        question={`Send ${v.email} a new invitation?`}
+                        text="It lasts 30 days from now. The link in the earlier email stops working."
+                        verb="Resend"
+                        fields={{ op: "resend", invitationId: v.id }}
+                        hubId={hubId}
+                        onSubmit={act({ op: "resend", invitationId: v.id }, "hub-resent")}
+                      />
+                      <Confirm
+                        id={`hp-revoke-${v.id}`}
+                        opener="Revoke"
+                        question={`Revoke the invitation to ${v.email}?`}
+                        text={
+                          lapsed(v)
+                            ? "It has already lapsed; this takes it off the list. You can invite them again later."
+                            : "The link in their email stops working. You can invite them again later."
+                        }
+                        verb="Revoke"
+                        danger
+                        fields={{ op: "revoke", invitationId: v.id }}
+                        hubId={hubId}
+                        onSubmit={act({ op: "revoke", invitationId: v.id }, "hub-revoked")}
+                      />
+                    </>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className="set-hint">
+            An invitation lasts 30 days. They accept from the email and take the role it names.
+          </p>
+        </section>
+      )}
+      {!owner && ownerRow && (
+        <p className="set-hint">
+          {ownerRow.name} owns this hub. Only they can add managers or transfer it.
+        </p>
+      )}
+    </>
+  );
+}
+
+// A popup that asks first (prototype popup with a question): no title band, the question is its
+// heading, then what happens, Cancel and the verb. A plain form without a script.
+function Confirm({
+  id,
+  opener,
+  quiet = true,
+  question,
+  text,
+  verb,
+  danger = false,
+  fields,
+  hubId,
+  onSubmit,
+}: {
+  id: string;
+  opener: string;
+  quiet?: boolean;
+  question: string;
+  text: string;
+  verb: string;
+  danger?: boolean;
+  fields: Record<string, string>;
+  hubId: string;
+  onSubmit: (event: FormEvent) => void;
+}) {
+  return (
+    <>
+      <button
+        className={`btn sm${quiet ? " quiet" : ""}${danger ? " mg-danger" : ""}`}
+        type="button"
+        popoverTarget={id}
+      >
+        {opener}
+      </button>
+      <div
+        id={id}
+        className="share-pop access-pop"
+        popover="auto"
+        role="dialog"
+        aria-labelledby={`${id}-h`}
+      >
+        <form action="/forms/hub-people" method="post" onSubmit={onSubmit}>
+          <input type="hidden" name="hubId" value={hubId} />
+          {Object.entries(fields).map(([key, value]) => (
+            <input key={key} type="hidden" name={key} value={value} />
+          ))}
+          <div className="share-head act-head">
+            <h2 id={`${id}-h`} className="act-q">
+              {question}
+            </h2>
+            <button
+              className="btn quiet icon"
+              type="button"
+              popoverTarget={id}
+              popoverTargetAction="hide"
+              aria-label="Close"
+            >
+              <Icon name="x" />
+            </button>
+          </div>
+          <p className="act-t">{text}</p>
+          <p className="share-error act-err" role="alert" hidden />
+          <div className="share-foot act-foot">
+            <span />
+            <span className="foot-end">
+              <button
+                className="btn quiet"
+                type="button"
+                popoverTarget={id}
+                popoverTargetAction="hide"
+              >
+                Cancel
+              </button>
+              <button className={`btn ${danger ? "danger" : "primary"}`} type="submit">
+                {verb}
+              </button>
+            </span>
+          </div>
+        </form>
+      </div>
+      <FocusOnOpen popover={id} target=".act-foot [type=submit]" />
+    </>
+  );
+}
+
+// Invite people (prototype mgr-invite): an email, then the role for the owner (Editor first); a
+// manager invites editors only. A refusal (already in the hub, already invited) shows in place.
+function Invite({
+  hubId,
+  owner,
+  enhanced,
+  send,
+}: {
+  hubId: string;
+  owner: boolean;
+  enhanced: boolean;
+  send: (fields: Record<string, string>) => Promise<{ ok: boolean; code?: string } | null>;
+}) {
+  const id = "hp-invite";
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    if (!enhanced) return;
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const email = String(data.get("email") ?? "")
+      .trim()
+      .toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(email)) return setError("Enter an email address.");
+    setBusy(true);
+    setError("");
+    const result = await send({ op: "invite", email, role: String(data.get("role") ?? "editor") });
+    setBusy(false);
+    if (!result) return;
+    if (result.ok) return navigateInApp("/manage/people?notice=hub-invited", true);
+    setError(failure(result.code));
+  };
+  return (
+    <>
+      <button className="btn primary" type="button" id="mgr-invite" popoverTarget={id}>
+        Invite people
+      </button>
+      <div
+        id={id}
+        className="share-pop access-pop"
+        popover="auto"
+        role="dialog"
+        aria-labelledby={`${id}-h`}
+        onToggle={() => setError("")}
+      >
+        <form className="act-form" action="/forms/hub-people" method="post" onSubmit={submit}>
+          <input type="hidden" name="op" value="invite" />
+          <input type="hidden" name="hubId" value={hubId} />
+          <div className="share-head">
+            <h2 id={`${id}-h`}>Invite people</h2>
+            <button
+              className="btn quiet icon"
+              type="button"
+              popoverTarget={id}
+              popoverTargetAction="hide"
+              aria-label="Close"
+            >
+              <Icon name="x" />
+            </button>
+          </div>
+          <p className="act-t">
+            They take the role when they accept. The invitation lasts 30 days.
+          </p>
+          <label className="act-field">
+            <span>Email</span>
+            <input
+              name="email"
+              type="email"
+              autoComplete="off"
+              spellCheck={false}
+              required
+              maxLength={255}
+              aria-invalid={error ? true : undefined}
+            />
+          </label>
+          {owner ? (
+            <fieldset className="tf-radios">
+              <legend>Role</legend>
+              <label>
+                <input type="radio" name="role" value="editor" defaultChecked />
+                <span>
+                  <b>Editor</b>
+                  <small>Makes and edits every collection in the hub, and deletes their own.</small>
+                </span>
+              </label>
+              <label>
+                <input type="radio" name="role" value="manager" />
+                <span>
+                  <b>Manager</b>
+                  <small>Runs the hub with you: its people, profile and every collection.</small>
+                </span>
+              </label>
+            </fieldset>
+          ) : (
+            <>
+              <input type="hidden" name="role" value="editor" />
+              <p className="set-hint">
+                They join as an editor: they make and edit every collection in the hub, and delete
+                their own. Only the owner adds managers.
+              </p>
+            </>
+          )}
+          {error && (
+            <p className="share-error act-err" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="share-foot act-foot">
+            <span />
+            <span className="foot-end">
+              <button
+                className="btn quiet"
+                type="button"
+                popoverTarget={id}
+                popoverTargetAction="hide"
+              >
+                Cancel
+              </button>
+              <button className="btn primary" type="submit" disabled={busy}>
+                Send invitation
+              </button>
+            </span>
+          </div>
+        </form>
+      </div>
+      <FocusOnOpen popover={id} target="input[name=email]" />
+    </>
+  );
+}

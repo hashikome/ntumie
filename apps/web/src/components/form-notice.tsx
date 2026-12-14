@@ -73,6 +73,15 @@ const messages: Record<string, string> = {
   "collection-held": "Sharing is on hold. Contact support for review.",
   "version-conflict": "This collection changed since you opened it. Reload and try again.",
   "invite-accepted": "You can open it now. It's under Shared with me.",
+  "hub-invited": "Invitation sent.",
+  "hub-resent": "Sent again. The invitation lasts 30 days from now.",
+  "hub-revoked": "Invitation revoked. The link in their email no longer works.",
+  "hub-role-changed": "Role changed.",
+  "hub-removed": "Removed. What they added stays.",
+  "hub-left": "You left the hub.",
+  "hub-joined": "You're in. This is the hub's home now.",
+  "already-in-hub": "They're already in this hub.",
+  "already-invited": "That address already has an invitation waiting.",
   "invite-unavailable":
     "This collection isn't taking new people right now. Ask the person who invited you.",
   "invite-invalid":

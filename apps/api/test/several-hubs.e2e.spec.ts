@@ -68,8 +68,22 @@ describe("several hubs and the current hub (e2e)", () => {
     const view = await session(amina);
     expect(view.currentHubId).toBe(first.id);
     expect(view.hubs).toEqual([
-      { id: first.id, name: first.name, handle: first.handle, role: "owner", pictureSeed: 0 },
-      { id: second.id, name: "Second hub", handle: second.handle, role: "owner", pictureSeed: 0 },
+      {
+        id: first.id,
+        name: first.name,
+        handle: first.handle,
+        role: "owner",
+        pictureSeed: 0,
+        premium: true,
+      },
+      {
+        id: second.id,
+        name: "Second hub",
+        handle: second.handle,
+        role: "owner",
+        pictureSeed: 0,
+        premium: true,
+      },
     ]);
   });
 

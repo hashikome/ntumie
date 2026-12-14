@@ -6,6 +6,7 @@ export type ManagePage =
   | "overview"
   | "content"
   | "access"
+  | "people"
   | "profile"
   | "import"
   | "import-review"
@@ -22,18 +23,32 @@ export type ManageItem =
   | ManageLink
   | { group: string; label: string; icon: IconName; pages: ManageLink[] };
 
-// The hub's part of Manage for each role (prototype manage.js SECTIONS). Owners run the hub: its
-// everyday pages, then Hub › (Access, Profile), then Import. Comments and People arrive with their
-// pages (steps 5 and 4), and managers and editors with their roles (step 4).
+// The hub's part of Manage for each role (prototype manage.js SECTIONS). Owners and managers run the
+// hub: its everyday pages, then Hub › (Access, People, Profile), then Import. Editors work on its
+// collections: Collections, People (read only, with Leave) and the Audit log (decision Q6).
+// Comments arrive with their page (step 5).
+const runnerPages = [
+  "overview",
+  "content",
+  "access",
+  "people",
+  "profile",
+  "import",
+  "import-review",
+  "audit",
+] as const;
 const hubPages: Record<HubRole, readonly ManagePage[]> = {
-  owner: ["overview", "content", "access", "profile", "import", "import-review", "audit"],
+  owner: runnerPages,
+  manager: runnerPages,
+  editor: ["content", "people", "audit"],
 };
 
 const page = {
   overview: { href: "/manage", label: "Overview", icon: "home" },
   content: { href: "/manage/content", label: "Collections", icon: "stack" },
   // Access is today's people list until Manage › Access replaces it (step 5).
-  access: { href: "/manage/people", label: "Access" },
+  access: { href: "/manage/access", label: "Access" },
+  people: { href: "/manage/people", label: "People" },
   profile: { href: "/manage/hub", label: "Profile" },
   import: { href: "/manage/import-export", label: "New import" },
   "import-review": { href: "/manage/import-export?tab=review", label: "Review" },
@@ -45,12 +60,21 @@ const page = {
   audit: { href: "/manage/audit", label: "Audit log", icon: "list" },
 } satisfies Record<ManagePage, Omit<ManageLink, "page">>;
 
-/** Whether the role runs the hub (its access, profile and every collection): the owner. */
-export const runsHub = (role: HubRole | null) => role === "owner";
+/** Whether the role runs the hub (its access, people, profile and every collection). */
+export const runsHub = (role: HubRole | null) => role === "owner" || role === "manager";
 
 /** The person's role in the hub they are in, or null without one. */
 export function currentRole(session: SessionView): HubRole | null {
   return session.hubs.find((hub) => hub.id === session.currentHubId)?.role ?? null;
+}
+
+/**
+ * Whether private is premium for a new collection here: its hub is the current hub, whose owner's
+ * plan decides (Q1); with no hub yet, the first one will be the person's own.
+ */
+export function currentHubFree(session: SessionView | null): boolean {
+  const hub = session?.hubs.find((row) => row.id === session.currentHubId);
+  return hub ? !hub.premium : session?.plan !== "premium";
 }
 
 /** Every page of Manage this person may open: their hub role's, then the team's. */
@@ -74,13 +98,15 @@ export function manageItems(session: SessionView): ManageItem[] {
     pages.has(key) ? [{ page: key, ...page[key] }] : [];
   const group = (key: string, label: string, icon: IconName, keys: ManagePage[]): ManageItem[] => {
     const inside = keys.flatMap(link);
-    if (inside.length < 2) return inside.map((item) => ({ ...item, icon }));
+    // Alone (an editor's People), a page keeps its own icon (prototype SECTIONS).
+    if (inside.length < 2)
+      return inside.map((item) => ({ ...item, icon: item.page === "people" ? "person" : icon }));
     return [{ group: key, label, icon, pages: inside }];
   };
   return [
     ...link("overview"),
     ...link("content"),
-    ...group("hub", "Hub", "grid", ["access", "profile"]),
+    ...group("hub", "Hub", "grid", ["access", "people", "profile"]),
     ...group("import", "Import", "stack", ["import", "import-review"]),
     ...link("accounts"),
     ...link("review"),

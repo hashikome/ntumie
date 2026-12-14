@@ -2,13 +2,12 @@
 import type { SessionView } from "@ntumie/types";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { hubRoleLabel } from "../lib/hub-roles";
 import { plural } from "../lib/words";
 import { AppForm } from "./app-form";
 import { Avatar } from "./avatar";
 import { HubMark } from "./hub-mark";
 import { Icon } from "./icon";
-
-const roleLabel = { owner: "Owner" } as const;
 
 // Your picture in the bar opens the account menu (the locked prototype's openAccount): who you are,
 // Your hubs (choosing one makes it the current hub and opens Your home), Start a hub, Notifications,
@@ -106,7 +105,7 @@ export function AccountMenu({ session }: { session: SessionView }) {
                     </span>
                     <span>
                       {hub.name}
-                      <small>{roleLabel[hub.role]}</small>
+                      <small>{hubRoleLabel[hub.role]}</small>
                     </span>
                     {current && (
                       <span className="acct-on">

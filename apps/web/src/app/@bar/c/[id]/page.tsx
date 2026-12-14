@@ -6,12 +6,13 @@ import { Icon } from "../../../../components/icon";
 import { ReaderSideList } from "../../../../components/reader-side-list";
 import { SharePopup } from "../../../../components/share-popup";
 import { collectionPath, permalink, queryValue } from "../../../../lib/http";
+import { hubRoleLabel } from "../../../../lib/hub-roles";
 import { readShared } from "../../../../lib/server-api";
 import { readSession } from "../../../../lib/session";
 import { isUuid } from "../../../../lib/validation";
 
 // A collection's part of the bar (prototype bar and docActions): its title, which opens the side
-// list as a drawer on tablets and phones; Discussion; the people who keep it; and Share. The reads
+// list as a drawer on tablets and phones; Discussion; the people who can edit it, by role; and Share. The reads
 // are the page's own (readShared), so the bar costs no extra request.
 export default async function CollectionBar({
   params,
@@ -31,7 +32,8 @@ export default async function CollectionBar({
   ]);
   if (!result.ok) return null;
   const collection = result.data;
-  const people = collection.contributors?.people ?? [];
+  // Everyone who can edit it: the hub's owner, managers and editors, then its contributors.
+  const people = collection.keepers ?? [];
   const names = people.map((person) => person.username).join(", ");
   // Share is for everyone, except on a private collection you don't own (prototype). A link-only
   // collection shares its link, which the API gives anyone who may read it.
@@ -98,12 +100,27 @@ export default async function CollectionBar({
             <div id="reader-people" className="pop card people-menu" popover="auto">
               <p className="menu-label">Contributors</p>
               <ul>
-                {people.map((person) => (
-                  <li key={person.userId}>
-                    <Avatar userId={person.userId} />
-                    <span>{person.username}</span>
-                  </li>
-                ))}
+                {people.map((person) => {
+                  const who = (
+                    <>
+                      <Avatar userId={person.userId} />
+                      <span>
+                        {person.username}
+                        <small>
+                          {person.role === "contributor"
+                            ? "Contributor"
+                            : hubRoleLabel[person.role]}
+                        </small>
+                      </span>
+                    </>
+                  );
+                  // A name links to the oldest hub its person owns; without one it's who they are.
+                  return (
+                    <li key={person.userId}>
+                      {person.hubId ? <a href={`/h/${person.hubId}`}>{who}</a> : who}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           </>

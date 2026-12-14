@@ -9,7 +9,7 @@ import { PrismaService } from "../../database/prisma.service";
 import type { Prisma } from "../../generated/prisma/client";
 import { hubsOf, runsHub } from "../hubs/current-hub";
 import { handleStem, isReservedHandle } from "../hubs/handle";
-import { requirePlanFor } from "../hubs/plan";
+import { requireOwnerPlan } from "../hubs/plan";
 import { CaptureService } from "./capture.service";
 import { StartHubDto } from "./dto/start-hub.dto";
 
@@ -33,7 +33,7 @@ export class StartHubService {
     const name = dto.name.trim();
     if (name.length > maxHubNameLength) throw appError("bad_request");
     const { url, title, visibility } = dto.firstCollection;
-    await requirePlanFor(this.prisma, user.userId, visibility);
+    await requireOwnerPlan(this.prisma, user.userId, visibility);
     return this.prisma.$transaction(async (tx) => {
       // Two starts at once see each other's hub: the person's row is the lock.
       await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${user.userId}::uuid FOR UPDATE`;

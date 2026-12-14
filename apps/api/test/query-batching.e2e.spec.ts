@@ -92,7 +92,7 @@ it("reuses a read's session proof of an active viewer and re-checks everyone els
   markVerifiedReadViewer(viewer);
   const reused = await measured(() => policy.resolve(collection, viewer));
   expect(reused.value).toEqual(checked.value);
-  expect(checked.value.isOwner).toBe(true);
+  expect(checked.value.hubRole).toBe("owner");
   expect(reused.count).toBe(checked.count - 1);
   const key = randomUUID().slice(0, 8);
   const inactive = await prisma.user.create({
@@ -145,8 +145,9 @@ it("bounds discussion reads independently of question count", async () => {
   expect(many.value.data.comments).toHaveLength(20);
   expect(many.value.data.comments.every((row) => row.replies[0]?.accepted)).toBe(true);
   expect(many.count).toBe(one.count);
-  // 12: one statement counts the whole discussion (All / Answered filter).
-  expect(many.count).toBeLessThanOrEqual(12);
+  // 13: one statement counts the whole discussion (All / Answered filter); the authors' hub roles
+  // and the hubs their names link to are a statement each.
+  expect(many.count).toBeLessThanOrEqual(13);
   console.log("SQL discussion", one.count, many.count);
 });
 
@@ -176,7 +177,7 @@ it("reuses comment mutation authority and returned rows", async () => {
     version: 4,
     canEdit: false,
   });
-  expect([created.count, updated.count, accepted.count, hidden.count]).toEqual([10, 10, 12, 10]);
+  expect([created.count, updated.count, accepted.count, hidden.count]).toEqual([11, 11, 13, 11]);
   console.log("SQL comment writes", created.count, updated.count, accepted.count, hidden.count);
 });
 

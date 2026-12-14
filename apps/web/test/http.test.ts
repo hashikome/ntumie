@@ -24,6 +24,7 @@ describe("web HTTP boundary", () => {
   it("keeps a waiting collection invitation through sign-in", () => {
     expect(safeReturn("/c/invite/continue")).toBe("/c/invite/continue");
     expect(safeReturn("/c/invite/continue?token=x")).toBe("/c/invite/continue");
+    expect(safeReturn("/invitations/accept/continue?token=x")).toBe("/invitations/accept/continue");
     expect(safeReturn("/c/invite/elsewhere")).toBe("/");
   });
   it("returns to Your home's sections and Start a hub after sign-in", () => {

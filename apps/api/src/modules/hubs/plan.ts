@@ -22,12 +22,30 @@ export const rememberedVisibility = (
 ) => (!remembered || (remembered === "private" && plan !== "premium") ? "public" : remembered);
 
 type Users = { user: Pick<Prisma.TransactionClient["user"], "findUnique"> };
+type Hubs = { hub: Pick<Prisma.TransactionClient["hub"], "findUnique"> };
 
-// A person choosing private needs the premium plan (the operator's restriction is not a choice).
-export async function requirePlanFor(db: Users, userId: string, visibility: string | undefined) {
+// Choosing private needs premium on the plan of the account that will own the collection's hub (the
+// operator's restriction is not a choice). Used where the hub doesn't exist yet (Start a hub).
+export async function requireOwnerPlan(db: Users, ownerId: string, visibility: string | undefined) {
   if (visibility !== "private") return;
-  const row = await db.user.findUnique({ where: { id: userId }, select: { plan: true } });
+  const row = await db.user.findUnique({ where: { id: ownerId }, select: { plan: true } });
   if (row?.plan !== "premium") throw appError("premium_required");
+}
+
+// A hub's collections are private only on its owner's premium plan, whoever chooses it: a manager's
+// or editor's own plan never stands in for the owner's (ADR-0078).
+export async function requireHubPlan(db: Hubs, hubId: string, visibility: string | undefined) {
+  if (visibility !== "private") return;
+  if ((await hubOwnerPlan(db, hubId)) !== "premium") throw appError("premium_required");
+}
+
+/** The plan of the hub's owner ("free" when the hub is gone). */
+export async function hubOwnerPlan(db: Hubs, hubId: string) {
+  const hub = await db.hub.findUnique({
+    where: { id: hubId },
+    select: { owner: { select: { plan: true } } },
+  });
+  return hub?.owner.plan ?? "free";
 }
 
 // Inside a transaction that adds people: the collection as it stands now must not be read-only.

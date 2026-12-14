@@ -27,8 +27,13 @@ const fakeDb = (options: {
       findUniqueOrThrow: async () => options.person,
       update: async () => ({}),
     },
+    // The person's hubs (hubsOf): the one they own, if any; they are no one's member.
+    hubMember: { findMany: async () => [] },
     hub: {
-      findFirst: async () => options.owned?.() ?? null,
+      findMany: async () => {
+        const owned = options.owned?.();
+        return owned ? [owned] : [];
+      },
       create: async ({ data }: { data: unknown }) => {
         options.created?.(data);
         return data;
@@ -51,12 +56,14 @@ describe("separate account and hub defaults", () => {
   });
   it("uses the person's username for a first hub and preserves their full name on a handle collision", async () => {
     let hub: unknown = null;
+    let made = 0;
     const db = fakeDb({
       reserved: ["john-beef"],
       person: { username: "john-beef", name: "John Beef" },
       owned: () => hub,
       created: (data) => {
         hub = data;
+        made++;
       },
     });
     expect(await ensurePersonalHub(db, "u")).toMatchObject({
@@ -64,7 +71,9 @@ describe("separate account and hub defaults", () => {
       handle: "john-beef-2",
       name: "John's collections",
     });
-    expect((await ensurePersonalHub(db, "u")) === hub).toBe(true);
+    // The second save finds the hub the first made, and makes none.
+    expect(await ensurePersonalHub(db, "u")).toMatchObject({ handle: "john-beef-2" });
+    expect(made).toBe(1);
   });
 });
 

@@ -14,6 +14,8 @@ import { readTimeIdCursor, timeIdCursor } from "src/common/utils/cursor.util";
 import { PrismaService } from "src/database/prisma.service";
 import { type Collection, type CollectionComment, Prisma } from "src/generated/prisma/client";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
+import { rolesInHub, runsHub } from "../hubs/current-hub";
+import { ownedHubLinks } from "../hubs/hub-people";
 import type { CreateCommentDto, UpdateCommentDto } from "./dto/comment.dto";
 
 const REPLY_LIMIT = 100;
@@ -41,7 +43,7 @@ export class CommentsService {
     const held = Boolean(await this.policy.holdReason(collection));
     return {
       moderator: access.keeps,
-      owner: Boolean(viewer) && access.isOwner,
+      runs: Boolean(viewer) && runsHub(access.hubRole),
       held,
       // A link reader who wasn't added reads the discussion but can't write in it (prototype).
       linkOnly: access.viaLinkKey,
@@ -77,7 +79,7 @@ export class CommentsService {
     },
   ): Promise<{ data: CommentThreads; nextCursor: string | null }> {
     const collection = await this.collection(collectionId);
-    const { moderator, owner, canComment } = await this.viewerAccess(collection, viewer, token);
+    const { moderator, runs, canComment } = await this.viewerAccess(collection, viewer, token);
     const limit = query.limit ?? 20;
     const cursor = query.cursor ? readTimeIdCursor(query.cursor) : null;
     if (query.cursor && !cursor) throw appError("invalid_cursor");
@@ -165,7 +167,7 @@ export class CommentsService {
       data: {
         comments,
         canComment,
-        canPin: owner && canComment,
+        canPin: runs && canComment,
         total,
         answered,
       },
@@ -306,22 +308,17 @@ export class CommentsService {
     return refs;
   }
 
-  // Authors are people, whether or not they have a hub.
+  // Authors are people, whether or not they have a hub: each with their role in the collection's
+  // hub (or as its contributor) and the oldest hub they own (Q5).
   private async authors(collection: Collection, rows: CollectionComment[]) {
     const ids = [...new Set(rows.flatMap((row) => (row.authorUserId ? [row.authorUserId] : [])))];
     if (!ids.length) return new Map<string, CommentAuthor>();
-    const [users, hubs, contributors] = await Promise.all([
+    const [users, roles, contributors, links] = await Promise.all([
       this.prisma.user.findMany({
         where: { id: { in: ids }, accountState: "active" },
         select: { id: true, username: true },
       }),
-      // The collection's hub (its owner is the Owner) and each author's own hubs, in one read,
-      // oldest first.
-      this.prisma.hub.findMany({
-        where: { OR: [{ id: collection.hubId }, { ownerUserId: { in: ids } }] },
-        select: { id: true, ownerUserId: true, publicCollectionCount: true },
-        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      }),
+      rolesInHub(this.prisma, collection.hubId, ids),
       this.prisma.collectionShare.findMany({
         where: {
           collectionId: collection.id,
@@ -330,27 +327,17 @@ export class CommentsService {
         },
         select: { userId: true },
       }),
+      ownedHubLinks(this.prisma, ids),
     ]);
     const contributorIds = new Set(contributors.map((share) => share.userId));
-    const hub = hubs.find((row) => row.id === collection.hubId);
-    // A name links to the oldest public hub its person owns.
-    const hubOf = new Map<string, string>();
-    for (const row of hubs)
-      if (row.publicCollectionCount > 0 && !hubOf.has(row.ownerUserId))
-        hubOf.set(row.ownerUserId, row.id);
     return new Map(
       users.map((person): [string, CommentAuthor] => [
         person.id,
         {
           userId: person.id,
           username: person.username,
-          hubId: hubOf.get(person.id) ?? null,
-          role:
-            hub?.ownerUserId === person.id
-              ? "owner"
-              : contributorIds.has(person.id)
-                ? "contributor"
-                : null,
+          hubId: links.get(person.id) ?? null,
+          role: roles.get(person.id) ?? (contributorIds.has(person.id) ? "contributor" : null),
         },
       ]),
     );
@@ -520,13 +507,13 @@ export class CommentsService {
     return this.single(updated, collection, user, access.keeps);
   }
 
-  // The collection's owner pins one visible question to the top; pinning another replaces it.
+  // Those who run the hub pin one visible question to the top; pinning another replaces it.
   async setPinned(id: string, user: AuthUser, pinned: boolean) {
     const row = await this.comment(id);
     const collection = await this.collection(row.collectionId);
     const access = await this.policy.resolve(collection, user);
     if (!access.canRead) throw appError("not_found");
-    if (!access.isOwner) throw new ForbiddenException("Forbidden");
+    if (!runsHub(access.hubRole)) throw new ForbiddenException("Forbidden");
     if (row.parentId || row.state !== "visible") throw appError("bad_request");
     if (await this.policy.holdReason(collection)) throw appError("collection_held");
     const updated = await this.prisma.$transaction(async (tx) => {

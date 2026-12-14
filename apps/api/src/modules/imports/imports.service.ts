@@ -10,9 +10,9 @@ import type { ImportFolder } from "../../generated/prisma/client";
 import { CollectionsService } from "../collections/collections.service";
 import { visibilities } from "../collections/dto/visibility";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
-import { hubsOf } from "../hubs/current-hub";
+import { hubRole, hubsOf, runsHub } from "../hubs/current-hub";
 import { ensurePersonalHub } from "../hubs/hub-onboarding";
-import { requirePlanFor } from "../hubs/plan";
+import { requireHubPlan } from "../hubs/plan";
 import { requestLinkMetadata } from "../resources/link-metadata";
 import { ResourcesService } from "../resources/resources.service";
 import {
@@ -44,6 +44,7 @@ export class ImportsService {
     // ADR-0069: a hub comes with the person's first collection, imports
     // included. It stays hidden until a collection lands in it.
     const hub = await ensurePersonalHub(this.prisma, user.userId);
+    if (!runsHub(await hubRole(this.prisma, user.userId, hub.id))) throw appError("forbidden");
     if (
       (await this.prisma.importDraft.count({
         where: { userId: user.userId, closed: false, expiresAt: { gt: new Date() } },
@@ -93,7 +94,7 @@ export class ImportsService {
       where: {
         userId: user.userId,
         expiresAt: { gt: new Date() },
-        hubId: { in: (await hubsOf(this.prisma, user.userId)).map((hub) => hub.id) },
+        hubId: { in: await this.importHubs(user) },
       },
       include: {
         folders: { orderBy: { position: "asc" } },
@@ -156,7 +157,7 @@ export class ImportsService {
     if (!folder) throw appError("not_found");
     this.requireEditable(draft, collectionId);
     if (folder.targetCollectionId) throw appError("conflict");
-    await requirePlanFor(this.prisma, user.userId, dto.visibility);
+    await requireHubPlan(this.prisma, draft.hubId, dto.visibility);
     await this.prisma.importFolder.update({
       where: { id: collectionId },
       data: { visibility: dto.visibility },
@@ -176,7 +177,7 @@ export class ImportsService {
     if (draft.closed || draft.version !== dto.version) throw appError("version_conflict");
     // Refused here, not later in the job: a free account's private collection is premium.
     if (!folder.targetCollectionId)
-      await requirePlanFor(this.prisma, user.userId, dto.visibility ?? folder.visibility);
+      await requireHubPlan(this.prisma, draft.hubId, dto.visibility ?? folder.visibility);
     const { rows } = await importState(this.prisma, draft);
     const ready = rows.filter((r) => r.collectionKey === collectionId && r.status === "ready");
     if (!ready.length || !folder.newTitle.trim()) throw appError("invalid_import");
@@ -803,7 +804,7 @@ export class ImportsService {
         id,
         userId: user.userId,
         expiresAt: { gt: new Date() },
-        hubId: { in: (await hubsOf(this.prisma, user.userId)).map((hub) => hub.id) },
+        hubId: { in: await this.importHubs(user) },
       },
       include: {
         folders: { orderBy: { position: "asc" } },
@@ -814,6 +815,12 @@ export class ImportsService {
     if (version !== undefined && (draft.closed || draft.version !== version))
       throw appError("version_conflict");
     return draft;
+  }
+  // Imports are for those who run a hub (Manage › Import); editors have no Import.
+  private async importHubs(user: AuthUser) {
+    return (await hubsOf(this.prisma, user.userId))
+      .filter((hub) => runsHub(hub.role))
+      .map((hub) => hub.id);
   }
   private async target(user: AuthUser, hubId: string, id: string) {
     const collection = await this.prisma.collection.findFirst({ where: { id, hubId } });

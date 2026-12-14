@@ -130,8 +130,8 @@ Each hub has exactly one **owner** (`hubs.owner_user_id`), and any number of **m
   sections and actions follow the person's capabilities, with no separate service console. Its hub
   sections act on the current hub. Owner and service API contracts stay separate.
 - Every hub request names the hub (`hubId`), and the API resolves the caller's hub role in the same
-  transaction as the read or write; owner-only writes lock the hub row, because a transfer can change
-  the owner.
+  transaction as the read or write; owner-only writes and every change to the hub's people lock the
+  hub row, because a transfer or another change to its people can change the caller's role.
 - A hub's Audit log: the owner and managers see every event in the hub and its collections, editors
   their own; sign-in and security events stay personal ([ADR-0024](0024-one-audit-log.md)).
 
@@ -169,8 +169,9 @@ Each hub has exactly one **owner** (`hubs.owner_user_id`), and any number of **m
 - Every screen and endpoint that found "the signed-in person's hub" takes a hub and checks the role.
 - `AGENTS.md`, `ARCHITECTURE.md`, `PRODUCT.md`, `docs/SECURITY.md` and the design docs for tenancy,
   people and hubs, identity and handles, Manage and bulk import are made current with the slice.
-- Who among managers and editors may import into an existing collection is the bulk import design's
-  to settle; [ADR-0012](0012-bulk-import-through-reviewed-drafts.md) says management authority.
+- Imports (a new draft, its review and its commits) are for those who run the hub, the owner and its
+  managers, as [ADR-0012](0012-bulk-import-through-reviewed-drafts.md)'s management authority; editors
+  have no Import.
 
 ## Links
 

@@ -78,16 +78,21 @@ Roles come in two separate scopes ([ADR-0013](../engineering-decisions/0013-perm
 
 | Role | Scope | Comes from | Can |
 | --- | --- | --- | --- |
-| `owner` | Every collection in the hub | Owning the hub (`hub.ownerUserId`) | Read, write content, manage; hub-wide management in [Manage](manage-workspace.md); blocking is planned |
+| `owner` | Every collection in the hub | Owning the hub (`hub.ownerUserId`) | Read, write content, manage; hub-wide management in [Manage](manage-workspace.md); the hub's people, roles and handle; blocking is planned |
+| `manager` | Every collection in the hub | Membership (`hub_members`), by an accepted invitation | As the owner, except managers, roles, the handle, hide, delete and transfer; invites and removes editors |
+| `editor` | Every collection in the hub | Membership (`hub_members`), by an accepted invitation | Read and write content of every collection, private included; delete the collections they made; no Manage access or settings |
 | `contributor` | One collection | A direct share (`CollectionShare`) | Read, write content |
 | `viewer` | One collection | A direct share (`CollectionShare`) | Read |
 | `operator`, `admin` | The service, site-wide | An accepted, verified invitation (`OperatorGrant`, `AdminGrant`) | Run service operations; never read private collections ([service-operations.md](service-operations.md)) |
 
-The collection's **creator** (`creatorUserId`) is a record, not a role: set once,
-shown only as attribution, never consulted for access.
+The collection's **creator** (`creatorUserId`) is a record, not a role: set once and shown as
+attribution. It is consulted for access in one place only: an editor deletes the collections they
+made ([ADR-0079](../engineering-decisions/0079-hubs-run-by-owners-managers-and-editors.md)).
+A hub role comes first in the policy; a direct share held by someone in the hub is kept, unlisted,
+and counts again once they leave it.
 
 Role names are stable identifiers in the API and database; each surface picks
-its own label: the discussion badges replies from the owner or a contributor as
+its own label: the discussion badges authors **Owner**, **Manager**, **Editor** or
 **Contributor**, the sharing surface reads **Can view** / **Can contribute**, operations reads
 "service operator" / "service admin". Changing a label never renames a role.
 

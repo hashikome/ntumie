@@ -1,7 +1,9 @@
 import { webServerConfig } from "@ntumie/config/web-server";
 import {
+  type ChangeHubRoleRequest,
   type CurrentHubRequest,
   type HubProfile,
+  type InviteToHubRequest,
   linkHostProblem,
   maxHubNameLength,
   type StartHubRequest,
@@ -12,6 +14,7 @@ import { formPost, redirectResponse } from "./form-server";
 import { formReply } from "./http";
 import { notePremiumInterest, premiumNotice } from "./premium-door";
 import { visibilityFrom } from "./read-settings";
+import { looksLikeEmail } from "./support";
 import { captureUrl, isUuid, publicHref, withScheme } from "./validation";
 
 const signInTo = (path: string) => `/sign-in?returnTo=${encodeURIComponent(path)}`;
@@ -109,5 +112,73 @@ export async function hubProfileForm(request: Request, form: URLSearchParams) {
             : result.status === 403
               ? "forbidden"
               : "unavailable",
+  );
+}
+
+// Manage › Hub › People: invite, resend, revoke, change a role, remove, leave. The page's scripts send
+// these as JSON (submitForm) and show the answer in place; without a script each answer returns to
+// People with a notice (Leave goes to Your home). The API checks the person's role in the hub.
+const peopleOps = ["invite", "resend", "revoke", "role", "remove", "leave"] as const;
+type PeopleOp = (typeof peopleOps)[number];
+const peopleDone: Record<PeopleOp, string> = {
+  invite: "hub-invited",
+  resend: "hub-resent",
+  revoke: "hub-revoked",
+  role: "hub-role-changed",
+  remove: "hub-removed",
+  leave: "hub-left",
+};
+
+export async function hubPeopleForm(request: Request, form: URLSearchParams) {
+  const json = request.headers.get("accept")?.includes("application/json");
+  const op = form.get("op") as PeopleOp;
+  const hubId = form.get("hubId"),
+    userId = form.get("userId"),
+    invitationId = form.get("invitationId");
+  const role = form.get("role") === "manager" ? "manager" : "editor";
+  const email = (form.get("email") ?? "").trim().toLowerCase().slice(0, 255);
+  const back = (notice: string) => redirectResponse(`/manage/people?notice=${notice}`);
+  const request_ =
+    !isUuid(hubId) || !peopleOps.includes(op)
+      ? null
+      : op === "invite" && looksLikeEmail(email)
+        ? ([
+            `/api/v1/hubs/${hubId}/invitations`,
+            { email, role } satisfies InviteToHubRequest,
+            "POST",
+          ] as const)
+        : op === "resend" && isUuid(invitationId)
+          ? ([`/api/v1/hubs/${hubId}/invitations/${invitationId}/resend`, {}, "POST"] as const)
+          : op === "revoke" && isUuid(invitationId)
+            ? ([`/api/v1/hubs/${hubId}/invitations/${invitationId}`, {}, "DELETE"] as const)
+            : op === "role" && isUuid(userId)
+              ? ([
+                  `/api/v1/hubs/${hubId}/people/${userId}`,
+                  { role } satisfies ChangeHubRoleRequest,
+                  "PATCH",
+                ] as const)
+              : op === "remove" && isUuid(userId)
+                ? ([`/api/v1/hubs/${hubId}/people/${userId}`, {}, "DELETE"] as const)
+                : op === "leave"
+                  ? ([`/api/v1/hubs/${hubId}/leave`, {}, "POST"] as const)
+                  : null;
+  if (!request_)
+    return json ? formReply({ ok: false, code: "bad_request", status: 400 }) : back("unavailable");
+  const [path, body, method] = request_;
+  const result = await formPost(request, path, body, false, method);
+  if (json) return formReply(result);
+  if (result.status === 401) return redirectResponse(signInTo("/manage/people"));
+  if (result.ok)
+    return op === "leave" ? redirectResponse("/home?notice=hub-left") : back(peopleDone[op]);
+  return back(
+    result.code === "already_in_hub"
+      ? "already-in-hub"
+      : result.code === "already_invited"
+        ? "already-invited"
+        : result.code === "invitation_limit"
+          ? "invitation-limit"
+          : result.status === 403
+            ? "forbidden"
+            : "unavailable",
   );
 }

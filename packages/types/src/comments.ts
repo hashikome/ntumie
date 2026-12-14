@@ -1,9 +1,9 @@
 import type { IsoTimestamp, PersonRef } from "./envelope.js";
 
-// Who wrote a comment: the person reference, their collection role, and their hub (their name links
-// to it; a person without a hub shows as plain text).
+// Who wrote a comment: the person reference, their role in the collection's hub or as its contributor,
+// and the oldest hub they own (their name links to it; someone who owns none shows as plain text).
 export interface CommentAuthor extends PersonRef {
-  role: "owner" | "contributor" | null;
+  role: import("./operations.js").HubRole | "contributor" | null;
   hubId: string | null;
 }
 

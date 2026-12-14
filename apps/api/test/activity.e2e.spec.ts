@@ -43,7 +43,7 @@ describe("activity and attribution", () => {
     await app.close();
   });
 
-  it("records content changes and derives contributors and addedBy from them", async () => {
+  it("records content changes and derives addedBy from them; keepers come from roles", async () => {
     const created = await api()
       .post("/api/v1/collections")
       .auth(owner, { type: "bearer" })
@@ -105,12 +105,14 @@ describe("activity and attribution", () => {
       ["collection.updated", ownerId, null],
     ]);
 
-    // Contributors: everyone who shaped the content, most recent first.
+    // Keepers: everyone who can edit it, by role (the hub's owner, then its contributors).
     const view = await api().get(`/api/v1/collections/${id}`).auth(reader, { type: "bearer" });
-    expect(view.body.data.contributors.total).toBe(2);
-    expect(view.body.data.contributors.people.map((p: { username: string }) => p.username)).toEqual(
-      [ownerHandle, editorHandle],
-    );
+    expect(
+      view.body.data.keepers.map((p: { username: string; role: string }) => [p.username, p.role]),
+    ).toEqual([
+      [ownerHandle, "owner"],
+      [editorHandle, "contributor"],
+    ]);
     expect(JSON.stringify(view.body)).not.toContain("Owner Person");
 
     // Readers see items' adders.

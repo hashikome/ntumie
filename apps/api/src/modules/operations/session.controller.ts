@@ -34,15 +34,25 @@ export class SessionController {
       hubsOf(this.prisma, user.id),
       currentHub(this.prisma, user.id),
     ]);
+    // Whether each hub's collections can be private: its owner's plan, not the reader's (Q1).
+    const premiumOwners = new Set(
+      (
+        await this.prisma.user.findMany({
+          where: { id: { in: hubs.map((hub) => hub.ownerUserId) }, plan: "premium" },
+          select: { id: true },
+        })
+      ).map((owner) => owner.id),
+    );
     return apiOk({
       userId: user.id,
       currentHubId: current?.id ?? null,
-      hubs: hubs.map(({ id, name, handle, role, pictureSeed }) => ({
+      hubs: hubs.map(({ id, name, handle, role, pictureSeed, ownerUserId }) => ({
         id,
         name,
         handle,
         role,
         pictureSeed,
+        premium: premiumOwners.has(ownerUserId),
       })),
       email: user.email,
       name: user.name,

@@ -45,21 +45,30 @@ const collectionShape = {
       string(v.handle)),
   capabilities: (v: unknown) =>
     v === undefined ||
-    (typeof v === "object" && v !== null && "canManage" in v && bool(v.canManage)),
+    (typeof v === "object" &&
+      v !== null &&
+      "canManage" in v &&
+      bool(v.canManage) &&
+      "canDelete" in v &&
+      bool(v.canDelete)),
   restriction: (v: unknown) =>
     v === undefined || (typeof v === "object" && v !== null && "reason" in v && "supportUrl" in v),
   creator: (v: unknown) =>
     v === undefined ||
     v === null ||
     (typeof v === "object" && "userId" in v && "username" in v && !("name" in v)),
-  contributors: (v: unknown) =>
+  keepers: (v: unknown) =>
     v === undefined ||
-    (typeof v === "object" &&
-      v !== null &&
-      "people" in v &&
-      Array.isArray(v.people) &&
-      "total" in v &&
-      number(v.total)),
+    (Array.isArray(v) &&
+      v.every(
+        (keeper) =>
+          typeof keeper === "object" &&
+          keeper !== null &&
+          uuid(keeper.userId) &&
+          string(keeper.username) &&
+          ["owner", "manager", "editor", "contributor"].includes(keeper.role) &&
+          (keeper.hubId === null || uuid(keeper.hubId)),
+      )),
   id: uuid,
   hubId: uuid,
   title: string,
@@ -186,7 +195,7 @@ function shape(
     "linkedCollection",
     "collectionHint",
     "creator",
-    "contributors",
+    "keepers",
     "contribution",
     "sectionCount",
     "resourceCount",
@@ -363,7 +372,7 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
       .get(`/api/v1/collections/${cid}/shares`)
       .set("Authorization", `Bearer ${owner}`)
       .expect(200);
-    expect(Object.keys(shares.body.data).sort()).toEqual(["invitations", "people"]);
+    expect(Object.keys(shares.body.data).sort()).toEqual(["hubPeople", "invitations", "people"]);
     for (const share of shares.body.data.people) shape(share, shareShape);
     for (const invitation of shares.body.data.invitations) shape(invitation, invitationShape);
     expect(shares.body.data.people.map((s: CollectionShareView) => s.email)).toEqual([readerEmail]);

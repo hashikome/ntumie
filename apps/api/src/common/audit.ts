@@ -9,7 +9,7 @@ export interface AuditInput {
   targetUserId?: string;
   resourceId?: string;
   action: AuditAction;
-  role?: "viewer" | "contributor";
+  role?: "viewer" | "contributor" | "manager" | "editor";
   effect?: AuditEffect;
 }
 
@@ -27,6 +27,7 @@ export function recordAudit(tx: Prisma.TransactionClient, input: AuditInput) {
       "link.rotated": ["enabled", "disabled"],
       "share.granted": ["none", "direct_viewer", "direct_contributor"],
       "share.revoked": ["none", "direct_viewer", "direct_contributor"],
+      "hub.member_role_changed": ["manager", "editor"],
     };
     const states = input.action.startsWith("collection.transferred_")
       ? null

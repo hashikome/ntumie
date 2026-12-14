@@ -21,6 +21,8 @@ export const apiErrors = {
     message: "You've sent today's invitations. Try again tomorrow.",
   },
   hub_name_taken: { status: 409, message: "You already run a hub with that name" },
+  already_in_hub: { status: 409, message: "They're already in this hub" },
+  already_invited: { status: 409, message: "That address already has an invitation waiting" },
   hub_limit: { status: 429, message: "You've started today's hubs. Try again tomorrow." },
   premium_required: {
     status: 403,

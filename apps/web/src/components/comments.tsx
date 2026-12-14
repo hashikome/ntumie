@@ -5,6 +5,7 @@ import {
   maxCommentLength,
 } from "@ntumie/types";
 import type { ReactNode } from "react";
+import { hubRoleLabel } from "../lib/hub-roles";
 import { AppForm } from "./app-form";
 import { Avatar } from "./avatar";
 import { CommentFocus } from "./comment-focus";
@@ -174,7 +175,12 @@ function Message({
   ctx: Context;
 }) {
   const author = comment.author;
-  const role = author?.role === "owner" ? "Owner" : author?.role ? "Contributor" : null;
+  const role =
+    author?.role === "contributor"
+      ? "Contributor"
+      : author?.role
+        ? hubRoleLabel[author.role]
+        : null;
   const head = (
     <div className="who">
       {author && <Avatar userId={author.userId} />}

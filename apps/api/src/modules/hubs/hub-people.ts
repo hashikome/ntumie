@@ -1,0 +1,77 @@
+import type { HubRole } from "@ntumie/types";
+import type { Prisma } from "../../generated/prisma/client";
+
+type Db = Pick<Prisma.TransactionClient, "hub" | "hubMember">;
+
+/** One of a hub's people, as collection screens show them. */
+interface HubPersonRole {
+  userId: string;
+  name: string;
+  username: string;
+  email: string;
+  role: HubRole;
+  since: Date;
+}
+
+/**
+ * A hub's people with an active account: its owner, then its managers, then its editors, each
+ * longest-serving first. Hub roles come from hubRole's tables; this only lists them.
+ */
+export async function hubPeopleOf(db: Db, hubId: string): Promise<HubPersonRole[]> {
+  const person = { id: true, name: true, username: true, email: true, accountState: true } as const;
+  const [hub, members] = await Promise.all([
+    db.hub.findUnique({
+      where: { id: hubId },
+      select: { createdAt: true, owner: { select: person } },
+    }),
+    db.hubMember.findMany({
+      where: { hubId },
+      select: { role: true, since: true, user: { select: person } },
+      orderBy: [{ since: "asc" }, { userId: "asc" }],
+    }),
+  ]);
+  if (!hub) return [];
+  const rows: (HubPersonRole & { active: boolean })[] = [
+    { ...view(hub.owner), role: "owner", since: hub.createdAt },
+    ...members
+      .filter((member) => member.role === "manager")
+      .map((member) => ({ ...view(member.user), role: "manager" as const, since: member.since })),
+    ...members
+      .filter((member) => member.role === "editor")
+      .map((member) => ({ ...view(member.user), role: "editor" as const, since: member.since })),
+  ];
+  return rows.filter((row) => row.active).map(({ active: _, ...row }) => row);
+}
+
+const view = (user: {
+  id: string;
+  name: string;
+  username: string;
+  email: string;
+  accountState: string;
+}) => ({
+  userId: user.id,
+  name: user.name,
+  username: user.username,
+  email: user.email,
+  active: user.accountState === "active",
+});
+
+/**
+ * Where each person's name links: the oldest hub they own whose owner account is active (decision
+ * Q5, 14 December 2026), never the hub they happen to be in. People who own none have no link.
+ */
+export async function ownedHubLinks(
+  db: Pick<Prisma.TransactionClient, "hub">,
+  userIds: string[],
+): Promise<Map<string, string>> {
+  const links = new Map<string, string>();
+  if (!userIds.length) return links;
+  const hubs = await db.hub.findMany({
+    where: { ownerUserId: { in: userIds }, owner: { accountState: "active" } },
+    select: { id: true, ownerUserId: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+  for (const hub of hubs) if (!links.has(hub.ownerUserId)) links.set(hub.ownerUserId, hub.id);
+  return links;
+}

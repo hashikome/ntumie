@@ -109,9 +109,7 @@ export class HubManageService {
         this.prisma.importDraft.count({
           where: { hubId, userId, closed: false, expiresAt: { gt: new Date() } },
         }),
-        this.prisma.collectionInvitation.count({
-          where: { ...inHub, expiresAt: { gt: new Date() } },
-        }),
+        this.prisma.hubInvitation.count({ where: { hubId, expiresAt: { gt: new Date() } } }),
         this.prisma.collection.findMany({
           where: { hubId },
           select: rowSelect,

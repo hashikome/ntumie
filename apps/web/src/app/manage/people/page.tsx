@@ -1,47 +1,33 @@
-import type { HubPerson } from "@ntumie/types";
+import type { HubPeople } from "@ntumie/types";
 import type { Metadata } from "next";
+import { FormNotice } from "../../../components/form-notice";
+import { HubPeopleList } from "../../../components/hub-people";
 import { NotInRole } from "../../../components/manage-refusals";
-import { peopleRows } from "../../../components/manage-rows";
-import { ManageTable } from "../../../components/manage-table";
 import { OperatorFailure } from "../../../components/operator-failure";
-import { queryValue, withCursor } from "../../../lib/http";
+import { type ApiPath, queryValue } from "../../../lib/http";
 import { manageAccess } from "../../../lib/manage-access";
 import { operatorRead } from "../../../lib/operator-read";
-import { loadManageRows } from "../load-rows";
-export const metadata: Metadata = { title: "Access · Manage" };
+export const metadata: Metadata = { title: "People · Manage" };
 export const dynamic = "force-dynamic";
 
+// Manage › Hub › People (prototype settings.js hubPeople): everyone in the hub reads it; what each
+// may change follows their role, and the API checks it again.
 export default async function Page({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  if (!(await manageAccess("access", "/manage/people")).allowed) return <NotInRole />;
-  const result = await operatorRead<HubPerson[]>(
-    withCursor("/api/v1/me/people", queryValue((await searchParams).cursor)),
+  const { allowed, hub, session } = await manageAccess("people", "/manage/people");
+  if (!allowed || !hub) return <NotInRole />;
+  const result = await operatorRead<HubPeople>(
+    `/api/v1/hubs/${hub.id}/people` as ApiPath,
     "/manage/people",
   );
-  if (!result.ok) return <OperatorFailure error={result} />;
+  if (!result.ok) return <OperatorFailure error={result} returnTo="/manage/people" />;
   return (
-    <section className="reader ops-page ops-list-page">
-      <h1>Access</h1>
-      <p className="meta">
-        People with access to collections in your hub. Manage their access from each collection.
-      </p>
-      <ManageTable
-        label="People with collection access"
-        headers={
-          <tr>
-            <th scope="col">Username</th>
-            <th scope="col">Collections</th>
-          </tr>
-        }
-        initial={peopleRows(result.data)}
-        nextCursor={result.meta?.nextCursor}
-        href="/manage/people"
-        empty={<p className="empty">Nobody has been granted access to your collections yet.</p>}
-        loadMore={loadManageRows.bind(null, "people", "")}
-      />
-    </section>
+    <div className="mg-page">
+      <FormNotice code={queryValue((await searchParams).notice, 64)} />
+      <HubPeopleList people={result.data} viewerId={session.userId} />
+    </div>
   );
 }

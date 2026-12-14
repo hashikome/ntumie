@@ -1,4 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import type { HubRole } from "@ntumie/types";
 import { AuthUser } from "src/common/interfaces/auth-user.interface";
 import { PrismaService } from "src/database/prisma.service";
 import { Collection, Resource } from "src/generated/prisma/client";
@@ -6,16 +7,18 @@ import { appError } from "../../common/errors/app-exception";
 import { recentlyVerifiedViewer } from "../../common/verified-viewer";
 import { acceptsLinkKey } from "../collections/link-key";
 import { availableCollections } from "./availability";
+import { hubRoleSql, runsHub } from "./current-hub";
 import { readOnlyCollection } from "./plan";
 
 export interface CollectionAccess {
   canRead: boolean;
-  canWriteContent: boolean; // resources, tags (owner or direct contributor), unless read-only
-  keeps: boolean; // owner or direct contributor, read-only or not (moderation, export)
-  readOnly: boolean; // private on its owner's free plan: no content changes, no new people
-  canManage: boolean; // imports, read setting, share, delete, settings (owner only)
+  canWriteContent: boolean; // resources, tags (a hub role or a direct contributor), unless read-only
+  keeps: boolean; // a hub role or a direct contributor, read-only or not (moderation, export)
+  readOnly: boolean; // private on its hub owner's free plan: no content changes, no new people
+  canManage: boolean; // imports, read setting, share, settings: those who run the hub
+  canDelete: boolean; // those who run the hub, and an editor for a collection they made
   viaLinkKey: boolean; // access came only from a presented link key (not added, not public)
-  isOwner: boolean; // the viewer owns the hub holding this collection
+  hubRole: HubRole | null; // the viewer's role in the hub holding this collection
 }
 
 const NO_ACCESS: CollectionAccess = {
@@ -24,11 +27,14 @@ const NO_ACCESS: CollectionAccess = {
   keeps: false,
   readOnly: false,
   canManage: false,
+  canDelete: false,
   viaLinkKey: false,
-  isOwner: false,
+  hubRole: null,
 };
 
-// Collection access is independent: owner, direct share, a link-only collection's key, public.
+// Collection access, in order: the viewer's role in the collection's hub, a direct share, a link-only
+// collection's key, public. A direct share is kept while a hub role covers it, and counts again
+// once the role ends (ADR-0079).
 @Injectable()
 export class CollectionPolicyService {
   constructor(private readonly prisma: PrismaService) {}
@@ -42,7 +48,7 @@ export class CollectionPolicyService {
   }
 
   // Results live only for this operation. Every call checks current account,
-  // ownership, hold and share state; link keys never enter batch resolution.
+  // hub role, hold and share state; link keys never enter batch resolution.
   // A read's session resolution moments ago already proved the account active.
   async resolveMany(collections: Collection[], viewer: AuthUser | null) {
     return this.resolveBatch(collections, viewer);
@@ -69,20 +75,21 @@ export class CollectionPolicyService {
       },
     });
     if (!available.length) return result;
-    // Each hub's owner and their plan, in one query (a private collection on the free plan is
-    // read-only).
+    // Each hub's owner's plan, in one query (a private collection on the free plan is read-only),
+    // and the viewer's role in each hub.
     const hubIds = [...new Set(available.map((collection) => collection.hubId))];
     const hubs = viewer
-      ? await this.prisma.$queryRaw<{ id: string; owner_user_id: string; plan: string }[]>`
-          SELECT h.id, h.owner_user_id, u.plan FROM hubs h JOIN users u ON u.id = h.owner_user_id
+      ? await this.prisma.$queryRaw<{ id: string; plan: string; role: string | null }[]>`
+          SELECT h.id, u.plan, ${hubRoleSql(viewer.userId)} AS role
+          FROM hubs h JOIN users u ON u.id = h.owner_user_id
           WHERE h.id = ANY(${hubIds}::uuid[])`
       : [];
-    const owned = new Set(
-      hubs.filter((hub) => hub.owner_user_id === viewer?.userId).map((hub) => hub.id),
-    );
     const plans = new Map(hubs.map((hub) => [hub.id, hub.plan]));
+    const roles = new Map(
+      hubs.flatMap((hub) => (hub.role ? [[hub.id, hub.role as HubRole] as const] : [])),
+    );
     const sharedIds = available
-      .filter((collection) => !owned.has(collection.hubId))
+      .filter((collection) => !roles.has(collection.hubId))
       .map((collection) => collection.id);
     const shares =
       viewer && sharedIds.length
@@ -94,15 +101,19 @@ export class CollectionPolicyService {
     const byId = new Map(shares.map((share) => [share.collectionId, share]));
     for (const collection of available) {
       const readOnly = readOnlyCollection(collection.visibility, plans.get(collection.hubId));
-      if (owned.has(collection.hubId)) {
+      const role = roles.get(collection.hubId);
+      if (role) {
+        const runs = runsHub(role);
         result.set(collection.id, {
           canRead: true,
           canWriteContent: !readOnly,
           keeps: true,
           readOnly,
-          canManage: true,
+          canManage: runs,
+          // The one place a collection's creator counts for access: an editor deletes their own.
+          canDelete: runs || collection.creatorUserId === viewer?.userId,
           viaLinkKey: false,
-          isOwner: true,
+          hubRole: role,
         });
         continue;
       }
@@ -116,8 +127,9 @@ export class CollectionPolicyService {
           keeps: share?.role === "contributor",
           readOnly,
           canManage: false,
+          canDelete: false,
           viaLinkKey: !share && !isPublic && keyed,
-          isOwner: false,
+          hubRole: null,
         });
     }
     return result;
@@ -194,6 +206,12 @@ export class CollectionPolicyService {
     if (!access.canManage) {
       throw new ForbiddenException("Forbidden");
     }
+    return access;
+  }
+
+  async requireDelete(collection: Collection, user: AuthUser): Promise<CollectionAccess> {
+    const access = await this.resolve(collection, user);
+    if (!access.canDelete) throw new ForbiddenException("Forbidden");
     return access;
   }
 }

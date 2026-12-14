@@ -137,7 +137,9 @@ describe("Private is premium (e2e)", () => {
     await setVisibility(app.getHttpServer(), premium.token, open.id, "private");
     expect((await read(premium.token, room.id)).capabilities).toEqual({
       canManage: true,
+      canDelete: true,
       canEdit: true,
+      premiumHub: true,
     });
   });
 
@@ -178,16 +180,20 @@ describe("Private is premium (e2e)", () => {
     // Everyone added keeps reading (and commenting); those who keep it see it's read-only.
     expect((await read(owner.token, id)).capabilities).toEqual({
       canManage: true,
+      canDelete: true,
       canEdit: false,
       readOnly: true,
+      premiumHub: false,
     });
     expect((await read(contributor.token, id)).capabilities).toEqual({
       canManage: false,
+      canDelete: false,
       canEdit: false,
       readOnly: true,
     });
     expect((await read(reader.token, id)).capabilities).toEqual({
       canManage: false,
+      canDelete: false,
       canEdit: false,
     });
     await as(reader.token).get(`/api/v1/collections/${id}/resources`).expect(200);
@@ -242,7 +248,12 @@ describe("Private is premium (e2e)", () => {
 
     // Link-only unlocks it: changes and new people work again.
     await setVisibility(app.getHttpServer(), owner.token, id, "link");
-    expect((await read(owner.token, id)).capabilities).toEqual({ canManage: true, canEdit: true });
+    expect((await read(owner.token, id)).capabilities).toEqual({
+      canManage: true,
+      canDelete: true,
+      canEdit: true,
+      premiumHub: false,
+    });
     const fresh = (await read(owner.token, id)).version;
     await as(owner.token)
       .patch(`/api/v1/collections/${id}`, { title: "Open", version: fresh })

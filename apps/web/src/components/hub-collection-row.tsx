@@ -35,7 +35,7 @@ export function HubCollectionLine({
         {plural(row.saves, "save")} · updated <Updated at={row.updatedAt} />
       </span>
       {access && (
-        <a className="linkish" href="/manage/people">
+        <a className="linkish" href="/manage/access">
           Access
         </a>
       )}

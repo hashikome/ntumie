@@ -3,6 +3,7 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { publicOrigins } from "@ntumie/config/public-origins";
 import type {
   CollectionAccessList,
+  CollectionKeeper,
   CollectionOutline,
   CreateShareResult,
   CursorMeta,
@@ -17,7 +18,6 @@ import type {
   SharedCollection,
   Collection as WireCollection,
 } from "@ntumie/types";
-import { contentActions } from "@ntumie/types";
 import { isUUID } from "class-validator";
 import { CursorQueryDto } from "src/common/dto/cursor-query.dto";
 import { ResourceKind } from "src/common/enums/resource-kind.enum";
@@ -28,15 +28,15 @@ import { PrismaService } from "src/database/prisma.service";
 import { Collection, Hub, Prisma } from "src/generated/prisma/client";
 import { type AuditInput, recordAudit } from "../../common/audit";
 import { appError } from "../../common/errors/app-exception";
-import { personRefs } from "../../common/people";
 import { wireToken } from "../../common/utils/wire-token";
 import { emailConfig } from "../../email/config";
 import { availableCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
-import { currentHub, hubRole, hubsOf } from "../hubs/current-hub";
+import { currentHub, hubRole, hubsOf, runsHub } from "../hubs/current-hub";
 import { ensurePersonalHub } from "../hubs/hub-onboarding";
+import { hubPeopleOf, ownedHubLinks } from "../hubs/hub-people";
 import { HubsService } from "../hubs/hubs.service";
-import { requirePlanFor, requireUnlocked } from "../hubs/plan";
+import { hubOwnerPlan, requireHubPlan, requireUnlocked } from "../hubs/plan";
 import { applyCollectionImpact, collectionImpact } from "./collection-impact";
 import { CollectionImpactDto } from "./dto/collection-impact.dto";
 import { CreateCollectionDto } from "./dto/create-collection.dto";
@@ -85,9 +85,9 @@ export class CollectionsService {
     // it public or link-only, which unlocks it.
     if (detailsChanged && access.readOnly && visibility === "private")
       throw appError("collection_read_only");
-    // Choosing private is premium; a collection already private may stay so.
+    // Choosing private is premium on the hub owner's plan; a collection already private may stay so.
     if (visibility === "private" && collection.visibility !== "private")
-      await requirePlanFor(this.prisma, user.userId, visibility);
+      await requireHubPlan(this.prisma, collection.hubId, visibility);
     // A held collection can't be opened to more readers.
     if (visibility !== "private" && visibility !== collection.visibility)
       await this.policy.requireUnrestricted(collection);
@@ -109,10 +109,10 @@ export class CollectionsService {
             } as const,
           ]),
     ];
-    const saved = await this.mutateWritable(
+    const saved = await this.mutate(
       collection,
       user,
-      access.canManage,
+      access.canManage ? "run" : null,
       events,
       async (tx) => {
         const current = await tx.collection.findUniqueOrThrow({
@@ -140,15 +140,15 @@ export class CollectionsService {
   async impact(id: string, user: AuthUser) {
     return this.prisma.withAuthority(async () => {
       const collection = await this.requireCollection(id);
-      await this.policy.requireManage(collection, user);
+      await this.policy.requireDelete(collection, user);
       return (await collectionImpact(this.prisma, collection)).view;
     });
   }
 
   async remove(id: string, user: AuthUser, dto: CollectionImpactDto = {}) {
     const collection = await this.requireCollection(id);
-    await this.policy.requireManage(collection, user);
-    await this.mutateOwned(collection, user, { action: "collection.deleted" }, async (tx) => {
+    await this.policy.requireDelete(collection, user);
+    await this.mutate(collection, user, "delete", { action: "collection.deleted" }, async (tx) => {
       const current = await tx.collection.findUniqueOrThrow({
         where: { id, hubId: collection.hubId },
       });
@@ -198,7 +198,11 @@ export class CollectionsService {
     await this.mutateOwned(collection, user, events, async (tx) => {
       // Under the row lock, so a change of setting can't slip in between.
       await requireUnlocked(tx, collection.id);
-      const fresh = emails.filter((email) => email !== inviter.email);
+      // The hub's people already have every collection in it: nobody to add or invite.
+      const inHub = new Set(
+        (await hubPeopleOf(tx, collection.hubId)).map((person) => person.email.toLowerCase()),
+      );
+      const fresh = emails.filter((email) => email !== inviter.email && !inHub.has(email));
       const existing = await tx.collectionShare.findMany({
         where: { collectionId: collection.id, userId: { in: [...byEmail.values()] } },
       });
@@ -455,7 +459,8 @@ export class CollectionsService {
   async listShares(id: string, user: AuthUser): Promise<CollectionAccessList> {
     const collection = await this.requireCollection(id);
     await this.policy.requireManage(collection, user);
-    const [shares, invitations] = await Promise.all([
+    const [hubPeople, shares, invitations] = await Promise.all([
+      hubPeopleOf(this.prisma, collection.hubId),
       this.prisma.collectionShare.findMany({
         where: { collectionId: collection.id },
         include: { user: { select: { id: true, name: true, email: true, username: true } } },
@@ -466,15 +471,25 @@ export class CollectionsService {
         orderBy: { createdAt: "asc" },
       }),
     ]);
+    // A share kept for someone now in the hub stays, unlisted, while their hub role covers it.
+    const inHub = new Set(hubPeople.map((person) => person.userId));
     return {
-      people: shares.map((share) => ({
-        userId: share.userId,
-        displayName: share.user.name,
-        username: share.user.username,
-        // Display names are not unique, so shares echo back the email the owner shared with.
-        email: share.user.email,
-        role: wireToken(share.role, ["viewer", "contributor"]),
+      hubPeople: hubPeople.map((person) => ({
+        userId: person.userId,
+        displayName: person.name,
+        username: person.username,
+        role: person.role,
       })),
+      people: shares
+        .filter((share) => !inHub.has(share.userId))
+        .map((share) => ({
+          userId: share.userId,
+          displayName: share.user.name,
+          username: share.user.username,
+          // Display names are not unique, so shares echo back the email the owner shared with.
+          email: share.user.email,
+          role: wireToken(share.role, ["viewer", "contributor"]),
+        })),
       invitations: invitations.map((invitation) => ({
         id: invitation.id,
         email: invitation.email,
@@ -837,7 +852,7 @@ export class CollectionsService {
       ? await this.prisma.collection.findMany({
           where: {
             hubId: collection.hubId,
-            ...(access.isOwner
+            ...(access.hubRole
               ? availableCollections(viewer?.userId)
               : { OR: [{ id }, { visibility: "public", ...availableCollections() }] }),
           },
@@ -907,15 +922,15 @@ export class CollectionsService {
   ) {
     const access = await this.policy.requireRead(collection, viewer, linkKey);
 
-    const reason = access.isOwner ? await this.policy.holdReason(collection) : null;
+    const reason = access.hubRole ? await this.policy.holdReason(collection) : null;
     const creator = collection.creatorUserId
       ? await this.prisma.user.findFirst({
           where: { id: collection.creatorUserId, accountState: "active" },
           select: { id: true, username: true },
         })
       : null;
-    const [contributors, links, shown] = await Promise.all([
-      this.contributors(collection.id),
+    const [keepers, links, shown] = await Promise.all([
+      this.keepers(collection),
       this.prisma.resource.count({
         where: { collectionId: collection.id, kind: { not: ResourceKind.HEADING } },
       }),
@@ -924,14 +939,18 @@ export class CollectionsService {
     return {
       collection: {
         ...this.toPublicCollection(collection),
-        contributors,
+        keepers,
         sectionCount: shown.get(collection.id) ?? 0,
         resourceCount: links,
         creator: creator ? { userId: creator.id, username: creator.username } : null,
         capabilities: {
-          canManage: access.isOwner,
+          canManage: access.canManage,
+          canDelete: access.canDelete,
           canEdit: access.canWriteContent,
           ...(access.keeps && access.readOnly ? { readOnly: true } : {}),
+          ...(access.canManage
+            ? { premiumHub: (await hubOwnerPlan(this.prisma, collection.hubId)) === "premium" }
+            : {}),
         },
         ...(reason
           ? {
@@ -986,27 +1005,29 @@ export class CollectionsService {
     event: AuditEvent | AuditEvent[] | undefined,
     mutate: (tx: Prisma.TransactionClient) => Promise<T>,
   ): Promise<T> {
-    return this.mutateWritable(collection, user, true, event, mutate);
+    return this.mutate(collection, user, "run", event, mutate);
   }
 
-  // The owner's changes lock the row only while they still own it; a contributor's (already
+  // Changes that need a hub role ("run": owner or manager; "delete": those, or an editor for a
+  // collection they made) lock the row only while the role still holds; a contributor's (already
   // authorized by the policy) lock it as it is.
-  private async mutateWritable<T>(
+  private async mutate<T>(
     collection: Collection,
     user: AuthUser,
-    owner: boolean,
+    need: "run" | "delete" | null,
     event: AuditEvent | AuditEvent[] | undefined,
     mutate: (tx: Prisma.TransactionClient) => Promise<T>,
   ): Promise<T> {
     return this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT c.id FROM collections c
+      const locked = await tx.$queryRaw<Array<{ id: string; creator_user_id: string | null }>>`
+        SELECT c.id, c.creator_user_id FROM collections c
         WHERE c.id = ${collection.id}::uuid AND c.hub_id = ${collection.hubId}::uuid FOR UPDATE`;
-      if (
-        locked.length !== 1 ||
-        (owner && (await hubRole(tx, user.userId, collection.hubId)) !== "owner")
-      )
-        throw new NotFoundException("Collection not found");
+      const role = need ? await hubRole(tx, user.userId, collection.hubId) : null;
+      const allowed =
+        need === null ||
+        runsHub(role) ||
+        (need === "delete" && role === "editor" && locked[0]?.creator_user_id === user.userId);
+      if (locked.length !== 1 || !allowed) throw new NotFoundException("Collection not found");
       const result = await mutate(tx);
       for (const each of event === undefined ? [] : [event].flat())
         await recordAudit(tx, {
@@ -1019,27 +1040,47 @@ export class CollectionsService {
     });
   }
 
-  // Everyone who has shaped the collection's content (creation, details, items),
-  // most recent first, from its activity entries (ADR-0015). Suspended accounts
-  // are left out, as everywhere people are shown.
-  private async contributors(collectionId: string) {
-    const groups = await this.prisma.auditLog.groupBy({
-      by: ["actorUserId"],
-      where: { collectionId, category: "content", action: { in: [...contentActions] } },
-      _max: { createdAt: true },
-      orderBy: { _max: { createdAt: "desc" } },
-    });
-    const people = await personRefs(
+  // Everyone who can edit the collection: the hub's owner, managers and editors, then the people
+  // added to it as contributors who aren't in the hub. Each name links to the oldest hub its person
+  // owns (Q5).
+  private async keepers(collection: Collection): Promise<CollectionKeeper[]> {
+    const [hubPeople, contributors] = await Promise.all([
+      hubPeopleOf(this.prisma, collection.hubId),
+      this.prisma.collectionShare.findMany({
+        where: {
+          collectionId: collection.id,
+          role: "contributor",
+          user: { accountState: "active" },
+        },
+        select: { user: { select: { id: true, username: true } } },
+        orderBy: { createdAt: "asc" },
+      }),
+    ]);
+    const inHub = new Set(hubPeople.map((person) => person.userId));
+    const rows = [
+      ...hubPeople.map((person) => ({
+        userId: person.userId,
+        username: person.username,
+        role: person.role,
+      })),
+      ...contributors
+        .filter(({ user }) => !inHub.has(user.id))
+        .map(({ user }) => ({
+          userId: user.id,
+          username: user.username,
+          role: "contributor" as const,
+        })),
+    ];
+    const links = await ownedHubLinks(
       this.prisma,
-      groups.map((group) => group.actorUserId),
+      rows.map((row) => row.userId),
     );
-    const ordered = groups.flatMap((group) => people.get(group.actorUserId ?? "") ?? []);
-    return { people: ordered.slice(0, 5), total: ordered.length };
+    return rows.map((row) => ({ ...row, hubId: links.get(row.userId) ?? null }));
   }
 
   /** A new collection in a hub the person has a role in. */
   async createInHub(user: AuthUser, hubId: string, dto: CreateCollectionDto) {
-    await requirePlanFor(this.prisma, user.userId, dto.visibility);
+    await requireHubPlan(this.prisma, hubId, dto.visibility);
     const saved = await this.prisma.$transaction(async (tx) => {
       if (!(await hubRole(tx, user.userId, hubId))) throw appError("forbidden");
       const visibility = dto.visibility ?? "public";

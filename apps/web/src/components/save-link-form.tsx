@@ -3,6 +3,7 @@ import { webServerConfig } from "@ntumie/config/web-server";
 import type { CaptureDestination } from "@ntumie/types";
 import type { CaptureDraft } from "../lib/capture-draft";
 import { queryValue } from "../lib/http";
+import { currentHubFree } from "../lib/manage-sections";
 import { serverRead } from "../lib/server-api";
 import { readOwnProfileResult, readSession } from "../lib/session";
 import { isUuid } from "../lib/validation";
@@ -83,7 +84,7 @@ export async function SaveLinkForm({
         tags={draft?.link.tags?.join(", ") ?? ""}
         note={draft?.link.note ?? ""}
         visibility={draft?.visibility ?? session?.newCollectionVisibility ?? "public"}
-        free={session?.plan !== "premium"}
+        free={currentHubFree(session)}
         error={error}
         origin={webServerConfig().publicOrigin}
         dialog={dialog}

@@ -37,8 +37,10 @@ export interface OperationResult {
   state: string;
   version: number;
 }
-/** A person's role in a hub. */
-export type HubRole = "owner";
+/** A person's role in a hub: its owner, or one of its managers or editors (ADR-0079). */
+export type HubRole = "owner" | "manager" | "editor";
+/** The roles a hub's members hold (the owner is never a member). */
+export type HubMemberRole = Exclude<HubRole, "owner">;
 /** A hub the signed-in person has a role in. */
 export interface SessionHub {
   id: string;
@@ -47,6 +49,8 @@ export interface SessionHub {
   role: HubRole;
   /** The generated picture's seed (HubSummary.pictureSeed). */
   pictureSeed: number;
+  /** Whether its owner is on the premium plan, which its private collections need (ADR-0078). */
+  premium: boolean;
 }
 export interface SessionView {
   /** The hub the person is in (the one they last chose while they still have a role in it, else their oldest). */

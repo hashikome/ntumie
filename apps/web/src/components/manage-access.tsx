@@ -4,18 +4,17 @@ import { permalink } from "../lib/http";
 import { serverRead } from "../lib/server-api";
 import { ManageAccessPopup } from "./manage-access-popup";
 
-// Manage access (prototype shareHtml): the owner's people and General access, a popup opened from
-// the reader toolbar's people icon. The API decides who may see and change it; this only reads.
+// Manage access (prototype shareHtml): the hub's people, the collection's own and General access, a
+// popup opened from the reader toolbar's people icon for those who run the hub. The API decides who
+// may see and change it; this only reads.
 export async function ManageAccess({
   collection,
-  ownerName,
-  ownerUsername,
+  viewerId,
   free,
   returnTo,
 }: {
   collection: Collection;
-  ownerName: string;
-  ownerUsername: string;
+  viewerId: string;
   free: boolean;
   returnTo: string;
 }) {
@@ -34,7 +33,7 @@ export async function ManageAccess({
         held: Boolean(collection.restriction),
         readOnly: Boolean(collection.capabilities?.readOnly),
       }}
-      owner={{ name: ownerName, username: ownerUsername }}
+      viewerId={viewerId}
       free={free}
       access={result.data}
       link={link}

@@ -1,5 +1,6 @@
 import type {
   AcceptCollectionInvitationResult,
+  AcceptHubInvitationResult,
   CreateShareRequest,
   CreateShareResult,
   UpdateCollectionRequest,
@@ -122,9 +123,10 @@ export async function linkResetForm(request: Request, form: URLSearchParams): Pr
   return answer(request, form, result, "link-reset");
 }
 
-// The invitation's link (`/c/invite#token=…`): accepted at once by the invited address's session; signed
-// out, the token waits in a sealed cookie through sign-in, then the person accepts with one button.
-const inviteToken = (value: string | null) => {
+// An invitation's link (a collection's `/c/invite#token=…`, a hub's `/invitations/accept#token=…`):
+// accepted at once by the invited address's session; signed out, the token waits in a sealed cookie
+// through sign-in or sign-up, then the person accepts with one button.
+export const inviteToken = (value: string | null) => {
   let token = (value ?? "").trim();
   if (token.includes("#token=")) {
     try {
@@ -138,48 +140,72 @@ const inviteToken = (value: string | null) => {
 // The invitation waits through sign-in or sign-up, an email check included: half an hour, the
 // cookie and the sealed flow alike.
 const inviteLife = 1800;
-const inviteCookie = (value: string, maxAge = inviteLife) =>
-  serverCookie("collection_invite_flow", value, maxAge);
-const readInvite = async () =>
-  (await readFlow("collection_invite_flow", inviteLife * 1000)) as { token?: unknown } | null;
+const invites = {
+  collection: {
+    cookie: "collection_invite_flow",
+    api: "/api/v1/collections/invitations/accept",
+    waiting: "/c/invite/continue",
+    joined: (data: AcceptCollectionInvitationResult) =>
+      `/c/${data.collectionId}?notice=invite-accepted`,
+    // A held or read-only collection takes nobody new for now; the invitation itself still stands.
+    refused: (code?: string) =>
+      `/c/invite?notice=${code === "collection_read_only" || code === "collection_held" ? "invite-unavailable" : "invite-invalid"}`,
+  },
+  // Accepted, the hub is the person's current hub: Your home opens on it.
+  hub: {
+    cookie: "hub_invite_flow",
+    api: "/api/v1/hubs/invitations/accept",
+    waiting: "/invitations/accept/continue",
+    joined: () => "/home?notice=hub-joined",
+    refused: () => "/invitations/accept/continue",
+  },
+} as const;
+type InviteKind = keyof typeof invites;
+const inviteCookie = (kind: InviteKind, value: string, maxAge = inviteLife) =>
+  serverCookie(invites[kind].cookie, value, maxAge);
+const readInvite = async (kind: InviteKind) =>
+  (await readFlow(invites[kind].cookie, inviteLife * 1000)) as { token?: unknown } | null;
 
-async function accept(request: Request, token: string): Promise<Response> {
-  const result = await formPost<AcceptCollectionInvitationResult>(
+async function accept(kind: InviteKind, request: Request, token: string): Promise<Response> {
+  const invite = invites[kind];
+  const result = await formPost<AcceptCollectionInvitationResult & AcceptHubInvitationResult>(
     request,
-    "/api/v1/collections/invitations/accept",
+    invite.api,
     { token },
   );
-  if (result.ok)
-    return redirectResponse(`/c/${result.data.collectionId}?notice=invite-accepted`, [
-      inviteCookie("", 0),
-    ]);
+  if (result.ok) return redirectResponse(invite.joined(result.data), [inviteCookie(kind, "", 0)]);
   if (result.status === 401) {
-    const flow = { token, email: "", returnTo: "/c/invite/continue", issued: Date.now() };
+    const flow = { token, email: "", returnTo: invite.waiting, issued: Date.now() };
     return redirectResponse(`/sign-in?returnTo=${encodeURIComponent(flow.returnTo)}`, [
-      inviteCookie(sealFlow(flow)),
+      inviteCookie(kind, sealFlow(flow)),
     ]);
   }
-  // A held or read-only collection takes nobody new for now; the invitation itself still stands.
-  return redirectResponse(
-    `/c/invite?notice=${result.code === "collection_read_only" || result.code === "collection_held" ? "invite-unavailable" : "invite-invalid"}`,
-    [inviteCookie("", 0)],
-  );
+  return redirectResponse(invite.refused(result.code), [inviteCookie(kind, "", 0)]);
+}
+
+async function resume(kind: InviteKind, request: Request) {
+  const flow = await readInvite(kind);
+  const token = typeof flow?.token === "string" ? inviteToken(flow.token) : null;
+  if (!token) return redirectResponse(invites[kind].refused());
+  return accept(kind, request, token);
 }
 
 export async function collectionInviteOpenForm(request: Request, form: URLSearchParams) {
   const token = inviteToken(form.get("token"));
   if (!token) return redirectResponse("/c/invite?notice=invite-invalid");
-  return accept(request, token);
+  return accept("collection", request, token);
 }
+export const collectionInviteResumeForm = (request: Request) => resume("collection", request);
+export const hasCollectionInvite = async () =>
+  typeof (await readInvite("collection"))?.token === "string";
 
-export async function collectionInviteResumeForm(request: Request) {
-  const flow = await readInvite();
-  const token = typeof flow?.token === "string" ? inviteToken(flow.token) : null;
-  if (!token) return redirectResponse("/c/invite?notice=invite-invalid");
-  return accept(request, token);
+/**
+ * `/invitations/accept` serves invitations into a hub and the service's own: a token the API knows
+ * as a hub invitation's goes this way (null otherwise, for the service invitation's path).
+ */
+export async function hubInviteOpen(request: Request, token: string) {
+  const known = await formPost(request, "/api/v1/hubs/invitations/check", { token });
+  return known.ok ? accept("hub", request, token) : null;
 }
-
-export async function hasCollectionInvite() {
-  const flow = await readInvite();
-  return typeof flow?.token === "string";
-}
+export const hubInviteResumeForm = (request: Request) => resume("hub", request);
+export const hasHubInvite = async () => typeof (await readInvite("hub"))?.token === "string";

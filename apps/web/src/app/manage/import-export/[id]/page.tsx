@@ -8,6 +8,7 @@ import { ImportRows } from "../../../../components/import-review";
 import { OperatorFailure } from "../../../../components/operator-failure";
 import { type ApiPath, queryValue } from "../../../../lib/http";
 import { importStatusLabels } from "../../../../lib/import-presentation";
+import { currentHubFree } from "../../../../lib/manage-sections";
 import { settingOption, visibilityOrder } from "../../../../lib/read-settings";
 import { serverRead } from "../../../../lib/server-api";
 import { readSession } from "../../../../lib/session";
@@ -96,7 +97,7 @@ export default async function Page({
               >
                 {visibilityOrder.map((setting) => (
                   <option key={setting} value={setting}>
-                    {settingOption(setting, session.plan !== "premium")}
+                    {settingOption(setting, currentHubFree(session))}
                   </option>
                 ))}
               </select>
