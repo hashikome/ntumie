@@ -6,7 +6,11 @@ import { emailKey, enqueueEmail } from "../email/outbox";
 import type { Prisma, PrismaClient } from "../generated/prisma/client";
 import { invitationCodeIdentifier } from "../operations/invitations";
 import { acceptInvitation, previewInvitation, verificationContext } from "../operations/recipient";
-import { accountActionContext, completeAccountAction } from "./account-lifecycle";
+import {
+  accountActionContext,
+  completeAccountAction,
+  requireNothingToHandOver,
+} from "./account-lifecycle";
 import { recoveryContext, recoveryCookie, stageRecovery } from "./account-recovery";
 import { createAuth } from "./create-auth";
 import {
@@ -266,6 +270,8 @@ export function createDeliveryAuth(options: DeliveryAuthOptions) {
                 return sending
                   ? Response.json({ success: true }, { headers: { "Cache-Control": "no-store" } })
                   : failure(400);
+              // Refused before a code is sent, with its own code for Settings to explain.
+              await requireNothingToHandOver(tx, lifecycle.action, lifecycle.account.id);
             }
             let deliveryFailed = false;
             const recovering =

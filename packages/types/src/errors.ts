@@ -24,6 +24,19 @@ export const apiErrors = {
   already_in_hub: { status: 409, message: "They're already in this hub" },
   already_invited: { status: 409, message: "That address already has an invitation waiting" },
   hub_limit: { status: 429, message: "You've started today's hubs. Try again tomorrow." },
+  hub_never_empty: {
+    status: 409,
+    message: "A hub can't be empty: its last collection goes only with the hub, by its owner",
+  },
+  hub_handle_mismatch: { status: 400, message: "Type the hub's handle exactly to delete it" },
+  transfer_unavailable: {
+    status: 409,
+    message: "Only a manager of at least 7 days can be given the hub",
+  },
+  hub_has_people: {
+    status: 409,
+    message: "Hand over or delete the hubs you own that have managers or editors first",
+  },
   premium_required: {
     status: 403,
     message: "Only people with access is a premium feature.",

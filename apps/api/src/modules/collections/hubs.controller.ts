@@ -12,6 +12,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
+import type { HubTokenCheck } from "@ntumie/types";
 import { CurrentUser } from "src/common/decorators/current-user.decorator";
 import { AuthGuard } from "src/common/guards/auth.guard";
 import { OptionalAuthGuard } from "src/common/guards/optional-auth.guard";
@@ -19,14 +20,21 @@ import type { AuthUser } from "src/common/interfaces/auth-user.interface";
 import { apiOk } from "src/common/utils/response.util";
 import { CursorQueryDto } from "../../common/dto/cursor-query.dto";
 import { appError } from "../../common/errors/app-exception";
+import { HubLifecycleService } from "../hubs/hub-lifecycle.service";
 import { HubPeopleService } from "../hubs/hub-people.service";
+import { HubTransferService } from "../hubs/hub-transfer.service";
 import { HubsService } from "../hubs/hubs.service";
 import { CollectionsService } from "./collections.service";
 import { AcceptInvitationDto } from "./dto/create-share.dto";
 import { HandleAvailabilityDto } from "./dto/handle-availability.dto";
 import { HubCollectionsQueryDto } from "./dto/hub-collections-query.dto";
 import { HubAccessQueryDto, HubCommentsQueryDto } from "./dto/hub-manage-query.dto";
-import { ChangeHubRoleDto, InviteToHubDto } from "./dto/hub-people.dto";
+import {
+  ChangeHubRoleDto,
+  DeleteHubDto,
+  InviteToHubDto,
+  TransferHubDto,
+} from "./dto/hub-people.dto";
 import { StartHubDto } from "./dto/start-hub.dto";
 import { UpdateHubDto } from "./dto/update-hub.dto";
 import { HubManageService } from "./hub-manage.service";
@@ -41,6 +49,8 @@ export class HubsController {
     private readonly hubs: HubsService,
     private readonly manage: HubManageService,
     private readonly people: HubPeopleService,
+    private readonly lifecycle: HubLifecycleService,
+    private readonly transfers: HubTransferService,
   ) {}
 
   // Start a hub: the hub and its first collection together.
@@ -58,33 +68,100 @@ export class HubsController {
     return apiOk(await this.people.accept(user.userId, dto.token));
   }
 
+  // A token from an emailed link into a hub: an invitation's or a transfer's (one accept page).
   @Post("invitations/check")
   @HttpCode(200)
   async checkInvitation(@Body() dto: AcceptInvitationDto) {
-    if (!(await this.people.isInvitationToken(dto.token))) throw appError("not_found");
-    return apiOk({ kind: "hub" as const });
+    if (await this.people.isInvitationToken(dto.token))
+      return apiOk({ kind: "hub" } satisfies HubTokenCheck);
+    if (await this.transfers.isTransferToken(dto.token))
+      return apiOk({ kind: "transfer" } satisfies HubTokenCheck);
+    throw appError("not_found");
+  }
+
+  // The manager a transfer names accepts it with their own session and becomes the owner.
+  @UseGuards(AuthGuard)
+  @Post("transfers/accept")
+  async acceptTransfer(@CurrentUser() user: AuthUser, @Body() dto: AcceptInvitationDto) {
+    return apiOk(await this.transfers.accept(user.userId, dto.token));
   }
 
   // Handle → hub-page resolution (backs the web's /@handle URLs). Literal
   // segment, so it is declared before the :hubId parameter route.
+  @UseGuards(OptionalAuthGuard)
   @Get("by-handle/:handle")
   async getHubPageByHandle(
     @Param("handle") handle: string,
+    @CurrentUser() user: AuthUser | null,
     @Query() query: HubCollectionsQueryDto,
   ) {
-    const data = await this.collectionsService.getHubPageByHandle(handle, query);
-    return apiOk({ hub: data.hub, collections: data.collections }, data.meta);
+    const data = await this.collectionsService.getHubPageByHandle(handle, user, query);
+    return apiOk({ hub: data.hub, collections: data.collections, state: data.state }, data.meta);
   }
 
   // A hub's page as visitors see it: its profile and its public collections (for everyone, also
-  // while it has none).
+  // while it has none). A hidden or deleted hub is found only by its people, who see its state.
+  @UseGuards(OptionalAuthGuard)
   @Get(":hubId")
   async getHubPage(
     @Param("hubId", new ParseUUIDPipe()) hubId: string,
+    @CurrentUser() user: AuthUser | null,
     @Query() query: HubCollectionsQueryDto,
   ) {
-    const data = await this.collectionsService.getHubPage(hubId, query);
-    return apiOk({ hub: data.hub, collections: data.collections }, data.meta);
+    const data = await this.collectionsService.getHubPage(hubId, user, query);
+    return apiOk({ hub: data.hub, collections: data.collections, state: data.state }, data.meta);
+  }
+
+  // The owner's: Hide and Show, Delete (its handle typed) and Restore.
+  @UseGuards(AuthGuard)
+  @Delete(":hubId")
+  async deleteHub(
+    @Param("hubId", new ParseUUIDPipe()) hubId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: DeleteHubDto,
+  ) {
+    return apiOk(await this.lifecycle.delete(hubId, user.userId, dto.handle));
+  }
+
+  @UseGuards(AuthGuard)
+  @Post(":hubId/restore")
+  @HttpCode(200)
+  async restore(@Param("hubId", new ParseUUIDPipe()) hubId: string, @CurrentUser() user: AuthUser) {
+    return apiOk(await this.lifecycle.restore(hubId, user.userId));
+  }
+
+  @UseGuards(AuthGuard)
+  @Post(":hubId/hide")
+  @HttpCode(200)
+  async hide(@Param("hubId", new ParseUUIDPipe()) hubId: string, @CurrentUser() user: AuthUser) {
+    return apiOk(await this.lifecycle.hide(hubId, user.userId));
+  }
+
+  @UseGuards(AuthGuard)
+  @Post(":hubId/show")
+  @HttpCode(200)
+  async show(@Param("hubId", new ParseUUIDPipe()) hubId: string, @CurrentUser() user: AuthUser) {
+    return apiOk(await this.lifecycle.show(hubId, user.userId));
+  }
+
+  // The owner's transfer to a manager of at least 7 days, and its Cancel.
+  @UseGuards(AuthGuard)
+  @Post(":hubId/transfer")
+  async transfer(
+    @Param("hubId", new ParseUUIDPipe()) hubId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: TransferHubDto,
+  ) {
+    return apiOk(await this.transfers.start(hubId, user.userId, dto.toUserId));
+  }
+
+  @UseGuards(AuthGuard)
+  @Delete(":hubId/transfer")
+  async cancelTransfer(
+    @Param("hubId", new ParseUUIDPipe()) hubId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return apiOk(await this.transfers.cancel(hubId, user.userId));
   }
 
   // Manage › Hub › Profile: the hub's profile, and changing it (the handle is its owner's).

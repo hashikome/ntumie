@@ -2,6 +2,7 @@ import { type AccountAction, accountActions } from "@ntumie/types";
 import { appError } from "../common/errors/app-exception";
 import { emailKey } from "../email/outbox";
 import type { Prisma } from "../generated/prisma/client";
+import { hubsToHandOver } from "../modules/hubs/hubs.service";
 import { revokeAccountAccess } from "./revoke-account";
 
 type Session = { user: { id: string; email: string }; session: { id: string } } | null;
@@ -59,6 +60,18 @@ export async function accountActionContext(
   };
 }
 
+// Decision Q10 (ADR-0079): no deactivating or deleting the account while it owns a hub that has
+// managers or editors; its owner hands each over or deletes it first. Checked when the code is sent
+// and again when it is confirmed, since a transfer can change what they own in between.
+export async function requireNothingToHandOver(
+  tx: Prisma.TransactionClient,
+  action: AccountAction,
+  userId: string,
+) {
+  if ((action === "deactivate" || action === "delete") && (await hubsToHandOver(tx, userId)).length)
+    throw appError("hub_has_people");
+}
+
 export async function completeAccountAction(
   tx: Prisma.TransactionClient,
   secret: string,
@@ -66,6 +79,7 @@ export async function completeAccountAction(
 ) {
   const { account, action } = context;
   if (!account) throw appError("forbidden");
+  await requireNothingToHandOver(tx, action, account.id);
   await revokeAccountAccess(tx, account.id, account.email, secret);
   const saved = await tx.user.update({
     where: { id: account.id },

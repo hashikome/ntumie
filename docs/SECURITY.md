@@ -96,6 +96,13 @@ administrator database credentials; migrations get their own `DATABASE_URL_FILE`
   (`/c/invite#token=…`); only its hash is stored, it expires after 30 days, and
   only a verified session of the invited address accepts it. A share or a removal
   deletes the person's open invitation, so an old link can't bring them back.
+- A hub's invitations and its ownership transfer travel the same way
+  (`/invitations/accept#token=…`; the API says only whether a token is a hub
+  invitation's or a transfer's). Only hashes are stored. A transfer is accepted only by
+  the session of the manager it names, under the hub's row lock, and ends on Cancel, on
+  the hub's deletion, or when that person stops being a manager.
+- Hiding, deleting, restoring and transferring a hub are its owner's alone, checked
+  under the hub's row lock in the write's transaction; operators gain nothing from them.
 - Application secrets reach services through deployment-secret `_FILE`
   inputs; never logged, never baked into images, never committed.
 

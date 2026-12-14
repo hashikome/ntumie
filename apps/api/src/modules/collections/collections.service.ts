@@ -3,6 +3,7 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { publicOrigins } from "@ntumie/config/public-origins";
 import type {
   CollectionAccessList,
+  CollectionImpact,
   CollectionKeeper,
   CollectionOutline,
   CreateShareResult,
@@ -29,9 +30,10 @@ import { type AuditInput, recordAudit } from "../../common/audit";
 import { appError } from "../../common/errors/app-exception";
 import { wireToken } from "../../common/utils/wire-token";
 import { emailConfig } from "../../email/config";
-import { availableCollections } from "../hubs/availability";
+import { availableCollections, hubInSight, notHeld, openHubJoin } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { hubRole, hubsOf, runsHub } from "../hubs/current-hub";
+import { hubState, startHubDeletion } from "../hubs/hub-lifecycle.service";
 import { ensurePersonalHub } from "../hubs/hub-onboarding";
 import { hubPeopleOf, ownedHubLinks } from "../hubs/hub-people";
 import { HubsService } from "../hubs/hubs.service";
@@ -136,25 +138,61 @@ export class CollectionsService {
     return this.toPublicCollection(saved);
   }
 
-  async impact(id: string, user: AuthUser) {
+  async impact(id: string, user: AuthUser): Promise<CollectionImpact> {
     return this.prisma.withAuthority(async () => {
       const collection = await this.requireCollection(id);
       await this.policy.requireDelete(collection, user);
-      return (await collectionImpact(this.prisma, collection)).view;
+      const { view } = await collectionImpact(this.prisma, collection);
+      return { ...view, lastInHub: await this.lastInHub(collection, user) };
     });
   }
 
+  // A hub is never empty (ADR-0079): its last collection goes only with the hub, by its owner
+  // ("Delete both"), which starts the hub's 30 days and leaves the collection in it until then.
+  // The hub's row is locked before it is counted, so two deletes can't both pass as not the last.
   async remove(id: string, user: AuthUser, dto: CollectionImpactDto = {}) {
     const collection = await this.requireCollection(id);
     await this.policy.requireDelete(collection, user);
-    await this.mutate(collection, user, "delete", { action: "collection.deleted" }, async (tx) => {
-      const current = await tx.collection.findUniqueOrThrow({
-        where: { id, hubId: collection.hubId },
-      });
-      await applyCollectionImpact(tx, current, user.userId, dto.impactToken);
-      await tx.collection.delete({ where: { id: collection.id, hubId: collection.hubId } });
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM hubs WHERE id = ${collection.hubId}::uuid FOR UPDATE`;
+      const last = (await tx.collection.count({ where: { hubId: collection.hubId } })) === 1;
+      if (last) {
+        if (!dto.withHub) throw appError("hub_never_empty");
+        if ((await hubRole(tx, user.userId, collection.hubId)) !== "owner")
+          throw appError("forbidden");
+        const hub = await tx.hub.findUniqueOrThrow({ where: { id: collection.hubId } });
+        const deleting = hub.deletedAt ? hub : await startHubDeletion(tx, hub.id, user.userId);
+        return { id, deleted: false, hubDeleteAfter: deleting.deleteAfter?.toISOString() ?? null };
+      }
+      // Delete both was asked for a collection that is no longer the hub's last.
+      if (dto.withHub) throw appError("version_conflict");
+      await this.mutate(
+        collection,
+        user,
+        "delete",
+        { action: "collection.deleted" },
+        async (tx) => {
+          const current = await tx.collection.findUniqueOrThrow({
+            where: { id, hubId: collection.hubId },
+          });
+          await applyCollectionImpact(tx, current, user.userId, dto.impactToken);
+          await tx.collection.delete({ where: { id: collection.id, hubId: collection.hubId } });
+        },
+      );
+      return { id, deleted: true, hubDeleteAfter: null };
     });
-    return { id, deleted: true };
+  }
+
+  // Whether this is its hub's last collection, and so whether its delete offers Delete both (the
+  // hub's owner) or says why it can't go (everyone else).
+  private async lastInHub(collection: Collection, user: AuthUser) {
+    if ((await this.prisma.collection.count({ where: { hubId: collection.hubId } })) !== 1)
+      return null;
+    const hub = await this.prisma.hub.findUniqueOrThrow({
+      where: { id: collection.hubId },
+      select: { name: true, ownerUserId: true, owner: { select: { name: true } } },
+    });
+    return { hubName: hub.name, ownerName: hub.owner.name, owner: hub.ownerUserId === user.userId };
   }
 
   // Reset link: a new key; the old link stops working (prototype: no confirm, a toast).
@@ -607,7 +645,7 @@ export class CollectionsService {
       JOIN collection_saves cs ON cs.collection_id = c.id
         AND cs.saved_at > now() - interval '30 days'
       JOIN hubs h ON h.id = c.hub_id
-      JOIN users u ON u.id = h.owner_user_id AND u.account_state = 'active'
+      ${openHubJoin}
       LEFT JOIN collection_holds hold ON hold.collection_id = c.id AND hold.active
       WHERE c.visibility = 'public' AND hold.collection_id IS NULL
       GROUP BY c.id, c.updated_at
@@ -623,7 +661,7 @@ export class CollectionsService {
     const rows = await this.prisma.$queryRaw<Array<{ id: string }>>`
       SELECT h.id
       FROM hubs h
-      JOIN users u ON u.id = h.owner_user_id AND u.account_state = 'active'
+      ${openHubJoin}
       WHERE h.public_collection_count > 0
       ORDER BY
         ${
@@ -671,7 +709,7 @@ export class CollectionsService {
       JOIN tags t ON t.id = ct.tag_id
       JOIN collections c ON c.id = ct.collection_id AND c.visibility = 'public'
       JOIN hubs h ON h.id = c.hub_id
-      JOIN users u ON u.id = h.owner_user_id AND u.account_state = 'active'
+      ${openHubJoin}
       LEFT JOIN collection_holds hold ON hold.collection_id = c.id AND hold.active
       WHERE hold.collection_id IS NULL AND c.updated_at > now() - interval '90 days'
       GROUP BY t.name
@@ -740,7 +778,7 @@ export class CollectionsService {
       FROM collections c
       JOIN stats s ON s.collection_id = c.id
       JOIN hubs h ON h.id = c.hub_id
-      JOIN users u ON u.id = h.owner_user_id AND u.account_state = 'active'
+      ${openHubJoin}
       LEFT JOIN collection_holds hold ON hold.collection_id = c.id AND hold.active
       WHERE c.visibility = 'public' AND hold.collection_id IS NULL AND s.links > 0
       ORDER BY
@@ -758,37 +796,40 @@ export class CollectionsService {
     return this.listingsInOrder(ranked.map(({ id }) => id));
   }
 
-  async getHubPage(hubId: string, query: HubCollectionsQueryDto) {
+  async getHubPage(hubId: string, viewer: AuthUser | null, query: HubCollectionsQueryDto) {
     const hub = await this.prisma.hub.findUnique({ where: { id: hubId } });
-    return this.buildHubPage(hub, query);
+    return this.buildHubPage(hub, viewer, query);
   }
 
   // Handle resolution for /@handle pages. The handle is the handy way in; the
   // payload carries the immutable hubId, which is what clients keep. Handle
   // semantics stay in the hubs module.
-  async getHubPageByHandle(handle: string, query: HubCollectionsQueryDto) {
+  async getHubPageByHandle(handle: string, viewer: AuthUser | null, query: HubCollectionsQueryDto) {
     const hub = await this.hubs.getHubByHandle(handle);
-    return this.buildHubPage(hub, query);
+    return this.buildHubPage(hub, viewer, query);
   }
 
-  // The same page for everyone, also while the hub has no public collection (decision Q4).
+  // The same page for everyone, also while the hub has no public collection (decision Q4). A hub out
+  // of sight (hidden, deleted, its owner stopped) is not found, except by its people, who see it as
+  // visitors would with its state; a held collection is never listed here.
   private async buildHubPage(
     hub: Hub | null,
+    viewer: AuthUser | null,
     query: HubCollectionsQueryDto,
   ): Promise<HubPage & { meta: CursorMeta }> {
-    const visible =
+    const inSight =
       hub &&
       (await this.prisma.hub.findFirst({
-        where: { id: hub.id, owner: { accountState: "active" } },
+        where: { id: hub.id, ...hubInSight(viewer?.userId) },
         select: { id: true },
       }));
-    if (!hub || !visible) throw new NotFoundException("Hub not found");
-    const [collections, publicCollectionCount, saves] = await Promise.all([
-      this.listPublicCollections(query, { hubId: hub.id }),
-      this.prisma.collection.count({
-        where: { hubId: hub.id, visibility: "public", ...availableCollections() },
-      }),
+    if (!hub || !inSight) throw new NotFoundException("Hub not found");
+    const listed: Prisma.CollectionWhereInput = { hubId: hub.id, visibility: "public", ...notHeld };
+    const [collections, publicCollectionCount, saves, role] = await Promise.all([
+      this.listCollectionsKeyset(query, listed),
+      this.prisma.collection.count({ where: listed }),
       this.hubSaves([hub.id]),
+      viewer ? hubRole(this.prisma, viewer.userId, hub.id) : null,
     ]);
     return {
       hub: {
@@ -803,23 +844,19 @@ export class CollectionsService {
         updatedAt: hub.updatedAt.toISOString(),
       },
       collections: collections.items,
+      state: role ? hubState(hub) : null,
       meta: collections.meta,
     };
   }
 
   async listHubCollections(hubId: string, viewer: AuthUser | null, query: HubCollectionsQueryDto) {
-    const hub = await this.prisma.hub.findUnique({
-      where: { id: hubId },
-      select: { id: true },
-    });
     if (
-      !hub ||
       !(await this.prisma.hub.findFirst({
-        where: { id: hub.id, owner: { accountState: "active" } },
+        where: { id: hubId, ...hubInSight(viewer?.userId) },
+        select: { id: true },
       }))
-    ) {
+    )
       throw new NotFoundException("Hub not found");
-    }
 
     const inHub = viewer !== null && (await hubRole(this.prisma, viewer.userId, hubId)) !== null;
 
@@ -843,7 +880,7 @@ export class CollectionsService {
     const collection = await this.requireCollection(id);
     const access = await this.policy.requireRead(collection, viewer, linkKey);
     const hub = await this.prisma.hub.findFirst({
-      where: { id: collection.hubId, owner: { accountState: "active" } },
+      where: { id: collection.hubId, ...hubInSight(viewer?.userId) },
       select: { id: true, handle: true, name: true },
     });
     const visible = Boolean(hub);

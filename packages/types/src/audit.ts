@@ -28,6 +28,13 @@ export const auditActions = [
   "hub.member_role_changed",
   "hub.member_removed",
   "hub.member_left",
+  "hub.hidden",
+  "hub.shown",
+  "hub.deleted",
+  "hub.restored",
+  "hub.transfer_started",
+  "hub.transfer_cancelled",
+  "hub.transfer_accepted",
   "audit.read",
   // Content changes (ADR-0015): attribution is derived from these.
   "collection.created",

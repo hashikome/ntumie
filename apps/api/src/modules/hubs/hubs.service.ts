@@ -13,6 +13,7 @@ import { appError } from "../../common/errors/app-exception";
 import type { Hub, Prisma } from "../../generated/prisma/client";
 import { hubRole, runsHub } from "./current-hub";
 import { handleChangeAvailableAt, hasValidHandleFormat, isReservedHandle } from "./handle";
+import { hubState } from "./hub-lifecycle.service";
 
 // Hub authority: what a person may do in a hub follows their role in it (hubRole, the one home
 // for hub roles); collection-level viewer/contributor sharing lives in CollectionPolicyService.
@@ -35,7 +36,11 @@ export class HubsService {
   async profile(hubId: string, userId: string): Promise<HubProfile> {
     const role = await hubRole(this.prisma, userId, hubId);
     if (!role || !runsHub(role)) throw appError("forbidden");
-    return toProfile(await this.prisma.hub.findUniqueOrThrow({ where: { id: hubId } }), role);
+    return this.toProfile(
+      this.prisma,
+      await this.prisma.hub.findUniqueOrThrow({ where: { id: hubId } }),
+      role,
+    );
   }
 
   /** Whether this hub may take the handle; only its owner changes it. */
@@ -116,7 +121,7 @@ export class HubsService {
         const saved = Object.keys(data).length
           ? await tx.hub.update({ where: { id: hubId }, data })
           : hub;
-        return toProfile(saved, role);
+        return this.toProfile(tx, saved, role);
       });
     } catch (error) {
       if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002")
@@ -124,16 +129,35 @@ export class HubsService {
       throw error;
     }
   }
+
+  private async toProfile(
+    db: Pick<Prisma.TransactionClient, "collection">,
+    hub: Hub,
+    role: HubProfile["role"],
+  ): Promise<HubProfile> {
+    return {
+      id: hub.id,
+      handle: hub.handle,
+      name: hub.name,
+      description: hub.description,
+      pictureSeed: hub.pictureSeed,
+      handleChangeAvailableAt: handleChangeAvailableAt(hub.handleChangedAt),
+      role,
+      state: hubState(hub),
+      collectionCount: await db.collection.count({ where: { hubId: hub.id } }),
+    };
+  }
 }
 
-function toProfile(hub: Hub, role: HubProfile["role"]): HubProfile {
-  return {
-    id: hub.id,
-    handle: hub.handle,
-    name: hub.name,
-    description: hub.description,
-    pictureSeed: hub.pictureSeed,
-    handleChangeAvailableAt: handleChangeAvailableAt(hub.handleChangedAt),
-    role,
-  };
+/**
+ * The hubs this person owns that have managers or editors, not counting one being deleted: they
+ * hand each over or delete it before their account is deactivated or deleted (ADR-0079, decision
+ * Q10), so the people working in it don't lose it with them.
+ */
+export function hubsToHandOver(db: Pick<Prisma.TransactionClient, "hub">, userId: string) {
+  return db.hub.findMany({
+    where: { ownerUserId: userId, deletedAt: null, members: { some: {} } },
+    select: { id: true, name: true, handle: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
 }

@@ -96,6 +96,12 @@ describe("release foundations over real HTTP and PostgreSQL", () => {
       .delete(`/api/v1/collections/${collectionId}`)
       .set("Authorization", `Bearer ${recipient}`)
       .expect(403);
+    // A hub is never empty (ADR-0079): another collection keeps it while this one goes.
+    await request(server)
+      .post("/api/v1/collections")
+      .set("Authorization", `Bearer ${owner}`)
+      .send({ title: "Kept" })
+      .expect(201);
     await request(server)
       .delete(`/api/v1/collections/${collectionId}`)
       .set("Authorization", `Bearer ${owner}`)

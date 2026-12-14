@@ -112,8 +112,10 @@ export function collectionEditRequest(form: URLSearchParams): EditRequest | null
       return item ? { path: item, method: "DELETE", body: {} } : null;
     case "delete": {
       const impactToken = form.get("impactToken") ?? "";
+      // Delete both: the hub's last collection, with the hub (its owner only; the API checks).
+      const withHub = form.get("withHub") === "1";
       return /^[a-f0-9]{64}$/.test(impactToken)
-        ? { path: base, method: "DELETE", body: { impactToken } }
+        ? { path: base, method: "DELETE", body: { impactToken, ...(withHub ? { withHub } : {}) } }
         : null;
     }
     default:

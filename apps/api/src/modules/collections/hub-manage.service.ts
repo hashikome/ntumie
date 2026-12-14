@@ -74,6 +74,7 @@ export class HubManageService {
   private async requireRole(hubId: string, userId: string, run = false) {
     const role = await hubRole(this.prisma, userId, hubId);
     if (!role || (run && !runsHub(role))) throw appError("forbidden");
+    return role;
   }
 
   /** Manage › Collections: the hub's collections, recently updated first, a page at a time. */
@@ -123,37 +124,52 @@ export class HubManageService {
 
   /** Manage › Overview, for those who run the hub. */
   async overview(hubId: string, userId: string): Promise<HubOverview> {
-    await this.requireRole(hubId, userId, true);
+    const role = await this.requireRole(hubId, userId, true);
     const inHub = { collection: { hubId } };
-    const [saves, questionsWaiting, importsWaiting, invitationsWaiting, latest, comments] =
-      await Promise.all([
-        this.prisma.collectionSave.count({ where: inHub }),
-        this.prisma.collectionComment.count({
-          where: { ...inHub, parentId: null, ...discussionStates.waiting },
-        }),
-        this.prisma.importDraft.count({
-          where: { hubId, userId, closed: false, expiresAt: { gt: new Date() } },
-        }),
-        this.prisma.hubInvitation.count({ where: { hubId, expiresAt: { gt: new Date() } } }),
-        this.prisma.collection.findMany({
-          where: { hubId },
-          select: rowSelect,
-          orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
-          take: LATEST,
-        }),
-        // Hidden ones too: those who run the hub see them.
-        this.prisma.collectionComment.findMany({
-          where: { ...inHub, parentId: null, ...discussionStates.all },
-          select: discussionSelect,
-          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-          take: LATEST,
-        }),
-      ]);
+    const [
+      saves,
+      questionsWaiting,
+      importsWaiting,
+      invitationsWaiting,
+      latest,
+      comments,
+      transfer,
+    ] = await Promise.all([
+      this.prisma.collectionSave.count({ where: inHub }),
+      this.prisma.collectionComment.count({
+        where: { ...inHub, parentId: null, ...discussionStates.waiting },
+      }),
+      this.prisma.importDraft.count({
+        where: { hubId, userId, closed: false, expiresAt: { gt: new Date() } },
+      }),
+      this.prisma.hubInvitation.count({ where: { hubId, expiresAt: { gt: new Date() } } }),
+      this.prisma.collection.findMany({
+        where: { hubId },
+        select: rowSelect,
+        orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+        take: LATEST,
+      }),
+      // Hidden ones too: those who run the hub see them.
+      this.prisma.collectionComment.findMany({
+        where: { ...inHub, parentId: null, ...discussionStates.all },
+        select: discussionSelect,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: LATEST,
+      }),
+      // The owner's transfer waiting for its manager ("Your transfer to X is waiting").
+      role === "owner"
+        ? this.prisma.hubTransfer.findUnique({
+            where: { hubId },
+            select: { to: { select: { id: true, name: true } } },
+          })
+        : null,
+    ]);
     return {
       saves,
       questionsWaiting,
       importsWaiting,
       invitationsWaiting,
+      transferTo: transfer ? { userId: transfer.to.id, name: transfer.to.name } : null,
       latestCollections: latest.map(toRow),
       latestComments: comments.map(toDiscussion),
     };

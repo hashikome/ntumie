@@ -1,0 +1,108 @@
+"use client";
+import type { FormEvent, ReactNode } from "react";
+import { FocusOnOpen } from "./focus-on-open";
+import { Icon } from "./icon";
+
+/**
+ * A popup that asks first (prototype popup with a question): no title band, the question is its
+ * heading, then what happens, any fields, Cancel and the verb (red when it takes something away).
+ * A plain form to `action` without a script; with one, `onSubmit` answers in place.
+ */
+export function ConfirmPopup({
+  id,
+  opener,
+  openerClass,
+  action,
+  question,
+  text,
+  verb,
+  danger = false,
+  fields,
+  children,
+  focus = ".act-foot [type=submit]",
+  onSubmit,
+}: {
+  id: string;
+  opener: ReactNode;
+  openerClass: string;
+  action: string;
+  question: string;
+  text: ReactNode;
+  verb: string;
+  danger?: boolean;
+  /** Hidden fields the form sends. */
+  fields: Record<string, string>;
+  /** Fields the person fills in, after the text. */
+  children?: ReactNode;
+  /** What takes focus when it opens: the verb, or the first field to fill. */
+  focus?: string;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+}) {
+  return (
+    <>
+      <button className={openerClass} type="button" popoverTarget={id}>
+        {opener}
+      </button>
+      <div
+        id={id}
+        className="share-pop access-pop"
+        popover="auto"
+        role="dialog"
+        aria-labelledby={`${id}-h`}
+      >
+        <form
+          className={children ? "act-form" : undefined}
+          action={action}
+          method="post"
+          onSubmit={onSubmit}
+        >
+          {Object.entries(fields).map(([key, value]) => (
+            <input key={key} type="hidden" name={key} value={value} />
+          ))}
+          <div className="share-head act-head">
+            <h2 id={`${id}-h`} className="act-q">
+              {question}
+            </h2>
+            <button
+              className="btn quiet icon"
+              type="button"
+              popoverTarget={id}
+              popoverTargetAction="hide"
+              aria-label="Close"
+            >
+              <Icon name="x" />
+            </button>
+          </div>
+          <p className="act-t">{text}</p>
+          {children}
+          <p className="share-error act-err" role="alert" hidden />
+          <div className="share-foot act-foot">
+            <span />
+            <span className="foot-end">
+              <button
+                className="btn quiet"
+                type="button"
+                popoverTarget={id}
+                popoverTargetAction="hide"
+              >
+                Cancel
+              </button>
+              <button className={`btn ${danger ? "danger" : "primary"}`} type="submit">
+                {verb}
+              </button>
+            </span>
+          </div>
+        </form>
+      </div>
+      <FocusOnOpen popover={id} target={focus} />
+    </>
+  );
+}
+
+/** Show a refusal in the popup's form, where its error line waits. */
+export function sayInPopup(form: HTMLFormElement, text: string) {
+  const error = form.querySelector<HTMLElement>(".act-err");
+  if (!error) return;
+  error.textContent = text;
+  error.hidden = false;
+}

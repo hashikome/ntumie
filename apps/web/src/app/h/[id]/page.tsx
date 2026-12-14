@@ -37,7 +37,15 @@ export default async function Page({
     readShared<HubPage>(hubListPath(`/api/v1/hubs/${id}`, sort, cursor)),
     readSession(),
   ]);
-  if (!result.ok) return <Feedback hub error={result} resetPath={`/h/${id}`} />;
+  if (!result.ok)
+    return (
+      <Feedback
+        hub
+        error={result}
+        resetPath={`/h/${id}`}
+        signInHref={session ? undefined : `/sign-in?returnTo=${encodeURIComponent(`/h/${id}`)}`}
+      />
+    );
   return (
     <>
       <ShareOpen shareId={queryValue(query.via)} kind="hub" resourceId={id} />

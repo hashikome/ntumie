@@ -19,6 +19,8 @@ export const eventNames = new Set([
   "budget.maintenance_failed",
   "imports.cleanup_failed",
   "imports.job_failed",
+  // Deleted hubs purged after their 30 days (rows.count).
+  "hubs.purged",
   "health.transition",
   "application.started",
   "application.failed",

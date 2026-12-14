@@ -73,7 +73,7 @@ it("requires explicit consent after verified absence; creates one account, never
     expect(
       (await call("/email-registration/confirm", { confirm: false }, proof.cookie)).status,
     ).toBe(400);
-    // Hubs come with the first collection (ADR-0069), never at sign-up.
+    // Hubs come with the first collection (ADR-0079), never at sign-up.
     expect(
       (await call("/email-registration/confirm", { confirm: true, hubName: "A hub" }, proof.cookie))
         .status,

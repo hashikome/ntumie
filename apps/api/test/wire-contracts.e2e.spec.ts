@@ -90,6 +90,7 @@ const profileShape = {
   timeZone: nullableString,
   email: string,
   image: nullableString,
+  handOver: (v) => Array.isArray(v),
   createdAt: iso,
   updatedAt: iso,
 } satisfies Shape<Profile>;
@@ -101,6 +102,9 @@ const hubProfileShape = {
   pictureSeed: number,
   handleChangeAvailableAt: nullableString,
   role: (v) => v === "owner",
+  state: (v) =>
+    typeof v === "object" && v !== null && "hidden" in v && typeof v.hidden === "boolean",
+  collectionCount: number,
 } satisfies Shape<HubProfile>;
 const resourceShape = {
   id: uuid,
@@ -296,7 +300,9 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
     expect(Object.keys(byId.body.meta)).toEqual(["etag"]);
     for (const path of [`/hubs/${ownerHub.id}`, `/hubs/by-handle/${ownerHub.handle}`]) {
       const hub = await request(server).get(`/api/v1${path}`).expect(200);
-      expect(Object.keys(hub.body.data).sort()).toEqual(["collections", "hub"]);
+      expect(Object.keys(hub.body.data).sort()).toEqual(["collections", "hub", "state"]);
+      // Only the hub's people see its state.
+      expect(hub.body.data.state).toBeNull();
       expect(hub.body.data.hub).toEqual({
         id: ownerHub.id,
         handle: ownerHub.handle,

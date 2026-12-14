@@ -23,6 +23,18 @@ export type HubCard = Omit<HubSummary, "createdAt" | "updatedAt">;
 export interface HubPage {
   hub: HubSummary;
   collections: Collection[];
+  /**
+   * Where the hub stands, for the people in it only (null for everyone else, who never see a
+   * hidden or deleting hub): hidden by its owner, or deleted and purged at `deleteAfter`.
+   */
+  state: HubState | null;
+}
+
+/** A hub's own state, as its people see it. */
+export interface HubState {
+  hidden: boolean;
+  /** Set while the hub is deleted and restorable (only its owner sees it then). */
+  deleteAfter: IsoTimestamp | null;
 }
 
 /** How a hub's collections are ordered: most recently updated first, or by name. */
@@ -66,6 +78,14 @@ export interface HubProfile {
   /** When the handle may change again; null when it may now. */
   handleChangeAvailableAt: IsoTimestamp | null;
   role: import("./operations.js").HubRole;
+  state: HubState;
+  /** How many collections the hub holds, which Delete hub names. */
+  collectionCount: number;
+}
+
+/** Delete hub (DELETE /hubs/:hubId, its owner only): the hub's handle, typed to confirm. */
+export interface DeleteHubRequest {
+  handle: string;
 }
 
 /**
@@ -141,6 +161,8 @@ export interface HubOverview {
   importsWaiting: number;
   /** Invitations into the hub sent and not yet accepted (lapsed ones aside). */
   invitationsWaiting: number;
+  /** The owner's transfer of the hub, waiting for its manager to accept (the owner only). */
+  transferTo: { userId: string; name: string } | null;
   latestCollections: HubCollectionRow[];
   latestComments: HubCommentRow[];
 }
@@ -217,6 +239,26 @@ export interface HubPeople {
   role: import("./operations.js").HubRole;
   people: HubPersonView[];
   invitations: HubInvitationView[];
+  /** For the owner: the transfer waiting for one of its managers, and whether the hub has private collections. */
+  ownership: HubOwnership | null;
+}
+
+/** People's Ownership card, for the owner (prototype settings.js hubPeople). */
+export interface HubOwnership {
+  /** The manager the hub is being handed to, until they accept or it is cancelled or lapses. */
+  transferTo: { userId: string; name: string } | null;
+  /** Whether the hub holds private collections: the transfer then warns about the free plan. */
+  hasPrivate: boolean;
+}
+
+/** Transfer the hub (the owner only) to one of its managers of at least 7 days. */
+export interface TransferHubRequest {
+  toUserId: string;
+}
+
+/** What a token from an emailed link into a hub is: an invitation, or a transfer of ownership. */
+export interface HubTokenCheck {
+  kind: "hub" | "transfer";
 }
 
 /** Invite an address into the hub (the owner invites managers and editors; a manager, editors). */

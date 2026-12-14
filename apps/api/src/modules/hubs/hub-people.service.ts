@@ -18,6 +18,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import { spendSharingEmails } from "../collections/invitation-budget";
 import { hubRole, runsHub } from "./current-hub";
 import { hubPeopleOf } from "./hub-people";
+import { endTransfer } from "./hub-transfer";
 
 // An invitation lasts 30 days (the approved email says so); Resend starts the 30 days again.
 const invitationLifetime = 30 * 86_400_000;
@@ -45,13 +46,27 @@ export class HubPeopleService {
     const role = await hubRole(this.prisma, userId, hubId);
     if (!role) throw appError("forbidden");
     const [hub, people, invitations] = await Promise.all([
-      this.prisma.hub.findUniqueOrThrow({ where: { id: hubId }, select: { name: true } }),
+      this.prisma.hub.findUniqueOrThrow({
+        where: { id: hubId },
+        select: { name: true, transfer: { select: { to: { select: { id: true, name: true } } } } },
+      }),
       hubPeopleOf(this.prisma, hubId),
       this.prisma.hubInvitation.findMany({
         where: { hubId },
         orderBy: [{ sentAt: "asc" }, { id: "asc" }],
       }),
     ]);
+    // The Ownership card is the owner's alone.
+    const ownership =
+      role === "owner"
+        ? {
+            transferTo: hub.transfer
+              ? { userId: hub.transfer.to.id, name: hub.transfer.to.name }
+              : null,
+            hasPrivate:
+              (await this.prisma.collection.count({ where: { hubId, visibility: "private" } })) > 0,
+          }
+        : null;
     return {
       hubId,
       name: hub.name,
@@ -70,6 +85,7 @@ export class HubPeopleService {
         sentAt: invitation.sentAt.toISOString(),
         expiresAt: invitation.expiresAt.toISOString(),
       })),
+      ownership,
     };
   }
 
@@ -82,7 +98,7 @@ export class HubPeopleService {
     const email = rawEmail.trim().toLowerCase();
     return this.write(hubId, userId, async (tx, actor) => {
       if (!mayInvite(actor, role)) throw appError("forbidden");
-      await requireActiveOwner(tx, hubId);
+      await requireOpenToNewPeople(tx, hubId);
       if ((await hubPeopleOf(tx, hubId)).some((person) => person.email.toLowerCase() === email))
         throw appError("already_in_hub");
       if (await tx.hubInvitation.findUnique({ where: { hubId_email: { hubId, email } } }))
@@ -112,7 +128,7 @@ export class HubPeopleService {
     return this.write(hubId, userId, async (tx, actor) => {
       const invitation = await this.invitation(tx, hubId, invitationId);
       if (!mayInvite(actor, memberRole(invitation.role))) throw appError("forbidden");
-      await requireActiveOwner(tx, hubId);
+      await requireOpenToNewPeople(tx, hubId);
       await spendSharingEmails(tx, userId, 1);
       const token = randomBytes(32).toString("base64url");
       const now = new Date();
@@ -146,7 +162,10 @@ export class HubPeopleService {
     });
   }
 
-  /** Change a manager to an editor or back (the owner only); `since` restarts with the new role. */
+  /**
+   * Change a manager to an editor or back (the owner only); `since` restarts with the new role. A
+   * transfer to a manager made an editor lapses.
+   */
   async changeRole(hubId: string, userId: string, targetUserId: string, role: HubMemberRole) {
     return this.write(hubId, userId, async (tx, actor) => {
       if (actor !== "owner") throw appError("forbidden");
@@ -156,6 +175,7 @@ export class HubPeopleService {
           where: { hubId_userId: { hubId, userId: targetUserId } },
           data: { role, since: new Date() },
         });
+      if (role === "editor") await endTransfer(tx, hubId, userId, targetUserId);
       await audit(tx, hubId, userId, "hub.member_role_changed", {
         targetUserId,
         effect: {
@@ -179,6 +199,7 @@ export class HubPeopleService {
       if (!(actor === "owner" || (actor === "manager" && member.role === "editor")))
         throw appError("forbidden");
       await tx.hubMember.delete({ where: { hubId_userId: { hubId, userId: targetUserId } } });
+      await endTransfer(tx, hubId, userId, targetUserId);
       await audit(tx, hubId, userId, "hub.member_removed", {
         targetUserId,
         role: memberRole(member.role),
@@ -192,6 +213,7 @@ export class HubPeopleService {
     return this.write(hubId, userId, async (tx, actor) => {
       if (actor === "owner") throw appError("forbidden");
       await tx.hubMember.delete({ where: { hubId_userId: { hubId, userId } } });
+      await endTransfer(tx, hubId, userId, userId);
       await tx.user.updateMany({
         where: { id: userId, currentHubId: hubId },
         data: { currentHubId: null },
@@ -238,7 +260,7 @@ export class HubPeopleService {
         throw appError("not_found");
       const hubId = invitation.hubId;
       await tx.$queryRaw`SELECT 1 FROM hubs WHERE id = ${hubId}::uuid FOR UPDATE`;
-      if (!(await ownerActive(tx, hubId))) throw appError("not_found");
+      if (!(await openToNewPeople(tx, hubId))) throw appError("not_found");
       const role = memberRole(invitation.role);
       if (!(await hubRole(tx, userId, hubId))) {
         await tx.hubMember.create({ data: { hubId, userId, role } });
@@ -334,14 +356,14 @@ async function cancelMail(tx: Tx, invitationId: string) {
 
 // While the owner's account is suspended or deactivated, the hub's people keep working in it (ADR-0079)
 // but it takes in no one new: a new member would see collections the team has hidden from everyone
-// outside the hub.
-async function ownerActive(tx: Tx, hubId: string) {
+// outside the hub. A deleted hub takes no one either: only its owner opens it until it goes.
+async function openToNewPeople(tx: Tx, hubId: string) {
   const hub = await tx.hub.findUniqueOrThrow({
     where: { id: hubId },
-    select: { owner: { select: { accountState: true } } },
+    select: { deletedAt: true, owner: { select: { accountState: true } } },
   });
-  return hub.owner.accountState === "active";
+  return hub.owner.accountState === "active" && !hub.deletedAt;
 }
-async function requireActiveOwner(tx: Tx, hubId: string) {
-  if (!(await ownerActive(tx, hubId))) throw appError("forbidden");
+async function requireOpenToNewPeople(tx: Tx, hubId: string) {
+  if (!(await openToNewPeople(tx, hubId))) throw appError("forbidden");
 }

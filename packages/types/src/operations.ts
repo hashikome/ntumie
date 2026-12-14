@@ -169,6 +169,7 @@ export const operatorAuditActions = [
   "account.delete",
   "account.cancel_deletion",
   "account.deleted",
+  "hub.purged",
   "account.reactivate",
   "sessions.revoke",
   "collection.hold",

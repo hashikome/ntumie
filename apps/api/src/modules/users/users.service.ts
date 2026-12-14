@@ -4,6 +4,7 @@ import { AuthUser } from "src/common/interfaces/auth-user.interface";
 import { PrismaService } from "src/database/prisma.service";
 import { User } from "src/generated/prisma/client";
 import { appError } from "../../common/errors/app-exception";
+import { hubsToHandOver } from "../hubs/hubs.service";
 import { UpdateUserDto } from "./dto/update-user.dto";
 import {
   hasValidUsernameFormat,
@@ -80,7 +81,7 @@ export class UsersService {
     return this.toProfile(saved);
   }
 
-  private toProfile(user: User): Profile {
+  private async toProfile(user: User): Promise<Profile> {
     return {
       id: user.id,
       username: user.username,
@@ -88,6 +89,7 @@ export class UsersService {
       timeZone: user.timeZone,
       email: user.email,
       image: user.image,
+      handOver: await hubsToHandOver(this.prisma, user.id),
       createdAt: user.createdAt.toISOString(),
       updatedAt: user.updatedAt.toISOString(),
     };

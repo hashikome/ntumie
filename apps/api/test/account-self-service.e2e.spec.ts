@@ -63,6 +63,38 @@ async function perform(action: string, person: Awaited<ReturnType<typeof signup>
 afterAll(() => prisma.$disconnect());
 
 describe("self-service account lifecycle", () => {
+  it("refuses deactivating or deleting while the account owns a hub with managers or editors", async () => {
+    const owner = await signup(),
+      manager = await signup();
+    const hub = await prisma.hub.create({
+      data: { ownerUserId: owner.id, handle: `team-${crypto.randomUUID().slice(0, 8)}` },
+    });
+    await prisma.collection.create({
+      data: { hubId: hub.id, title: "Kept", creatorUserId: owner.id },
+    });
+    const refused = async (response: Response) => {
+      expect(response.status).toBe(409);
+      expect((await response.json()).error.code).toBe("hub_has_people");
+    };
+    // A code is sent while no one else works in the hub; a manager who joins before the confirm
+    // stops it there too (ownership and people can change in between).
+    expect((await call("/account/send", { action: "delete" }, owner.token)).status).toBe(200);
+    const proof = await code(owner.email);
+    await prisma.hubMember.create({ data: { hubId: hub.id, userId: manager.id, role: "manager" } });
+    await refused(await call("/account/confirm", { action: "delete", code: proof }, owner.token));
+    await refused(await call("/account/send", { action: "deactivate" }, owner.token));
+    await refused(await call("/account/send", { action: "delete" }, owner.token));
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: owner.id } })).accountState).toBe(
+      "active",
+    );
+    // A hub being deleted no longer holds them; nor does one handed over.
+    await prisma.hub.update({
+      where: { id: hub.id },
+      data: { deletedAt: new Date(), deleteAfter: new Date(Date.now() + 86_400_000) },
+    });
+    expect((await perform("deactivate", owner, owner.token)).status).toBe(200);
+  });
+
   it("revokes sessions, hides owned collections from everyone and restores access without old sessions", async () => {
     const owner = await signup(),
       reader = await signup();

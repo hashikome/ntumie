@@ -6,6 +6,7 @@ type Db = Pick<Prisma.TransactionClient, "hub" | "hubMember" | "user" | "$queryR
 /**
  * The person's role in the hub, or null when they have none (or the hub doesn't exist). The one
  * home for hub roles: the owner is the hub's `owner_user_id`; managers and editors are its members.
+ * While the hub is deleted (its 30 days before the purge) only its owner has a role in it.
  */
 export async function hubRole(db: Db, userId: string, hubId: string): Promise<HubRole | null> {
   return (await hubRoles(db, userId, [hubId])).get(hubId) ?? null;
@@ -16,7 +17,7 @@ export async function hubRole(db: Db, userId: string, hubId: string): Promise<Hu
  * it alongside other columns in one statement.
  */
 export const hubRoleSql = (userId: string) => Prisma.sql`CASE WHEN h.owner_user_id = ${userId}::uuid
-  THEN 'owner' ELSE (SELECT m.role FROM hub_members m
+  THEN 'owner' WHEN h.deleted_at IS NOT NULL THEN NULL ELSE (SELECT m.role FROM hub_members m
     WHERE m.hub_id = h.id AND m.user_id = ${userId}::uuid) END`;
 
 /** The person's role in each of these hubs that they have one in, in one read. */
@@ -39,7 +40,8 @@ export async function rolesInHub(
 ): Promise<Map<string, HubRole>> {
   if (!userIds.length) return new Map();
   const rows = await db.$queryRaw<{ id: string; role: string | null }[]>`
-    SELECT u.id, CASE WHEN h.owner_user_id = u.id THEN 'owner' ELSE m.role END AS role
+    SELECT u.id, CASE WHEN h.owner_user_id = u.id THEN 'owner'
+      WHEN h.deleted_at IS NOT NULL THEN NULL ELSE m.role END AS role
     FROM users u JOIN hubs h ON h.id = ${hubId}::uuid
     LEFT JOIN hub_members m ON m.hub_id = h.id AND m.user_id = u.id
     WHERE u.id = ANY(${userIds}::uuid[])`;
@@ -52,7 +54,7 @@ const asMemberRole = (role: string): HubRole => (role === "manager" ? "manager" 
 
 /** The hubs this person has a role in, as a filter on hubs (for queries that can't call hubRole). */
 export const inHubOf = (userId: string): Prisma.HubWhereInput => ({
-  OR: [{ ownerUserId: userId }, { members: { some: { userId } } }],
+  OR: [{ ownerUserId: userId }, { deletedAt: null, members: { some: { userId } } }],
 });
 
 /**
@@ -69,7 +71,7 @@ export async function hubsOf(db: Db, userId: string): Promise<(Hub & { role: Hub
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     }),
     db.hubMember.findMany({
-      where: { userId, hub: { ownerUserId: { not: userId } } },
+      where: { userId, hub: { ownerUserId: { not: userId }, deletedAt: null } },
       include: { hub: true },
       orderBy: [{ hub: { createdAt: "asc" } }, { hubId: "asc" }],
     }),

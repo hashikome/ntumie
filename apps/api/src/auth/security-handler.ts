@@ -209,7 +209,7 @@ export async function securityHandler(
         }
         const security: SecurityContext = {};
         // A new account may carry the name the person typed (optional). Hubs are
-        // never created at sign-up: one comes with the first collection (ADR-0069).
+        // never created at sign-up: one comes with the first collection (ADR-0079).
         if (
           ["/email-registration/confirm", "/google-connection/register"].includes(path) &&
           body.name !== undefined

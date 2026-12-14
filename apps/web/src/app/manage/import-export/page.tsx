@@ -30,7 +30,7 @@ export default async function Page({
     redirect(
       `/sign-in?returnTo=${encodeURIComponent(`/manage/import-export${review ? "?tab=review" : ""}`)}`,
     );
-  // Starting an import creates the hub when there is none yet (ADR-0069).
+  // Drafts go into the hub the person is in, which they run (ADR-0079).
   const result = await serverRead<ImportDraftView[]>("/api/v1/imports");
   if (!result.ok) return <OperatorFailure error={result} />;
   const collections = result.data.flatMap((d) =>

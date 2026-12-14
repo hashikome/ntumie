@@ -116,6 +116,33 @@ export default async function Page({
     : accountActions.find((value) => value === queryValue(query.action));
   const actions: AccountAction[] = ["deactivate", "delete"];
   const notice = queryValue(query.notice);
+  // Decision Q10 (prototype Leave Ntumie): hubs with managers or editors are handed over or deleted
+  // first; the API refuses otherwise.
+  const handOver = profile.data.handOver;
+  const blocked = handOver.length > 0;
+  const hubsToHandOver = blocked && (
+    <section className="account-field-group">
+      <h2>Hubs you own</h2>
+      <p>Hand each to a manager, or delete it, before you leave.</p>
+      <ul className="sec-rows">
+        {handOver.map((hub) => (
+          <li key={hub.id}>
+            <div>
+              <b>{hub.name}</b>
+              <span className="set-hint">@{hub.handle}</span>
+            </div>
+            <NativeForm action="/forms/current-hub">
+              <input type="hidden" name="hubId" value={hub.id} />
+              <input type="hidden" name="next" value="people" />
+              <button type="submit" className="btn quiet">
+                Hand over
+              </button>
+            </NativeForm>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
   return (
     <section className="reader account-lifecycle">
       <a className="back-link" href="/settings">
@@ -129,15 +156,17 @@ export default async function Page({
       )}
       {notice && (
         <p role="alert" className="form-notice error">
-          {notice === "limited"
-            ? "Too many attempts. Wait before requesting another code."
-            : notice === "signin-required"
-              ? "Your session ended. Sign in again before requesting this account action."
-              : notice === "expired"
-                ? "This confirmation expired. Request a new code."
-                : notice === "invalid"
-                  ? "The code is incorrect, expired, or this action is no longer available. Request a new code or contact support."
-                  : "We couldn't confirm the result. Check your account state before trying again."}
+          {notice === "hub-has-people"
+            ? "First hand over or delete the hubs you own."
+            : notice === "limited"
+              ? "Too many attempts. Wait before requesting another code."
+              : notice === "signin-required"
+                ? "Your session ended. Sign in again before requesting this account action."
+                : notice === "expired"
+                  ? "This confirmation expired. Request a new code."
+                  : notice === "invalid"
+                    ? "The code is incorrect, expired, or this action is no longer available. Request a new code or contact support."
+                    : "We couldn't confirm the result. Check your account state before trying again."}
         </p>
       )}
       {selected ? (
@@ -170,6 +199,11 @@ export default async function Page({
               </NativeForm>
               <a href={`/account?action=${selected}`}>Request a new code</a>
             </>
+          ) : actions.includes(selected) && blocked ? (
+            <>
+              {hubsToHandOver}
+              <p>First hand over or delete the hubs you own.</p>
+            </>
           ) : actions.includes(selected) ? (
             <NativeForm action="/forms/account-send">
               <input type="hidden" name="accountAction" value={selected} />
@@ -189,15 +223,32 @@ export default async function Page({
           </p>
         </>
       ) : (
-        actions.map((action) => (
-          <section key={action} className="account-field-group">
-            <h2>{labels[action]}</h2>
-            <p>{explanations[action]}</p>
-            <a className="button" href={`/account?action=${action}`}>
-              {labels[action]}
-            </a>
-          </section>
-        ))
+        <>
+          {hubsToHandOver}
+          {actions.map((action) => (
+            <section key={action} className="account-field-group">
+              <h2>{labels[action]}</h2>
+              <p>{explanations[action]}</p>
+              {blocked ? (
+                <>
+                  <button
+                    className="button"
+                    type="button"
+                    disabled
+                    aria-describedby={`${action}-why`}
+                  >
+                    {labels[action]}
+                  </button>
+                  <p id={`${action}-why`}>First hand over or delete the hubs you own.</p>
+                </>
+              ) : (
+                <a className="button" href={`/account?action=${action}`}>
+                  {labels[action]}
+                </a>
+              )}
+            </section>
+          ))}
+        </>
       )}
     </section>
   );

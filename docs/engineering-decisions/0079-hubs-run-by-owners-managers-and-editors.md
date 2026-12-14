@@ -107,22 +107,35 @@ Each hub has exactly one **owner** (`hubs.owner_user_id`), and any number of **m
   require one. Creation is idempotent
   under concurrent first saves.
 - **Never empty.** A hub always has at least one collection. Its last collection is deleted only with
-  the hub, by the owner ("Delete both"); anyone else is told why. Existing empty hubs are deleted by
-  the slice's migration only with the owner's go at the time, and only those holding no import draft.
+  the hub, by the owner ("Delete both": the hub's 30-day deletion, the collection staying in it
+  until the purge, both restorable); anyone else is told why, and the API refuses
+  (`hub_never_empty`) under the hub's row lock. An import draft started by someone with no hub waits
+  on them (`import_drafts.hub_id` null) and its hub is made, or chosen, with its first committed
+  collection, in that commit's transaction. Existing empty hubs are deleted by their own migration
+  only with the owner's go at the time, and only those holding no import draft.
 - **Visible.** A hub with no public collections still opens for visitors ("No public collections
   yet"); its page lists only its public collections. **Hide** (owner only) is the explicit way out of
   sight: the hub and every collection in it disappear for everyone but its owner, managers and editors,
   including people a collection was shared with; it is left out of Discover, search, counts and name
   links; its handle stays reserved; subscriptions are kept but leave the subscriber's list, and saves
   show "Currently unavailable". Nothing is deleted, and the hub's people keep working. Show reverses it.
-- **Delete** (owner only): the hub, its collections and its subscribers go after 30 days; until then
-  only the owner sees it and can restore it.
+- **Delete** (owner only, its handle typed): the hub, its collections and its subscribers go after
+  30 days (`hubs.deleted_at`, `delete_after`); until then only the owner sees it and can restore it,
+  and its managers and editors hold no role in it. A purge job deletes hubs past `delete_after`,
+  batched and rechecked under each hub's row lock, recorded as a deployment operation; the handle
+  stays reserved.
 - **Transfer** (owner only): to a manager of at least 7 days, who accepts by email; the old owner stays
-  on as a manager. A transfer lapses if the target stops being a manager. A transfer to a free-plan
-  owner goes ahead with a warning and makes the hub's private collections read-only.
+  on as a manager. At most one waits per hub (`hub_transfers`, a hashed single-use token, no
+  expiry). A transfer lapses if the target stops being a manager (role change, removal, leaving)
+  and ends with Cancel or the hub's deletion. A transfer to a free-plan owner goes ahead with a
+  warning (the popup and the email, when the hub has private collections) and makes the hub's
+  private collections read-only.
 - **The owner's account.** A person cannot delete or deactivate their account while they own a hub
-  with managers or editors; they transfer or delete it first. A suspended owner's hub stays open to its
-  people and is out of sight for everyone else.
+  with managers or editors (one being deleted aside); they transfer or delete it first. The API
+  refuses with `hub_has_people` when the code is sent and again when it is confirmed. A suspended
+  owner's hub stays open to its people and is out of sight for everyone else.
+- **Out of sight** is one rule in one home (`modules/hubs/availability.ts`), used by the policy,
+  the hub's page, Discover, search and name links.
 
 ### Manage and the audit log
 

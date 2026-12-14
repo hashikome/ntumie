@@ -1,10 +1,11 @@
 "use client";
-import type { HubInvitationView, HubPeople, HubPersonView } from "@ntumie/types";
+import type { HubInvitationView, HubOwnership, HubPeople, HubPersonView } from "@ntumie/types";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { submitForm } from "../lib/http";
 import { hubRoleLabel } from "../lib/hub-roles";
 import { navigateInApp } from "../lib/navigation";
 import { Avatar } from "./avatar";
+import { ConfirmPopup, sayInPopup } from "./confirm-popup";
 import { FocusOnOpen } from "./focus-on-open";
 import { Icon } from "./icon";
 import { LocalTime } from "./local-time";
@@ -18,14 +19,17 @@ const failure = (code?: string) =>
         ? "You've sent today's invitations. Try again tomorrow."
         : code === "forbidden"
           ? "That isn't part of your role here."
-          : "That didn't work. Try again in a moment.";
+          : code === "transfer_unavailable"
+            ? "Only a manager of at least 7 days can be given the hub."
+            : "That didn't work. Try again in a moment.";
 
 /**
  * Manage › Hub › People (prototype settings.js hubPeople): the hub's owner, managers and editors, its
  * invitations waiting, and what the reader's role lets them do. The owner invites anyone, changes
  * roles and removes anyone; a manager invites, resends, revokes and removes for editors; managers and
- * editors can leave. Every action is a plain form to /forms/hub-people, so it works without a script;
- * with one, it answers in place. Transfer comes with step 6.
+ * editors can leave; the owner transfers the hub to a manager of at least 7 days, or cancels it.
+ * Every action is a plain form to /forms/hub-people, so it works without a script; with one, it
+ * answers in place.
  */
 export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerId: string }) {
   const { hubId, name, role } = people;
@@ -49,23 +53,20 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
     return result;
   };
   // A confirmation's verb: with a script, the answer shows here or the page comes back with it.
-  const act = (fields: Record<string, string>, done: string) => async (event: FormEvent) => {
-    if (!enhanced) return;
-    event.preventDefault();
-    const form = event.currentTarget as HTMLFormElement;
-    const error = form.querySelector<HTMLElement>(".act-err");
-    const result = await send(fields);
-    if (!result) return;
-    if (result.ok)
-      return navigateInApp(
-        fields.op === "leave" ? "/home?notice=hub-left" : `/manage/people?notice=${done}`,
-        true,
-      );
-    if (error) {
-      error.textContent = failure(result.code);
-      error.hidden = false;
-    }
-  };
+  const act =
+    (fields: Record<string, string>, done: string) => async (event: FormEvent<HTMLFormElement>) => {
+      if (!enhanced) return;
+      event.preventDefault();
+      const form = event.currentTarget;
+      const result = await send(fields);
+      if (!result) return;
+      if (result.ok)
+        return navigateInApp(
+          fields.op === "leave" ? "/home?notice=hub-left" : `/manage/people?notice=${done}`,
+          true,
+        );
+      sayInPopup(form, failure(result.code));
+    };
 
   const since = (p: HubPersonView) => (
     <>
@@ -181,7 +182,8 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
               since(p),
               owner ? (
                 <>
-                  {roleMenu(p)}
+                  {/* Someone the hub is being handed to stays a manager meanwhile. */}
+                  {people.ownership?.transferTo?.userId !== p.userId && roleMenu(p)}
                   {remove(p)}
                 </>
               ) : p.userId === viewerId ? (
@@ -261,6 +263,15 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
           </p>
         </section>
       )}
+      {owner && people.ownership && (
+        <Ownership
+          hubId={hubId}
+          name={name}
+          ownership={people.ownership}
+          managers={managers}
+          act={act}
+        />
+      )}
       {!owner && ownerRow && (
         <p className="set-hint">
           {ownerRow.name} owns this hub. Only they can add managers or transfer it.
@@ -270,88 +281,137 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
   );
 }
 
-// A popup that asks first (prototype popup with a question): no title band, the question is its
-// heading, then what happens, Cancel and the verb. A plain form without a script.
-function Confirm({
-  id,
-  opener,
-  quiet = true,
-  question,
-  text,
-  verb,
-  danger = false,
-  fields,
+// A manager of at least 7 days, counted from when they became one (prototype WEEK_OK).
+const transferAfter = 7 * 86_400_000;
+const mayOwn = (p: HubPersonView) => Date.now() - new Date(p.since).getTime() >= transferAfter;
+
+// Ownership (the owner's): Transfer to a manager of at least 7 days, or the transfer waiting for
+// them with Cancel transfer. The popup warns about the free plan only when the hub has private
+// collections, without saying anything of any manager's plan.
+function Ownership({
   hubId,
-  onSubmit,
+  name,
+  ownership,
+  managers,
+  act,
 }: {
-  id: string;
-  opener: string;
-  quiet?: boolean;
-  question: string;
-  text: string;
-  verb: string;
-  danger?: boolean;
-  fields: Record<string, string>;
   hubId: string;
-  onSubmit: (event: FormEvent) => void;
+  name: string;
+  ownership: HubOwnership;
+  managers: HubPersonView[];
+  act: (
+    fields: Record<string, string>,
+    done: string,
+  ) => (event: FormEvent<HTMLFormElement>) => Promise<void>;
+}) {
+  const pending = ownership.transferTo;
+  const candidates = managers.filter(mayOwn);
+  const [to, setTo] = useState("");
+  // Without a script the browser asks for a choice; with one, the popup says it in place.
+  const [enhanced, setEnhanced] = useState(false);
+  useEffect(() => setEnhanced(true), []);
+  return (
+    <section className="mg-card" aria-labelledby="ho-h">
+      <h2 id="ho-h">Ownership</h2>
+      <div className="sec-line">
+        <div>
+          <b>{pending ? `Waiting for ${pending.name} to accept` : "Transfer this hub"}</b>
+          <span className="set-hint">
+            {pending
+              ? "They become the owner when they accept; you stay on as a manager."
+              : "Make a manager of at least 7 days the owner. They accept it; you stay on as a manager."}
+          </span>
+        </div>
+        {pending ? (
+          <span className="hp-acts">
+            <Confirm
+              id="hp-xfer-cancel"
+              opener="Cancel transfer"
+              question={`Cancel the transfer to ${pending.name}?`}
+              text="The link in their email stops working. You stay the owner."
+              verb="Cancel transfer"
+              danger
+              quiet
+              fields={{ op: "transfer-cancel" }}
+              hubId={hubId}
+              onSubmit={act({ op: "transfer-cancel" }, "transfer-cancelled")}
+            />
+          </span>
+        ) : candidates.length ? (
+          <ConfirmPopup
+            id="hp-xfer"
+            opener="Transfer"
+            openerClass="btn sm"
+            action="/forms/hub-people"
+            question={`Who should own ${name}?`}
+            text={`They get an email and become the owner when they accept. You stay on as a manager. Only managers of at least 7 days can be chosen.${ownership.hasPrivate ? " Private collections are premium: if the new owner is on the free plan, this hub's private collections become read-only until they upgrade or make them public or link-only." : ""}`}
+            verb="Send transfer"
+            fields={{ hubId, op: "transfer" }}
+            focus="input[name=to]"
+            onSubmit={(event) => {
+              if (!to) {
+                event.preventDefault();
+                sayInPopup(event.currentTarget, "Choose who should own it.");
+                return;
+              }
+              void act({ op: "transfer", to }, "transfer-sent")(event);
+            }}
+          >
+            <fieldset className="hp-pick">
+              <legend className="sr-only">New owner</legend>
+              <ul className="share-people">
+                {candidates.map((p) => (
+                  <li key={p.userId}>
+                    <label className="share-row hp-opt">
+                      <Avatar userId={p.userId} />
+                      <span className="who-n">
+                        <b>{p.name}</b>
+                        <small>
+                          @{p.username} · Manager since <LocalTime at={p.since} variant="day" />
+                        </small>
+                      </span>
+                      <input
+                        type="radio"
+                        name="to"
+                        value={p.userId}
+                        required={!enhanced}
+                        onChange={() => setTo(p.userId)}
+                      />
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </fieldset>
+          </ConfirmPopup>
+        ) : (
+          <button className="btn sm" type="button" disabled>
+            Transfer
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// A confirmation of a change to the hub's people, its opener a small button.
+function Confirm({
+  quiet = true,
+  danger = false,
+  hubId,
+  fields,
+  ...rest
+}: Omit<Parameters<typeof ConfirmPopup>[0], "openerClass" | "action"> & {
+  quiet?: boolean;
+  hubId: string;
 }) {
   return (
-    <>
-      <button
-        className={`btn sm${quiet ? " quiet" : ""}${danger ? " mg-danger" : ""}`}
-        type="button"
-        popoverTarget={id}
-      >
-        {opener}
-      </button>
-      <div
-        id={id}
-        className="share-pop access-pop"
-        popover="auto"
-        role="dialog"
-        aria-labelledby={`${id}-h`}
-      >
-        <form action="/forms/hub-people" method="post" onSubmit={onSubmit}>
-          <input type="hidden" name="hubId" value={hubId} />
-          {Object.entries(fields).map(([key, value]) => (
-            <input key={key} type="hidden" name={key} value={value} />
-          ))}
-          <div className="share-head act-head">
-            <h2 id={`${id}-h`} className="act-q">
-              {question}
-            </h2>
-            <button
-              className="btn quiet icon"
-              type="button"
-              popoverTarget={id}
-              popoverTargetAction="hide"
-              aria-label="Close"
-            >
-              <Icon name="x" />
-            </button>
-          </div>
-          <p className="act-t">{text}</p>
-          <p className="share-error act-err" role="alert" hidden />
-          <div className="share-foot act-foot">
-            <span />
-            <span className="foot-end">
-              <button
-                className="btn quiet"
-                type="button"
-                popoverTarget={id}
-                popoverTargetAction="hide"
-              >
-                Cancel
-              </button>
-              <button className={`btn ${danger ? "danger" : "primary"}`} type="submit">
-                {verb}
-              </button>
-            </span>
-          </div>
-        </form>
-      </div>
-      <FocusOnOpen popover={id} target=".act-foot [type=submit]" />
-    </>
+    <ConfirmPopup
+      {...rest}
+      danger={danger}
+      openerClass={`btn sm${quiet ? " quiet" : ""}${danger ? " mg-danger" : ""}`}
+      action="/forms/hub-people"
+      fields={{ hubId, ...fields }}
+    />
   );
 }
 

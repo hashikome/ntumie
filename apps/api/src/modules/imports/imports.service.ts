@@ -10,9 +10,9 @@ import type { ImportFolder } from "../../generated/prisma/client";
 import { CollectionsService } from "../collections/collections.service";
 import { visibilities } from "../collections/dto/visibility";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
-import { hubRole, hubsOf, runsHub } from "../hubs/current-hub";
+import { currentHub, hubRole, hubsOf, runsHub } from "../hubs/current-hub";
 import { ensurePersonalHub } from "../hubs/hub-onboarding";
-import { requireHubPlan } from "../hubs/plan";
+import { requireHubPlan, requireOwnerPlan } from "../hubs/plan";
 import { requestLinkMetadata } from "../resources/link-metadata";
 import { ResourcesService } from "../resources/resources.service";
 import {
@@ -29,6 +29,8 @@ import { IMPORT_BYTES, IMPORT_ROWS, importAddress, parseImport } from "./import-
 import { destination, importState, type LoadedDraft } from "./import-state";
 
 const expiry = () => new Date(Date.now() + 30 * 86400_000);
+/** A draft whose hub is known: the one it started in, or the one its first commit chose. */
+type BoundDraft = LoadedDraft & { hubId: string };
 const IMPORT_COMMIT_BATCH = 100;
 export const IMPORT_LOOKUPS_PER_DAY = IMPORT_ROWS * 3;
 @Injectable()
@@ -41,10 +43,12 @@ export class ImportsService {
   ) {}
 
   async create(user: AuthUser, dto: CreateImportDto, file?: { buffer: Buffer; size: number }) {
-    // ADR-0069: a hub comes with the person's first collection, imports
-    // included. It stays hidden until a collection lands in it.
-    const hub = await ensurePersonalHub(this.prisma, user.userId);
-    if (!runsHub(await hubRole(this.prisma, user.userId, hub.id))) throw appError("forbidden");
+    // The draft goes into the hub the person is in, which they must run. A hub is never empty
+    // (ADR-0079): someone with no hub yet gets a draft of their own, and its hub is made with its
+    // first committed collection.
+    const hub = await currentHub(this.prisma, user.userId);
+    if (hub && !runsHub(await hubRole(this.prisma, user.userId, hub.id)))
+      throw appError("forbidden");
     if (
       (await this.prisma.importDraft.count({
         where: { userId: user.userId, closed: false, expiresAt: { gt: new Date() } },
@@ -56,7 +60,12 @@ export class ImportsService {
       throw appError("payload_too_large");
     const parsed = parseImport(dto.sourceKind, file.buffer.toString("utf8"));
     const draft = await this.prisma.importDraft.create({
-      data: { userId: user.userId, hubId: hub.id, sourceKind: dto.sourceKind, expiresAt: expiry() },
+      data: {
+        userId: user.userId,
+        hubId: hub?.id ?? null,
+        sourceKind: dto.sourceKind,
+        expiresAt: expiry(),
+      },
     });
     const folders: ImportFolder[] = [];
     for (const [position, f] of parsed.folders.entries())
@@ -94,7 +103,7 @@ export class ImportsService {
       where: {
         userId: user.userId,
         expiresAt: { gt: new Date() },
-        hubId: { in: await this.importHubs(user) },
+        ...(await this.importable(user)),
       },
       include: {
         folders: { orderBy: { position: "asc" } },
@@ -157,7 +166,7 @@ export class ImportsService {
     if (!folder) throw appError("not_found");
     this.requireEditable(draft, collectionId);
     if (folder.targetCollectionId) throw appError("conflict");
-    await requireHubPlan(this.prisma, draft.hubId, dto.visibility);
+    await this.requirePlan(user, draft, dto.visibility);
     await this.prisma.importFolder.update({
       where: { id: collectionId },
       data: { visibility: dto.visibility },
@@ -177,7 +186,7 @@ export class ImportsService {
     if (draft.closed || draft.version !== dto.version) throw appError("version_conflict");
     // Refused here, not later in the job: a free account's private collection is premium.
     if (!folder.targetCollectionId)
-      await requireHubPlan(this.prisma, draft.hubId, dto.visibility ?? folder.visibility);
+      await this.requirePlan(user, draft, dto.visibility ?? folder.visibility);
     const { rows } = await importState(this.prisma, draft);
     const ready = rows.filter((r) => r.collectionKey === collectionId && r.status === "ready");
     if (!ready.length || !folder.newTitle.trim()) throw appError("invalid_import");
@@ -319,14 +328,16 @@ export class ImportsService {
     this.requireEditable(draft, folder.id);
     const current = destination(folder, draft.folders);
     const currentSection = folder.mode === "section" ? folder.name : "";
-    const currentTitle = current?.targetCollectionId
-      ? ((
-          await this.prisma.collection.findFirst({
-            where: { id: current.targetCollectionId, hubId: draft.hubId },
-            select: { title: true },
-          })
-        )?.title ?? current.newTitle)
-      : current?.newTitle;
+    // A destination exists only once a commit bound the draft's hub.
+    const currentTitle =
+      current?.targetCollectionId && draft.hubId
+        ? ((
+            await this.prisma.collection.findFirst({
+              where: { id: current.targetCollectionId, hubId: draft.hubId },
+              select: { title: true },
+            })
+          )?.title ?? current.newTitle)
+        : current?.newTitle;
     const title = dto.collectionTitle?.trim() ?? currentTitle;
     const section = dto.sectionTitle?.trim() ?? currentSection;
     if (!title) throw appError("invalid_import");
@@ -538,6 +549,7 @@ export class ImportsService {
       .filter((r) => r.status === "ready" && (!rowIds || rowIds.includes(r.id)))
       .slice(0, IMPORT_COMMIT_BATCH);
     if (!worker) for (const row of ready) this.requireEditable(draft, row.folderId);
+    const bound = ready.length ? await this.bindHub(user, draft) : null;
     const destinations = new Map<string, number>();
     const batches = new Map<
       string,
@@ -552,7 +564,8 @@ export class ImportsService {
       if (!group.length) continue;
       const dest = destination(folder, draft.folders);
       if (!dest) continue;
-      const collection = resolved.get(dest.id) ?? (await this.ensureDestination(user, draft, dest));
+      if (!bound) break;
+      const collection = resolved.get(dest.id) ?? (await this.ensureDestination(user, bound, dest));
       resolved.set(dest.id, collection);
       const batch = batches.get(collection.id) ?? { collection, groups: [] };
       batch.groups.push({ folder, dest, rows: group });
@@ -562,7 +575,7 @@ export class ImportsService {
     // a collection must not repeatedly shift the same saved suffix.
     for (const { collection, groups } of batches.values()) {
       const existing = await this.prisma.resource.findMany({
-        where: { collectionId: collection.id, collection: { hubId: draft.hubId } },
+        where: { collectionId: collection.id, collection: { hubId: collection.hubId } },
         orderBy: { position: "asc" },
       });
       const slots = new Map<
@@ -667,13 +680,13 @@ export class ImportsService {
           UPDATE resources AS r SET position = changes.temporary
           FROM jsonb_to_recordset(${changes}::jsonb) AS changes(id uuid, position integer, temporary integer), collections AS c
           WHERE r.id = changes.id AND r.collection_id = ${collection.id}::uuid
-            AND c.id = r.collection_id AND c.hub_id = ${draft.hubId}::uuid
+            AND c.id = r.collection_id AND c.hub_id = ${collection.hubId}::uuid
         `;
         await this.prisma.$executeRaw`
           UPDATE resources AS r SET position = changes.position, version = r.version + 1
           FROM jsonb_to_recordset(${changes}::jsonb) AS changes(id uuid, position integer), collections AS c
           WHERE r.id = changes.id AND r.collection_id = ${collection.id}::uuid
-            AND c.id = r.collection_id AND c.hub_id = ${draft.hubId}::uuid
+            AND c.id = r.collection_id AND c.hub_id = ${collection.hubId}::uuid
         `;
       }
       let offset = 0;
@@ -711,7 +724,7 @@ export class ImportsService {
           }
         }
       }
-      for (const { dest } of groups) await this.linkAncestors(user, draft, dest);
+      for (const { dest } of groups) if (bound) await this.linkAncestors(user, bound, dest);
       destinations.set(
         collection.id,
         groups.reduce((sum, group) => sum + group.rows.length, 0),
@@ -739,7 +752,30 @@ export class ImportsService {
       draft: await this.read(user, id),
     };
   }
-  private async ensureDestination(user: AuthUser, draft: LoadedDraft, folder: ImportFolder) {
+  /**
+   * The draft's hub, bound once, at its first commit, and never changed: the hub it started in, or,
+   * for a person who had none, their current hub (which they must run) or a first hub made now, in
+   * this commit's transaction with its first collection, so a failed batch leaves no empty hub.
+   */
+  private async bindHub(user: AuthUser, draft: LoadedDraft): Promise<BoundDraft> {
+    if (draft.hubId) return { ...draft, hubId: draft.hubId };
+    const hub = await ensurePersonalHub(this.prisma, user.userId);
+    if (!runsHub(await hubRole(this.prisma, user.userId, hub.id))) throw appError("forbidden");
+    const claimed = await this.prisma.importDraft.updateMany({
+      where: { id: draft.id, hubId: null },
+      data: { hubId: hub.id },
+    });
+    if (!claimed.count) throw appError("version_conflict");
+    draft.hubId = hub.id;
+    return { ...draft, hubId: hub.id };
+  }
+  // Private is premium on the plan of the hub's owner: the draft's hub, or the person themselves
+  // when its first commit will make their first hub.
+  private async requirePlan(user: AuthUser, draft: LoadedDraft, visibility?: string) {
+    if (draft.hubId) await requireHubPlan(this.prisma, draft.hubId, visibility);
+    else await requireOwnerPlan(this.prisma, user.userId, visibility);
+  }
+  private async ensureDestination(user: AuthUser, draft: BoundDraft, folder: ImportFolder) {
     if (!folder.targetCollectionId) {
       if (!folder.newTitle.trim()) throw appError("invalid_import");
       const created = await this.collections.createInHub(user, draft.hubId, {
@@ -757,7 +793,7 @@ export class ImportsService {
 
   private async linkAncestors(
     user: AuthUser,
-    draft: LoadedDraft,
+    draft: BoundDraft,
     folder: ImportFolder,
   ): Promise<void> {
     if (draft.sourceKind !== "bookmarks" || folder.manual || folder.referenceId) return;
@@ -804,7 +840,7 @@ export class ImportsService {
         id,
         userId: user.userId,
         expiresAt: { gt: new Date() },
-        hubId: { in: await this.importHubs(user) },
+        ...(await this.importable(user)),
       },
       include: {
         folders: { orderBy: { position: "asc" } },
@@ -816,11 +852,13 @@ export class ImportsService {
       throw appError("version_conflict");
     return draft;
   }
-  // Imports are for those who run a hub (Manage › Import); editors have no Import.
-  private async importHubs(user: AuthUser) {
-    return (await hubsOf(this.prisma, user.userId))
+  // Imports are for those who run a hub (Manage › Import); editors have no Import. A person's own
+  // draft with no hub yet is theirs too.
+  private async importable(user: AuthUser) {
+    const hubIds = (await hubsOf(this.prisma, user.userId))
       .filter((hub) => runsHub(hub.role))
       .map((hub) => hub.id);
+    return { OR: [{ hubId: null }, { hubId: { in: hubIds } }] };
   }
   private async target(user: AuthUser, hubId: string, id: string) {
     const collection = await this.prisma.collection.findFirst({ where: { id, hubId } });

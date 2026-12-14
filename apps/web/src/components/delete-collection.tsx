@@ -9,7 +9,11 @@ import { Icon } from "./icon";
 
 // Delete collection (prototype openDelete): the shared popup card, its heading the question naming it, what
 // goes with it, then Cancel and Delete in red. What it changes elsewhere is read when it opens: the
-// API's impact token makes sure the delete is of what was shown.
+// API's impact token makes sure the delete is of what was shown. A hub is never empty: its last
+// collection offers its owner Delete both (the hub's 30 days, both restorable), and tells anyone
+// else why it can't go.
+const longDate = (at: number) =>
+  new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 export function DeleteCollection({
   id,
   title,
@@ -43,18 +47,29 @@ export function DeleteCollection({
     if (result.ok) setImpact(result.data);
     else setError("We couldn't check what this changes. Try again in a moment.");
   };
+  const last = impact?.lastInHub ?? null;
   const remove = async () => {
     if (!impact) return;
     setBusy(true);
     setError("");
     const result = await submitForm(
       "/forms/collection-edit",
-      new URLSearchParams({ op: "delete", id, impactToken: impact.token }),
+      new URLSearchParams({
+        op: "delete",
+        id,
+        impactToken: impact.token,
+        ...(last ? { withHub: "1" } : {}),
+      }),
     );
-    if (result.ok) return window.location.assign("/manage/content?notice=collection-deleted");
+    if (result.ok)
+      return window.location.assign(
+        last
+          ? "/home?notice=hub-and-collection-deleted"
+          : "/manage/content?notice=collection-deleted",
+      );
     setBusy(false);
     if (result.status === 401) return window.location.assign(signInHref);
-    if (result.code === "version_conflict")
+    if (result.code === "version_conflict" || result.code === "hub_never_empty")
       return load("Something changed since this opened. Check it again before deleting.");
     setError("We couldn't delete it. Try again in a moment.");
   };
@@ -84,7 +99,11 @@ export function DeleteCollection({
         {/* No title band (prototype popup with a question): the question is its heading. */}
         <div className="share-head act-head">
           <h2 id={`${popover}-h`} className="act-q">
-            Delete “{title}”?
+            {!last
+              ? `Delete “${title}”?`
+              : last.owner
+                ? `Delete “${title}” and ${last.hubName}?`
+                : `“${title}” is ${last.hubName}'s last collection`}
           </h2>
           <button
             className="btn quiet icon"
@@ -96,12 +115,25 @@ export function DeleteCollection({
             <Icon name="x" />
           </button>
         </div>
-        <p className="act-t">
-          It leaves your hub with its {plural(links, "link")} and its discussion. People you shared
-          it with lose access.
-          {others > 0 && ` ${plural(others, "link")} to it in your other collections go too.`} This
-          can't be undone.
-        </p>
+        {!last ? (
+          <p className="act-t">
+            It leaves your hub with its {plural(links, "link")} and its discussion. People you
+            shared it with lose access.
+            {others > 0 && ` ${plural(others, "link")} to it in your other collections go too.`}{" "}
+            This can't be undone.
+          </p>
+        ) : last.owner ? (
+          <p className="act-t">
+            It's the hub's last collection, and a hub can't be empty, so the hub goes with it: its
+            page and its handle. Both are deleted on {longDate(Date.now() + 30 * 86_400_000)}; until
+            then you can restore them from the hub's page.
+          </p>
+        ) : (
+          <p className="act-t">
+            A hub can't be empty, so it goes only with the hub, and only its owner, {last.ownerName}
+            , deletes a hub.
+          </p>
+        )}
         {error && (
           <p className="share-error" role="alert">
             {error}
@@ -109,25 +141,39 @@ export function DeleteCollection({
         )}
         <div className="share-foot act-foot">
           <span />
-          <span className="foot-end">
-            <button
-              className="btn quiet"
-              type="button"
-              popoverTarget={popover}
-              popoverTargetAction="hide"
-            >
-              Cancel
-            </button>
-            <button
-              ref={go}
-              className="btn danger delete-go"
-              type="button"
-              disabled={busy || !impact}
-              onClick={remove}
-            >
-              Delete
-            </button>
-          </span>
+          {last && !last.owner ? (
+            <span className="foot-end">
+              <button
+                ref={go}
+                className="btn primary"
+                type="button"
+                popoverTarget={popover}
+                popoverTargetAction="hide"
+              >
+                OK
+              </button>
+            </span>
+          ) : (
+            <span className="foot-end">
+              <button
+                className="btn quiet"
+                type="button"
+                popoverTarget={popover}
+                popoverTargetAction="hide"
+              >
+                Cancel
+              </button>
+              <button
+                ref={go}
+                className="btn danger delete-go"
+                type="button"
+                disabled={busy || !impact}
+                onClick={remove}
+              >
+                {last ? "Delete both" : "Delete"}
+              </button>
+            </span>
+          )}
         </div>
       </div>
       <FocusOnOpen popover={popover} target=".act-foot .btn.quiet" />

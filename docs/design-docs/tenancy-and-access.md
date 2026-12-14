@@ -127,12 +127,30 @@ visitors' indexes cover `visibility = 'public'` collections only, and in-hub sea
 covers what the viewer can read. **Popular tags** come from public collections
 active in the last 90 days; other collections never contribute. No date-range filter.
 
+## Out of sight
+
+One rule, in one home (`modules/hubs/availability.ts`), serves the policy, the hub's page, Discover,
+search and name links ([ADR-0079](../engineering-decisions/0079-hubs-run-by-owners-managers-and-editors.md)).
+A hub is open to everyone while its owner's account is active and it is neither **hidden** nor
+**deleted**. Otherwise only its people see it and its collections: its owner, managers and editors
+while it is hidden or its owner is suspended or deactivated, its owner alone while it is deleted
+(during the 30 days before the purge, managers and editors hold no role in it). A hold keeps a
+collection out of sight for everyone outside its hub. Out of sight means: the hub's page and its
+collections answer not found, Discover and search leave them out, a save shows "Currently
+unavailable", and a name links to the next open hub its person owns, or none.
+
 ## Ownership
 
-Collections and hubs are never transferred
-([ADR-0077](../engineering-decisions/0077-collections-stay-in-their-hub-and-comments-are-always-on.md)):
-a collection stays in the hub it was created in, and the account email is fixed (see
-[identity and handles](identity-and-handles.md)).
+Collections never change hubs
+([ADR-0077](../engineering-decisions/0077-collections-stay-in-their-hub-and-comments-are-always-on.md)),
+and the account email is fixed (see [identity and handles](identity-and-handles.md)). A hub's
+ownership passes only by **transfer**: its owner names a manager of at least 7 days, who accepts
+from an emailed link (`/invitations/accept`, a hashed single-use token in `hub_transfers`, at most
+one per hub, no expiry). Accepting swaps owner and manager in one transaction under the hub's row
+lock; the old owner stays on as a manager from that day. The transfer lapses when its manager stops
+being one (made an editor, removed, or leaving) and ends when its owner cancels it or deletes the
+hub. A new owner on the free plan makes the hub's private collections read-only; the popup and the
+email warn when the hub has any.
 
 ## Public collections and saves
 

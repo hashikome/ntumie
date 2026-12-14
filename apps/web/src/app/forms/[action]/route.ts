@@ -29,6 +29,7 @@ import {
   collectionInviteResumeForm,
   hubInviteOpen,
   hubInviteResumeForm,
+  hubTransferResumeForm,
   inviteToken,
   linkResetForm,
 } from "../../../lib/access-forms";
@@ -66,6 +67,7 @@ import {
   hubPeopleForm,
   hubProfileForm,
   hubStartForm,
+  hubStateForm,
 } from "../../../lib/hub-forms";
 import { importForm } from "../../../lib/import-forms";
 import { sealSearch } from "../../../lib/manage-search";
@@ -236,7 +238,7 @@ async function accountCodeForm(
   );
   if (!result.ok)
     return redirectResponse(
-      `/account?action=${selected}${flow ? "&step=verify" : ""}&notice=${noticeFor(result, { 401: "signin-required", 400: "invalid" })}`,
+      `/account?action=${selected}${flow ? "&step=verify" : ""}&notice=${result.code === "hub_has_people" ? "hub-has-people" : noticeFor(result, { 401: "signin-required", 400: "invalid" })}`,
     );
   if (action === "account-send")
     return redirectResponse(`/account?action=${selected}&step=verify`, [
@@ -699,8 +701,8 @@ async function profileSaveForm(request: Request, form: URLSearchParams): Promise
   );
 }
 
-// `/invitations/accept`: an invitation into a hub is accepted at once (signed out, after sign-in);
-// the service's own is reviewed first. Only the hub's is ever accepted from here.
+// `/invitations/accept`: an invitation into a hub, or a hub's transfer, is accepted at once (signed
+// out, after sign-in); the service's own is reviewed first.
 async function invitationOpenForm(request: Request, form: URLSearchParams): Promise<Response> {
   const token = inviteToken(form.get("token"));
   if (!token) return redirectResponse("/invitations/accept?notice=invalid");
@@ -1115,5 +1117,7 @@ const formHandlers: Record<string, FormHandler> = {
   "hub-start": hubStartForm,
   "hub-profile": hubProfileForm,
   "hub-people": hubPeopleForm,
+  "hub-state": hubStateForm,
   "hub-invite-resume": hubInviteResumeForm,
+  "hub-transfer-resume": hubTransferResumeForm,
 };

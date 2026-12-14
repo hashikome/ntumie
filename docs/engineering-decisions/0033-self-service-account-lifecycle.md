@@ -1,6 +1,7 @@
 # ADR-0033: Self-service account lifecycle
 
-Status: accepted (2026-10-10). Recovery presentation is refined by
+Status: accepted (2026-10-10); amended 15 December 2026 by ADR-0079 (hubs with people are handed
+over first). Recovery presentation is refined by
 [ADR-0040](0040-contextual-account-recovery.md); hub handles are
 [ADR-0042](0042-editable-hub-handles.md) and [ADR-0043](0043-deliberate-hub-handle-changes.md).
 Amends ADR-0023's operator-only lifecycle. Username rules in ADR-0026 remain unchanged.
@@ -26,7 +27,11 @@ keeps data and leaves the account inactive; reactivation is another explicit act
 Final cleanup uses existing cascades and anonymization, preserving handle reservations.
 Export and transfer advice precedes deletion; automatic whole-account export remains
 future work. Administrators must relinquish their service role through existing
-administration before self-deactivation/deletion.
+administration before self-deactivation/deletion. Likewise, someone who owns a hub with
+managers or editors (one being deleted aside) hands it over or deletes it first
+([ADR-0079](0079-hubs-run-by-owners-managers-and-editors.md), decision Q10): both commands
+refuse with `hub_has_people` when the code is sent and again when it is confirmed, so the
+people working in the hub never lose it with its owner's account.
 
 An explicit `self_deactivated` marker distinguishes recoverable owner choices
 from operator restrictions. Operator lifecycle changes clear it and invalidate

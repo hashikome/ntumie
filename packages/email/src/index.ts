@@ -3,6 +3,7 @@ export { renderCollectionInvitation } from "./collection-invitation.js";
 export type { EmailChangeConfirmationInput } from "./email-change-confirm.js";
 export { renderEmailChangeConfirmation } from "./email-change-confirm.js";
 export { renderHubInvitation } from "./hub-invitation.js";
+export { renderHubTransfer } from "./hub-transfer.js";
 export { renderServiceInvitation } from "./service-invitation.js";
 export { renderSupportMessage } from "./support-message.js";
 export type { VerificationCodeEmailInput } from "./verification-code.js";

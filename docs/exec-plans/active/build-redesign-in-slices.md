@@ -349,6 +349,34 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     offers the kinds the reader's role can hold; Search applies on Enter; every unanswered discussion
     is Waiting (no "?" test, no Comment pill); an event has no address of its own; Access isn't
     paginated; retention copy follows SECURITY.md.
+  - [x] (2026-12-15) Step 6: hide, delete and transfer. Migration `20261215100000_hide_delete_transfer`
+    (`hubs.hidden_at|hidden_by_user_id|deleted_at|delete_after|deleted_by_user_id`, `hub_transfers`,
+    `import_drafts.hub_id` nullable, the audit's `hub.hidden|shown|deleted|restored|transfer_*`).
+    Out of sight is one home, `hubs/availability.ts` (`openHub`, `openHubJoin`, `hubInSight`,
+    `availableCollections`), used by the policy, the hub's page (`GET hubs/:id` and `by-handle` now
+    read the viewer and return `state` to its people), Discover, search and name links; while a hub
+    is deleted only its owner has a role in it (`hubRole`, `inHubOf`, `hubsOf`). The owner's Hide /
+    Show, Delete hub (handle typed, 30 days) and Restore (`HubLifecycleService`, `/forms/hub-state`)
+    in Manage › Hub › Profile, and Show it again / Restore it on the hub's page; the purge job
+    (`purgeDeletedHubs`, in the API's maintenance tick). A hub is never empty: the last collection's
+    Delete offers its owner Delete both (`withHub`, the hub's 30 days) and tells anyone else why
+    (`hub_never_empty`), counted under the hub's row lock. Transfer (`HubTransferService`): People's
+    Ownership card for the owner (a manager of 7 days, the free-plan warning when the hub has private
+    collections, Cancel transfer), the email (`renderHubTransfer`) to `/invitations/accept`
+    (`invitations/check` tells a transfer from an invitation), accepted by the manager it names;
+    it lapses on demotion, removal, leaving and the hub's deletion; Overview's "Your transfer to X is
+    waiting for them to accept". Imports: a hubless person's draft waits on them and its hub is made
+    with its first committed collection. Q10: deactivating or deleting the account is refused
+    (`hub_has_people`) while it owns a hub with managers or editors; /account lists them with Hand
+    over. The separate migration `20261215110000_delete_empty_hubs` (with a test of its own in
+    `tooling/`) waits for Paul's go and is not applied to the dev database. Removed: ADR-0069's
+    hide-when-empty remnants and comments, `requireActiveOwner`/`ownerActive` (now
+    `openToNewPeople`), the hub page's owner-active-only check, `HubPeopleList`'s local `Confirm`
+    (now `ConfirmPopup`). Deviations: no subscribers and no "they're told" (slice 6); no Export link
+    in Delete hub (slice 7); the confirmations are notices without the hub's name; a deleted hub
+    leaves its managers' and editors' switchers; accepting a transfer is one audit row (the
+    prototype writes two); Settings' refusal lives on the current /account page until slice 4's
+    Leave Ntumie. A hidden or deleted hub reads as the prototype's "Not available".
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace
   `plans/shared-identity/tasks/sign-in-service.md`, with 07cb2ac, 11f6340, 7de69be, 30fff23 (Ntumie's API joins `auth-signin-ntumie`) and 8d25c44 (auth emails codes and links;
   pages `/sign-in/new-password?token=`, `/invitations/accept?token=`, `/sign-in?invite=`): an invited existing

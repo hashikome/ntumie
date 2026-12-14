@@ -15,7 +15,7 @@ Collection grants use `viewer` and `contributor`.
 | Owns | Account identity and private collection bookmarks | Every collection in it; planned hub subscriptions target its immutable ID |
 | Shows up as | Commenters, contributors, audit entries (`username` as plain text; a comment author's name links to their hub whenever that hub is public); invited viewers and contributors in the owner's access list (name and email) | Collection pages, Discover, its own page (`Hub name @handle`, at `/@handle`) |
 | Others can | Add them to a collection, or invite their email address | **Subscribe** (planned) |
-| Transferable | — | Never (nor are collections) |
+| Transferable | — | By its owner, to a manager of at least 7 days who accepts; its collections stay in it |
 
 The hub is the face: wherever something it owns appears, it shows as the hub.
 People act as themselves.

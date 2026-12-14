@@ -3,7 +3,7 @@ import { accountUsername } from "./account-onboarding";
 
 // App-owned identity/onboarding policy, shared by every credential provider.
 // Call both phases inside the account-creation transaction after consent/proof.
-// No hub is created here: a hub comes with the first collection (ADR-0069).
+// No hub is created here: a hub comes with the first collection (ADR-0079).
 export async function prepareSignup(tx: Prisma.TransactionClient, name: string) {
   // Skip retired hub handles, so the hub that comes with the first collection
   // can take the same handle as the username.

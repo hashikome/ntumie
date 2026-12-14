@@ -3,6 +3,7 @@ import type { HubProfile } from "@ntumie/types";
 import type { Metadata } from "next";
 import { FormNotice } from "../../../components/form-notice";
 import { HubProfileEditor } from "../../../components/hub-profile-editor";
+import { HubStanding } from "../../../components/hub-standing";
 import { NotInRole } from "../../../components/manage-refusals";
 import { OperatorFailure } from "../../../components/operator-failure";
 import { type ApiPath, queryValue } from "../../../lib/http";
@@ -12,7 +13,7 @@ export const metadata: Metadata = { title: "Profile · Manage" };
 export const dynamic = "force-dynamic";
 
 // Manage › Hub › Profile (prototype settings.js hubSection): the hub's public identity, edited in one
-// place by those who run it. Hiding and deleting the hub come with step 6.
+// place by those who run it, then the owner's Hide and Delete.
 export default async function Page({
   searchParams,
 }: {
@@ -34,6 +35,7 @@ export default async function Page({
         hub={result.data}
         host={new URL(webServerConfig().publicOrigin).host}
       />
+      {result.data.role === "owner" && <HubStanding hub={result.data} />}
     </div>
   );
 }

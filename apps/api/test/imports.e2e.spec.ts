@@ -377,18 +377,18 @@ describe("reviewed imports", () => {
       await db.resource.count({ where: { collectionId: first.destinations[0].collectionId } }),
     ).toBe(101);
   }, 30000);
-  it("creates the missing hub for an import and hides drafts and rows from other accounts", async () => {
+  it("keeps a hubless person's draft on them and hides drafts and rows from other accounts", async () => {
     const other = await person(false);
-    // ADR-0069: the hub comes with the person's first collection, imports
-    // included; it stays hidden until a collection is committed into it.
+    // A hub is never empty (ADR-0079): it comes with the import's first committed collection.
     await api()
       .post("/api/v1/imports")
       .auth(other.token, { type: "bearer" })
       .field("sourceKind", "text")
       .attach("file", Buffer.from(url()), "links.txt")
       .expect(201);
-    expect(await db.hub.findFirst({ where: { ownerUserId: other.id } })).toMatchObject({
-      collectionCount: 0,
+    expect(await db.hub.findFirst({ where: { ownerUserId: other.id } })).toBeNull();
+    expect(await db.importDraft.findFirstOrThrow({ where: { userId: other.id } })).toMatchObject({
+      hubId: null,
     });
     const d = await draft([url()]);
     const [row] = await rows(d.id);
@@ -1160,6 +1160,65 @@ it("assigns a collection only to selected unfiled links and reuses that destinat
     .expect(201);
   expect((await rows(d.id)).every((r) => r.folderId === after[0].folderId)).toBe(true);
   expect((await read(d.id)).unassignedCount).toBe(0);
+});
+
+it("makes a hubless person's first hub with the import's first committed collection, and keeps a draft with its hub", async () => {
+  const other = await person(false);
+  const address = url();
+  const as = (r: request.Test) => r.auth(other.token, { type: "bearer" });
+  const created = (
+    await as(api().post("/api/v1/imports"))
+      .field("sourceKind", "text")
+      .attach("file", Buffer.from(address), "links.txt")
+      .expect(201)
+  ).body.data;
+  const named = (
+    await as(api().patch(`/api/v1/imports/${created.id}/destination`))
+      .send({ version: created.version, collectionTitle: "First links" })
+      .expect(200)
+  ).body.data;
+  await resolve([address]);
+  // Private is the person's own plan while the draft has no hub: they will own it.
+  await db.user.update({ where: { id: other.id }, data: { plan: "free" } });
+  const folder = named.collections[0];
+  await as(api().patch(`/api/v1/imports/${named.id}/collections/${folder.id}`))
+    .send({ version: named.version, visibility: "private" })
+    .expect(403);
+  await db.user.update({ where: { id: other.id }, data: { plan: "premium" } });
+  // A failed job batch rolls back with the hub it made: still no hub, still a hubless draft.
+  await as(api().post(`/api/v1/imports/${named.id}/collections/${folder.id}/commit`))
+    .send({ version: named.version })
+    .expect(201);
+  const service = app.get(ImportsService);
+  const commitOnce = service.commit.bind(service);
+  const failure = spyOn(service, "commit").mockImplementationOnce(async (...args) => {
+    await commitOnce(...args);
+    throw new Error("batch failure after the hub was made");
+  });
+  try {
+    await service.runJobBatch();
+  } finally {
+    failure.mockRestore();
+  }
+  expect(await db.hub.findFirst({ where: { ownerUserId: other.id } })).toBeNull();
+  expect((await db.importDraft.findUniqueOrThrow({ where: { id: named.id } })).hubId).toBeNull();
+  const failed = (await as(api().get(`/api/v1/imports/${named.id}`)).expect(200)).body.data;
+  await as(api().post(`/api/v1/imports/${named.id}/collections/${folder.id}/commit`))
+    .send({ version: failed.version })
+    .expect(201);
+  await service.runJobBatch();
+  const hub = await db.hub.findFirstOrThrow({ where: { ownerUserId: other.id } });
+  const draftRow = await db.importDraft.findUniqueOrThrow({ where: { id: named.id } });
+  expect(draftRow.hubId).toBe(hub.id);
+  const collections = await db.collection.findMany({ where: { hubId: hub.id } });
+  expect(collections.map((c) => c.title)).toEqual(["First links"]);
+  expect(
+    await db.resource.count({ where: { collectionId: collections[0].id, url: address } }),
+  ).toBe(1);
+  // A draft started in a hub keeps that hub whatever the person switches to later.
+  const kept = await draft([url()]);
+  const keptHub = (await db.importDraft.findUniqueOrThrow({ where: { id: kept.id } })).hubId;
+  expect(keptHub).toBe((await db.hub.findFirstOrThrow({ where: { ownerUserId: userId } })).id);
 });
 
 it("rolls back a failed job batch and retries without losing the publishing choice", async () => {

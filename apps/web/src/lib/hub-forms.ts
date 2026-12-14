@@ -2,12 +2,15 @@ import { webServerConfig } from "@ntumie/config/web-server";
 import {
   type ChangeHubRoleRequest,
   type CurrentHubRequest,
+  type DeleteHubRequest,
   type HubProfile,
+  type HubState,
   type InviteToHubRequest,
   linkHostProblem,
   maxHubNameLength,
   type StartHubRequest,
   type StartHubResult,
+  type TransferHubRequest,
   type UpdateHubRequest,
 } from "@ntumie/types";
 import { formPost, redirectResponse } from "./form-server";
@@ -20,15 +23,16 @@ import { captureUrl, isUuid, publicHref, withScheme } from "./validation";
 const signInTo = (path: string) => `/sign-in?returnTo=${encodeURIComponent(path)}`;
 
 // The account menu's hub switcher: the chosen hub becomes the current hub (the API checks the
-// person's role in it), then Your home opens on it.
+// person's role in it), then Your home opens on it; Settings' Hand over opens its People instead.
 export async function currentHubForm(request: Request, form: URLSearchParams) {
   const hubId = form.get("hubId");
+  const next = form.get("next") === "people" ? "/manage/people" : "/home";
   if (!isUuid(hubId)) return redirectResponse("/home?notice=unavailable");
   const result = await formPost(request, "/api/v1/me/current-hub", {
     hubId,
   } satisfies CurrentHubRequest);
-  if (result.status === 401) return redirectResponse(signInTo("/home"));
-  return redirectResponse(result.ok ? "/home" : "/home?notice=unavailable");
+  if (result.status === 401) return redirectResponse(signInTo(next));
+  return redirectResponse(result.ok ? next : "/home?notice=unavailable");
 }
 
 // Start a hub's last step: the hub's name (from the first step) and its first collection's link,
@@ -115,10 +119,20 @@ export async function hubProfileForm(request: Request, form: URLSearchParams) {
   );
 }
 
-// Manage › Hub › People: invite, resend, revoke, change a role, remove, leave. The page's scripts send
-// these as JSON (submitForm) and show the answer in place; without a script each answer returns to
-// People with a notice (Leave goes to Your home). The API checks the person's role in the hub.
-const peopleOps = ["invite", "resend", "revoke", "role", "remove", "leave"] as const;
+// Manage › Hub › People: invite, resend, revoke, change a role, remove, leave, and the owner's
+// transfer and its cancel. The page's scripts send these as JSON (submitForm) and show the answer in
+// place; without a script each answer returns to People with a notice (Leave goes to Your home). The
+// API checks the person's role in the hub.
+const peopleOps = [
+  "invite",
+  "resend",
+  "revoke",
+  "role",
+  "remove",
+  "leave",
+  "transfer",
+  "transfer-cancel",
+] as const;
 type PeopleOp = (typeof peopleOps)[number];
 const peopleDone: Record<PeopleOp, string> = {
   invite: "hub-invited",
@@ -127,6 +141,8 @@ const peopleDone: Record<PeopleOp, string> = {
   role: "hub-role-changed",
   remove: "hub-removed",
   leave: "hub-left",
+  transfer: "transfer-sent",
+  "transfer-cancel": "transfer-cancelled",
 };
 
 export async function hubPeopleForm(request: Request, form: URLSearchParams) {
@@ -134,7 +150,8 @@ export async function hubPeopleForm(request: Request, form: URLSearchParams) {
   const op = form.get("op") as PeopleOp;
   const hubId = form.get("hubId"),
     userId = form.get("userId"),
-    invitationId = form.get("invitationId");
+    invitationId = form.get("invitationId"),
+    to = form.get("to");
   const role = form.get("role") === "manager" ? "manager" : "editor";
   const email = (form.get("email") ?? "").trim().toLowerCase().slice(0, 255);
   const back = (notice: string) => redirectResponse(`/manage/people?notice=${notice}`);
@@ -161,7 +178,15 @@ export async function hubPeopleForm(request: Request, form: URLSearchParams) {
                 ? ([`/api/v1/hubs/${hubId}/people/${userId}`, {}, "DELETE"] as const)
                 : op === "leave"
                   ? ([`/api/v1/hubs/${hubId}/leave`, {}, "POST"] as const)
-                  : null;
+                  : op === "transfer" && isUuid(to)
+                    ? ([
+                        `/api/v1/hubs/${hubId}/transfer`,
+                        { toUserId: to } satisfies TransferHubRequest,
+                        "POST",
+                      ] as const)
+                    : op === "transfer-cancel"
+                      ? ([`/api/v1/hubs/${hubId}/transfer`, {}, "DELETE"] as const)
+                      : null;
   if (!request_)
     return json ? formReply({ ok: false, code: "bad_request", status: 400 }) : back("unavailable");
   const [path, body, method] = request_;
@@ -177,8 +202,57 @@ export async function hubPeopleForm(request: Request, form: URLSearchParams) {
         ? "already-invited"
         : result.code === "invitation_limit"
           ? "invitation-limit"
-          : result.status === 403
-            ? "forbidden"
-            : "unavailable",
+          : result.code === "transfer_unavailable"
+            ? "transfer-unavailable"
+            : result.status === 403
+              ? "forbidden"
+              : "unavailable",
+  );
+}
+
+// The owner's Hide and Show, Delete hub (its handle typed) and Restore, from Manage › Hub › Profile,
+// the hub's own page or Your home. With a script the answer comes as JSON (submitForm); without one, it goes
+// back to the page it came from with a notice. The API checks the owner under the hub's lock.
+const stateOps = {
+  hide: ["hide", "POST", "hub-hidden"],
+  show: ["show", "POST", "hub-shown"],
+  restore: ["restore", "POST", "hub-restored"],
+  delete: ["", "DELETE", "hub-deleted"],
+} as const;
+export async function hubStateForm(request: Request, form: URLSearchParams) {
+  const json = request.headers.get("accept")?.includes("application/json");
+  const hubId = form.get("hubId");
+  const op = form.get("op") as keyof typeof stateOps;
+  const returnTo = form.get("returnTo");
+  const page =
+    returnTo === "hub" && isUuid(hubId)
+      ? `/h/${hubId}`
+      : returnTo === "home"
+        ? "/home"
+        : "/manage/hub";
+  const back = (notice: string) => redirectResponse(`${page}?notice=${notice}`);
+  if (!isUuid(hubId) || !Object.hasOwn(stateOps, op))
+    return json ? formReply({ ok: false, code: "bad_request", status: 400 }) : back("unavailable");
+  const [path, method, done] = stateOps[op];
+  const body =
+    op === "delete"
+      ? ({ handle: (form.get("handle") ?? "").slice(0, 61) } satisfies DeleteHubRequest)
+      : {};
+  const result = await formPost<HubState>(
+    request,
+    `/api/v1/hubs/${hubId}${path ? `/${path}` : ""}`,
+    body,
+    false,
+    method,
+  );
+  if (json) return formReply(result);
+  if (result.status === 401) return redirectResponse(signInTo(page));
+  if (result.ok) return back(done);
+  return back(
+    result.code === "hub_handle_mismatch"
+      ? "hub-handle-mismatch"
+      : result.status === 403
+        ? "forbidden"
+        : "unavailable",
   );
 }

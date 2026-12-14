@@ -50,7 +50,7 @@ export function formPost<T>(
       method,
       deleteBody:
         method === "DELETE" &&
-        (/^\/api\/v1\/collections\/[a-f0-9-]{36}$/.test(path) ||
+        (/^\/api\/v1\/(collections|hubs)\/[a-f0-9-]{36}$/.test(path) ||
           /^\/api\/v1\/imports\//.test(path)),
     },
     request.headers,

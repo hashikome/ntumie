@@ -176,10 +176,17 @@ export interface ManagedCollection {
 
 export interface CollectionImpactRequest {
   impactToken?: string;
+  /**
+   * Delete both: the hub's last collection goes only with its hub, by its owner (ADR-0079). The hub
+   * starts its 30 days and the collection stays in it until then.
+   */
+  withHub?: boolean;
 }
 
 export interface CollectionImpact {
   token: string;
+  /** The hub's last collection: deleting it deletes the hub (its owner only), or nothing. */
+  lastInHub: { hubName: string; ownerName: string; owner: boolean } | null;
   referenceCount: number;
   collections: {
     collectionId: string;

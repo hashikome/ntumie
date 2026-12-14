@@ -3,6 +3,7 @@ import type {
   AcceptHubInvitationResult,
   CreateShareRequest,
   CreateShareResult,
+  HubTokenCheck,
   UpdateCollectionRequest,
   UpdateShareRequest,
 } from "@ntumie/types";
@@ -159,6 +160,14 @@ const invites = {
     joined: () => "/home?notice=hub-joined",
     refused: () => "/invitations/accept/continue",
   },
+  // A transfer of a hub's ownership, accepted by the manager it names: they land on its People.
+  transfer: {
+    cookie: "hub_transfer_flow",
+    api: "/api/v1/hubs/transfers/accept",
+    waiting: "/invitations/accept/continue",
+    joined: () => "/manage/people?notice=transfer-accepted",
+    refused: () => "/invitations/accept/continue?kind=transfer",
+  },
 } as const;
 type InviteKind = keyof typeof invites;
 const inviteCookie = (kind: InviteKind, value: string, maxAge = inviteLife) =>
@@ -200,12 +209,15 @@ export const hasCollectionInvite = async () =>
   typeof (await readInvite("collection"))?.token === "string";
 
 /**
- * `/invitations/accept` serves invitations into a hub and the service's own: a token the API knows
- * as a hub invitation's goes this way (null otherwise, for the service invitation's path).
+ * `/invitations/accept` serves invitations into a hub, transfers of a hub and the service's own
+ * invitations: a token the API knows as a hub's (an invitation or a transfer) goes its way (null
+ * otherwise, for the service invitation's path).
  */
 export async function hubInviteOpen(request: Request, token: string) {
-  const known = await formPost(request, "/api/v1/hubs/invitations/check", { token });
-  return known.ok ? accept("hub", request, token) : null;
+  const known = await formPost<HubTokenCheck>(request, "/api/v1/hubs/invitations/check", { token });
+  return known.ok ? accept(known.data.kind, request, token) : null;
 }
 export const hubInviteResumeForm = (request: Request) => resume("hub", request);
+export const hubTransferResumeForm = (request: Request) => resume("transfer", request);
 export const hasHubInvite = async () => typeof (await readInvite("hub"))?.token === "string";
+export const hasHubTransfer = async () => typeof (await readInvite("transfer"))?.token === "string";

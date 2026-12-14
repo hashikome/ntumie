@@ -27,40 +27,50 @@ export async function importState(db: Db, draft: LoadedDraft) {
   const ids = [
     ...new Set(draft.folders.flatMap((f) => (f.targetCollectionId ? [f.targetCollectionId] : []))),
   ];
+  // A draft with no hub yet (its person had none) has no destinations or receipts: its hub is bound
+  // with the first committed collection.
+  const hubId = draft.hubId;
   const [metadata, existing, targets, receipts] = await Promise.all([
     db.linkMetadata.findMany({ where: { url: { in: urls } } }),
-    db.resource.findMany({
-      where: { collectionId: { in: ids }, collection: { hubId: draft.hubId }, url: { in: urls } },
-      select: { collectionId: true, url: true },
-    }),
-    db.collection.findMany({
-      where: { id: { in: ids }, hubId: draft.hubId },
-      select: { id: true, title: true, visibility: true },
-    }),
-    db.resource.findMany({
-      where: {
-        id: { in: draft.rows.flatMap((r) => (r.resourceId ? [r.resourceId] : [])) },
-        collection: { hubId: draft.hubId },
-      },
-      select: {
-        id: true,
-        position: true,
-        collectionId: true,
-        collection: { select: { title: true } },
-      },
-    }),
+    hubId
+      ? db.resource.findMany({
+          where: { collectionId: { in: ids }, collection: { hubId }, url: { in: urls } },
+          select: { collectionId: true, url: true },
+        })
+      : [],
+    hubId
+      ? db.collection.findMany({
+          where: { id: { in: ids }, hubId },
+          select: { id: true, title: true, visibility: true },
+        })
+      : [],
+    hubId
+      ? db.resource.findMany({
+          where: {
+            id: { in: draft.rows.flatMap((r) => (r.resourceId ? [r.resourceId] : [])) },
+            collection: { hubId },
+          },
+          select: {
+            id: true,
+            position: true,
+            collectionId: true,
+            collection: { select: { title: true } },
+          },
+        })
+      : [],
   ]);
-  const headings = receipts.length
-    ? await db.resource.findMany({
-        where: {
-          collectionId: { in: [...new Set(receipts.map((r) => r.collectionId))] },
-          collection: { hubId: draft.hubId },
-          kind: "heading",
-        },
-        select: { collectionId: true, position: true, titleOverride: true },
-        orderBy: { position: "desc" },
-      })
-    : [];
+  const headings =
+    hubId && receipts.length
+      ? await db.resource.findMany({
+          where: {
+            collectionId: { in: [...new Set(receipts.map((r) => r.collectionId))] },
+            collection: { hubId },
+            kind: "heading",
+          },
+          select: { collectionId: true, position: true, titleOverride: true },
+          orderBy: { position: "desc" },
+        })
+      : [];
   const meta = new Map(metadata.map((m) => [m.url, m]));
   const saved = new Set(existing.map((r) => `${r.collectionId}:${r.url}`));
   const valid = new Set(targets.map((c) => c.id));

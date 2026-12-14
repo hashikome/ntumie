@@ -54,7 +54,7 @@ export async function collectionImpact(tx: Prisma.TransactionClient, collection:
       }),
     )
     .digest("hex");
-  const view: CollectionImpact = {
+  const view: Omit<CollectionImpact, "lastInHub"> = {
     token,
     referenceCount: references.length,
     collections: groups,

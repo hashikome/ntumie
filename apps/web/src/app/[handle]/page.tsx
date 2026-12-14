@@ -45,7 +45,17 @@ export default async function Page({
     ),
     readSession(),
   ]);
-  if (!result.ok) return <Feedback hub error={result} resetPath={hubPath(handle)} />;
+  if (!result.ok)
+    return (
+      <Feedback
+        hub
+        error={result}
+        resetPath={hubPath(handle)}
+        signInHref={
+          session ? undefined : `/sign-in?returnTo=${encodeURIComponent(hubPath(handle))}`
+        }
+      />
+    );
   const id = result.data.hub.id;
   return (
     <PublicHub

@@ -46,7 +46,7 @@ export function Feedback({
       <h1>
         {hidden
           ? hub
-            ? "This hub isn't available."
+            ? "Not available"
             : "This collection isn't available."
           : cursor
             ? "This list has changed."
@@ -56,7 +56,10 @@ export function Feedback({
         {hidden
           ? collection
             ? "It may be private or no longer exist."
-            : "Discover other collections to find something useful."
+            : hub
+              ? // A hidden or deleted hub reads the same as one that doesn't exist (prototype renderRefused).
+                `This hub isn't available, or it doesn't exist. ${signInHref ? "If it was shared with you, sign in to open it." : "Ask the person who shared it with you."}`
+              : "Discover other collections to find something useful."
           : cursor
             ? "Reload the list to see the latest results."
             : error.status === 429
@@ -70,13 +73,21 @@ export function Feedback({
               Sign in
             </a>
           )}
-          <a className="button" href={cursor ? resetPath : "/discover"}>
-            {cursor
-              ? collection
-                ? "Reload collection"
-                : "Reload collections"
-              : "Discover collections"}
-          </a>
+          {hidden && hub ? (
+            !signInHref && (
+              <a className="button" href="/home">
+                Go home
+              </a>
+            )
+          ) : (
+            <a className="button" href={cursor ? resetPath : "/discover"}>
+              {cursor
+                ? collection
+                  ? "Reload collection"
+                  : "Reload collections"
+                : "Discover collections"}
+            </a>
+          )}
         </div>
       ) : (
         <Retry seconds={error.retryAfter} />

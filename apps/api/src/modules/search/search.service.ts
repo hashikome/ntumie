@@ -15,7 +15,7 @@ import { Prisma } from "src/generated/prisma/client";
 import { appError } from "../../common/errors/app-exception";
 import { CollectionsService } from "../collections/collections.service";
 import { shownSectionsSql } from "../collections/sections-shown";
-import { availableCollections } from "../hubs/availability";
+import { availableCollections, openHubJoin } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { type ParsedSearch, parseSearch } from "./search-query";
 
@@ -201,7 +201,7 @@ export class SearchService {
         FROM collections c
         CROSS JOIN q
         JOIN hubs h ON h.id = c.hub_id
-        JOIN users u ON u.id = h.owner_user_id AND u.account_state = 'active'
+        ${openHubJoin}
         LEFT JOIN collection_holds hold ON hold.collection_id = c.id AND hold.active
         WHERE c.visibility = 'public' AND hold.collection_id IS NULL
           AND (public.collection_search_vector(c.title, c.description) @@ q.tsq
@@ -246,7 +246,7 @@ export class SearchService {
         SELECT h.id, COUNT(*) OVER () AS total
         FROM hubs h
         CROSS JOIN q
-        JOIN users u ON u.id = h.owner_user_id AND u.account_state = 'active'
+        ${openHubJoin}
         WHERE h.public_collection_count > 0
           AND (public.hub_search_vector(h.name, h.handle, h.description) @@ q.tsq
                OR q.text <% lower(h.name))

@@ -1,5 +1,6 @@
 import type { HubRole } from "@ntumie/types";
 import type { Prisma } from "../../generated/prisma/client";
+import { openHub } from "./availability";
 
 type Db = Pick<Prisma.TransactionClient, "hub" | "hubMember">;
 
@@ -58,8 +59,9 @@ const view = (user: {
 });
 
 /**
- * Where each person's name links: the oldest hub they own whose owner account is active (decision
- * Q5, 14 December 2026), never the hub they happen to be in. People who own none have no link.
+ * Where each person's name links: the oldest hub they own that is open to everyone (decision Q5,
+ * 14 December 2026; not hidden or deleted, its owner active), never the hub they happen to be in.
+ * People who own none have no link.
  */
 export async function ownedHubLinks(
   db: Pick<Prisma.TransactionClient, "hub">,
@@ -68,7 +70,7 @@ export async function ownedHubLinks(
   const links = new Map<string, string>();
   if (!userIds.length) return links;
   const hubs = await db.hub.findMany({
-    where: { ownerUserId: { in: userIds }, owner: { accountState: "active" } },
+    where: { ownerUserId: { in: userIds }, ...openHub },
     select: { id: true, ownerUserId: true },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });

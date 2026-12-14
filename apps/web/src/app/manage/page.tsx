@@ -57,6 +57,11 @@ export default async function Page({
         : `${o.invitationsWaiting} invitations haven't been accepted yet`,
       "/manage/people",
     ]);
+  if (o.transferTo)
+    todo.push([
+      `Your transfer to ${o.transferTo.name} is waiting for them to accept`,
+      "/manage/people",
+    ]);
   return (
     <div className="mg-page">
       <h1 id="mg-h">Overview</h1>

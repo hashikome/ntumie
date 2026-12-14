@@ -3,7 +3,7 @@ import { nameFromHandle } from "../users/account-onboarding";
 import { currentHub } from "./current-hub";
 import { isReservedHandle } from "./handle";
 
-// A first hub is named "<First>'s collections" (prototype save.js), editable at once (ADR-0069).
+// A first hub is named "<First>'s collections" (prototype save.js), editable at once (ADR-0079).
 export function hubName(displayName: string, username: string) {
   const suffix = "'s collections";
   const first = (displayName.trim() || nameFromHandle(username)).split(/\s+/)[0];

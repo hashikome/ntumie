@@ -192,30 +192,19 @@ describe("cobalt redesign contracts", () => {
       publicCollectionCount: 0,
     });
     await request(server()).get(`/api/v1/hubs/${hub.id}`).expect(200);
-
-    // Removing the last collection keeps the hub for the next one.
-    await prisma.collection.delete({ where: { id } });
-    expect(await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).toMatchObject({
-      collectionCount: 0,
-      publicCollectionCount: 0,
-    });
-    await request(server()).get(`/api/v1/hubs/${hub.id}`).expect(200);
-    const again = await capture(who, { link: { url: link() } }).expect(201);
-    const reused = await prisma.collection.findUniqueOrThrow({
-      where: { id: again.body.data.collectionId },
-    });
-    expect(reused.hubId).toBe(hub.id);
   });
 
-  it("creates the missing hub when an import starts", async () => {
+  it("makes no hub when an import starts for someone without one", async () => {
     const who = await person("importer");
     expect(await prisma.hub.findFirst({ where: { ownerUserId: who.id } })).toBeNull();
     await auth(request(server()).post("/api/v1/imports"), who)
       .field("sourceKind", "text")
       .attach("file", Buffer.from(link()), "links.txt")
       .expect(201);
-    expect(await prisma.hub.findFirst({ where: { ownerUserId: who.id } })).toMatchObject({
-      collectionCount: 0,
+    // A hub is never empty (ADR-0079): it comes with the import's first committed collection.
+    expect(await prisma.hub.findFirst({ where: { ownerUserId: who.id } })).toBeNull();
+    expect(await prisma.importDraft.findFirstOrThrow({ where: { userId: who.id } })).toMatchObject({
+      hubId: null,
     });
   });
 

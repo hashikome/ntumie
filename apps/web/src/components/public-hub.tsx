@@ -16,10 +16,14 @@ import { SortSelect } from "./sort-select";
  */
 export type HubView = "visitor" | "member" | "home";
 
+const longDate = (at: string) =>
+  new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+
 // A hub's page as visitors see it (prototype visitorView): its banner (picture, name, @handle,
 // description, saves and collections, then its actions), then its public collections, the same for
 // everyone. Find searches the hub; Sort orders the list. Subscribe records interest until
-// subscriptions arrive (slice 6).
+// subscriptions arrive (slice 6). Its people also see a hidden or deleted hub's state, the owner
+// with Show it again or Restore it.
 export async function PublicHub({
   data,
   nextCursor,
@@ -36,22 +40,55 @@ export async function PublicHub({
   sort: HubSort;
   notice?: string;
 }) {
-  const { hub, collections } = data;
+  const { hub, collections, state } = data;
   const count = hub.publicCollectionCount;
   const inHub = view !== "visitor";
+  const session = await readSession();
+  const owner = session?.hubs.some((row) => row.id === hub.id && row.role === "owner") ?? false;
+  // The owner's Restore and Show, from the hub's page: plain forms back to this page.
+  const stateForm = (op: "restore" | "show", label: string) => (
+    <form action="/forms/hub-state" method="post" className="inline-form">
+      <input type="hidden" name="hubId" value={hub.id} />
+      <input type="hidden" name="op" value={op} />
+      <input type="hidden" name="returnTo" value={view === "home" ? "home" : "hub"} />
+      <button className="linkish" type="submit">
+        {label}
+      </button>
+    </form>
+  );
   const share = (
     <SharePopup
       title={hub.name}
       // The hub's permanent address: a renamed handle never breaks a shared link.
       url={`${webServerConfig().publicOrigin}/h/${hub.id}`}
       text={`${hub.name}, a hub on Ntumie`}
-      target={(await readSession()) ? { kind: "hub", id: hub.id } : undefined}
+      target={session ? { kind: "hub", id: hub.id } : undefined}
       className="btn pill"
     />
   );
   return (
     <div className="hub-visit">
       <FormNotice code={notice} />
+      {/* A div, not a paragraph: it holds the owner's form. */}
+      {state?.deleteAfter ? (
+        <div className="held-note" role="status">
+          <Icon name="trash" />
+          <span>
+            <b>Deleted on {longDate(state.deleteAfter)}.</b> Nobody else can open it or its
+            collections. {owner && stateForm("restore", "Restore it")}
+          </span>
+        </div>
+      ) : (
+        state?.hidden && (
+          <div className="held-note" role="status">
+            <Icon name="eye" />
+            <span>
+              <b>Hidden.</b> Only its people can open it and its collections.{" "}
+              {owner && stateForm("show", "Show it again")}
+            </span>
+          </div>
+        )
+      )}
       {view === "member" && (
         <p className="visit-note">
           <Icon name="eye" />

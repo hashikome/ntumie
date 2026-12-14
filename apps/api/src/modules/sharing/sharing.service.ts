@@ -410,7 +410,7 @@ export class SharingService {
     let resourceId: string | null = null;
     switch (query.kind) {
       case "hub": {
-        const { hub } = await this.collections.getHubPage(id, { limit: 1 });
+        const { hub } = await this.collections.getHubPage(id, viewer, { limit: 1 });
         name = hub.name;
         resourceId = hub.id;
         path = `/h/${hub.id}`;

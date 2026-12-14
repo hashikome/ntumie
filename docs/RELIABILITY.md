@@ -41,6 +41,10 @@
   Redis dispatches opaque outbox IDs and is never the source of truth.
 - Link-metadata lookups use durable `link_metadata` rows, leases and BullMQ
   dispatch; network fetches stay outside the authority transaction.
+- Deleted hubs are purged by the API's maintenance tick once their 30 days pass:
+  at most 25 a run, each in its own authority transaction that locks the hub and
+  checks its deadline again (a Restore that won the race keeps it), so a rerun is a
+  no-op; each purge is a deployment operation in the audit.
 - Exports are synchronous (programmatic renderers, file in the response) and
   do not queue. Other notification workflows remain separate product work.
 - Queue Redis (when production-shaped) runs with AOF persistence and

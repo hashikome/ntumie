@@ -55,6 +55,10 @@ model User {
   collectionInvitationsSent CollectionInvitation[] @relation("CollectionInvitationsSent")
   hubMemberships            HubMember[]
   hubInvitationsSent        HubInvitation[]        @relation("HubInvitationsSent")
+  hubTransfersSent          HubTransfer[]          @relation("HubTransfersSent")
+  hubTransfersReceived      HubTransfer[]          @relation("HubTransfersReceived")
+  hubsHidden                Hub[]                  @relation("HubHiddenBy")
+  hubsDeleted               Hub[]                  @relation("HubDeletedBy")
   shareEntries              ShareEntry[]
   saves                     CollectionSave[]
   sessions                  Session[]
@@ -80,10 +84,18 @@ model Hub {
   description           String?
   // The generated picture's seed: 0 draws from the hub's id, n from "<id>#<n>" (Shuffle).
   pictureSeed           Int       @default(0) @map("picture_seed")
-  // Maintained by the collections_hub_counts trigger (ADR-0069): a hub with no
-  // collections is hidden; it is public only with a public collection.
+  // Maintained by the collections_hub_counts trigger. A hub is never empty (ADR-0079); Discover
+  // and search list a hub only with a public collection.
   collectionCount       Int       @default(0) @map("collection_count")
   publicCollectionCount Int       @default(0) @map("public_collection_count")
+  // Hidden by its owner: out of sight for everyone outside the hub (availability.ts).
+  hiddenAt              DateTime? @map("hidden_at") @db.Timestamptz(6)
+  hiddenByUserId        String?   @map("hidden_by_user_id") @db.Uuid
+  // Deleted by its owner: out of sight for everyone else, purged after deleteAfter (both set or
+  // neither, checked in SQL).
+  deletedAt             DateTime? @map("deleted_at") @db.Timestamptz(6)
+  deleteAfter           DateTime? @map("delete_after") @db.Timestamptz(6)
+  deletedByUserId       String?   @map("deleted_by_user_id") @db.Uuid
   createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
 
@@ -93,11 +105,32 @@ model Hub {
   collections              Collection[]
   members                  HubMember[]
   invitations              HubInvitation[]
+  transfer                 HubTransfer?
+  hiddenBy                 User?           @relation("HubHiddenBy", fields: [hiddenByUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  deletedBy                User?           @relation("HubDeletedBy", fields: [deletedByUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   firstCaptureCollectionId String?         @map("first_capture_collection_id") @db.Uuid
   firstCaptureCollection   Collection?     @relation("FirstCapture", fields: [firstCaptureCollectionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([ownerUserId])
+  @@index([deleteAfter])
   @@map("hubs")
+}
+
+// A hub's ownership waiting to pass to one of its managers (ADR-0079): at most one per hub, no
+// expiry; it lapses when the target stops being a manager. Only the emailed token's hash is kept.
+model HubTransfer {
+  hubId      String   @id @map("hub_id") @db.Uuid
+  fromUserId String   @map("from_user_id") @db.Uuid
+  toUserId   String   @map("to_user_id") @db.Uuid
+  tokenHash  String   @unique @map("token_hash") @db.VarChar(64)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  hub  Hub  @relation(fields: [hubId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  from User @relation("HubTransfersSent", fields: [fromUserId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  to   User @relation("HubTransfersReceived", fields: [toUserId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([toUserId])
+  @@map("hub_transfers")
 }
 
 // A hub's managers and editors (its owner is hubs.owner_user_id, never a member). `since` restarts
@@ -666,7 +699,9 @@ model Passkey {
 model ImportDraft {
   id         String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
   userId     String         @map("user_id") @db.Uuid
-  hubId      String         @map("hub_id") @db.Uuid
+  // The hub its collections go into; null until the first one is committed for someone who had no
+  // hub when the draft started (a hub is never empty, ADR-0079).
+  hubId      String?        @map("hub_id") @db.Uuid
   sourceKind String         @map("source_kind") @db.VarChar(24)
   version    Int            @default(1)
   closed     Boolean        @default(false)
@@ -674,7 +709,7 @@ model ImportDraft {
   createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
   user       User           @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  hub        Hub            @relation(fields: [hubId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  hub        Hub?           @relation(fields: [hubId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   folders    ImportFolder[]
   rows       ImportRow[]
 

@@ -10,6 +10,11 @@ export interface Profile {
   timeZone: string | null;
   email: string;
   image: string | null;
+  /**
+   * The hubs this person owns that have managers or editors: each is handed over or deleted before
+   * the account is deactivated or deleted (ADR-0079).
+   */
+  handOver: { id: string; name: string; handle: string }[];
   createdAt: IsoTimestamp;
   updatedAt: IsoTimestamp;
 }
