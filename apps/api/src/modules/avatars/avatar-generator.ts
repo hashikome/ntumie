@@ -62,25 +62,46 @@ export function avatarSpec(seed: string): AvatarSpec {
   };
 }
 
-export function renderAvatarSvg(seed: string, size = 64): string {
-  const { background, foreground, shape, rotation } = avatarSpec(seed);
-  const clipId = `a${hash(seed, 9).toString(36)}`;
-
-  let cells = "";
+// The shape's filled cells on the 40-unit canvas.
+function cells({ foreground, shape }: AvatarSpec): string {
+  let out = "";
   shape.forEach((row, y) => {
     [...row].forEach((v, x) => {
       if (v === "1") {
-        cells += `<rect x="${10 + x * 5}" y="${10 + y * 5}" width="5.05" height="5.05" fill="${foreground}"/>`;
+        out += `<rect x="${10 + x * 5}" y="${10 + y * 5}" width="5.05" height="5.05" fill="${foreground}"/>`;
       }
     });
   });
+  return out;
+}
 
+export function renderAvatarSvg(seed: string, size = 64): string {
+  const spec = avatarSpec(seed);
+  const clipId = `a${hash(seed, 9).toString(36)}`;
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="${size}" height="${size}" role="img" aria-label="Avatar">` +
     `<defs><clipPath id="${clipId}"><circle cx="20" cy="20" r="20"/></clipPath></defs>` +
     `<g clip-path="url(#${clipId})">` +
-    `<rect width="40" height="40" fill="${background}"/>` +
-    `<g transform="rotate(${rotation} 20 20)">${cells}</g>` +
+    `<rect width="40" height="40" fill="${spec.background}"/>` +
+    `<g transform="rotate(${spec.rotation} 20 20)">${cells(spec)}</g>` +
     `</g></svg>`
+  );
+}
+
+/** A hub's generated picture is drawn from its id, or from "<id>#<n>" once Shuffle drew the nth. */
+export const hubPictureSeed = (hubId: string, pictureSeed: number) =>
+  pictureSeed ? `${hubId}#${pictureSeed}` : hubId;
+
+/**
+ * A hub's generated picture (DESIGN.md, Avatars; prototype hubpic.js): a person's portrait's palette,
+ * shapes and hash, square, so a hub never looks like a person. Pages round its corners.
+ */
+export function renderHubPictureSvg(seed: string, size = 64): string {
+  const spec = avatarSpec(seed);
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="${size}" height="${size}" role="img" aria-label="Hub picture">` +
+    `<rect width="40" height="40" fill="${spec.background}"/>` +
+    `<g transform="rotate(${spec.rotation} 20 20)">${cells(spec)}</g>` +
+    `</svg>`
   );
 }

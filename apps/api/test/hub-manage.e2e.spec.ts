@@ -1,0 +1,301 @@
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { randomUUID } from "node:crypto";
+import type { INestApplication } from "@nestjs/common";
+import { Test } from "@nestjs/testing";
+import type { HubCollectionRows, HubOverview, HubProfile } from "@ntumie/types";
+import request from "supertest";
+import { AppModule } from "../src/app.module";
+import { configureApp } from "../src/app.setup";
+import { PrismaService } from "../src/database/prisma.service";
+import { signInHubOwner, signInWithCode } from "./fixtures/sign-in";
+
+// Manage's hub pages (slice 3, step 3): the hub's profile (name, description, handle, Shuffle),
+// Overview and Collections, each for the hub it names and the person's role in it.
+describe("Manage › Hub: profile, overview and collections (e2e)", () => {
+  let app: INestApplication, prisma: PrismaService;
+  type Person = { id: string; token: string };
+  const server = () => app.getHttpServer();
+  const as = (r: request.Test, who: Person) => r.set("Authorization", `Bearer ${who.token}`);
+  const person = async (name: string, hub = true): Promise<Person> => {
+    const input = { email: `${name}-${randomUUID()}@example.com`, name };
+    const r = await (hub ? signInHubOwner : signInWithCode)(server(), input);
+    return { id: r.body.user.id, token: r.headers["set-auth-token"] as string };
+  };
+  const hubOf = (who: Person) => prisma.hub.findFirstOrThrow({ where: { ownerUserId: who.id } });
+  const patch = (who: Person, hubId: string, body: object) =>
+    as(request(server()).patch(`/api/v1/hubs/${hubId}`), who).send(body);
+  const collection = (hubId: string, title: string, visibility = "public") =>
+    prisma.collection.create({ data: { hubId, title, visibility } });
+
+  beforeAll(async () => {
+    const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleFixture.createNestApplication({ bodyParser: false });
+    configureApp(app);
+    await app.init();
+    prisma = app.get(PrismaService);
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it("changes the name, description, picture and handle for the owner, audited", async () => {
+    const amina = await person("amina");
+    const hub = await hubOf(amina);
+    const profile = (
+      await as(request(server()).get(`/api/v1/hubs/${hub.id}/profile`), amina).expect(200)
+    ).body.data as HubProfile;
+    expect(profile).toEqual({
+      id: hub.id,
+      handle: hub.handle,
+      name: hub.name,
+      description: null,
+      pictureSeed: 0,
+      handleChangeAvailableAt: null,
+      role: "owner",
+    });
+    const handle = `garden-${randomUUID().slice(0, 8)}`;
+    const saved = (
+      await patch(amina, hub.id, {
+        name: "  Kitchen garden notes ",
+        description: " A first-season gardener's shelf. ",
+        handle,
+      }).expect(200)
+    ).body.data as HubProfile;
+    expect(saved).toMatchObject({
+      name: "Kitchen garden notes",
+      description: "A first-season gardener's shelf.",
+      handle,
+      pictureSeed: 0,
+    });
+    expect(Date.parse(saved.handleChangeAvailableAt ?? "")).toBeGreaterThan(Date.now());
+    // Shuffle draws the next picture each time.
+    expect((await patch(amina, hub.id, { shuffle: true }).expect(200)).body.data.pictureSeed).toBe(
+      1,
+    );
+    expect((await patch(amina, hub.id, { shuffle: true }).expect(200)).body.data.pictureSeed).toBe(
+      2,
+    );
+    // The hub's page and the session carry the seed, so a picture's address changes with it.
+    const page = await request(server()).get(`/api/v1/hubs/${hub.id}`).expect(200);
+    expect(page.body.data.hub.pictureSeed).toBe(2);
+    const session = await as(request(server()).get("/api/v1/session"), amina).expect(200);
+    expect(session.body.data.hubs[0].pictureSeed).toBe(2);
+    // Saving what is already there changes and records nothing.
+    const before = await prisma.auditLog.count({ where: { hubId: hub.id } });
+    await patch(amina, hub.id, { name: "Kitchen garden notes" }).expect(200);
+    expect(await prisma.auditLog.count({ where: { hubId: hub.id } })).toBe(before);
+    const actions = (
+      await prisma.auditLog.findMany({ where: { hubId: hub.id }, select: { action: true } })
+    ).map((row) => row.action);
+    expect(actions).toEqual(
+      expect.arrayContaining([
+        "hub.name_changed",
+        "hub.description_changed",
+        "hub.handle_changed",
+        "hub.picture_changed",
+      ]),
+    );
+    // An empty description clears it; a blank name is refused.
+    expect(
+      (await patch(amina, hub.id, { description: "  " }).expect(200)).body.data.description,
+    ).toBe(null);
+    await patch(amina, hub.id, { name: "   " }).expect(400);
+    await patch(amina, hub.id, { name: "x".repeat(61) }).expect(400);
+    await patch(amina, hub.id, { shuffle: false }).expect(400);
+    await patch(amina, hub.id, { pictureSeed: 7 }).expect(400);
+  });
+
+  it("caps a description at 500 when it changes, and keeps a longer one until then", async () => {
+    const baraka = await person("baraka");
+    const hub = await hubOf(baraka);
+    await patch(baraka, hub.id, { description: "x".repeat(501) }).expect(400);
+    await patch(baraka, hub.id, { description: "x".repeat(500) }).expect(200);
+    // A description written before the cap stays, and the profile still saves around it.
+    const long = "An older, longer description. ".repeat(40).trim();
+    await prisma.hub.update({ where: { id: hub.id }, data: { description: long } });
+    await patch(baraka, hub.id, { name: "Baraka's shelf", description: long }).expect(200);
+    const kept = await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } });
+    expect(kept).toMatchObject({ name: "Baraka's shelf", description: long });
+    await patch(baraka, hub.id, { description: `${long} More.` }).expect(400);
+  });
+
+  it("refuses a hub the person has no role in, and anyone signed out", async () => {
+    const owner = await person("owner");
+    const stranger = await person("stranger");
+    const hubless = await person("hubless", false);
+    const hub = await hubOf(owner);
+    for (const who of [stranger, hubless]) {
+      for (const body of [{ name: "Not theirs" }, { shuffle: true }, { handle: "not-theirs" }])
+        await patch(who, hub.id, body).expect(403);
+      for (const path of ["profile", "manage/overview", "manage/collections"])
+        await as(request(server()).get(`/api/v1/hubs/${hub.id}/${path}`), who).expect(403);
+      await as(
+        request(server()).get(`/api/v1/hubs/${hub.id}/handle-availability?handle=free-one`),
+        who,
+      ).expect(403);
+    }
+    await request(server()).patch(`/api/v1/hubs/${hub.id}`).send({ name: "x" }).expect(401);
+    await request(server()).get(`/api/v1/hubs/${hub.id}/manage/overview`).expect(401);
+    expect((await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).name).toBe(hub.name);
+    await patch(owner, randomUUID(), { name: "Nowhere" }).expect(403);
+  });
+
+  it("lists the current hub's collections only, after a switch too", async () => {
+    const chiku = await person("chiku");
+    const first = await hubOf(chiku);
+    const second = await prisma.hub.create({
+      data: { ownerUserId: chiku.id, handle: `second-${randomUUID().slice(0, 8)}`, name: "Second" },
+    });
+    const kept = await collection(first.id, "In the first", "private");
+    await collection(second.id, "In the second");
+    await prisma.collectionHold.create({
+      data: { collectionId: kept.id, actorUserId: chiku.id, reason: "spam" },
+    });
+    // A collection shared with them lives in another hub: Your home's Shared with me, not here.
+    const other = await person("other");
+    const shared = await collection((await hubOf(other)).id, "Shared with chiku");
+    await prisma.collectionShare.create({
+      data: { collectionId: shared.id, userId: chiku.id, role: "viewer" },
+    });
+    const rows = async (hubId: string) =>
+      (
+        await as(request(server()).get(`/api/v1/hubs/${hubId}/manage/collections`), chiku).expect(
+          200,
+        )
+      ).body.data as HubCollectionRows;
+    const listed = await rows(first.id);
+    expect(listed.total).toBe(1);
+    expect(listed.collections).toEqual([
+      {
+        id: kept.id,
+        title: "In the first",
+        visibility: "private",
+        held: true,
+        links: 0,
+        saves: 0,
+        updatedAt: kept.updatedAt.toISOString(),
+      },
+    ]);
+    await as(request(server()).post("/api/v1/me/current-hub"), chiku)
+      .send({ hubId: second.id })
+      .expect(201);
+    const session = await as(request(server()).get("/api/v1/session"), chiku).expect(200);
+    expect(session.body.data.currentHubId).toBe(second.id);
+    const switched = await rows(session.body.data.currentHubId);
+    expect(switched.collections.map((row) => row.title)).toEqual(["In the second"]);
+    // The team's review of collections is for the team only.
+    await as(request(server()).get("/api/v1/manage/collections"), chiku).expect(403);
+  });
+
+  it("pages Manage › Collections, recently updated first", async () => {
+    const dawa = await person("dawa");
+    const hub = await hubOf(dawa);
+    await prisma.collection.createMany({
+      data: Array.from({ length: 52 }, (_, n) => ({
+        hubId: hub.id,
+        title: `Collection ${n}`,
+        updatedAt: new Date(Date.UTC(2026, 0, 1, 0, 0, n)),
+      })),
+    });
+    const page = (cursor?: string) =>
+      as(
+        request(server()).get(
+          `/api/v1/hubs/${hub.id}/manage/collections${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
+        ),
+        dawa,
+      ).expect(200);
+    const one = await page();
+    expect(one.body.data.total).toBe(52);
+    expect(one.body.data.collections).toHaveLength(50);
+    expect(one.body.data.collections[0].title).toBe("Collection 51");
+    const two = await page(one.body.meta.nextCursor);
+    expect(two.body.data.collections.map((row: { title: string }) => row.title)).toEqual([
+      "Collection 1",
+      "Collection 0",
+    ]);
+    expect(two.body.meta.nextCursor).toBeNull();
+    await as(
+      request(server()).get(`/api/v1/hubs/${hub.id}/manage/collections?cursor=nonsense`),
+      dawa,
+    ).expect(400);
+  });
+
+  it("sums up the hub for Overview: saves, what waits, the latest collections and comments", async () => {
+    const eshe = await person("eshe");
+    const reader = await person("reader");
+    const hub = await hubOf(eshe);
+    const older = await prisma.collection.create({
+      data: { hubId: hub.id, title: "Older", updatedAt: new Date(Date.now() - 86400000) },
+    });
+    const latest = await collection(hub.id, "Latest");
+    await prisma.collectionSave.create({ data: { collectionId: latest.id, userId: reader.id } });
+    // One question answered, one waiting, one hidden; the hidden one doesn't wait for anyone.
+    const ask = (body: string, state = "visible") =>
+      prisma.collectionComment.create({
+        data: { collectionId: latest.id, authorUserId: reader.id, body, state },
+      });
+    const answered = await ask("Which soil first?");
+    await prisma.collectionComment.create({
+      data: {
+        collectionId: latest.id,
+        authorUserId: eshe.id,
+        parentId: answered.id,
+        body: "Loam.",
+        accepted: true,
+      },
+    });
+    const open = await ask("Is compost enough?");
+    await ask("Spam", "hidden");
+    await prisma.collectionInvitation.create({
+      data: {
+        collectionId: older.id,
+        email: `invited-${randomUUID()}@example.com`,
+        role: "viewer",
+        tokenHash: randomUUID().replaceAll("-", ""),
+        expiresAt: new Date(Date.now() + 86400000),
+      },
+    });
+    await prisma.importDraft.create({
+      data: {
+        userId: eshe.id,
+        hubId: hub.id,
+        sourceKind: "csv",
+        expiresAt: new Date(Date.now() + 86400000),
+      },
+    });
+    // Another hub's activity stays out.
+    await collection((await hubOf(reader)).id, "Someone else's");
+    const overview = (
+      await as(request(server()).get(`/api/v1/hubs/${hub.id}/manage/overview`), eshe).expect(200)
+    ).body.data as HubOverview;
+    expect(overview).toMatchObject({
+      saves: 1,
+      questionsWaiting: 1,
+      importsWaiting: 1,
+      invitationsWaiting: 1,
+      newestWaiting: { collectionId: latest.id, commentId: open.id },
+    });
+    expect(overview.latestCollections.map((row) => row.title)).toEqual(["Latest", "Older"]);
+    expect(overview.latestCollections[0]).toMatchObject({ saves: 1, visibility: "public" });
+    expect(overview.latestComments.map((row) => [row.body, row.hidden])).toEqual([
+      ["Spam", true],
+      ["Is compost enough?", false],
+      ["Which soil first?", false],
+    ]);
+    expect(overview.latestComments[0]).toMatchObject({
+      collectionId: latest.id,
+      collectionTitle: "Latest",
+      author: { id: reader.id },
+    });
+  });
+
+  it("records interest in uploading a hub picture (a fake door)", async () => {
+    const fumo = await person("fumo");
+    await as(request(server()).post("/api/v1/interest"), fumo)
+      .send({ feature: "hub_picture" })
+      .expect(201);
+    expect(
+      await prisma.featureInterest.count({ where: { feature: "hub_picture", userId: fumo.id } }),
+    ).toBe(1);
+  });
+});

@@ -1,27 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { AccountOperationAction, OperationAction, OperationReason } from "@ntumie/types";
-import { readSession } from "../lib/session";
-import { ManageNavigation, type OpsTab } from "./manage-navigation";
 import { NativeForm } from "./native-form";
-
-export async function OperatorNav() {
-  const session = await readSession();
-  if (!session) return null;
-  const { operator, admin, currentHubId: hubId } = session;
-  const tabs: [OpsTab, string, string][] = [];
-  if (operator) tabs.push(["accounts", "/manage", "Accounts"]);
-  if (hubId) tabs.push(["people", "/manage/people", "Access"]);
-  if (operator || hubId) tabs.push(["collections", "/manage/collections", "Collections"]);
-  if (hubId) tabs.push(["imports", "/manage/import-export", "Import"]);
-  if (admin)
-    tabs.push(
-      ["team", "/manage/team", "Team"],
-      ["invitations", "/manage/invitations", "Invitations"],
-    );
-  if (operator || admin) tabs.push(["analytics", "/manage/analytics", "Analytics"]);
-  if (operator || hubId) tabs.push(["audit", "/manage/audit", "Audit Log"]);
-  return tabs.length ? <ManageNavigation tabs={tabs} /> : null;
-}
 
 const choices: Record<OperationAction, OperationReason[]> = {
   "account.suspend": ["spam", "harmful_content", "account_compromise", "owner_request"],

@@ -4,9 +4,6 @@ import { AuthUser } from "src/common/interfaces/auth-user.interface";
 import { PrismaService } from "src/database/prisma.service";
 import { User } from "src/generated/prisma/client";
 import { appError } from "../../common/errors/app-exception";
-import { currentHub } from "../hubs/current-hub";
-import { handleChangeAvailableAt } from "../hubs/handle";
-import { HubsService } from "../hubs/hubs.service";
 import { UpdateUserDto } from "./dto/update-user.dto";
 import {
   hasValidUsernameFormat,
@@ -18,10 +15,7 @@ import {
 
 @Injectable()
 export class UsersService {
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly hubs: HubsService,
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   async getMe(actor: AuthUser) {
     const user = await this.prisma.user.findUnique({ where: { id: actor.userId } });
@@ -43,10 +37,6 @@ export class UsersService {
       username,
       status: !person ? "available" : person.id === actor.userId ? "current" : "taken",
     };
-  }
-
-  handleAvailability(actor: AuthUser, handle: string) {
-    return this.hubs.handleAvailability(actor.userId, handle);
   }
 
   async updateMe(actor: AuthUser, dto: UpdateUserDto) {
@@ -86,35 +76,17 @@ export class UsersService {
       data.name = dto.displayName;
     }
 
-    // The hub fields edit the person's current hub; the handle is validated and
-    // uniqueness-checked there.
-    if (dto.handle || dto.hubName !== undefined || dto.hubDescription !== undefined) {
-      const hub = await currentHub(this.prisma, user.id);
-      if (!hub) throw new NotFoundException("Hub not found");
-      if (dto.handle) await this.hubs.updateHandle(hub.id, user.id, dto.handle);
-      if (dto.hubName !== undefined) await this.hubs.updateName(hub.id, user.id, dto.hubName);
-      if (dto.hubDescription !== undefined)
-        await this.hubs.updateDescription(hub.id, user.id, dto.hubDescription);
-    }
-
     const saved = await this.prisma.user.update({ where: { id: user.id }, data });
     return this.toProfile(saved);
   }
 
-  private async toProfile(user: User): Promise<Profile> {
-    const hub = await currentHub(this.prisma, user.id);
+  private toProfile(user: User): Profile {
     return {
       id: user.id,
       username: user.username,
       displayName: user.name,
       timeZone: user.timeZone,
-      handle: hub?.handle ?? null,
-      handleChangeAvailableAt: handleChangeAvailableAt(hub?.handleChangedAt),
-      hubId: hub?.id ?? null,
-      hubName: hub?.name ?? null,
-      hubCollectionCount: hub?.collectionCount ?? null,
       email: user.email,
-      hubDescription: hub?.description ?? null,
       image: user.image,
       createdAt: user.createdAt.toISOString(),
       updatedAt: user.updatedAt.toISOString(),

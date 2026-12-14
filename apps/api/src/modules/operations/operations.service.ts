@@ -270,14 +270,11 @@ export class OperationsService {
       } satisfies OperatorAccountDetail;
     });
   }
-  // One list, with independent content and moderation capabilities. Search is
-  // applied inside the authorized query, never used as evidence of access.
+  // The team's collection review: public and held collections, found by ID or link. Search is
+  // applied inside the authorized query, never used as evidence of access. A hub's own collections
+  // are its Manage › Collections (HubManageService).
   async managedCollections(req: OperatorRequest, query: CursorQueryDto & { q?: string }) {
-    const operator = Boolean(
-      (await this.prisma.operatorGrant.findUnique({ where: { userId: req.user.userId } })) ||
-        (await this.prisma.adminGrant.findUnique({ where: { userId: req.user.userId } })),
-    );
-    const work = async () => {
+    return this.run(req, false, async () => {
       const q = query.q?.trim() ?? "";
       let search: Prisma.CollectionWhereInput = {};
       if (q) {
@@ -290,23 +287,10 @@ export class OperationsService {
         const rawId = isUUID(q) ? q : /^\/c\/([0-9a-f-]{36})\/?$/i.exec(path)?.[1];
         search = rawId && isUUID(rawId) ? { id: rawId.toLowerCase() } : { id: { in: [] } };
       }
-      // Manage acts on the current hub, plus what is shared with the person.
-      const hub = await currentHub(this.prisma, req.user.userId);
-      const page = this.page(
-        query,
-        `managed-collections:${req.user.userId}:${hub?.id ?? ""}:${operator}:${q}`,
-      );
+      const page = this.page(query, `managed-collections:${req.user.userId}:${q}`);
       const access: Prisma.CollectionWhereInput[] = [
-        ...(hub ? [{ hubId: hub.id, hub: { owner: { accountState: "active" } } }] : []),
-        {
-          AND: [availableCollections(), { shares: { some: { userId: req.user.userId } } }],
-        },
-        ...(operator
-          ? [
-              { AND: [{ visibility: "public" }, availableCollections()] },
-              { hold: { is: { active: true } } },
-            ]
-          : []),
+        { AND: [{ visibility: "public" }, availableCollections()] },
+        { hold: { is: { active: true } } },
       ];
       const where: Prisma.CollectionWhereInput = {
         AND: [{ OR: access }, search, { createdAt: { lte: new Date(page.cutoff) } }],
@@ -332,12 +316,12 @@ export class OperationsService {
       const items = await Promise.all(
         rows.map(async (c) => {
           const rights = await this.policy.resolve(c, req.user);
-          const publicRead = operator && (await this.policy.resolve(c, null)).canRead;
+          const publicRead = (await this.policy.resolve(c, null)).canRead;
           const actions: ManagedCollectionAction[] = [];
           if (rights.canRead) actions.push("open", "share");
           if (rights.canWriteContent) actions.push("edit", "add_link");
           if (rights.canManage) actions.push("delete");
-          if (operator && (publicRead || c.hold)) actions.push(c.hold?.active ? "release" : "hold");
+          if (publicRead || c.hold) actions.push(c.hold?.active ? "release" : "hold");
           return {
             id: c.id,
             hubId: c.hubId,
@@ -353,11 +337,10 @@ export class OperationsService {
           } satisfies ManagedCollection & { createdAt: string };
         }),
       );
-      if (operator) await this.audit(req, { action: "collections.list", outcome: "success" });
+      await this.audit(req, { action: "collections.list", outcome: "success" });
       const result = this.paged(items, page);
       return { ...result, items: result.items.map(({ createdAt: _, ...item }) => item) };
-    };
-    return operator ? this.run(req, false, work) : this.prisma.withAuthority(work);
+    });
   }
   collection(req: OperatorRequest, id: string) {
     return this.run(req, false, async () => {

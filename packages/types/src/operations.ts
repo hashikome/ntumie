@@ -45,6 +45,8 @@ export interface SessionHub {
   name: string;
   handle: string;
   role: HubRole;
+  /** The generated picture's seed (HubSummary.pictureSeed). */
+  pictureSeed: number;
 }
 export interface SessionView {
   /** The hub the person is in (the one they last chose while they still have a role in it, else their oldest). */

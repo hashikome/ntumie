@@ -102,7 +102,7 @@ export function AccountMenu({ session }: { session: SessionView }) {
                     aria-current={current ? "true" : undefined}
                   >
                     <span className="acct-hubpic" aria-hidden="true">
-                      <HubMark hubId={hub.id} size={28} />
+                      <HubMark hubId={hub.id} seed={hub.pictureSeed} size={28} />
                     </span>
                     <span>
                       {hub.name}

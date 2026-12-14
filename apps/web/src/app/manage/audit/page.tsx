@@ -1,10 +1,12 @@
-import type { AuditLogEntry, SessionView } from "@ntumie/types";
+import type { AuditLogEntry } from "@ntumie/types";
 import type { Metadata } from "next";
 import { AuditEvents } from "../../../components/audit-events";
 import { AuditFilters } from "../../../components/audit-filters";
+import { NotInRole } from "../../../components/manage-refusals";
 import { OperatorFailure } from "../../../components/operator-failure";
 import { auditContinuation, auditQuery } from "../../../lib/audit-query";
 import type { ApiPath } from "../../../lib/http";
+import { manageAccess } from "../../../lib/manage-access";
 import { operatorRead } from "../../../lib/operator-read";
 export const metadata: Metadata = { title: "Audit Log · Manage" };
 export const dynamic = "force-dynamic";
@@ -14,9 +16,8 @@ export default async function Page({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  if (!(await manageAccess("audit", "/manage/audit")).allowed) return <NotInRole />;
   const query = await searchParams;
-  const access = await operatorRead<SessionView>("/api/v1/session", "/manage/audit");
-  if (!access.ok) return <OperatorFailure error={access} />;
   const { filters } = auditQuery(query);
   const result = await operatorRead<AuditLogEntry[]>(
     `/api/v1/manage/audit?${filters}` as ApiPath,

@@ -1,12 +1,15 @@
 import { webServerConfig } from "@ntumie/config/web-server";
 import {
   type CurrentHubRequest,
+  type HubProfile,
   linkHostProblem,
   maxHubNameLength,
   type StartHubRequest,
   type StartHubResult,
+  type UpdateHubRequest,
 } from "@ntumie/types";
 import { formPost, redirectResponse } from "./form-server";
+import { formReply } from "./http";
 import { notePremiumInterest, premiumNotice } from "./premium-door";
 import { visibilityFrom } from "./read-settings";
 import { captureUrl, isUuid, publicHref, withScheme } from "./validation";
@@ -71,5 +74,40 @@ export async function hubStartForm(request: Request, form: URLSearchParams) {
         : result.status === 429
           ? "limited"
           : "unavailable",
+  );
+}
+
+// Manage › Hub › Profile: the hub's name and description, its handle, or Shuffle. The page's script
+// sends one field as it is left and reads the JSON answer; without a script, the name and
+// description come together, and each answer returns to the page with a notice. The hub is the one
+// the page was shown for; the API checks the person's role in it.
+export async function hubProfileForm(request: Request, form: URLSearchParams) {
+  const json = request.headers.get("accept")?.includes("application/json");
+  const hubId = form.get("hubId");
+  const body: UpdateHubRequest = {};
+  if (form.has("name")) body.name = (form.get("name") ?? "").slice(0, 255);
+  if (form.has("description")) body.description = (form.get("description") ?? "").slice(0, 5000);
+  if (form.has("handle")) body.handle = (form.get("handle") ?? "").trim().toLowerCase();
+  if (form.get("shuffle") === "1") body.shuffle = true;
+  const back = (notice: string) => redirectResponse(`/manage/hub?notice=${notice}`);
+  if (!isUuid(hubId) || !Object.keys(body).length)
+    return json ? formReply({ ok: false, code: "bad_request", status: 400 }) : back("unavailable");
+  const result = await formPost<HubProfile>(request, `/api/v1/hubs/${hubId}`, body, false, "PATCH");
+  if (json) return formReply(result);
+  if (result.status === 401) return redirectResponse(signInTo("/manage/hub"));
+  if (result.ok)
+    return back(body.shuffle ? "picture-shuffled" : body.handle ? "handle-changed" : "hub-saved");
+  return back(
+    result.code === "handle_change_cooldown"
+      ? "handle-cooldown"
+      : result.code === "handle_unavailable"
+        ? "handle-unavailable"
+        : result.code === "handle_reserved" || result.code === "handle_invalid"
+          ? "handle-invalid"
+          : result.code === "bad_request"
+            ? "hub-invalid"
+            : result.status === 403
+              ? "forbidden"
+              : "unavailable",
   );
 }

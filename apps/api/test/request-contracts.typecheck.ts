@@ -4,6 +4,7 @@ import type { CaptureDto, CaptureLinkDto } from "../src/modules/collections/dto/
 import type { CreateCollectionDto } from "../src/modules/collections/dto/create-collection.dto";
 import type { CreateShareDto } from "../src/modules/collections/dto/create-share.dto";
 import type { UpdateCollectionDto } from "../src/modules/collections/dto/update-collection.dto";
+import type { UpdateHubDto } from "../src/modules/collections/dto/update-hub.dto";
 import type { CreateCommentDto, UpdateCommentDto } from "../src/modules/comments/dto/comment.dto";
 import type { CreateExportDto } from "../src/modules/exports/dto/create-export.dto";
 import type {
@@ -46,6 +47,7 @@ export type RequestContractChecks = [
   Assert<Equal<MoveResourceDto, Wire.MoveResourceRequest>>,
   Assert<Equal<ReorderResourcesDto, Wire.ReorderResourcesRequest>>,
   Assert<Equal<UpdateUserDto, Wire.UpdateProfileRequest>>,
+  Assert<Equal<UpdateHubDto, Wire.UpdateHubRequest>>,
   Assert<Equal<CreateImportDto, Wire.ImportCreateRequest>>,
   Assert<Equal<ImportRowDto, Wire.ImportRowUpdate>>,
   Assert<Equal<ImportDestinationDto, Wire.ImportDestinationUpdate>>,

@@ -1,10 +1,12 @@
 import type { OperatorAccount } from "@ntumie/types";
 import type { Metadata } from "next";
 import { FormNotice } from "../../../components/form-notice";
+import { NotInRole } from "../../../components/manage-refusals";
 import { teamRows } from "../../../components/manage-rows";
 import { ManageTable } from "../../../components/manage-table";
 import { OperatorFailure } from "../../../components/operator-failure";
 import { queryValue, withCursor } from "../../../lib/http";
+import { manageAccess } from "../../../lib/manage-access";
 import { operatorRead } from "../../../lib/operator-read";
 import { loadManageRows } from "../load-rows";
 export const metadata: Metadata = { title: "Team · Manage" };
@@ -15,6 +17,7 @@ export default async function Page({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  if (!(await manageAccess("team", "/manage/team")).allowed) return <NotInRole />;
   const query = await searchParams;
   const team = await operatorRead<OperatorAccount[]>(
     withCursor("/api/v1/operations/operators", queryValue(query.cursor)),

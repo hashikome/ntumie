@@ -141,11 +141,11 @@ describe("Collection routes (e2e)", () => {
   });
 
   it("resolves a hub page by handle (backs /@handle URLs)", async () => {
-    const profile = await request(app.getHttpServer())
-      .get("/api/v1/profile")
+    const hub = await request(app.getHttpServer())
+      .get(`/api/v1/hubs/${hubId}/profile`)
       .set("Authorization", `Bearer ${bearer}`)
       .expect(200);
-    const handle = (profile.body as { data: { handle: string } }).data.handle;
+    const handle = (hub.body as { data: { handle: string } }).data.handle;
 
     const res = await request(app.getHttpServer())
       .get(`/api/v1/hubs/by-handle/${handle}`)

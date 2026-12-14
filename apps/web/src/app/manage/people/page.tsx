@@ -1,10 +1,11 @@
-import type { HubPerson, SessionView } from "@ntumie/types";
+import type { HubPerson } from "@ntumie/types";
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
+import { NotInRole } from "../../../components/manage-refusals";
 import { peopleRows } from "../../../components/manage-rows";
 import { ManageTable } from "../../../components/manage-table";
 import { OperatorFailure } from "../../../components/operator-failure";
 import { queryValue, withCursor } from "../../../lib/http";
+import { manageAccess } from "../../../lib/manage-access";
 import { operatorRead } from "../../../lib/operator-read";
 import { loadManageRows } from "../load-rows";
 export const metadata: Metadata = { title: "Access · Manage" };
@@ -15,9 +16,7 @@ export default async function Page({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const session = await operatorRead<SessionView>("/api/v1/session", "/manage/people");
-  if (!session.ok) return <OperatorFailure error={session} />;
-  if (!session.data.currentHubId) redirect("/manage");
+  if (!(await manageAccess("access", "/manage/people")).allowed) return <NotInRole />;
   const result = await operatorRead<HubPerson[]>(
     withCursor("/api/v1/me/people", queryValue((await searchParams).cursor)),
     "/manage/people",

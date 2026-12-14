@@ -250,11 +250,16 @@ Service status remains API monitoring without a navigation entry.
 Settings → On this device offers Light, Dark and System buttons with a visible
 selected state and an Appearance saved confirmation. Light is the default.
 
-Manage is one role-aware workspace. Owners see Access, Collections and Audit;
-operators also see Accounts and Analytics, and admins have Team and Invitations.
-Collections and Audit Log each present one backend-scoped view without context tabs.
+Manage is one role-aware workspace with Your home's frame (`lib/manage-sections.ts`): its side
+list holds the pages the person's role opens in their current hub, then the service's. An owner
+sees Overview (`/manage`), Collections (`/manage/content`), a Hub item opening Access
+(`/manage/people`) and Profile (`/manage/hub`), Import (New import, Review) and the Audit log
+last; operators also see Accounts, Collection review (public and held collections) and Analytics,
+and admins Team and Invitations. A page outside the role says "This page isn't part of your role
+here"; someone with neither a hub nor a staff role gets Not available. Each hub page reads its hub
+by id and the API checks the role again.
 
-For service operators, `/manage` is an account table searchable by exact user ID or username, email and hub handle fragments.
+For service operators, `/manage/accounts` (where `/manage` opens without a hub) is an account table searchable by exact user ID or username, email and hub handle fragments.
 Columns are Account (name and username), Email, Role, Status, Member
 since, Last login and Sessions.
 Email verification is on account detail, alongside hub, suspension
@@ -324,9 +329,10 @@ and browser `WEB_ORIGIN`; only the public backend origin enters browser config.
 
 ## Profile and appearance
 
-`/settings` has left-hand navigation for Profile, Hub, Notifications, On this device and Security.
-Profile, Hub, Notifications and On this device show one panel at a time; selection uses
-`?section=hub`, `?section=notifications` or `?section=device`, with Profile as the default. Security
+`/settings` has left-hand navigation for Profile, Notifications, On this device and Security (a
+hub's name, description, picture and handle are its own, in Manage › Hub › Profile). Profile,
+Notifications and On this device show one panel at a time; selection uses
+`?section=notifications` or `?section=device`, with Profile as the default. Security
 opens `/settings/security`. Account access and deletion uses a separate `/account`
 confirmation flow linked from Profile; signed-out recovery appears only after
 verified email sign-in identifies an eligible account. On mobile, the navigation becomes

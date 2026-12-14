@@ -284,6 +284,25 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     opens (Q4). Removed: `/hub`, `OwnedHub`, the owner branches and `?view=public`, the menu's Your hub
     row, `SessionView.hubId`, `StartCollectionPrompt`, the owner's list rows and their CSS, the hub
     list's contributors. Shared with me leaves out hubs you have a role in.
+  - [x] (2026-12-14) Step 3: the hub's Manage frame, Profile, Collections, Overview and the hub
+    picture. Manage takes Your home's frame (`lib/manage-sections.ts`, `manage-nav.tsx`): the pages of
+    the person's role in the current hub (owner: Overview `/manage`, Collections `/manage/content`, a
+    Hub item with Access `/manage/people` and Profile `/manage/hub`, Import with New import and Review,
+    the Audit log last), then the staff's pages as they were; a page outside the role says so, and
+    someone with no hub and no staff role gets Not available. Accounts moved to `/manage/accounts`; the
+    staff's collection list is Collection review (public and held only; `GET manage/collections`
+    staff-only). Profile: the generated picture with Shuffle (`hubs.picture_seed`, migration
+    `20261214160000_hub_profile`, which also audits `hub.description_changed` and
+    `hub.picture_changed`), Upload as a fake door (`hub_picture`), name (60) and description (500, on
+    change only) saved as each is left, the handle for the owner (`PATCH hubs/:hubId`,
+    `GET hubs/:hubId/profile|handle-availability`, with a `retired` status). The hub picture is the
+    person avatar's blocks in a square, seeded by `id` or `id#<seed>`, revalidated by ETag and versioned
+    by `v`. Collections and Overview read `GET hubs/:hubId/manage/collections|overview` (Saves only;
+    questions, imports and collection invitations waiting; latest 3 collections and comments).
+    Removed: the four-tile mark, Settings › Hub and the `Profile`/`PATCH profile` hub fields,
+    `profile/handle-availability`, `OperatorNav` and `ManageNavigation` with their CSS, the shared rows
+    of Manage › Collections. Left for later steps: Comments, People and manager/editor sections (4, 5),
+    Access by collection (5), Hide and Delete hub (6), Analytics and Subscribers (6).
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace
   `plans/shared-identity/tasks/sign-in-service.md`, with 07cb2ac, 11f6340, 7de69be, 30fff23 (Ntumie's API joins `auth-signin-ntumie`) and 8d25c44 (auth emails codes and links;
   pages `/sign-in/new-password?token=`, `/invitations/accept?token=`, `/sign-in?invite=`): an invited existing

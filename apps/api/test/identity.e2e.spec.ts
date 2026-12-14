@@ -28,10 +28,16 @@ describe("Identity & profile (e2e)", () => {
         id: string;
         displayName: string;
         username: string;
-        handle: string | null;
-        hubId: string | null;
       };
     };
+  // No hub: the session lists none and has no current hub.
+  const hubless = async (bearer: string) => {
+    const session = await request(app.getHttpServer())
+      .get("/api/v1/session")
+      .set("Authorization", `Bearer ${bearer}`)
+      .expect(200);
+    expect(session.body.data).toMatchObject({ currentHubId: null, hubs: [] });
+  };
 
   beforeAll(async () => {
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -50,9 +56,8 @@ describe("Identity & profile (e2e)", () => {
     const { data } = await profile(bearer);
 
     expect(data.displayName).toBe(name);
-    expect(data.hubId).toBeNull();
     expect(data.username).toMatch(/^ada-/);
-    expect(data.handle).toBeNull();
+    await hubless(bearer);
   });
 
   it("derives distinct usernames when two users share a name", async () => {
@@ -74,7 +79,7 @@ describe("Identity & profile (e2e)", () => {
 
     const { data } = await profile(bearer);
     expect(data.username).toBe(newHandle);
-    expect(data.hubId).toBeNull();
+    await hubless(bearer);
 
     await request(app.getHttpServer())
       .patch("/api/v1/profile")

@@ -7,7 +7,7 @@ import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
 import { ensureOfficialAccount } from "../src/operations/official-account";
 import { officialGuides, officialIds } from "../src/operations/official-guides";
-import { signInWithCode } from "./fixtures/sign-in";
+import { signInHubOwner } from "./fixtures/sign-in";
 
 describe("the ntumie. account on deploy", () => {
   let app: INestApplication, prisma: PrismaService;
@@ -98,19 +98,25 @@ describe("the ntumie. account on deploy", () => {
     );
   });
 
-  it("reserves ntumie for everyone else's username", async () => {
-    const r = await signInWithCode(app.getHttpServer(), {
+  it("reserves ntumie for everyone else's username and hub handle", async () => {
+    const r = await signInHubOwner(app.getHttpServer(), {
       email: `someone-${crypto.randomUUID()}@example.com`,
       name: "Someone",
     });
     const token = r.headers["set-auth-token"] as string;
+    const { currentHubId } = (
+      await request(app.getHttpServer())
+        .get("/api/v1/session")
+        .set("Authorization", `Bearer ${token}`)
+        .expect(200)
+    ).body.data;
     for (const [path, value] of [
-      ["username-availability?username=ntumie", "ntumie"],
-      ["username-availability?username=ntu-mie", "ntu-mie"],
-      ["handle-availability?handle=ntumie", "ntumie"],
+      ["profile/username-availability?username=ntumie", "ntumie"],
+      ["profile/username-availability?username=ntu-mie", "ntu-mie"],
+      [`hubs/${currentHubId}/handle-availability?handle=ntumie`, "ntumie"],
     ]) {
       const res = await request(app.getHttpServer())
-        .get(`/api/v1/profile/${path}`)
+        .get(`/api/v1/${path}`)
         .set("Authorization", `Bearer ${token}`)
         .expect(200);
       expect(res.body.data.status, value).toBe("reserved");

@@ -1,23 +1,24 @@
-import type { ManagedCollection, SessionView } from "@ntumie/types";
+import type { ManagedCollection } from "@ntumie/types";
 import type { Metadata } from "next";
 import { AppForm } from "../../../components/app-form";
 import { FormNotice } from "../../../components/form-notice";
+import { NotInRole } from "../../../components/manage-refusals";
 import { managedCollectionsRows } from "../../../components/manage-rows";
 import { ManageTable } from "../../../components/manage-table";
 import { OperatorFailure } from "../../../components/operator-failure";
 import { queryValue, withCursor } from "../../../lib/http";
+import { manageAccess } from "../../../lib/manage-access";
 import { operatorRead } from "../../../lib/operator-read";
 import { loadManageRows } from "../load-rows";
-export const metadata: Metadata = { title: "Collections · Manage" };
+export const metadata: Metadata = { title: "Collection review · Manage" };
 export const dynamic = "force-dynamic";
 export default async function Page({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  if (!(await manageAccess("review", "/manage/collections")).allowed) return <NotInRole />;
   const query = await searchParams;
-  const session = await operatorRead<SessionView>("/api/v1/session", "/manage/collections");
-  if (!session.ok) return <OperatorFailure error={session} />;
   const q = (queryValue(query.q) ?? queryValue(query.link) ?? "").trim().slice(0, 2048);
   const filters = new URLSearchParams(q ? { q } : {});
   const result = await operatorRead<ManagedCollection[]>(
@@ -27,9 +28,9 @@ export default async function Page({
   if (!result.ok) return <OperatorFailure error={result} />;
   return (
     <section className="reader ops-page ops-list-page">
-      <h1>Collections</h1>
+      <h1>Collection review</h1>
       <p className="meta">
-        Find a collection by its ID or link. Available actions depend on your access.
+        Find a public or held collection by its ID or link. Every action is recorded.
       </p>
       <FormNotice code={queryValue(query.notice)} />
       <AppForm method="get" action="/manage/collections" className="ops-filters">

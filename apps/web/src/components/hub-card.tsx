@@ -7,7 +7,7 @@ export function HubCard({ hub, returnTo }: { hub: HubCardData; returnTo: string 
   return (
     <li className="hub-card">
       <div className="hub-card-head">
-        <HubMark hubId={hub.id} size={44} />
+        <HubMark hubId={hub.id} seed={hub.pictureSeed} size={44} />
         <div>
           <h3>
             <a href={`/h/${hub.id}`}>{hub.name}</a>

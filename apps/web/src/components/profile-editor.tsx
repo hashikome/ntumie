@@ -3,10 +3,9 @@
 import type { Profile, UsernameAvailability } from "@ntumie/types";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { type MouseEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { browserRead } from "../lib/browser-api";
 import { submitForm } from "../lib/http";
-import { navigateInApp } from "../lib/navigation";
 import { AppForm } from "./app-form";
 import { FormNotice } from "./form-notice";
 import { type Draft, type HandleState, SettingsFieldContext } from "./settings-field-context";
@@ -19,7 +18,6 @@ const loading = () => (
     Loading settings…
   </p>
 );
-const SettingsHubFields = dynamic(() => import("./settings-hub-fields"), { loading });
 const SettingsDevice = dynamic(() => import("./settings-device"), { loading });
 const SettingsNotifications = dynamic(() => import("./settings-notifications"), { loading });
 
@@ -29,20 +27,10 @@ function draftOf(profile: Profile): Draft {
     username: profile.username,
     displayName: profile.displayName,
     timeZone: profile.timeZone ?? "",
-    hubName: profile.hubName ?? "",
-    handle: profile.handle ?? "",
-    hubDescription: profile.hubDescription ?? "",
   };
 }
 function sameDraft(a: Draft, b: Draft) {
-  return (
-    a.username === b.username &&
-    a.displayName === b.displayName &&
-    a.timeZone === b.timeZone &&
-    a.hubName === b.hubName &&
-    a.handle === b.handle &&
-    a.hubDescription === b.hubDescription
-  );
+  return a.username === b.username && a.displayName === b.displayName && a.timeZone === b.timeZone;
 }
 function readDraft(form: HTMLFormElement, previous: Draft): Draft {
   const data = new FormData(form);
@@ -52,64 +40,52 @@ function readDraft(form: HTMLFormElement, previous: Draft): Draft {
     username: value("username"),
     displayName: value("displayName"),
     timeZone: value("timeZone"),
-    hubName: value("hubName"),
-    handle: form.querySelector<HTMLInputElement>('[name="handle"]')?.value ?? previous.handle,
-    hubDescription: value("hubDescription"),
   };
 }
 
-function useAvailability(
-  kind: "handle" | "username",
-  value: string,
-  current: string,
-  enabled = true,
-): AvailabilityState {
+function useAvailability(value: string, current: string): AvailabilityState {
   const normalized = value.trim().toLowerCase();
   const valid =
-    /^[a-z0-9]+(-[a-z0-9]+)*$/.test(kind === "username" ? normalized : value) &&
+    /^[a-z0-9]+(-[a-z0-9]+)*$/.test(normalized) &&
     normalized.length >= 3 &&
-    normalized.length <= (kind === "username" ? 255 : 60);
+    normalized.length <= 255;
   const [check, setCheck] = useState<AvailabilityState & { value: string }>({
     value: current,
     status: "current",
   });
   useEffect(() => {
-    if (!enabled || !valid || normalized === current) return;
+    if (!valid || normalized === current) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       const result = await browserRead<Pick<UsernameAvailability, "status" | "suggestion">>(
-        `/api/v1/profile/${kind}-availability?${kind}=${encodeURIComponent(normalized)}`,
+        `/api/v1/profile/username-availability?username=${encodeURIComponent(normalized)}`,
         AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
       );
       if (!controller.signal.aborted)
         setCheck({
           value: normalized,
           status: result.ok ? result.data.status : "error",
-          ...(result.ok && kind === "username" && result.data.suggestion
-            ? { suggestion: result.data.suggestion }
-            : {}),
+          ...(result.ok && result.data.suggestion ? { suggestion: result.data.suggestion } : {}),
         });
     }, 400);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [enabled, valid, normalized, current, kind]);
-  if (!enabled || normalized === current) return { status: "current" };
+  }, [valid, normalized, current]);
+  if (normalized === current) return { status: "current" };
   if (!valid) return { status: "invalid" };
   return check.value === normalized ? check : { status: "checking" };
 }
 
-export type SettingsSection = "profile" | "hub" | "notifications" | "device";
+export type SettingsSection = "profile" | "notifications" | "device";
 export function ProfileEditor({ profile, theme }: { profile: Profile; theme: Theme }) {
   const router = useRouter();
   const query = useSearchParams();
   const notice = query.get("notice") ?? undefined;
   const requestedSection = query.get("section");
   const initialSection: SettingsSection =
-    requestedSection === "hub" ||
-    requestedSection === "notifications" ||
-    requestedSection === "device"
+    requestedSection === "notifications" || requestedSection === "device"
       ? requestedSection
       : "profile";
   const { setPreference } = useTimeZone();
@@ -118,9 +94,7 @@ export function ProfileEditor({ profile, theme }: { profile: Profile; theme: The
   useEffect(() => {
     const sync = () => {
       const value = new URL(window.location.href).searchParams.get("section");
-      setSection(
-        value === "hub" || value === "notifications" || value === "device" ? value : "profile",
-      );
+      setSection(value === "notifications" || value === "device" ? value : "profile");
     };
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
@@ -134,30 +108,17 @@ export function ProfileEditor({ profile, theme }: { profile: Profile; theme: The
   const form = useRef<HTMLFormElement>(null);
   const latest = useRef(draft);
   const [enhanced, setEnhanced] = useState(false);
-  const [savingPart, setSavingPart] = useState<"profile" | "handle" | null>(null);
-  const saving = savingPart !== null;
+  const [saving, setSaving] = useState(false);
   const busy = useRef(false);
-  const navigateAfterSave = useRef<"hub" | null>(null);
   const [feedback, setFeedback] = useState<{
     message: string;
     success: boolean;
     signIn?: boolean;
-    part: "profile" | "handle";
   }>();
-  const { status: handleState } = useAvailability(
-    "handle",
-    draft.handle,
-    saved.handle ?? "",
-    !!saved.hubId,
-  );
-  const { status: usernameState, suggestion } = useAvailability(
-    "username",
-    draft.username,
-    saved.username,
-  );
+  const { status: usernameState, suggestion } = useAvailability(draft.username, saved.username);
   const invalidStates = ["invalid", "checking", "taken", "reserved"];
   const validFormat = draft.username.trim().length <= 20 && !invalidStates.includes(usernameState);
-  const dirty = !sameDraft(draft, { ...draftOf(saved), handle: draft.handle });
+  const dirty = !sameDraft(draft, draftOf(saved));
   const savedFeedback =
     !saving && !dirty && (feedback ? feedback.success : notice === "profile-saved");
 
@@ -170,16 +131,6 @@ export function ProfileEditor({ profile, theme }: { profile: Profile; theme: The
     }
     setEnhanced(true);
   }, []);
-  // A section loads on demand: text typed into its server-rendered fields
-  // before its code arrived never fired onChange, so read them once it mounts.
-  // Unlike edit(), this leaves a shown notice (a failed save) in place.
-  const adopt = () => {
-    if (!form.current) return;
-    const next = readDraft(form.current, latest.current);
-    if (sameDraft(next, latest.current)) return;
-    latest.current = next;
-    setDraft(next);
-  };
   const edit = () => {
     if (!form.current) return;
     const next = readDraft(form.current, latest.current);
@@ -188,38 +139,12 @@ export function ProfileEditor({ profile, theme }: { profile: Profile; theme: The
     setFeedback(undefined);
   };
 
-  function openPublicView(event: MouseEvent<HTMLAnchorElement>, target: "hub") {
-    if (
-      !enhanced ||
-      (!dirty && !saving) ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey
-    )
-      return;
-    event.preventDefault();
-    if (!form.current) return;
-    for (const field of form.current.elements) {
-      if (
-        (field instanceof HTMLInputElement ||
-          field instanceof HTMLTextAreaElement ||
-          field instanceof HTMLSelectElement) &&
-        field.name !== "handle" &&
-        !field.reportValidity()
-      )
-        return;
-    }
-    navigateAfterSave.current = target;
-    if (!saving) void save("profile");
-  }
-
   // Native fields retain typing during requests; only confirmed server values
   // replace an unchanged draft. Newer edits schedule their own subsequent save.
-  async function save(part: "profile" | "handle" = "profile") {
+  async function save() {
     if (busy.current || !form.current) return;
     busy.current = true;
-    setSavingPart(part);
+    setSaving(true);
     setFeedback(undefined);
     const submitted = readDraft(form.current, latest.current);
     latest.current = submitted;
@@ -227,21 +152,11 @@ export function ProfileEditor({ profile, theme }: { profile: Profile; theme: The
     try {
       const result = await submitForm<Profile>(
         "/forms/profile-save",
-        new URLSearchParams(
-          part === "handle"
-            ? { savePart: "handle", handle: submitted.handle }
-            : {
-                username: submitted.username,
-                displayName: submitted.displayName,
-                timeZone: submitted.timeZone,
-                ...(saved.hubId
-                  ? {
-                      hubName: submitted.hubName,
-                      hubDescription: submitted.hubDescription,
-                    }
-                  : {}),
-              },
-        ),
+        new URLSearchParams({
+          username: submitted.username,
+          displayName: submitted.displayName,
+          timeZone: submitted.timeZone,
+        }),
       );
       if (result.ok) {
         setSaved(result.data);
@@ -249,97 +164,65 @@ export function ProfileEditor({ profile, theme }: { profile: Profile; theme: The
         const confirmed = draftOf(result.data);
         const next = { ...latest.current };
         for (const key of Object.keys(confirmed) as (keyof Draft)[]) {
-          const sent =
-            part === "handle"
-              ? key === "handle"
-              : key !== "handle" || (!saved.hubId && !!result.data.hubId);
-          // A confirmed rename starts cooldown: reconcile that field even if
-          // its DOM value changed, while preserving newer unrelated edits.
-          if (sent && (key === "handle" || latest.current[key] === submitted[key])) {
-            Object.assign(next, { [key]: confirmed[key] });
-            const field = form.current?.querySelector(`[name="${key}"]`);
-            const value = confirmed[key];
-            if (field instanceof HTMLInputElement && typeof value === "boolean")
-              field.checked = value;
-            else if (
-              (field instanceof HTMLInputElement ||
-                field instanceof HTMLTextAreaElement ||
-                field instanceof HTMLSelectElement) &&
-              typeof value === "string"
-            )
-              field.value = value;
-          }
+          if (latest.current[key] !== submitted[key]) continue;
+          next[key] = confirmed[key];
+          const field = form.current?.querySelector(`[name="${key}"]`);
+          if (
+            field instanceof HTMLInputElement ||
+            field instanceof HTMLTextAreaElement ||
+            field instanceof HTMLSelectElement
+          )
+            field.value = confirmed[key];
         }
         latest.current = next;
         setDraft(next);
-        const unchanged = sameDraft(next, { ...confirmed, handle: next.handle });
+        const unchanged = sameDraft(next, confirmed);
         setFeedback({
-          part,
           success: true,
           message: unchanged
             ? "Your profile has been saved."
             : "Your earlier changes were saved. You still have unsaved changes.",
         });
-        if (unchanged && navigateAfterSave.current && result.data.hubId) {
-          navigateInApp(`/h/${encodeURIComponent(result.data.hubId)}`);
-          navigateAfterSave.current = null;
-        }
         window.dispatchEvent(
           new CustomEvent("profile:updated", {
             detail: { name: result.data.displayName, username: result.data.username },
           }),
         );
       } else {
-        navigateAfterSave.current = null;
         const code = result.code;
         const message =
           code === "username_unavailable"
             ? "That username is already in use. Choose another."
             : code === "username_reserved" || code === "username_invalid"
               ? "Choose a different username using lowercase letters, numbers and hyphens."
-              : code === "handle_change_cooldown"
-                ? "You can change your hub handle once every 30 days. Reload Settings to see when."
-                : code === "handle_unavailable"
-                  ? "That hub handle is already in use. Choose another."
-                  : code === "handle_reserved" || code === "handle_invalid"
-                    ? "Choose a different hub handle using lowercase letters, numbers and hyphens."
-                    : code === "unauthorized"
-                      ? "Your session ended. Continue with email before saving."
-                      : code === "too_many_requests"
-                        ? "Too many attempts. Wait a minute, then save again."
-                        : code === "validation_failed"
-                          ? "Check your name and hub handle, then save again."
-                          : "We couldn't confirm the save. Your edits are still here; try saving again.";
-        setFeedback({ part, success: false, message, signIn: code === "unauthorized" });
+              : code === "unauthorized"
+                ? "Your session ended. Continue with email before saving."
+                : code === "too_many_requests"
+                  ? "Too many attempts. Wait a minute, then save again."
+                  : code === "validation_failed"
+                    ? "Check your name and username, then save again."
+                    : "We couldn't confirm the save. Your edits are still here; try saving again.";
+        setFeedback({ success: false, message, signIn: code === "unauthorized" });
       }
     } catch {
-      navigateAfterSave.current = null;
       setFeedback({
-        part,
         success: false,
         message: "We couldn't confirm the save. Your edits are still here; try saving again.",
       });
     } finally {
       busy.current = false;
-      setSavingPart(null);
+      setSaving(false);
     }
   }
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each edit restarts the wait before saving.
   useEffect(() => {
-    if (
-      !enhanced ||
-      !dirty ||
-      saving ||
-      !validFormat ||
-      (saved.hubId && !draft.hubName.trim()) ||
-      (feedback?.part === "profile" && !feedback.success)
-    )
-      return;
+    if (!enhanced || !dirty || saving || !validFormat || (feedback && !feedback.success)) return;
     const timer = setTimeout(() => {
       if (form.current?.checkValidity()) form.current.requestSubmit();
     }, 800);
     return () => clearTimeout(timer);
-  }, [enhanced, dirty, draft, saving, validFormat, feedback, saved.hubId]);
+  }, [enhanced, dirty, draft, saving, validFormat, feedback]);
 
   return (
     <SettingsFieldContext
@@ -350,14 +233,10 @@ export function ProfileEditor({ profile, theme }: { profile: Profile; theme: The
         section,
         enhanced,
         saving,
-        savingPart,
         usernameState,
-        handleState,
         suggestion,
         form,
         edit,
-        adopt,
-        openPublicView,
       }}
     >
       <div className="settings-layout">
@@ -365,7 +244,6 @@ export function ProfileEditor({ profile, theme }: { profile: Profile; theme: The
           {(
             [
               ["profile", "Profile"],
-              ["hub", "Hub"],
               ["notifications", "Notifications"],
               ["device", "On this device"],
             ] as const
@@ -417,16 +295,9 @@ export function ProfileEditor({ profile, theme }: { profile: Profile; theme: The
               (["username", "displayName", "timeZone"] as const).map((name) => (
                 <input key={name} type="hidden" name={name} value={draft[name]} />
               ))}
-            {section !== "hub" && !visited.has("hub") && saved.hubId && (
-              <>
-                <input type="hidden" name="hubName" value={draft.hubName} />
-                <input type="hidden" name="hubDescription" value={draft.hubDescription} />
-              </>
-            )}
 
             <div className="account-fields">
               {(section === "profile" || visited.has("profile")) && <SettingsProfileFields />}
-              {(section === "hub" || visited.has("hub")) && <SettingsHubFields />}
             </div>
             <div
               className="profile-save-actions"
@@ -465,13 +336,7 @@ export function ProfileEditor({ profile, theme }: { profile: Profile; theme: The
                   <button
                     type="button"
                     className="button"
-                    onClick={() => {
-                      const target =
-                        feedback.part === "handle"
-                          ? document.getElementById("profile-handle-form")
-                          : form.current;
-                      if (target instanceof HTMLFormElement) target.requestSubmit();
-                    }}
+                    onClick={() => form.current?.requestSubmit()}
                   >
                     Retry
                   </button>
@@ -479,18 +344,6 @@ export function ProfileEditor({ profile, theme }: { profile: Profile; theme: The
                 {feedback.signIn && <a href="/sign-in?returnTo=%2Fsettings">Sign in</a>}
               </div>
             )}
-          </AppForm>
-          <AppForm
-            id="profile-handle-form"
-            action="/forms/profile-save"
-            method="post"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void save("handle");
-            }}
-          >
-            <input type="hidden" name="savePart" value="handle" />
-            <input type="hidden" name="section" value="hub" />
           </AppForm>
           {(section === "device" || visited.has("device")) && (
             <div hidden={section !== "device"}>

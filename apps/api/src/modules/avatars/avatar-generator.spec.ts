@@ -1,6 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { createHash } from "node:crypto";
-import { avatarSpec, hash, renderAvatarSvg } from "./avatar-generator";
+import {
+  avatarSpec,
+  hash,
+  hubPictureSeed,
+  renderAvatarSvg,
+  renderHubPictureSvg,
+} from "./avatar-generator";
 
 describe("approved avatar generator", () => {
   it("preserves the prototype's byte-level reference outputs", () => {
@@ -49,5 +55,25 @@ describe("approved avatar generator", () => {
     );
     expect(original).not.toContain("script");
     expect(original).toContain('width="5.05" height="5.05"');
+  });
+});
+
+describe("hub picture", () => {
+  // The prototype's hubpic.js output for these seeds (its body inside the same 40-unit canvas).
+  const id = "0193c3a2-0000-7000-8000-000000000001";
+  const body = (svg: string) => svg.slice(svg.indexOf("<rect"), svg.lastIndexOf("</svg>"));
+  it("draws the prototype's picture, square, from the id or the Shuffle seed", () => {
+    expect(hubPictureSeed(id, 0)).toBe(id);
+    expect(hubPictureSeed(id, 2)).toBe(`${id}#2`);
+    const first = renderHubPictureSvg(hubPictureSeed(id, 0));
+    expect(body(first)).toStartWith(
+      '<rect width="40" height="40" fill="#D4537E"/><g transform="rotate(90 20 20)"><rect x="15" y="15"',
+    );
+    expect(first).not.toContain("clipPath");
+    const shuffled = renderHubPictureSvg(hubPictureSeed(id, 2));
+    expect(body(shuffled)).toStartWith(
+      '<rect width="40" height="40" fill="#1D9E75"/><g transform="rotate(270 20 20)"><rect x="10" y="10"',
+    );
+    expect(shuffled).not.toContain(id);
   });
 });

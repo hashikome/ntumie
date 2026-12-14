@@ -36,6 +36,8 @@ export const auditActionLabels = {
   "hub.handle_changed": "Change hub handle",
   "hub.name_changed": "Change hub name",
   "hub.started": "Start a hub",
+  "hub.description_changed": "Change hub description",
+  "hub.picture_changed": "Change hub picture",
   "audit.read": "View audit",
   "collection.created": "Create collection",
   "collection.updated": "Update collection details",

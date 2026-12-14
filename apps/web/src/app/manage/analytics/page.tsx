@@ -2,7 +2,9 @@ import type { ShareAnalytics, ShareKind } from "@ntumie/types";
 import type { Metadata } from "next";
 import { AppForm } from "../../../components/app-form";
 import { LocalTime } from "../../../components/local-time";
+import { NotInRole } from "../../../components/manage-refusals";
 import { OperatorFailure } from "../../../components/operator-failure";
+import { manageAccess } from "../../../lib/manage-access";
 import { operatorRead } from "../../../lib/operator-read";
 
 export const metadata: Metadata = { title: "Analytics · Manage" };
@@ -45,6 +47,7 @@ function Breakdown({
 }
 
 export default async function Page() {
+  if (!(await manageAccess("analytics", "/manage/analytics")).allowed) return <NotInRole />;
   const result = await operatorRead<ShareAnalytics>(
     "/api/v1/share/analytics?scope=service",
     "/manage/analytics",

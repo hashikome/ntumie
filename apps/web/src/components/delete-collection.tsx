@@ -51,7 +51,7 @@ export function DeleteCollection({
       "/forms/collection-edit",
       new URLSearchParams({ op: "delete", id, impactToken: impact.token }),
     );
-    if (result.ok) return window.location.assign("/manage/collections?notice=collection-deleted");
+    if (result.ok) return window.location.assign("/manage/content?notice=collection-deleted");
     setBusy(false);
     if (result.status === 401) return window.location.assign(signInHref);
     if (result.code === "version_conflict")

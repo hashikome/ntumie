@@ -1,9 +1,17 @@
-import { BadRequestException, ForbiddenException, Injectable } from "@nestjs/common";
-import type { HandleAvailability } from "@ntumie/types";
+import { Injectable } from "@nestjs/common";
+import {
+  type AuditAction,
+  type HandleAvailability,
+  type HubProfile,
+  maxHubDescriptionLength,
+  maxHubNameLength,
+  type UpdateHubRequest,
+} from "@ntumie/types";
 import { PrismaService } from "src/database/prisma.service";
 import { recordAudit } from "../../common/audit";
 import { appError } from "../../common/errors/app-exception";
-import { currentHub, hubRole } from "./current-hub";
+import type { Hub, Prisma } from "../../generated/prisma/client";
+import { hubRole, runsHub } from "./current-hub";
 import { handleChangeAvailableAt, hasValidHandleFormat, isReservedHandle } from "./handle";
 
 // Hub authority: what a person may do in a hub follows their role in it (hubRole, the one home
@@ -11,12 +19,6 @@ import { handleChangeAvailableAt, hasValidHandleFormat, isReservedHandle } from 
 @Injectable()
 export class HubsService {
   constructor(private readonly prisma: PrismaService) {}
-
-  // A hub's profile and handle are its owner's.
-  private async requireOwner(hubId: string, userId: string) {
-    if ((await hubRole(this.prisma, userId, hubId)) !== "owner")
-      throw new ForbiddenException("Forbidden");
-  }
 
   /** Choose the hub the person is in: one they have a role in, never any other. */
   async setCurrentHub(userId: string, hubId: string) {
@@ -29,90 +31,109 @@ export class HubsService {
     return this.prisma.hub.findUnique({ where: { handle: handle.trim().toLowerCase() } });
   }
 
-  async handleAvailability(userId: string, rawHandle: string): Promise<HandleAvailability> {
+  /** The hub's profile, for those who run it (Manage › Hub › Profile). */
+  async profile(hubId: string, userId: string): Promise<HubProfile> {
+    const role = await hubRole(this.prisma, userId, hubId);
+    if (!role || !runsHub(role)) throw appError("forbidden");
+    return toProfile(await this.prisma.hub.findUniqueOrThrow({ where: { id: hubId } }), role);
+  }
+
+  /** Whether this hub may take the handle; only its owner changes it. */
+  async handleAvailability(
+    hubId: string,
+    userId: string,
+    rawHandle: string,
+  ): Promise<HandleAvailability> {
+    if ((await hubRole(this.prisma, userId, hubId)) !== "owner") throw appError("forbidden");
     const handle = rawHandle.trim().toLowerCase();
     if (!hasValidHandleFormat(handle)) return { handle, status: "invalid" };
     if (isReservedHandle(handle)) return { handle, status: "reserved" };
-    const hub = await this.prisma.hub.findUnique({ where: { handle }, select: { id: true } });
-    const reserved = await this.prisma.hubHandleReservation.findUnique({ where: { handle } });
-    const current = hub && (await currentHub(this.prisma, userId))?.id === hub.id;
-    return { handle, status: current ? "current" : hub || reserved ? "taken" : "available" };
+    const [hub, reserved] = await Promise.all([
+      this.prisma.hub.findUnique({ where: { handle }, select: { id: true } }),
+      this.prisma.hubHandleReservation.findUnique({ where: { handle }, select: { handle: true } }),
+    ]);
+    // Every handle a hub ever had stays reserved; one no hub holds now was retired.
+    const status = hub
+      ? hub.id === hubId
+        ? "current"
+        : "taken"
+      : reserved
+        ? "retired"
+        : "available";
+    return { handle, status };
   }
 
-  async updateName(hubId: string, userId: string, rawName: string) {
-    const name = rawName.trim();
-    if (!name || name.length > 255) throw new BadRequestException("Invalid hub name");
-    await this.requireOwner(hubId, userId);
-    const hub = await this.prisma.hub.findUniqueOrThrow({ where: { id: hubId } });
-    if (hub.name === name) return;
-    await this.prisma.$transaction(async (tx) => {
-      await tx.hub.update({ where: { id: hubId, ownerUserId: userId }, data: { name } });
-      await recordAudit(tx, { hubId, actorUserId: userId, action: "hub.name_changed" });
-    });
-  }
-
-  async updateDescription(hubId: string, userId: string, rawDescription: string) {
-    if (rawDescription.length > 5000) throw new BadRequestException("Invalid hub description");
-    const description = rawDescription.trim() || null;
-    await this.requireOwner(hubId, userId);
-    const hub = await this.prisma.hub.findUniqueOrThrow({ where: { id: hubId } });
-    if (hub.description === description) return;
-    await this.prisma.hub.update({
-      where: { id: hubId, ownerUserId: userId },
-      data: { description },
-    });
-  }
-
-  // Retired handles are never reusable. A successful rename starts a 30-day
-  // cooldown; the reservation trigger enforces both rules atomically too.
-  async updateHandle(hubId: string, userId: string, rawHandle: string) {
-    const handle = rawHandle.trim().toLowerCase();
-    if (!hasValidHandleFormat(handle)) {
-      throw appError("handle_invalid");
+  /**
+   * Change the hub's profile: name, description and picture for those who run it, the handle for
+   * its owner. The role is read under the hub's row lock, in the write's transaction. A cap applies
+   * to a field only when it changes, so an older, longer description stays until it is edited.
+   */
+  async update(hubId: string, userId: string, dto: UpdateHubRequest): Promise<HubProfile> {
+    const name = dto.name?.trim();
+    const description = dto.description === undefined ? undefined : dto.description.trim() || null;
+    const handle = dto.handle?.trim().toLowerCase();
+    if (handle !== undefined) {
+      if (!hasValidHandleFormat(handle)) throw appError("handle_invalid");
+      if (isReservedHandle(handle)) throw appError("handle_reserved");
     }
-    if (isReservedHandle(handle)) {
-      throw appError("handle_reserved");
-    }
-
-    await this.requireOwner(hubId, userId);
-    const hub = await this.prisma.hub.findUniqueOrThrow({
-      where: { id: hubId },
-      select: { id: true, handle: true, handleChangedAt: true },
-    });
-
-    if (hub.handle !== handle) {
-      if (handleChangeAvailableAt(hub.handleChangedAt)) throw appError("handle_change_cooldown");
-      const taken = await this.prisma.hubHandleReservation.findUnique({
-        where: { handle },
-        select: { hubId: true },
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM hubs WHERE id = ${hubId}::uuid FOR UPDATE`;
+        const role = await hubRole(tx, userId, hubId);
+        if (!role || !runsHub(role) || (handle !== undefined && role !== "owner"))
+          throw appError("forbidden");
+        const hub = await tx.hub.findUniqueOrThrow({ where: { id: hubId } });
+        const data: Prisma.HubUpdateInput = {};
+        const audit = (action: AuditAction) =>
+          recordAudit(tx, { hubId, actorUserId: userId, action });
+        if (name !== undefined && name !== hub.name) {
+          if (!name || name.length > maxHubNameLength) throw appError("bad_request");
+          data.name = name;
+          await audit("hub.name_changed");
+        }
+        if (description !== undefined && description !== hub.description) {
+          if ((description?.length ?? 0) > maxHubDescriptionLength) throw appError("bad_request");
+          data.description = description;
+          await audit("hub.description_changed");
+        }
+        if (dto.shuffle) {
+          data.pictureSeed = { increment: 1 };
+          await audit("hub.picture_changed");
+        }
+        if (handle !== undefined && handle !== hub.handle) {
+          // Retired handles are never reusable; a rename starts a 30-day wait. The reservation
+          // trigger enforces both too.
+          if (handleChangeAvailableAt(hub.handleChangedAt))
+            throw appError("handle_change_cooldown");
+          const taken = await tx.hubHandleReservation.findUnique({
+            where: { handle },
+            select: { hubId: true },
+          });
+          if (taken) throw appError("handle_unavailable");
+          data.handle = handle;
+          await audit("hub.handle_changed");
+        }
+        const saved = Object.keys(data).length
+          ? await tx.hub.update({ where: { id: hubId }, data })
+          : hub;
+        return toProfile(saved, role);
       });
-      if (taken) {
+    } catch (error) {
+      if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002")
         throw appError("handle_unavailable");
-      }
-      try {
-        await this.prisma.$transaction(async (tx) => {
-          await tx.hub.update({
-            where: { id: hub.id, ownerUserId: userId },
-            data: { handle },
-          });
-          await recordAudit(tx, {
-            hubId: hub.id,
-            actorUserId: userId,
-            action: "hub.handle_changed",
-          });
-        });
-      } catch (error) {
-        if (
-          typeof error === "object" &&
-          error !== null &&
-          "code" in error &&
-          error.code === "P2002"
-        )
-          throw appError("handle_unavailable");
-        throw error;
-      }
+      throw error;
     }
-
-    return { hubId: hub.id, handle };
   }
+}
+
+function toProfile(hub: Hub, role: HubProfile["role"]): HubProfile {
+  return {
+    id: hub.id,
+    handle: hub.handle,
+    name: hub.name,
+    description: hub.description,
+    pictureSeed: hub.pictureSeed,
+    handleChangeAvailableAt: handleChangeAvailableAt(hub.handleChangedAt),
+    role,
+  };
 }

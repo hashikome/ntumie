@@ -1,88 +1,121 @@
-import type { OperatorAccount, SessionView } from "@ntumie/types";
+import type { HubOverview } from "@ntumie/types";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { AppForm } from "../../components/app-form";
-import { FormNotice } from "../../components/form-notice";
-import { accountsRows } from "../../components/manage-rows";
-import { ManageTable } from "../../components/manage-table";
+import { Avatar } from "../../components/avatar";
+import { HubCollectionLine } from "../../components/hub-collection-row";
+import { Updated } from "../../components/local-time";
+import { NotInRole } from "../../components/manage-refusals";
 import { OperatorFailure } from "../../components/operator-failure";
 import { type ApiPath, queryValue } from "../../lib/http";
-import { openSearch } from "../../lib/manage-search";
+import { manageAccess } from "../../lib/manage-access";
 import { operatorRead } from "../../lib/operator-read";
-import { loadManageRows } from "./load-rows";
-export const metadata: Metadata = { title: "Accounts · Manage" };
+export const metadata: Metadata = { title: "Overview · Manage" };
 export const dynamic = "force-dynamic";
 
+// Manage › Overview, where Manage opens (prototype manage.js overview, YouTube Studio's dashboard):
+// the hub at a glance, what needs someone, the latest collections and comments. Subscribers, views
+// and Analytics come with subscriptions and analytics (slice 6). The service's staff without a hub
+// open on Accounts.
 export default async function Page({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const access = await operatorRead<SessionView>("/api/v1/session", "/manage");
-  if (!access.ok) return <OperatorFailure error={access} />;
-  if (!access.data.operator) redirect("/manage/collections");
-  const query = await searchParams;
-  const sealed = queryValue(query.s) ?? "";
-  const q = openSearch(sealed);
-  const params = new URLSearchParams();
-  if (q) params.set("q", q);
-  const cursor = queryValue(query.cursor);
-  if (cursor) params.set("cursor", cursor);
-  const result = await operatorRead<OperatorAccount[]>(
-    `/api/v1/operations/accounts${params.size ? `?${params}` : ""}` as ApiPath,
+  const { allowed, hub, session } = await manageAccess("overview", "/manage");
+  if (!hub && session.operator) {
+    const notice = queryValue((await searchParams).notice, 64);
+    redirect(`/manage/accounts${notice ? `?${new URLSearchParams({ notice })}` : ""}`);
+  }
+  if (!allowed || !hub) return <NotInRole />;
+  const result = await operatorRead<HubOverview>(
+    `/api/v1/hubs/${hub.id}/manage/overview` as ApiPath,
     "/manage",
   );
   if (!result.ok) return <OperatorFailure error={result} />;
-  const here = `/manage${q ? `?${new URLSearchParams({ s: sealed })}` : ""}`;
+  const o = result.data;
+  const todo: [string, string][] = [];
+  // The newest waiting question's discussion, until Manage › Comments gathers them (step 5).
+  if (o.questionsWaiting && o.newestWaiting)
+    todo.push([
+      o.questionsWaiting === 1
+        ? "1 question is waiting for an answer"
+        : `${o.questionsWaiting} questions are waiting for an answer`,
+      `/c/${o.newestWaiting.collectionId}#comment-${o.newestWaiting.commentId}`,
+    ]);
+  if (o.importsWaiting)
+    todo.push([
+      o.importsWaiting === 1
+        ? "An import is waiting for your review"
+        : `${o.importsWaiting} imports are waiting for your review`,
+      "/manage/import-export?tab=review",
+    ]);
+  if (o.invitationsWaiting)
+    todo.push([
+      o.invitationsWaiting === 1
+        ? "1 invitation hasn't been accepted yet"
+        : `${o.invitationsWaiting} invitations haven't been accepted yet`,
+      "/manage/people",
+    ]);
   return (
-    <section className="reader ops-page ops-list-page ops-accounts">
-      <h1>Accounts</h1>
-      <p className="meta">
-        Find people by user ID, username, email or hub handle. Every action is recorded.
-      </p>
-      <FormNotice code={queryValue(query.notice)} />
-      <AppForm method="post" action="/forms/manage-search" className="ops-filters">
-        <input type="hidden" name="page" value="accounts" />
-        <label className="ops-search">
-          <span className="sr-only">User ID, username, email or hub handle</span>
-          <input
-            type="search"
-            name="q"
-            defaultValue={q}
-            maxLength={254}
-            placeholder="User ID, username, email or @handle"
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </label>
-        <button type="submit" className="button">
-          Search
-        </button>
-        {q && (
-          <a href="/manage" className="ops-clear">
-            Clear
-          </a>
+    <div className="mg-page">
+      <h1 id="mg-h">Overview</h1>
+      <p className="set-hint mg-sub">{hub.name} · the last 28 days</p>
+      <section className="mg-card" aria-label="At a glance">
+        <dl className="mg-glance">
+          <div>
+            <dt>Saves</dt>
+            <dd>{o.saves.toLocaleString("en")}</dd>
+            <small>Of its collections, all time</small>
+          </div>
+        </dl>
+      </section>
+      <section className="mg-card" aria-labelledby="ov-todo">
+        <h2 id="ov-todo">Needs your attention</h2>
+        {todo.length ? (
+          <ul className="mg-rows">
+            {todo.map(([text, href]) => (
+              <li key={text} className="mg-row">
+                <a href={href}>{text}</a>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="set-hint">Nothing needs you right now.</p>
         )}
-      </AppForm>
-      <ManageTable
-        label="Accounts"
-        headers={
-          <tr>
-            <th scope="col">Account</th>
-            <th scope="col">Email</th>
-            <th scope="col">Role</th>
-            <th scope="col">Status</th>
-            <th scope="col">Member since</th>
-            <th scope="col">Last login</th>
-            <th scope="col">Sessions</th>
-          </tr>
-        }
-        initial={accountsRows(result.data)}
-        nextCursor={result.meta?.nextCursor}
-        href={here}
-        empty={<p className="empty">{q ? `No account matches “${q}”.` : "No accounts yet."}</p>}
-        loadMore={loadManageRows.bind(null, "accounts", sealed)}
-      />
-    </section>
+      </section>
+      <section className="mg-card" aria-labelledby="ov-latest">
+        <h2 id="ov-latest">Latest collections</h2>
+        {o.latestCollections.length ? (
+          <ul className="mg-rows">
+            {o.latestCollections.map((row) => (
+              <HubCollectionLine key={row.id} row={row} />
+            ))}
+          </ul>
+        ) : (
+          <p className="set-hint">No collections yet. The hub's first one makes it public.</p>
+        )}
+      </section>
+      <section className="mg-card" aria-labelledby="ov-cm">
+        <h2 id="ov-cm">Latest comments</h2>
+        {o.latestComments.length ? (
+          <ul className="mg-rows">
+            {o.latestComments.map((c) => (
+              <li key={c.id} className={`mg-row mg-cm${c.hidden ? " is-hidden" : ""}`}>
+                {c.author && <Avatar userId={c.author.id} />}
+                <a className="mg-cm-t" href={`/c/${c.collectionId}#comment-${c.id}`}>
+                  <span className="mg-cm-q">{c.body}</span>
+                  <small>
+                    {c.author?.username ?? "Deleted account"} · {c.collectionTitle} ·{" "}
+                    <Updated at={c.createdAt} />
+                  </small>
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="set-hint">No comments yet.</p>
+        )}
+      </section>
+    </div>
   );
 }

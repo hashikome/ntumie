@@ -5,10 +5,12 @@ import { FormNotice } from "../../../components/form-notice";
 import { ImportFileInput } from "../../../components/import-file-input";
 import { ImportRefresh } from "../../../components/import-refresh";
 import { ImportDiscard } from "../../../components/import-review";
+import { NotInRole } from "../../../components/manage-refusals";
 import { NativeForm } from "../../../components/native-form";
 import { OperatorFailure } from "../../../components/operator-failure";
 import { OperatorTableRegion } from "../../../components/operator-table-region";
 import { queryValue } from "../../../lib/http";
+import { manageAccess } from "../../../lib/manage-access";
 import { readSettings } from "../../../lib/read-settings";
 import { serverRead } from "../../../lib/server-api";
 import { readSession } from "../../../lib/session";
@@ -19,6 +21,7 @@ export default async function Page({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  if (!(await manageAccess("import", "/manage/import-export")).allowed) return <NotInRole />;
   const query = await searchParams;
   if (queryValue(query.tab) === "drafts") redirect("/manage/import-export?tab=review");
   const review = queryValue(query.tab) === "review";

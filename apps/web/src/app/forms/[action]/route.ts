@@ -58,7 +58,7 @@ import {
   sessionCookie,
   withQuery,
 } from "../../../lib/http";
-import { currentHubForm, hubStartForm } from "../../../lib/hub-forms";
+import { currentHubForm, hubProfileForm, hubStartForm } from "../../../lib/hub-forms";
 import { importForm } from "../../../lib/import-forms";
 import { sealSearch } from "../../../lib/manage-search";
 import {
@@ -653,33 +653,19 @@ async function themeForm(request: Request, form: URLSearchParams): Promise<Respo
 
 async function profileSaveForm(request: Request, form: URLSearchParams): Promise<Response> {
   const json = request.headers.get("accept")?.includes("application/json");
-  const handleOnly = form.get("savePart") === "handle";
-  const section = handleOnly || form.get("section") === "hub" ? "hub" : "profile";
-  const settingsPath = `/settings?section=${section}`;
+  const settingsPath = "/settings?section=profile";
   const displayName = form.get("displayName")?.trim() ?? "",
     username = form.get("username")?.trim().toLowerCase() ?? "";
-  const hubFields = form.has("hubName")
-    ? {
-        hubName: form.get("hubName")?.trim() ?? "",
-        hubDescription: form.get("hubDescription") ?? "",
-      }
-    : {};
-  const body = (
-    handleOnly
-      ? { handle: form.get("handle")?.trim().toLowerCase() ?? "" }
-      : {
-          displayName,
-          username,
-          ...(form.has("timeZone") ? { timeZone: form.get("timeZone") || null } : {}),
-          ...hubFields,
-        }
-  ) satisfies UpdateProfileRequest;
+  const body = {
+    displayName,
+    username,
+    ...(form.has("timeZone") ? { timeZone: form.get("timeZone") || null } : {}),
+  } satisfies UpdateProfileRequest;
   if (
-    !handleOnly &&
-    (displayName.length > 255 ||
-      !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(username) ||
-      username.length < 3 ||
-      username.length > 20)
+    displayName.length > 255 ||
+    !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(username) ||
+    username.length < 3 ||
+    username.length > 20
   )
     return json
       ? Response.json({ ok: false, code: "validation_failed", status: 400 }, { status: 400 })
@@ -701,7 +687,7 @@ async function profileSaveForm(request: Request, form: URLSearchParams): Promise
       issued: Date.now(),
     });
   return redirectResponse(
-    `${settingsPath}&notice=${result.ok ? "profile-saved" : result.code === "username_unavailable" ? "username-unavailable" : result.code === "username_reserved" || result.code === "username_invalid" ? "username-invalid" : result.code === "handle_change_cooldown" ? "handle-cooldown" : result.code === "handle_unavailable" ? "handle-unavailable" : result.code === "handle_reserved" || result.code === "handle_invalid" ? "handle-invalid" : noticeFor(result)}`,
+    `${settingsPath}&notice=${result.ok ? "profile-saved" : result.code === "username_unavailable" ? "username-unavailable" : result.code === "username_reserved" || result.code === "username_invalid" ? "username-invalid" : noticeFor(result)}`,
   );
 }
 
@@ -963,7 +949,7 @@ async function manageSearchForm(_request: Request, form: URLSearchParams): Promi
   const query = new URLSearchParams();
   const text = (form.get("q") ?? "").trim().slice(0, 254);
   if (text) query.set("s", sealSearch(text));
-  return redirectResponse(`/manage${query.size ? `?${query}` : ""}`);
+  return redirectResponse(`/manage/accounts${query.size ? `?${query}` : ""}`);
 }
 
 async function operatorInvitationForm(
@@ -1112,4 +1098,5 @@ const formHandlers: Record<string, FormHandler> = {
   "collection-export": collectionExportForm,
   "current-hub": currentHubForm,
   "hub-start": hubStartForm,
+  "hub-profile": hubProfileForm,
 };

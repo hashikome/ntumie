@@ -60,7 +60,7 @@ export async function PublicHub({
       )}
       <section className="banner card" aria-labelledby="hub-title">
         <div className="banner-id">
-          <HubMark hubId={hub.id} size={60} />
+          <HubMark hubId={hub.id} seed={hub.pictureSeed} size={60} />
           <div>
             <h1 id="hub-title">{hub.name}</h1>
             {hub.handle && <p className="banner-by">@{hub.handle}</p>}

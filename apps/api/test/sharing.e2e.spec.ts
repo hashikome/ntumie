@@ -137,12 +137,12 @@ describe("canonical sharing descriptors (HTTP)", () => {
     await api()
       .patch("/api/v1/profile")
       .auth(owner.token, { type: "bearer" })
-      .send({
-        username: `renamed-${randomUUID().slice(0, 8)}`,
-        handle: `renamed-${randomUUID()}`,
-        displayName: "Renamed person",
-        hubName: "Renamed hub",
-      })
+      .send({ username: `renamed-${randomUUID().slice(0, 8)}`, displayName: "Renamed person" })
+      .expect(200);
+    await api()
+      .patch(`/api/v1/hubs/${hubId}`)
+      .auth(owner.token, { type: "bearer" })
+      .send({ handle: `renamed-${randomUUID().slice(0, 8)}`, name: "Renamed hub" })
       .expect(200);
     for (const [kind, id, path, name] of [["hub", hubId, `/h/${hubId}`, "Renamed hub"]]) {
       const data = (await api().get(endpoint(kind, id)).expect(200)).body.data;

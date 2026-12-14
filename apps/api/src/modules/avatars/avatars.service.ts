@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { Injectable } from "@nestjs/common";
-import { renderAvatarSvg } from "./avatar-generator";
-import { renderHubMarkSvg } from "./hub-mark-generator";
+import { hubPictureSeed, renderAvatarSvg, renderHubPictureSvg } from "./avatar-generator";
 
 @Injectable()
 export class AvatarsService {
@@ -12,10 +11,11 @@ export class AvatarsService {
     };
   }
 
-  renderHubMark(hubId: string, size: number) {
+  renderHubPicture(hubId: string, pictureSeed: number, size: number) {
+    const seed = hubPictureSeed(hubId, pictureSeed);
     return {
-      svg: renderHubMarkSvg(hubId, size),
-      etag: `"${createHash("sha256").update(`hub-mark-v1\0${hubId}\0${size}`).digest("hex")}"`,
+      svg: renderHubPictureSvg(seed, size),
+      etag: `"${createHash("sha256").update(`hub-picture-v1\0${seed}\0${size}`).digest("hex")}"`,
     };
   }
 }

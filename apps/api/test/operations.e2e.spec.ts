@@ -94,16 +94,14 @@ describe("service operator authority (HTTP)", () => {
     await app?.close();
   });
 
-  it("pages managed collections across submillisecond and identical creation timestamps", async () => {
+  it("pages the team's collection review across submillisecond and identical creation timestamps", async () => {
     const actor = await login("collection-cursor");
     const ids: string[] = [];
-    for (const timestamp of [
-      "2026-01-01T00:00:00.123900Z",
-      "2026-01-01T00:00:00.123800Z",
-      "2026-01-01T00:00:00.123800Z",
-    ]) {
+    // Newer than every other collection, so they are the review's first pages.
+    const ms = new Date(Date.now() - 1000).toISOString().slice(0, 23);
+    for (const timestamp of [`${ms}900Z`, `${ms}800Z`, `${ms}800Z`]) {
       const created = await as("post", "/api/v1/collections", actor)
-        .send({ title: "Cursor fixture" })
+        .send({ title: "Cursor fixture", visibility: "public" })
         .expect(201);
       ids.push(created.body.data.id);
       await prisma.$executeRaw`UPDATE collections SET created_at = ${timestamp}::timestamptz
@@ -113,22 +111,21 @@ describe("service operator authority (HTTP)", () => {
     const seen: string[] = [];
     let cursor: string | null = null;
     do {
-      const page = await as("get", "/api/v1/manage/collections", actor)
+      const page = await as("get", "/api/v1/manage/collections")
         .query({ limit: 1, ...(cursor ? { cursor } : {}) })
         .expect(200);
       seen.push(...page.body.data.map((row: { id: string }) => row.id));
       cursor = page.body.meta.nextCursor;
-      expect(seen.length).toBeLessThanOrEqual(expected.length);
-    } while (cursor);
+    } while (cursor && seen.length < expected.length);
     expect(seen).toEqual(expected);
-    const first = await as("get", "/api/v1/manage/collections", actor)
-      .query({ limit: 1 })
-      .expect(200);
+    const first = await as("get", "/api/v1/manage/collections").query({ limit: 1 }).expect(200);
     await as("delete", `/api/v1/collections/${expected[0]}`, actor).expect(200);
-    const stale = await as("get", "/api/v1/manage/collections", actor)
+    const stale = await as("get", "/api/v1/manage/collections")
       .query({ limit: 1, cursor: first.body.meta.nextCursor })
       .expect(400);
     expect(stale.body.error.code).toBe("invalid_cursor");
+    // A hub's own collections are its Manage › Collections, not the team's review.
+    await as("get", "/api/v1/manage/collections", actor).expect(403);
   });
 
   it("commits managed audit denials before returning bearer and cursor errors", async () => {
@@ -330,11 +327,7 @@ describe("service operator authority (HTTP)", () => {
     const lookup = (id: string, actor = operator) =>
       as("get", `/api/v1/manage/collections?q=${encodeURIComponent(id)}`, actor);
     expect((await lookup(hidden.id).expect(200)).body.data).toEqual([]);
-    const owned = (await lookup(hidden.id, owner).expect(200)).body.data[0];
-    expect(owned.availableActions).toContain("delete");
-    expect(owned.availableActions).not.toContain("publish");
-    expect(owned.availableActions).not.toContain("hold");
-    expect(owned.visibility).toBe("private");
+    await lookup(hidden.id, owner).expect(403);
     const pub = (await lookup(`https://example.com/c/${publicCollection.id}?k=ignored`).expect(200))
       .body.data[0];
     expect(pub.availableActions).toContain("hold");
@@ -350,12 +343,11 @@ describe("service operator authority (HTTP)", () => {
     expect(held.availableActions).toEqual(["release"]);
     await as("delete", `/api/v1/collections/${hidden.id}`).expect(403);
     await as("get", `/api/v1/collections/${publicCollection.id}`).expect(404);
-    const first = await as("get", "/api/v1/manage/collections?limit=1", owner).expect(200);
+    const first = await as("get", "/api/v1/manage/collections?limit=1").expect(200);
     expect(first.body.meta.nextCursor).toBeTruthy();
     await as(
       "get",
       `/api/v1/manage/collections?q=${hidden.id}&cursor=${first.body.meta.nextCursor}`,
-      owner,
     ).expect(400);
     await request(server())
       .get("/api/v1/manage/collections")
@@ -601,8 +593,7 @@ describe("service operator authority (HTTP)", () => {
     const held = await create();
     const newer = await create();
     await command("collection.hold", held.id, 0).expect(201);
-    const profile = await as("get", "/api/v1/profile", owner).expect(200);
-    const hubId = profile.body.data.hubId;
+    const hubId = held.hubId;
     const publicPath = `/api/v1/hubs/${hubId}/collections?limit=1`;
     const first = await request(server()).get(publicPath).expect(200);
     expect(first.body.data[0].id).toBe(newer.id);
@@ -1100,8 +1091,6 @@ describe("service operator authority (HTTP)", () => {
       `/api/v1/manage/collections?cursor=${encodeURIComponent(accounts.body.meta.nextCursor)}`,
     ).expect(400);
     expect(wrong.body.error.code).toBe("invalid_cursor");
-    const personal = await as("get", "/api/v1/manage/collections?limit=100", reader).expect(200);
-    for (const c of seeded)
-      expect(personal.body.data.some((row: { id: string }) => row.id === c.id)).toBe(false);
+    await as("get", "/api/v1/manage/collections?limit=100", reader).expect(403);
   });
 });

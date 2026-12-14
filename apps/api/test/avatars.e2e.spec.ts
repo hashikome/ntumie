@@ -6,7 +6,7 @@ import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
 import { GravatarService } from "../src/modules/avatars/gravatar.service";
-import { signInWithCode } from "./fixtures/sign-in";
+import { signInHubOwner, signInWithCode } from "./fixtures/sign-in";
 
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGOQS5n2HwAD1AIY4wETJQAAAABJRU5ErkJggg==",
@@ -214,23 +214,48 @@ describe("public account avatar HTTP resolution", () => {
   });
 });
 
-describe("hub mark HTTP contract", () => {
-  it("serves a hub's generated mark as a safe SVG seeded by its ID", async () => {
-    const id = "019a0000-0000-7000-8000-000000000042";
-    const first = await request(app.getHttpServer()).get(`/api/v1/hubs/${id}/avatar`).expect(200);
+describe("hub picture HTTP contract", () => {
+  it("serves a hub's generated picture as a safe SVG, a new one after Shuffle", async () => {
+    const owner = await signInHubOwner(app.getHttpServer(), {
+      email: `hub-picture-${crypto.randomUUID()}@example.com`,
+    });
+    const prisma = app.get(PrismaService);
+    const { id } = await prisma.hub.findFirstOrThrow({
+      where: { ownerUserId: owner.body.user.id },
+    });
+    const picture = (query = "") =>
+      request(app.getHttpServer()).get(`/api/v1/hubs/${id}/avatar${query}`).expect(200);
+    const first = await picture();
     expect(first.headers["content-type"]).toBe("image/svg+xml; charset=utf-8");
-    expect(first.headers["cache-control"]).toBe("public, max-age=86400");
+    expect(first.headers["cache-control"]).toBe("public, no-cache");
     expect(first.headers["content-security-policy"]).toContain("sandbox");
-    const svg = Buffer.isBuffer(first.body) ? first.body.toString() : first.text;
-    expect(svg).toContain('viewBox="0 0 24 24"');
-    expect(svg).toContain('width="64" height="64"');
-    expect(svg).not.toContain(id);
+    const svg = (r: request.Response) => (Buffer.isBuffer(r.body) ? r.body.toString() : r.text);
+    expect(svg(first)).toContain('viewBox="0 0 40 40"');
+    expect(svg(first)).toContain('width="64" height="64"');
+    expect(svg(first)).not.toContain("clipPath");
+    expect(svg(first)).not.toContain(id);
     await request(app.getHttpServer())
       .get(`/api/v1/hubs/${id}/avatar`)
       .set("If-None-Match", first.headers.etag)
       .expect(304);
-    await request(app.getHttpServer()).get(`/api/v1/hubs/${id}/avatar?size=128`).expect(200);
+    // Shuffle draws the next picture: another image and ETag at the same address.
+    await request(app.getHttpServer())
+      .patch(`/api/v1/hubs/${id}`)
+      .auth(owner.headers["set-auth-token"], { type: "bearer" })
+      .send({ shuffle: true })
+      .expect(200);
+    const shuffled = await request(app.getHttpServer())
+      .get(`/api/v1/hubs/${id}/avatar`)
+      .set("If-None-Match", first.headers.etag)
+      .expect(200);
+    expect(shuffled.headers.etag).not.toBe(first.headers.etag);
+    expect(svg(shuffled)).not.toBe(svg(first));
+    expect(svg(await picture("?v=1&size=128"))).toContain('width="128" height="128"');
     await request(app.getHttpServer()).get(`/api/v1/hubs/${id}/avatar?size=8`).expect(400);
+    await request(app.getHttpServer()).get(`/api/v1/hubs/${id}/avatar?v=x`).expect(400);
     await request(app.getHttpServer()).get("/api/v1/hubs/not-a-uuid/avatar").expect(400);
+    await request(app.getHttpServer())
+      .get(`/api/v1/hubs/${crypto.randomUUID()}/avatar`)
+      .expect(404);
   });
 });

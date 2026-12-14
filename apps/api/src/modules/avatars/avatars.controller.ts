@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Controller,
   Get,
+  NotFoundException,
   Param,
   ParseUUIDPipe,
   Query,
@@ -10,8 +11,9 @@ import {
 } from "@nestjs/common";
 import { ApiProduces, ApiTags } from "@nestjs/swagger";
 import type { Request, Response } from "express";
+import { PrismaService } from "../../database/prisma.service";
 import { AvatarsService } from "./avatars.service";
-import { AvatarQueryDto } from "./dto/avatar-query.dto";
+import { AvatarQueryDto, HubAvatarQueryDto } from "./dto/avatar-query.dto";
 import { UserAvatarService } from "./user-avatar.service";
 
 @ApiTags("avatars")
@@ -38,23 +40,32 @@ export class AvatarsController {
   }
 }
 
-// A hub's generated mark (no media is stored). Not immutable: a hub may later
-// gain another picture source behind this same address.
+// A hub's generated picture, drawn from its id or Shuffle's seed (nothing is uploaded). Every view
+// revalidates: Shuffle changes the picture behind this same address, and the seed is in the ETag;
+// pages that know the seed add it as `v`, so a new one is a new address.
 @ApiTags("avatars")
 @Controller("api/v1/hubs")
 export class HubAvatarController {
-  constructor(private readonly avatars: AvatarsService) {}
+  constructor(
+    private readonly avatars: AvatarsService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   @Get(":hubId/avatar")
   @ApiProduces("image/svg+xml")
-  get(
+  async get(
     @Param("hubId", new ParseUUIDPipe()) hubId: string,
-    @Query() query: AvatarQueryDto,
+    @Query() query: HubAvatarQueryDto,
     @Req() req: Request,
     @Res() res: Response,
   ) {
-    const { svg, etag } = this.avatars.renderHubMark(hubId.toLowerCase(), query.size);
-    return sendSvg(req, res, svg, etag, "public, max-age=86400");
+    const hub = await this.prisma.hub.findUnique({
+      where: { id: hubId.toLowerCase() },
+      select: { id: true, pictureSeed: true },
+    });
+    if (!hub) throw new NotFoundException();
+    const { svg, etag } = this.avatars.renderHubPicture(hub.id, hub.pictureSeed, query.size);
+    return sendSvg(req, res, svg, etag, "public, no-cache");
   }
 }
 

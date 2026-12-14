@@ -7,6 +7,7 @@ import type {
   CollectionInvitationView,
   CollectionShareView,
   CursorMeta,
+  HubProfile,
   Profile,
   Readiness,
   Resource,
@@ -78,17 +79,20 @@ const profileShape = {
   username: string,
   displayName: string,
   timeZone: nullableString,
-  handle: nullableString,
-  handleChangeAvailableAt: nullableString,
-  hubId: (v) => v === null || uuid(v),
-  hubName: nullableString,
-  hubCollectionCount: (v: unknown) => v === null || number(v),
   email: string,
-  hubDescription: nullableString,
   image: nullableString,
   createdAt: iso,
   updatedAt: iso,
 } satisfies Shape<Profile>;
+const hubProfileShape = {
+  id: uuid,
+  handle: string,
+  name: string,
+  description: nullableString,
+  pictureSeed: number,
+  handleChangeAvailableAt: nullableString,
+  role: (v) => v === "owner",
+} satisfies Shape<HubProfile>;
 const resourceShape = {
   id: uuid,
   collectionId: uuid,
@@ -218,6 +222,7 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
   let readerEmail: string;
   let cid: string;
   let ownerProfile: Profile;
+  let ownerHub: HubProfile;
   const suffix = crypto.randomUUID();
   beforeAll(async () => {
     const module = await Test.createTestingModule({
@@ -247,6 +252,16 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
       .expect(200);
     shape(profile.body.data, profileShape);
     ownerProfile = profile.body.data;
+    const session = await request(app.getHttpServer())
+      .get("/api/v1/session")
+      .set("Authorization", `Bearer ${owner}`)
+      .expect(200);
+    const hub = await request(app.getHttpServer())
+      .get(`/api/v1/hubs/${session.body.data.currentHubId}/profile`)
+      .set("Authorization", `Bearer ${owner}`)
+      .expect(200);
+    shape(hub.body.data, hubProfileShape);
+    ownerHub = hub.body.data;
     const created = await request(app.getHttpServer())
       .post("/api/v1/collections")
       .set("Authorization", `Bearer ${owner}`)
@@ -261,20 +276,21 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
 
   it("serializes profile, collection, permalink, handle, explore and resource reads", async () => {
     const server = app.getHttpServer();
-    expect(ownerProfile.hubDescription).toBeNull();
+    expect(ownerHub.description).toBeNull();
     expect(ownerProfile.image).toBeNull();
     const byId = await request(server).get(`/api/v1/collections/${cid}`).expect(200);
     shape(byId.body.data, collectionShape);
     expect(byId.body.data.description).toBeNull();
     expect(Object.keys(byId.body.meta)).toEqual(["etag"]);
-    for (const path of [`/hubs/${ownerProfile.hubId}`, `/hubs/by-handle/${ownerProfile.handle}`]) {
+    for (const path of [`/hubs/${ownerHub.id}`, `/hubs/by-handle/${ownerHub.handle}`]) {
       const hub = await request(server).get(`/api/v1${path}`).expect(200);
       expect(Object.keys(hub.body.data).sort()).toEqual(["collections", "hub"]);
       expect(hub.body.data.hub).toEqual({
-        id: ownerProfile.hubId,
-        handle: ownerProfile.handle,
-        name: ownerProfile.hubName,
+        id: ownerHub.id,
+        handle: ownerHub.handle,
+        name: ownerHub.name,
         description: null,
+        pictureSeed: 0,
         publicCollectionCount: 1,
         collectionSaves: 0,
         createdAt: expect.any(String),

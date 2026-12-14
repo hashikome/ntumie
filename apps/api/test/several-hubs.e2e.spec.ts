@@ -68,8 +68,8 @@ describe("several hubs and the current hub (e2e)", () => {
     const view = await session(amina);
     expect(view.currentHubId).toBe(first.id);
     expect(view.hubs).toEqual([
-      { id: first.id, name: first.name, handle: first.handle, role: "owner" },
-      { id: second.id, name: "Second hub", handle: second.handle, role: "owner" },
+      { id: first.id, name: first.name, handle: first.handle, role: "owner", pictureSeed: 0 },
+      { id: second.id, name: "Second hub", handle: second.handle, role: "owner", pictureSeed: 0 },
     ]);
   });
 
@@ -95,14 +95,11 @@ describe("several hubs and the current hub (e2e)", () => {
     const view = await session(baraka);
     expect(view.currentHubId).toBe(first.id);
     expect(view.hubs.map((hub) => hub.id)).not.toContain(theirs.id);
-    // Nor do the hub fields of the profile reach it.
-    await as(request(server()).patch("/api/v1/profile"), baraka)
-      .send({ hubName: "Not theirs" })
-      .expect(200);
+    // Nor can they change it.
+    await as(request(server()).patch(`/api/v1/hubs/${theirs.id}`), baraka)
+      .send({ name: "Not theirs" })
+      .expect(403);
     expect((await prisma.hub.findUniqueOrThrow({ where: { id: theirs.id } })).name).not.toBe(
-      "Not theirs",
-    );
-    expect((await prisma.hub.findUniqueOrThrow({ where: { id: first.id } })).name).toBe(
       "Not theirs",
     );
 
@@ -166,16 +163,6 @@ describe("several hubs and the current hub (e2e)", () => {
     expect(await titles(chiku, first.id)).toEqual(["In the first"]);
     expect((await titles(chiku, second.id)).includes("In the first")).toBe(false);
     expect(await titles(chiku, second.id)).toContain("In the second");
-    // Manage acts on the current hub only.
-    const managed = (
-      (await as(request(server()).get("/api/v1/manage/collections"), chiku).expect(200)).body
-        .data as { hubId: string }[]
-    ).map((row) => row.hubId);
-    expect(new Set(managed)).toEqual(new Set([second.id]));
-    // The profile's hub is the current hub.
-    expect(
-      (await as(request(server()).get("/api/v1/profile"), chiku).expect(200)).body.data.hubId,
-    ).toBe(second.id);
     // Save a link offers every collection in every hub the person is in.
     const destinations = (
       (await as(request(server()).get("/api/v1/capture/destinations"), chiku).expect(200)).body

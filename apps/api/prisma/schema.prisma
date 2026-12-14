@@ -76,6 +76,8 @@ model Hub {
   handle                   String    @unique @db.VarChar(60)
   name                     String    @default("My hub") @db.VarChar(255)
   description              String?
+  // The generated picture's seed: 0 draws from the hub's id, n from "<id>#<n>" (Shuffle).
+  pictureSeed              Int       @default(0) @map("picture_seed")
   // Maintained by the collections_hub_counts trigger (ADR-0069): a hub with no
   // collections is hidden; it is public only with a public collection.
   collectionCount          Int       @default(0) @map("collection_count")

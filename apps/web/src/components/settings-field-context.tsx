@@ -1,15 +1,12 @@
 "use client";
-import type { HandleAvailability, Profile } from "@ntumie/types";
-import { createContext, type MouseEvent, type RefObject, useContext } from "react";
+import type { Profile, UsernameAvailability } from "@ntumie/types";
+import { createContext, type RefObject, useContext } from "react";
 export type Draft = {
   username: string;
   displayName: string;
   timeZone: string;
-  hubName: string;
-  handle: string;
-  hubDescription: string;
 };
-export type HandleState = HandleAvailability["status"] | "checking" | "error";
+export type HandleState = UsernameAvailability["status"] | "checking" | "error";
 export const handleMessages: Record<HandleState, string> = {
   current: "",
   available: "Available",
@@ -24,18 +21,13 @@ export type SettingsFieldState = {
   profile: Profile;
   saved: Profile;
   draft: Draft;
-  section: "profile" | "hub" | "notifications" | "device";
+  section: "profile" | "notifications" | "device";
   enhanced: boolean;
   saving: boolean;
-  savingPart: "profile" | "handle" | null;
   usernameState: HandleState;
-  handleState: HandleState;
   suggestion?: string;
   form: RefObject<HTMLFormElement | null>;
   edit: () => void;
-  /** Re-read fields a lazily loaded section brings, keeping any notice shown. */
-  adopt: () => void;
-  openPublicView: (event: MouseEvent<HTMLAnchorElement>, target: "hub") => void;
 };
 export const SettingsFieldContext = createContext<SettingsFieldState | null>(null);
 export function useSettingsFields() {
