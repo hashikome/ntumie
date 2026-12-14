@@ -8,6 +8,36 @@ const fakeUsers = (taken: string[] = []) =>
       taken.some((name) => name.replaceAll("-", "") === identity) ? [{ id: "existing" }] : [],
   }) as unknown as Parameters<typeof accountUsername>[0];
 
+// A database holding one person with no current hub: their owned hub is `owned()`.
+const fakeDb = (options: {
+  reserved: string[];
+  person: { username: string; name: string };
+  owned?: () => unknown;
+  created?: (data: unknown) => void;
+}) => {
+  const db = {
+    $transaction: (work: (tx: unknown) => unknown) => work(db),
+    $queryRaw: async () => [],
+    hubHandleReservation: {
+      findUnique: async ({ where }: { where: { handle: string } }) =>
+        options.reserved.includes(where.handle) ? { hubId: "other" } : null,
+    },
+    user: {
+      findUnique: async () => ({ currentHub: null }),
+      findUniqueOrThrow: async () => options.person,
+      update: async () => ({}),
+    },
+    hub: {
+      findFirst: async () => options.owned?.() ?? null,
+      create: async ({ data }: { data: unknown }) => {
+        options.created?.(data);
+        return data;
+      },
+    },
+  };
+  return db as unknown as Parameters<typeof ensurePersonalHub>[0];
+};
+
 describe("separate account and hub defaults", () => {
   it("derives unique usernames from names and excludes app routes", async () => {
     expect(await accountUsername(fakeUsers(), "John Beef")).toBe("john-beef");
@@ -21,21 +51,14 @@ describe("separate account and hub defaults", () => {
   });
   it("uses the person's username for a first hub and preserves their full name on a handle collision", async () => {
     let hub: unknown = null;
-    const db = {
-      hubHandleReservation: {
-        findUnique: async ({ where }: { where: { handle: string } }) =>
-          where.handle === "john-beef" ? { hubId: "other" } : null,
+    const db = fakeDb({
+      reserved: ["john-beef"],
+      person: { username: "john-beef", name: "John Beef" },
+      owned: () => hub,
+      created: (data) => {
+        hub = data;
       },
-      user: { findUniqueOrThrow: async () => ({ username: "john-beef", name: "John Beef" }) },
-      hub: {
-        findUnique: async ({ where }: { where: { ownerUserId?: string; handle?: string } }) =>
-          where.ownerUserId ? hub : where.handle === "john-beef" ? { id: "other" } : null,
-        create: async ({ data }: { data: unknown }) => {
-          hub = data;
-          return data;
-        },
-      },
-    } as unknown as Parameters<typeof ensurePersonalHub>[0];
+    });
     expect(await ensurePersonalHub(db, "u")).toMatchObject({
       ownerUserId: "u",
       handle: "john-beef-2",
@@ -47,18 +70,7 @@ describe("separate account and hub defaults", () => {
 
 it("trims a truncated hub stem before suffixing a colliding handle", async () => {
   const username = `${"a".repeat(54)}-bcdef`;
-  const db = {
-    hubHandleReservation: {
-      findUnique: async ({ where }: { where: { handle: string } }) =>
-        where.handle === username ? { hubId: "occupied" } : null,
-    },
-    user: { findUniqueOrThrow: async () => ({ username, name: "Boundary" }) },
-    hub: {
-      findUnique: async ({ where }: { where: { handle?: string } }) =>
-        where.handle === username ? { id: "occupied" } : null,
-      create: async ({ data }: { data: unknown }) => data,
-    },
-  } as unknown as Parameters<typeof ensurePersonalHub>[0];
+  const db = fakeDb({ reserved: [username], person: { username, name: "Boundary" } });
   expect(await ensurePersonalHub(db, "person")).toMatchObject({ handle: `${"a".repeat(54)}-2` });
 });
 

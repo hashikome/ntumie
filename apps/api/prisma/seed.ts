@@ -35,7 +35,7 @@ async function main() {
       data: { email, username: seedHub.handle, name: seedHub.userName, emailVerified: true },
     }));
   const hub =
-    (await prisma.hub.findUnique({ where: { ownerUserId: user.id } })) ??
+    (await prisma.hub.findFirst({ where: { ownerUserId: user.id } })) ??
     (await prisma.hub.create({
       data: { ownerUserId: user.id, handle: seedHub.handle, name: seedHub.hubName },
     }));

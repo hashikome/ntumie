@@ -8,8 +8,6 @@ const messages: Record<string, string> = {
   "soon-communities":
     "Communities are on the way. Thanks for trying; it helps us decide what comes next.",
   "soon-private_collections": "Plans are coming. We noted that you asked.",
-  "soon-partners":
-    "Partner hubs are on the way. Thanks for trying; it helps us decide what comes next.",
   "import-saved": "Ready links saved. Review any links still waiting below.",
   "import-queued": "Import queued. You can review another collection while it finishes.",
   "import-invalid":
@@ -96,7 +94,6 @@ const toasts = new Set([
   "soon-search",
   "soon-subscriptions",
   "soon-communities",
-  "soon-partners",
   "soon-private_collections",
   "collection-started",
   "collection-deleted",

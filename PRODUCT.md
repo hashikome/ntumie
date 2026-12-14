@@ -269,7 +269,7 @@ Existing collections keep their read setting.
   then verifies their email with a six-digit code — it is sign in plus start the
   collection. Sending a code creates nothing; verifying signs them in (creating
   the account if new) and creates the collection, with the hub on the spot when
-  there is none yet ("<First>'s collections", ADR-0069). Starting always creates
+  there is none yet ("<First>'s collections", ADR-0079). Starting always creates
   a new collection, for new and existing accounts alike, and lands in it with
   what to do next. Existing accounts are never turned away; saving is atomic and
   safe to retry; no profile, title or handle setup comes first. Ordinary
@@ -545,7 +545,7 @@ notifications Built; the rest Planned (`docs/design-docs/notifications.md`).
 
 ### 1.9 Manage
 
-Purpose: one workspace (`/manage`, ADR-0014) for owners, operators and admins,
+Purpose: one workspace (`/manage`, ADR-0079) for hub owners, managers, editors, operators and admins,
 with sections and actions determined by their capabilities. The shared shell,
 owner Collections/Access/Audit and service controls (§1.12) are built.
 See `docs/design-docs/manage-workspace.md` for implemented and planned sections.
@@ -602,7 +602,7 @@ self-service account lifecycle, public Gravatar avatars and passwordless securit
   sign-in offers Use a different email, signup offers Already have an account? Sign in.
   Verified email proof is reused without another code. Creation offers optional
   **Start with a hub**, unchecked by default, requiring a hub name when selected
-  *(removed by ADR-0069 with the cobalt redesign; a hub comes with the first collection)*.
+  *(removed with the cobalt redesign; a hub comes with a collection, ADR-0079)*.
   The backend creates account and hub atomically and assigns a common initial
   username/handle available in both namespaces; both remain editable under their policies. After entering an
   email, an existing user can use a registered passkey without email or TOTP
@@ -767,8 +767,8 @@ or billing event silently makes a private collection public or deletes it. See [
 - Anyone who can read a collection can save it; a save the person can no longer
   read stays listed as unavailable with only its last-seen title and save date,
   and comes back when they can read it again.
-- Each person owns at most one hub, created explicitly or on first ownership
-  (not sign-in or import), with a unique handle; never derived from their email.
+- A person may own, manage or edit several hubs; a hub is created only with a
+  collection (never at sign-in), with a unique handle; never derived from their email.
   Owners can rename handles once every 30 days; retired spellings are never
   reusable by anyone, including after deletion. Durable links use permanent ids and survive hub-name,
   handle or collection changes.
@@ -809,25 +809,26 @@ or billing event silently makes a private collection public or deletes it. See [
 
 ### Hub Model
 
-A **person** (the account) has a **username** and a name. Their **hub** is
-their publishing space — like My Drive in a Google account, or a channel on
-YouTube — with its own **name**, optional **description** and **@handle**
-(ADR-0018). A person has at most one hub, created explicitly or when they first save a link
-or start a collection; someone who only reads or contributes by invitation
-needs none. Collection bookmarks belong to the person and require no hub. Imports
-need owner authority and, like any first collection, create the missing hub
-(ADR-0069; the hub stays hidden until a collection is committed into it). The account
-menu always offers Hub. There are no empty hubs
-([ADR-0069](docs/engineering-decisions/0069-hubs-come-with-the-first-collection.md)):
-a hub, named "<First>'s collections", is created only with the first collection,
-and places that would create one invite starting a collection instead. The hub owns every collection in it and its subscribers, and is the
+A **person** (the account) has a **username** and a name. A **hub** is a
+publishing space — like a channel on YouTube, or a shared drive in Google Drive —
+with its own **name**, optional **description** and **@handle**
+([ADR-0079](docs/engineering-decisions/0079-hubs-run-by-owners-managers-and-editors.md)).
+A person may own, manage or edit several hubs and switches between them; the hub
+they are in is remembered. Each hub has one **owner** plus **managers** and
+**editors**, who join by an emailed invitation. Someone who only reads or
+contributes by invitation needs no hub, and collection bookmarks belong to the
+person. A hub is never empty: it is created only with its first collection (a
+first hub is named "<First>'s collections"), and its last collection goes only
+with the hub. The hub owns every collection in it and its subscribers, and is the
 face wherever those appear: its page reads "Hub name" over "@handle". People act
-as themselves — commenting, contributing, invited by email — and appear by their
-username as plain text; a person has no page. Hubs live at `/@handle`; usernames
-and handles are separate namespaces, and the app's route words are reserved. Permanent identities are
-immutable ids, so renaming breaks no link. Hubs and collections are never
-transferred ([ADR-0077](docs/engineering-decisions/0077-collections-stay-in-their-hub-and-comments-are-always-on.md)). Others **subscribe** to hubs; people
-aren't followed. No memberships or organizations (ADR-0017, rejected).
+as themselves — commenting, contributing, invited by email — and a name links to
+the oldest visible hub its person owns, else it is plain text; a person has no
+page. Hubs live at `/@handle`; usernames and handles are separate namespaces, and
+the app's route words are reserved. Permanent identities are immutable ids, so
+renaming breaks no link. Collections are never transferred
+([ADR-0077](docs/engineering-decisions/0077-collections-stay-in-their-hub-and-comments-are-always-on.md));
+a hub's owner may transfer the whole hub to one of its managers. Others
+**subscribe** to hubs; people aren't followed. There are no organizations above hubs.
 
 ### Collections And Items
 
@@ -863,11 +864,13 @@ reference's target, a section's text. People change only what they add to it
 
 ### Roles
 
-Roles come in two separate scopes (ADR-0013):
+Roles come in three separate scopes (ADR-0013, ADR-0079):
 
 | Role | Scope | Can |
 | --- | --- | --- |
-| Owner | Their hub and every collection in it | Everything |
+| Owner | One hub and every collection in it | Everything, including managers, Hide, Delete and Transfer |
+| Manager | One hub and every collection in it | Run the hub: collections, profile, Manage, editors; never hide, delete or transfer it |
+| Editor | One hub and every collection in it | Read and edit every collection, private included; delete the ones they made |
 | Contributor — "Can contribute" | One collection | Change its content, title and description; never its read setting, people or deletion |
 | Viewer — "Can view" | One collection | Read |
 | Operator, Admin | The service (`/manage`) | Run the service; never read private content |
@@ -877,7 +880,7 @@ unlike a link-only address, their access can't be forwarded.
 
 Per collection, everyone who can change its content is a **contributor** (the discussion
 badge, attribution). The collection's **creator** is a record of who created
-it, never a role. "Curator" names the professional
+it, never a role; it decides only which collections an editor may delete. "Curator" names the professional
 account type, not a role.
 
 ### Backend Authority
@@ -914,7 +917,7 @@ are scoped, revocable and rate-limited per plan.
 - Email addresses are never public. People appear
   by username or name as plain text, with an optional public connection to their hub. Invited
   collaborators’ email addresses are visible only in the owner’s access list.
-  Person references use immutable user IDs and current usernames (ADR-0018).
+  Person references use immutable user IDs and current usernames (ADR-0079).
   Usernames are stored lowercase (3–20 ASCII letters/digits, single internal
   hyphens); case and hyphens never distinguish availability. Dots are invalid,
   and app names such as `share` reserve every hyphen variant (ADR-0026). Overlong
@@ -950,8 +953,8 @@ are scoped, revocable and rate-limited per plan.
   linked (an unlisted video, a recording), never uploaded. A course builder
   would need an editor, storage and teams, which the individual-scoped ns
   series deliberately excludes.
-- Organizations, teams and hub memberships (ADR-0017, rejected). Collaboration
-  is per collection; GitHub-style organizations only if ever needed.
+- Organizations above hubs. Collaboration is a hub's roles (owner, managers,
+  editors) and per-collection sharing (ADR-0079).
 - A separate saved-items list: reusing someone's link is Add to my collection.
 - Billing, until Curator accounts are built and priced.
 

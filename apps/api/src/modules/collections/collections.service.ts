@@ -34,6 +34,7 @@ import { wireToken } from "../../common/utils/wire-token";
 import { emailConfig } from "../../email/config";
 import { availableCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
+import { currentHub, hubRole } from "../hubs/current-hub";
 import { ensurePersonalHub } from "../hubs/hub-onboarding";
 import { HubsService } from "../hubs/hubs.service";
 import { requirePlanFor, requireUnlocked } from "../hubs/plan";
@@ -390,11 +391,8 @@ export class CollectionsService {
       if (held?.active) throw appError("collection_held");
       // Nor does a read-only collection take anyone new; the invitation waits for it to unlock.
       await requireUnlocked(tx, invitation.collectionId);
-      const owner = await tx.hub.findUnique({
-        where: { id: invitation.collection.hubId },
-        select: { ownerUserId: true },
-      });
-      if (owner?.ownerUserId !== user.userId)
+      // The hub's people already have the collection; a share is for everyone else.
+      if (!(await hubRole(tx, user.userId, invitation.collection.hubId)))
         await tx.collectionShare.upsert({
           where: {
             collectionId_userId: { collectionId: invitation.collectionId, userId: user.userId },
@@ -764,7 +762,7 @@ export class CollectionsService {
       hub &&
       (await this.prisma.hub.findFirst({
         where: { id: hub.id, owner: { accountState: "active" } },
-        select: { owner: { select: { id: true } } },
+        select: { id: true },
       }));
     if (!hub || !visible) throw new NotFoundException("Hub not found");
     const [collections, publicCollectionCount, saves] = await Promise.all([
@@ -775,8 +773,8 @@ export class CollectionsService {
       this.hubSaves([hub.id]),
     ]);
     // ADR-0069: a hub is public only while it has a public collection; until
-    // then only its owner can open it, and everyone else gets not found.
-    if (!publicCollectionCount && viewer?.userId !== visible.owner.id)
+    // then only its people can open it, and everyone else gets not found.
+    if (!publicCollectionCount && !(viewer && (await hubRole(this.prisma, viewer.userId, hub.id))))
       throw new NotFoundException("Hub not found");
     return {
       hub: {
@@ -808,16 +806,16 @@ export class CollectionsService {
       throw new NotFoundException("Hub not found");
     }
 
-    const isOwner = viewer !== null && (await this.hubs.isOwner(hubId, viewer.userId));
+    const inHub = viewer !== null && (await hubRole(this.prisma, viewer.userId, hubId)) !== null;
 
-    // The owner sees every collection; everyone else sees the public subset.
+    // The hub's people see every collection; everyone else sees the public subset.
     const page = await this.listCollectionsKeyset(query, {
       hubId,
-      ...(isOwner
+      ...(inHub
         ? availableCollections(viewer?.userId)
         : { visibility: "public", ...availableCollections() }),
     });
-    if (!isOwner || !viewer) return page;
+    if (!inHub || !viewer) return page;
     // The owner's rows show who else shapes each collection.
     const others = await this.contributorsOf(
       page.items.map((item) => item.id),
@@ -994,7 +992,7 @@ export class CollectionsService {
   }
 
   async listPeople(user: AuthUser, query: CursorQueryDto) {
-    const hubId = await this.hubs.getUserHubId(user.userId);
+    const hubId = (await currentHub(this.prisma, user.userId))?.id;
     const limit = query.limit ?? 20;
     if (!hubId) {
       if (query.cursor) throw appError("invalid_cursor");
@@ -1045,15 +1043,14 @@ export class CollectionsService {
     mutate: (tx: Prisma.TransactionClient) => Promise<T>,
   ): Promise<T> {
     return this.prisma.$transaction(async (tx) => {
-      const locked = owner
-        ? await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT c.id FROM collections c JOIN hubs h ON h.id = c.hub_id
-        WHERE c.id = ${collection.id}::uuid AND c.hub_id = ${collection.hubId}::uuid
-          AND h.owner_user_id = ${user.userId}::uuid FOR UPDATE OF c`
-        : await tx.$queryRaw<Array<{ id: string }>>`
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
         SELECT c.id FROM collections c
         WHERE c.id = ${collection.id}::uuid AND c.hub_id = ${collection.hubId}::uuid FOR UPDATE`;
-      if (locked.length !== 1) throw new NotFoundException("Collection not found");
+      if (
+        locked.length !== 1 ||
+        (owner && (await hubRole(tx, user.userId, collection.hubId)) !== "owner")
+      )
+        throw new NotFoundException("Collection not found");
       const result = await mutate(tx);
       for (const each of event === undefined ? [] : [event].flat())
         await recordAudit(tx, {
@@ -1084,9 +1081,11 @@ export class CollectionsService {
     return { people: ordered.slice(0, 5), total: ordered.length };
   }
 
-  private async createInHub(user: AuthUser, hubId: string, dto: CreateCollectionDto) {
+  /** A new collection in a hub the person has a role in. */
+  async createInHub(user: AuthUser, hubId: string, dto: CreateCollectionDto) {
     await requirePlanFor(this.prisma, user.userId, dto.visibility);
     const saved = await this.prisma.$transaction(async (tx) => {
+      if (!(await hubRole(tx, user.userId, hubId))) throw appError("forbidden");
       const visibility = dto.visibility ?? "public";
       const created = await tx.collection.create({
         include: collectionTags,

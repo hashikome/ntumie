@@ -6,7 +6,7 @@
   publish/unpublish); collections are never transferred
   ([ADR-0077](0077-collections-stay-in-their-hub-and-comments-are-always-on.md))
 - Date: 2026-10-09
-- Amends: ADR-0014's separate collection contexts and the original service-operations no-deletion boundary.
+- Amends: ADR-0014's separate collection contexts (ADR-0014 since replaced by ADR-0079) and the original service-operations no-deletion boundary.
 
 ## Context
 

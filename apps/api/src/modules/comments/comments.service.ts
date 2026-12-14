@@ -315,10 +315,12 @@ export class CommentsService {
         where: { id: { in: ids }, accountState: "active" },
         select: { id: true, username: true },
       }),
-      // The collection's hub (its owner is the Owner) and each author's own hub, in one read.
+      // The collection's hub (its owner is the Owner) and each author's own hubs, in one read,
+      // oldest first.
       this.prisma.hub.findMany({
         where: { OR: [{ id: collection.hubId }, { ownerUserId: { in: ids } }] },
         select: { id: true, ownerUserId: true, publicCollectionCount: true },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       }),
       this.prisma.collectionShare.findMany({
         where: {
@@ -331,10 +333,11 @@ export class CommentsService {
     ]);
     const contributorIds = new Set(contributors.map((share) => share.userId));
     const hub = hubs.find((row) => row.id === collection.hubId);
-    // A name links to its hub whenever that hub is public.
-    const hubOf = new Map(
-      hubs.filter((row) => row.publicCollectionCount > 0).map((row) => [row.ownerUserId, row.id]),
-    );
+    // A name links to the oldest public hub its person owns.
+    const hubOf = new Map<string, string>();
+    for (const row of hubs)
+      if (row.publicCollectionCount > 0 && !hubOf.has(row.ownerUserId))
+        hubOf.set(row.ownerUserId, row.id);
     return new Map(
       users.map((person): [string, CommentAuthor] => [
         person.id,

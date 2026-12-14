@@ -5,6 +5,7 @@ import { apiOk } from "../../common/utils/response.util";
 import { wireToken } from "../../common/utils/wire-token";
 import { PrismaService } from "../../database/prisma.service";
 import { visibilities } from "../collections/dto/visibility";
+import { currentHub, hubsOf } from "../hubs/current-hub";
 import { rememberedVisibility } from "../hubs/plan";
 import { notificationScope } from "./notifications.controller";
 import type { OperatorRequest } from "./operations.service";
@@ -25,14 +26,19 @@ export class SessionController {
         notificationsClearedAt: true,
         operatorGrant: { select: { userId: true } },
         adminGrant: { select: { userId: true } },
-        hub: { select: { id: true } },
         newCollectionVisibility: true,
         plan: true,
       },
     });
+    const [hubs, current] = await Promise.all([
+      hubsOf(this.prisma, user.id),
+      currentHub(this.prisma, user.id),
+    ]);
     return apiOk({
       userId: user.id,
-      hubId: user.hub?.id ?? null,
+      hubId: current?.id ?? null,
+      currentHubId: current?.id ?? null,
+      hubs: hubs.map(({ id, name, handle, role }) => ({ id, name, handle, role })),
       email: user.email,
       name: user.name,
       username: user.username,

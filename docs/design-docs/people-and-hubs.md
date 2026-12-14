@@ -2,7 +2,8 @@
 
 Status: identity and optional hubs implemented; subscriptions remain
 planned in the home/subscriptions slice. Decision:
-[ADR-0018](../engineering-decisions/0018-people-and-hubs-are-separate.md).
+[ADR-0079](../engineering-decisions/0079-hubs-run-by-owners-managers-and-editors.md), which also lets a person own, manage
+or edit several hubs (slice 3 of the redesign; this document follows it as it lands).
 Collection grants use `viewer` and `contributor`.
 
 ## Two identities
@@ -10,7 +11,7 @@ Collection grants use `viewer` and `contributor`.
 | | Person (the account) | Hub (their publishing space) |
 | --- | --- | --- |
 | Identity | **username** and a name | **Hub name** and its own **@handle** |
-| Has one? | Everyone with an account | Optional — created with the person's first collection (ADR-0069); at most one per person |
+| Has one? | Everyone with an account | Optional — created with a collection, never empty (ADR-0079); a person may own, manage or edit several |
 | Owns | Account identity and private collection bookmarks | Every collection in it; planned hub subscriptions target its immutable ID |
 | Shows up as | Commenters, contributors, audit entries (`username` as plain text; a comment author's name links to their hub whenever that hub is public); invited viewers and contributors in the owner's access list (name and email) | Collection pages, Discover, its own page (`Hub name @handle`, at `/@handle`) |
 | Others can | Add them to a collection, or invite their email address | **Subscribe** (planned) |
@@ -77,7 +78,7 @@ the same saved limit.
 | **Sign in** | Authenticate an existing account; a verified missing identity requires explicit account creation |
 | **Create account** | Verified creation offers an optional named hub, off by default. Initial hub handle equals the generated username; existing and retired hub handles are excluded. Without a hub, the person can read, bookmark, comment and collaborate (ADR-0044) |
 | **Bookmark a collection** | Saves a private reference for the person (`CollectionSave.userId`); no hub is needed or created |
-| **No hub yet** | `/hub` sends a hubless person to Start a collection (`/start`); a hub comes with the first collection (ADR-0069), and opening a page never creates one |
+| **No hub yet** | `/hub` sends a hubless person to Start a collection (`/start`); a hub comes with the first collection (ADR-0079), and opening a page never creates one |
 | **Import** | Owner-only, into an existing personal hub; a missing hub returns `hub_unavailable`. Contributors cannot import into shared collections |
 | **Save your first link** | Sign in (or sign up) **and add the link**. No hub yet: it is created on the spot with a first private collection holding the link. A hub with collections: the person chooses the collection (or a new one), as on Save a link. Existing accounts are never turned away |
 | **Save a link** / creating a collection (signed in) | The same rule: the hub is created if missing, otherwise the link goes where the person chooses |
@@ -103,10 +104,10 @@ followed. See [hub home and subscriptions](hub-home-and-following.md).
 - `users.username` (unique, reserved words blocked); `hubs.handle` stays
   unique in its own namespace.
 - `hubs.owner_user_id` stays unique (one hub per person); a user may have none.
-- The account-creation hook assigns usernames; it creates no hub (ADR-0069). First-link saves and
+- The account-creation hook assigns usernames; it creates no hub (ADR-0079). First-link saves and
   collection creation create a missing hub under the authority transaction; failed first-link saves leave none. Imports need owner
   management authority and create the missing hub when a draft starts
-  (ADR-0069; hidden until a collection is committed); bookmarks require no hub.
+  (ADR-0079 makes it come with the first committed collection); bookmarks require no hub.
 - Person references in the API are `PersonRef { userId, username }`; hub
   references carry their own id, name and handle. There is no public person
   endpoint. Public hub responses carry the hub's id, name, handle and description,

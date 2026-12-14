@@ -27,7 +27,7 @@ exceptions. `share` remains reserved for the application route.
   of authorization and durable links. Hub handles remain a separate namespace and
   keep their existing exact-spelling availability rule.
 
-This refines the username availability contract in ADR-0018 without changing its
+This refines the username availability contract, now in ADR-0079, without changing its
 person/hub separation. Correct the uncommitted people migration's backfill: reserved
 and colliding hub-derived names receive fresh fallback usernames, without
 predeployment grandfathering. Do not reset development data as part of this patch.

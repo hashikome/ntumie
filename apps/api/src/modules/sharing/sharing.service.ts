@@ -18,6 +18,7 @@ import { decodeCursor, encodeCursor } from "../../common/utils/cursor.util";
 import { PrismaService } from "../../database/prisma.service";
 import { Prisma, type ShareEntry as StoredShareEntry } from "../../generated/prisma/client";
 import { CollectionsService } from "../collections/collections.service";
+import { hubRole } from "../hubs/current-hub";
 import { OperationsService, type OperatorRequest } from "../operations/operations.service";
 import {
   payloadHash as hashPayload,
@@ -224,17 +225,14 @@ export class SharingService {
         if (!query.kind || !query.resourceId || query.kind === "site")
           throw new BadRequestException();
         const id = query.resourceId;
-        const owned =
+        // A hub's or collection's share analytics are for the hub's people.
+        const hubId =
           query.kind === "hub"
-            ? await this.prisma.hub.findFirst({
-                where: { id, ownerUserId: req.user.userId },
-                select: { id: true },
-              })
-            : await this.prisma.collection.findFirst({
-                where: { id, hub: { ownerUserId: req.user.userId } },
-                select: { id: true },
-              });
-        if (!owned) throw appError("not_found");
+            ? id
+            : (await this.prisma.collection.findUnique({ where: { id }, select: { hubId: true } }))
+                ?.hubId;
+        if (!hubId || !(await hubRole(this.prisma, req.user.userId, hubId)))
+          throw appError("not_found");
       }
       const where: Prisma.ShareEntryWhereInput = {
         ...(scope === "mine" ? { createdByUserId: req.user.userId } : {}),

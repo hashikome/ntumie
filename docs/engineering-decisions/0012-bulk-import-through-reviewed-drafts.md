@@ -5,7 +5,7 @@
 **Date:** 2026-10-08
 
 Destination visibility follows [ADR-0028](0028-free-public-curation-paid-private-sharing.md); hubs
-follow [ADR-0069](0069-hubs-come-with-the-first-collection.md). Journey, statuses, folder mapping and
+follow [ADR-0079](0079-hubs-run-by-owners-managers-and-editors.md). Journey, statuses, folder mapping and
 limits are the [bulk import design](../design-docs/bulk-import.md)'s.
 
 ## Context
@@ -30,7 +30,8 @@ file.
 
 - **Owner management.** Importing requires management authority over the
   destination, including when committing; contributors cannot import. A
-  new-collection import creates the person's missing hub with it (ADR-0069).
+  new-collection import creates the person's missing hub with its first committed collection
+  (ADR-0079).
 - **Formats.** Browser bookmark HTML; CSV with exactly the columns
   `collection,section,url,tags`, which only creates new collections in the order
   written and never matches, appends to or updates existing content; and plain

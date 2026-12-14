@@ -30,7 +30,7 @@ subscriptions with per-hub bells and the Subscriptions tab, hub subscriber and
 collection-save counts, saving collections (Save on a collection and the Saved
 tab; the API exists), Shared with me (API exists), Join a community and the Communities tab
 (ADR-0050, paid curators), partner hub credit and the hub Partners tab
-([ADR-0068](../../engineering-decisions/0068-partner-hub-credit.md)), hub
+(ADR-0068, since dropped), hub
 Communities and Contributors tabs, public profile tabs for saves, subscriptions and
 communities (opt-in), and private-collection allowances (monetization).
 

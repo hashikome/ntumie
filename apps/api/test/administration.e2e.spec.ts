@@ -153,11 +153,11 @@ describe("email-entry service invitations (HTTP)", () => {
     expect(result.headers["set-auth-token"]).toBeUndefined();
     const user = await p.user.findUniqueOrThrow({
       where: { email: i.email },
-      include: { hub: true },
+      include: { ownedHubs: true },
     });
     expect(user.name).toBe("New operator");
     expect(user.emailVerified).toBe(false);
-    expect(user.hub).toBeNull();
+    expect(user.ownedHubs).toHaveLength(0);
     expect(user.username).toBeString();
     expect(await p.session.count({ where: { userId: user.id } })).toBe(0);
     expect(await p.operatorGrant.findUnique({ where: { userId: user.id } })).toBeNull();

@@ -27,7 +27,7 @@ here except this README is ignored by git.
 Before the owner approves the whole prototype, review it as the people who will use it:
 
 - **Map the roles and their journeys** from `PRODUCT.md` and the role ADRs (ADR-0013 for collection
-  roles, ADR-0018 for people and hubs, ADR-0009 for operators): who does what, and what each role
+  roles, ADR-0079 for people, hubs and hub roles, ADR-0009 for operators): who does what, and what each role
   must never see or do.
 - **Walk every persona** through every screen in their navigation, pressing every action. A dead
   control, a script error, a page without a title, a figure that disagrees with the same figure on

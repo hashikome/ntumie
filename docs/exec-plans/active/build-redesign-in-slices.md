@@ -257,6 +257,19 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     (no plans are sold yet). Recorded in a new ADR amending ADR-0075, with PRODUCT.md, monetization,
     tenancy-and-access, sharing and the backlog row.
 - [ ] Slice 3 Hubs.
+  - [x] (2026-12-14) Step 0: gap map (`ref/slice-3-gap-map.md`, git-ignored); Paul's answers in the Decision
+    Log; the prototype amended to them first (AMENDMENTS.md, "Slice 3 decisions"; 21 journeys pass).
+  - [x] (2026-12-14) Step 1: the model and the current hub, under today's screens. Migration
+    `20261214130000_several_hubs` (the one-owner-per-person constraint dropped; `users.current_hub_id`,
+    backfilled to each owner's hub). One home, `hubs/current-hub.ts` (`hubRole`, `hubsOf`, `currentHub`);
+    every "the hub this person owns" lookup goes through it; `ensurePersonalHub` locks the user row; the
+    session lists `hubs` and `currentHubId` (`hubId` stays the current hub until step 2). ADR-0079
+    replaces 0001, 0014, 0017, 0018 and 0069; 0077 and 0078 amended; 0068 and the `partners` fake door
+    removed (dropped in the 8 December gap map). Verify green (API e2e 403); browser 126 pass, 2 skipped.
+    Left for later steps: the policy's `owned` set and `availability.ts` still compare `owner_user_id`
+    (step 4 moves them onto `hubRole`, and `currentHub`'s fallback onto `hubsOf`); imports still make
+    their hub when the draft starts (step 6, with the empty-hub migration); code comments citing ADR-0069
+    describe today's hide-when-empty behaviour and change with it (step 6).
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace
   `plans/shared-identity/tasks/sign-in-service.md`, with 07cb2ac, 11f6340, 7de69be, 30fff23 (Ntumie's API joins `auth-signin-ntumie`) and 8d25c44 (auth emails codes and links;
   pages `/sign-in/new-password?token=`, `/invitations/accept?token=`, `/sign-in?invite=`): an invited existing
@@ -451,6 +464,28 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   access". Build order: bio and Show owner, read settings, Manage access, Save a link, Editing, Export.
   Rationale: build exactly what the prototype shows; pre-deployment, nothing to keep compatible.
   Date/Author: 2026-12-13 / Paul ("proceed as recommended").
+- Decision: slice 3's open questions (gap map, step 0), as recommended. (1) The hub owner's plan decides
+  whether the hub's collections can be private, whoever chooses it; a transfer to a free owner goes ahead
+  with a warning, and its private collections become read-only. (2) No total limit on hubs; a creation
+  budget of about 5 new hubs a day per person. (3) A hub is never empty: Delete both; the migration
+  deletes production's existing empty hubs (Paul's go asked again at the time), only those holding no
+  import draft; imports make their hub when the first collection is committed. (4) A hub with no public
+  collections opens for visitors ("No public collections yet"); Hide keeps it out of sight. (5) A name
+  links to the oldest visible hub its person owns, or is plain text. (6) Editors read and edit every
+  collection in the hub, private included, delete what they made; their Manage is Collections, People
+  (read only, with Leave) and the Audit log; the switcher says "Editor". (7) The hub's Audit log: owner
+  and managers see every event in the hub, editors their own; sign-ins stay personal. (8) Later slices'
+  parts stay out until their slice; Blocking joins slice 6; Import stays reachable from Manage until 7.
+  (9) Upload a hub picture is a fake door; the generated picture and Shuffle ship. (10) No self-delete or
+  self-deactivation while owning a hub with managers or editors; a suspended owner's hub stays open to
+  its people. (11) Direct shares are kept when someone joins the hub. (12) A new hub's handle avoids
+  people's usernames too. Smaller: Your home at `/home`; hub invitation and transfer emails link to
+  `/invitations/accept`; an address with no account can be invited into a hub; a hub description is
+  capped at 500 for new edits; an editor's hub collections are in Manage › Collections, not Shared with
+  me. The prototype was amended first (AMENDMENTS.md, "Slice 3 decisions").
+  Rationale: the prototype where it is consistent; one rule and one home where it contradicted itself
+  or a settled decision ("the owner pays", monetization.md).
+  Date/Author: 2026-12-14 / Paul ("proceed as recommended, for the smaller choices too").
 
 ## Outcomes & Retrospective
 

@@ -46,7 +46,7 @@ describe("bounded audit evidence (HTTP)", () => {
     );
     token = owner.headers["set-auth-token"];
     actorId = owner.body.user.id;
-    hubId = (await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: actorId } })).id;
+    hubId = (await prisma.hub.findFirstOrThrow({ where: { ownerUserId: actorId } })).id;
     const recipient = await signInHubOwner(
       app.getHttpServer(),
       { email, name: "Audit Recipient" },

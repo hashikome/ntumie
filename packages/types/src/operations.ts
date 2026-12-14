@@ -37,8 +37,22 @@ export interface OperationResult {
   state: string;
   version: number;
 }
+/** A person's role in a hub. */
+export type HubRole = "owner";
+/** A hub the signed-in person has a role in. */
+export interface SessionHub {
+  id: string;
+  name: string;
+  handle: string;
+  role: HubRole;
+}
 export interface SessionView {
+  /** The current hub; the same as currentHubId. */
   hubId: string | null;
+  /** The hub the person is in (the one they last chose while they still have a role in it, else their oldest). */
+  currentHubId: string | null;
+  /** Every hub the person has a role in, oldest first. */
+  hubs: SessionHub[];
   username: string;
   email: string;
   // Notifications newer than the last time the account opened Notifications.

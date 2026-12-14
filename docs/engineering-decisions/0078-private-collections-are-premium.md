@@ -1,6 +1,7 @@
 # ADR-0078: Private collections are premium
 
-**Status:** accepted
+**Status:** accepted; amended 14 December 2026 by [ADR-0079](0079-hubs-run-by-owners-managers-and-editors.md):
+the plan that counts is the hub owner's, whoever in the hub chooses Private ("the owner pays")
 
 **Date:** 2026-12-14
 
@@ -23,13 +24,14 @@ are sold yet.
 
 ## Decision
 
-- An account has a plan, `free` or `premium` (`users.plan`). Only a premium account makes a collection
-  private; a free account's choice of Private is refused by the API (`premium_required`) and offered in
-  the interface as the Upgrade fake door, which records the interest. A remembered default of private
-  falls back to Public for a free account.
-- A free account's existing private collection stays private and becomes read-only: the people already
-  added keep reading it; nobody edits its content or adds people (`collection_read_only`); its owner may
-  still delete it, remove people, change their roles, or make it public or link-only, which unlocks it.
+- An account has a plan, `free` or `premium` (`users.plan`). A collection can be private only in a
+  hub whose owner is premium, whoever in the hub chooses it (ADR-0079); in a free owner's hub the choice
+  of Private is refused by the API (`premium_required`) and offered in the interface as the Upgrade
+  fake door, which records the interest. A remembered default of private falls back to Public there.
+- A private collection in a free owner's hub (the plan ended, never began, or the hub was transferred
+  to a free owner) stays private and becomes read-only: the people already added keep reading it;
+  nobody edits its content or adds people (`collection_read_only`); those who run its hub may still
+  delete it, remove people, change their roles, or make it public or link-only, which unlocks it.
   Nothing is ever made public or deleted for them.
 - Premium private collections have no people limit for now; any limits per paid tier are decided with
   subscriptions. The 3-person cap and `private_people_limit` are removed.

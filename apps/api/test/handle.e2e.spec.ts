@@ -37,7 +37,7 @@ describe("Hub handles (e2e)", () => {
         .send(body);
     const handle = `claimed-${crypto.randomUUID().slice(0, 8)}`;
     const prisma = app.get(PrismaService);
-    const original = await prisma.hub.findUniqueOrThrow({
+    const original = await prisma.hub.findFirstOrThrow({
       where: { ownerUserId: login.body.user.id },
     });
     const saved = await patch({ handle }).expect(200);
@@ -149,7 +149,7 @@ describe("Hub handles (e2e)", () => {
       .expect(400);
     await expect(
       Promise.resolve(
-        prisma.hub.update({ where: { ownerUserId: other.body.user.id }, data: { handle } }),
+        prisma.hub.updateMany({ where: { ownerUserId: other.body.user.id }, data: { handle } }),
       ),
     ).rejects.toThrow();
   });
@@ -280,7 +280,7 @@ describe("Hub handles (e2e)", () => {
       email: `hub-metadata-${crypto.randomUUID()}@example.com`,
     });
     const prisma = app.get(PrismaService);
-    const hub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: signed.body.user.id } });
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.body.user.id } });
     for (const title of ["first", "second", "private", "held"]) {
       const item = await prisma.collection.create({
         data: { hubId: hub.id, title, visibility: title === "private" ? "private" : "public" },
@@ -386,7 +386,8 @@ describe("Hub handles (e2e)", () => {
       email: `new-owner-${crypto.randomUUID()}@example.com`,
       name: "Next Owner",
     });
-    await prisma.hub.delete({ where: { ownerUserId: second.body.user.id } });
+    // The hub becomes the next owner's only hub.
+    await prisma.hub.deleteMany({ where: { ownerUserId: second.body.user.id } });
     await prisma.hub.update({ where: { id }, data: { ownerUserId: second.body.user.id } });
     const stable = await request(app.getHttpServer()).get(`/api/v1/hubs/${id}`).expect(200);
     expect(stable.body.data.hub).toMatchObject({

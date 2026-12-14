@@ -60,6 +60,6 @@ export async function signInHubOwner(
   options: { plan?: "free" | "premium" } = {},
 ) {
   const response = await signInWithCode(server, input, options);
-  await prisma.$transaction((tx) => ensurePersonalHub(tx, response.body.user.id));
+  await ensurePersonalHub(prisma, response.body.user.id);
   return response;
 }

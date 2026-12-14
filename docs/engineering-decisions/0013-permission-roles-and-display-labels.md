@@ -1,8 +1,9 @@
 # ADR-0013: Permission roles are stable; display labels are chosen per surface
 
 **Status:** accepted; the collection-role rename to `viewer` / `contributor`
-is recorded in [ADR-0017](0017-hubs-are-entities-with-members.md) and
-[PRODUCT.md](../../PRODUCT.md#5-delivery), implemented on 2026-10-09; collections are not transferred ([ADR-0077](0077-collections-stay-in-their-hub-and-comments-are-always-on.md)).
+is recorded in
+[PRODUCT.md](../../PRODUCT.md#5-delivery), implemented on 2026-10-09; collections are not transferred ([ADR-0077](0077-collections-stay-in-their-hub-and-comments-are-always-on.md));
+hub roles added 14 December 2026 ([ADR-0079](0079-hubs-run-by-owners-managers-and-editors.md)).
 **Date:** 2026-10-08
 
 ## Context
@@ -20,9 +21,9 @@ is what a person reads in one place, and the best word differs by place.
 
 ## Decision
 
-Permission roles are stable identifiers that describe capability, in two
-separate scopes: per collection (`owner`, `viewer`, `contributor`) and site-wide
-service management (`operator`, `admin`). They are not renamed for wording;
+Permission roles are stable identifiers that describe capability, in three
+separate scopes: per hub (`owner`, `manager`, `editor`), per collection (`viewer`,
+`contributor`) and site-wide service management (`operator`, `admin`). They are not renamed for wording;
 each surface chooses the label that serves its reader. Role scopes and current
 labels: [tenancy-and-access.md](../design-docs/tenancy-and-access.md#roles-and-labels).
 
@@ -41,13 +42,14 @@ labels: [tenancy-and-access.md](../design-docs/tenancy-and-access.md#roles-and-l
 - Labels never imply a capability the role doesn't have; the API remains the
   authority on what each role may do.
 - A new role is a new identifier, an engineering decision, and a policy change.
-- The collection's **creator** is a record, not a role: set once, kept through
-  transfers, used only for attribution, and never consulted for access.
+- The collection's **creator** is a record, not a role: set once, used for
+  attribution, and consulted for access only where ADR-0079 lets an editor delete
+  the collections they made.
 
 ## Links
 
 - [tenancy-and-access.md](../design-docs/tenancy-and-access.md)
-- [ADR-0001](0001-drive-tenancy-model.md), [ADR-0002](0002-immutable-identities.md)
+- [ADR-0079](0079-hubs-run-by-owners-managers-and-editors.md) (hub roles: owner, manager, editor), [ADR-0002](0002-immutable-identities.md)
 
 ## Implementation amendment — 2026-10-09
 

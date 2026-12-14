@@ -6,7 +6,7 @@ Date: 2026-10-15
 ## Context
 
 The redesign ships its screens as designed, including controls for features
-that are not built yet (search, subscriptions, communities, partner hubs). The
+that are not built yet (search, subscriptions, communities). The
 owner wants to know which of them people reach for, and general product
 analytics to decide what to build next, set up "just enough" and polished later.
 

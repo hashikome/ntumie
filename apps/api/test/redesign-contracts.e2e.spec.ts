@@ -169,7 +169,7 @@ describe("cobalt redesign contracts", () => {
     const who = await person("quiet");
     const id = (await capture(who, { visibility: "private", link: { url: link() } }).expect(201))
       .body.data.collectionId as string;
-    const hub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: who.id } });
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: who.id } });
     expect(hub).toMatchObject({ collectionCount: 1, publicCollectionCount: 0 });
 
     await request(server()).get(`/api/v1/hubs/${hub.id}`).expect(404);
@@ -209,12 +209,12 @@ describe("cobalt redesign contracts", () => {
 
   it("creates the missing hub when an import starts", async () => {
     const who = await person("importer");
-    expect(await prisma.hub.findUnique({ where: { ownerUserId: who.id } })).toBeNull();
+    expect(await prisma.hub.findFirst({ where: { ownerUserId: who.id } })).toBeNull();
     await auth(request(server()).post("/api/v1/imports"), who)
       .field("sourceKind", "text")
       .attach("file", Buffer.from(link()), "links.txt")
       .expect(201);
-    expect(await prisma.hub.findUnique({ where: { ownerUserId: who.id } })).toMatchObject({
+    expect(await prisma.hub.findFirst({ where: { ownerUserId: who.id } })).toMatchObject({
       collectionCount: 0,
     });
   });

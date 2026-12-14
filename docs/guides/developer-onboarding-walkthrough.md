@@ -100,10 +100,11 @@ Read, in this order:
    and is shared with people by email; export reads like a Google Doc;
    sign-in is passwordless: email codes and explicitly confirmed Google identity
    can create accounts; registered passkeys also sign in. Enrolled protection applies to
-   email/Google fallback. Hubs have one owner; neither hubs nor collections are
-   ever transferred. People have usernames and optional hubs; a hub comes with
-   the person's first collection
-   ([ADR-0069](../engineering-decisions/0069-hubs-come-with-the-first-collection.md)).
+   email/Google fallback. A person may own, manage or edit several hubs; each hub
+   has one owner plus managers and editors, and passes to a new owner only by
+   transfer to a manager; collections never move. People have usernames; a hub
+   comes with a collection
+   ([ADR-0079](../engineering-decisions/0079-hubs-run-by-owners-managers-and-editors.md)).
 2. [ARCHITECTURE.md](../../ARCHITECTURE.md) — the domain model, codemap,
    runtime and architectural invariants.
 3. [tenancy-and-access.md](../design-docs/tenancy-and-access.md) — the access

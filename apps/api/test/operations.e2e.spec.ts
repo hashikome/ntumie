@@ -860,7 +860,7 @@ describe("service operator authority (HTTP)", () => {
     });
     // The collection moving hubs after an event cannot change that event's recorded hub.
     await prisma.$transaction((tx) => ensurePersonalHub(tx, reader.id));
-    const recipientHub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: reader.id } });
+    const recipientHub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: reader.id } });
     await prisma.collection.update({ where: { id: c.id }, data: { hubId: recipientHub.id } });
     const next = await as("get", `/api/v1/manage/audit?${canonical}`).expect(200);
     expect(next.body.data).toHaveLength(1);

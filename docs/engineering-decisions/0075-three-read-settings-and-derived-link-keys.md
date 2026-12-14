@@ -35,7 +35,7 @@ Paul accepted the prototype's model on 13 December 2026 ("proceed as recommended
   free private allowance is gone. Making a collection with more people private is refused
   (`private_people_limit`) until people are removed.
 - **The hub counts public collections** (`hubs.public_collection_count`, kept by the
-  `collections_hub_counts` trigger); a hub is public only while it has one (ADR-0069). Visitors' search
+  `collections_hub_counts` trigger); a hub opens for visitors with or without one (ADR-0079). Visitors' search
   indexes cover `visibility = 'public'` only.
 
 ## Options considered

@@ -40,7 +40,7 @@ are the hub's audit trail. The creator remains a record, never a role
 ## Constraints to preserve
 
 - Entries hold ids and actions only — no names, emails, tokens or authored text
-  (display identity follows [ADR-0018](0018-people-and-hubs-are-separate.md);
+  (display identity follows [ADR-0079](0079-hubs-run-by-owners-managers-and-editors.md);
   person references use immutable user IDs and current usernames).
   [ADR-0021](0021-bounded-audit-effects.md) narrowly amends this to allow bounded
   before/after state and outcomes for core management actions.

@@ -60,8 +60,6 @@ its own slice:
   hub list orders by recent collection saves meanwhile).
 - `communities`: Join a community, the hub's Communities tab, the owner's
   Communities tab and the profile switch (ADR-0050, paid curators).
-- `partners`: the hub's Partners tab and partner credit
-  ([ADR-0068](../engineering-decisions/0068-partner-hub-credit.md)).
 
 Popular tags count tags on public collections active in the last 90 days;
 private content never contributes. Date-range filtering needs a concrete

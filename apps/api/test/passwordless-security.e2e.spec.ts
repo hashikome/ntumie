@@ -531,7 +531,7 @@ it("Google requires explicit creation consent, links authoritative email, and ga
     expect(newUser.name).toBe("Google fixture");
     expect(newUser.username).toBeTruthy();
     // No hub at sign-up: one comes with the first collection (ADR-0069).
-    expect(await prisma.hub.findUnique({ where: { ownerUserId: newUser.id } })).toBeNull();
+    expect(await prisma.hub.findFirst({ where: { ownerUserId: newUser.id } })).toBeNull();
     expect(
       await prisma.emailOutbox.count({
         where: { recipientKey: emailKey(suppressionSecret, "recipient", unknown) },

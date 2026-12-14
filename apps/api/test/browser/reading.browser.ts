@@ -2547,7 +2547,7 @@ it("keeps native form budgets source-bound and rejects forged form origins", asy
     email: `profile-source-${crypto.randomUUID()}@example.com`,
     name: "Before",
   });
-  const hub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: signed.body.user.id } });
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.body.user.id } });
   const profile = {
     cookie: (signed.headers["set-cookie"] as unknown as string[])
       .map((c) => c.split(";")[0])
@@ -2747,7 +2747,7 @@ describe("account shell and appearance", () => {
           .find((value) => value.startsWith("better-auth.session_token=")) ?? "";
       const [name, ...value] = sessionCookie.split("=");
       const auth = { name, value: value.join("="), url: origin };
-      const hub = await prisma.hub.findUniqueOrThrow({
+      const hub = await prisma.hub.findFirstOrThrow({
         where: { ownerUserId: signed.body.user.id },
       });
       const target = await prisma.collection.create({
@@ -3000,10 +3000,10 @@ describe("account shell and appearance", () => {
         await browserOwnerSettings(page, email);
         const user = await prisma.user.findUniqueOrThrow({
           where: { email },
-          include: { hub: true },
+          include: { currentHub: true },
         });
-        if (!user.hub) throw new Error("Expected hub");
-        const hub = user.hub;
+        if (!user.currentHub) throw new Error("Expected hub");
+        const hub = user.currentHub;
         // ADR-0069: the hub and its owner byline are public only with a published collection.
         await prisma.collection.create({
           data: { hubId: hub.id, title: "A published shelf", visibility: "public" },
@@ -3044,18 +3044,18 @@ describe("account shell and appearance", () => {
       await browserOwnerSettings(page, email);
       const user = await prisma.user.findUniqueOrThrow({
         where: { email },
-        include: { hub: true },
+        include: { currentHub: true },
       });
-      if (!user.hub) throw new Error("Expected hub");
+      if (!user.currentHub) throw new Error("Expected hub");
       await settingsSection(page, "Hub");
       const handle = page.getByLabel("Handle", { exact: true });
       await handle.fill("ab");
       await page.getByLabel("Hub name", { exact: true }).fill("Saved with invalid handle draft");
       await browserExpect(page.locator(".profile-save-status.success")).toContainText("Saved");
       await browserExpect(handle).toHaveValue("ab");
-      expect((await prisma.hub.findUniqueOrThrow({ where: { id: user.hub.id } })).handle).toBe(
-        user.hub.handle,
-      );
+      expect(
+        (await prisma.hub.findUniqueOrThrow({ where: { id: user.currentHub.id } })).handle,
+      ).toBe(user.currentHub.handle);
       // Handle validation is independent of an invalid ordinary profile field.
       await page.getByLabel("Hub name", { exact: true }).fill("");
       const chosen = `chosen-${crypto.randomUUID().slice(0, 8)}`;
@@ -3090,15 +3090,15 @@ describe("account shell and appearance", () => {
       await browserExpect(handle).toHaveValue(chosen);
       await browserExpect(page.locator("#handle-cooldown")).toBeVisible();
       await browserExpect(page.locator(".profile-save-status.success")).toContainText("Saved");
-      const saved = await prisma.hub.findUniqueOrThrow({ where: { id: user.hub.id } });
+      const saved = await prisma.hub.findUniqueOrThrow({ where: { id: user.currentHub.id } });
       expect(saved.name).toBe("Edited during handle save");
       expect(saved.description).toBe("Keep this newer draft.");
       expect(saved.handle).toBe(chosen);
       await page.getByLabel("Description", { exact: true }).fill("Still editable during cooldown.");
       await browserExpect(page.locator(".profile-save-status.success")).toContainText("Saved");
-      expect((await prisma.hub.findUniqueOrThrow({ where: { id: user.hub.id } })).description).toBe(
-        "Still editable during cooldown.",
-      );
+      expect(
+        (await prisma.hub.findUniqueOrThrow({ where: { id: user.currentHub.id } })).description,
+      ).toBe("Still editable during cooldown.");
     } finally {
       release();
       await close();
@@ -3113,9 +3113,9 @@ describe("account shell and appearance", () => {
       await browserOwnerSettings(page, email);
       const user = await prisma.user.findUniqueOrThrow({
         where: { email },
-        include: { hub: true },
+        include: { currentHub: true },
       });
-      const hub = user.hub;
+      const hub = user.currentHub;
       if (!hub) throw new Error("Expected personal hub");
       const draftHandle = `draft-${crypto.randomUUID().slice(0, 8)}`;
       for (const target of ["hub"] as const) {
@@ -3156,9 +3156,9 @@ describe("account shell and appearance", () => {
       await browserOwnerSettings(page, email);
       const user = await prisma.user.findUniqueOrThrow({
         where: { email },
-        include: { hub: true },
+        include: { currentHub: true },
       });
-      const hub = user.hub;
+      const hub = user.currentHub;
       if (!hub) throw new Error("Expected personal hub");
       await browserExpect(page.getByRole("group", { name: "Profile", exact: true })).toContainText(
         email,
@@ -3300,17 +3300,17 @@ describe("account shell and appearance", () => {
         if (js) expect(new URL(page.url()).search).toBe("?section=hub");
         const account = await prisma.user.findUniqueOrThrow({
           where: { email },
-          include: { hub: true },
+          include: { currentHub: true },
         });
         expect(account.name).toBe("Mina Reader");
-        expect(account.hub?.description).toBe("A small library of useful references.");
-        expect(account.hub?.handle).toBe(handle);
+        expect(account.currentHub?.description).toBe("A small library of useful references.");
+        expect(account.currentHub?.handle).toBe(handle);
         await page.locator(".bar .mark").click();
         // A hub with no collections yet: its home prompts the first one.
         await browserExpect(
           page.getByRole("heading", { name: "Start your first collection", level: 2 }),
         ).toBeVisible();
-        await browserExpect(page.locator("h1")).toHaveText(account.hub?.name ?? "Your hub");
+        await browserExpect(page.locator("h1")).toHaveText(account.currentHub?.name ?? "Your hub");
         await browserExpect(page.locator(".band-handle")).toContainText(`@${handle}`);
         // The hub by its handle only, never "by" its owner (prototype).
         await browserExpect(page.locator(".band-handle")).not.toContainText("Mina Reader");
@@ -3329,14 +3329,14 @@ describe("account shell and appearance", () => {
             await page.screenshot({ path: `/tmp/own-hub-${width}.png` });
           }
         }
-        await browserExpect(page).toHaveTitle(`${account.hub?.name} · Ntumie`);
-        await browserExpect(page).toHaveURL(`${origin}/h/${account.hub?.id}`);
+        await browserExpect(page).toHaveTitle(`${account.currentHub?.name} · Ntumie`);
+        await browserExpect(page).toHaveURL(`${origin}/h/${account.currentHub?.id}`);
         await page.getByRole("button", { name: /^Your account/ }).click();
         await browserExpect(
           page
             .getByRole("navigation", { name: "Account navigation" })
             .getByRole("link", { name: "Your hub", exact: true }),
-        ).toHaveAttribute("href", `/h/${account.hub?.id}`);
+        ).toHaveAttribute("href", `/h/${account.currentHub?.id}`);
         await page
           .getByRole("navigation", { name: "Account navigation" })
           .getByRole("link", { name: "Your account", exact: true })
@@ -3347,7 +3347,7 @@ describe("account shell and appearance", () => {
         ).toBeVisible();
         await settingsSection(page, "Hub");
         await browserExpect(page.locator(".hub-id")).toContainText(
-          account.hub?.id ?? "missing hub",
+          account.currentHub?.id ?? "missing hub",
         );
         await browserExpect(
           page
@@ -3381,7 +3381,7 @@ describe("account shell and appearance", () => {
           page.getByRole("button", { name: "Save handle", exact: true }),
         ).toBeVisible();
         expect(
-          (await prisma.hub.findUniqueOrThrow({ where: { id: account.hub?.id } })).handle,
+          (await prisma.hub.findUniqueOrThrow({ where: { id: account.currentHub?.id } })).handle,
         ).toBe(handle);
         await page.getByRole("button", { name: /^Your account/ }).click();
         await browserExpect(
@@ -3562,7 +3562,7 @@ describe("account shell and appearance", () => {
     const demoTime = `.doc-reader .byline time[datetime="${at}"]`;
     // A published collection with one link added at a fixed time; its item
     // address opens the details that show the time.
-    const hub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: profile.id } });
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: profile.id } });
     const dated = await prisma.collection.create({
       data: { hubId: hub.id, title: "Dated shelf", visibility: "public", updatedAt: new Date(at) },
     });
@@ -3794,9 +3794,9 @@ it("[critical] saves a first link-only link through email, preserves retries, th
         await browserExpect(page.getByRole("button", { name: /^Your account/ })).toBeVisible();
         const verified = await prisma.user.findUniqueOrThrow({
           where: { email },
-          include: { hub: true },
+          include: { ownedHubs: true },
         });
-        expect(verified.hub).toBeNull();
+        expect(verified.ownedHubs).toHaveLength(0);
         failCapture = false;
         await page.reload();
         await page.getByRole("button", { name: "Create collection", exact: true }).click();
@@ -3807,26 +3807,28 @@ it("[critical] saves a first link-only link through email, preserves retries, th
       await browserExpect(page.locator(".doc-reader .res a").first()).toHaveAttribute("href", url);
       const account = await prisma.user.findUniqueOrThrow({
         where: { email },
-        include: { hub: true },
+        include: { currentHub: true },
       });
-      if (!account.hub) throw new Error("Missing fixture hub");
-      const collections = await prisma.collection.findMany({ where: { hubId: account.hub.id } });
+      if (!account.currentHub) throw new Error("Missing fixture hub");
+      const collections = await prisma.collection.findMany({
+        where: { hubId: account.currentHub.id },
+      });
       expect(collections).toHaveLength(1);
       expect(collections[0].visibility).toBe("link");
       const id = collections[0].id;
       await page.locator(".doc-reader .byline .hub-link").click();
-      await browserExpect(page).toHaveURL(`${origin}/h/${account.hub.id}`);
+      await browserExpect(page).toHaveURL(`${origin}/h/${account.currentHub.id}`);
       await browserExpect(page.getByRole("link", { name: /^My collections/ })).toBeVisible();
       await browserExpect(page.getByRole("link", { name: /^Saved links, / })).toBeVisible();
-      await ready(page, `/@${account.hub.handle}`);
+      await ready(page, `/@${account.currentHub.handle}`);
       await browserExpect(page.getByRole("link", { name: /^My collections/ })).toBeVisible();
-      await ready(page, `/h/${account.hub.id}?view=public`);
+      await ready(page, `/h/${account.currentHub.id}?view=public`);
       await browserExpect(page.getByRole("link", { name: /^Saved links, / })).toHaveCount(0);
       await ready(page, `/c/${id}`);
       await request(app.getHttpServer()).get(`/api/v1/collections/${id}`).expect(404);
       await browserExpect(page.locator(".doc-reader .byline .hub-link")).toHaveAttribute(
         "href",
-        `/h/${account.hub.id}`,
+        `/h/${account.currentHub.id}`,
       );
       // Renaming happens in the reader's Editing mode (its own journey); here it is set directly.
       await prisma.collection.update({
@@ -3901,7 +3903,7 @@ it("[critical] saves a first link-only link through email, preserves retries, th
         expect(responses[0].status).toBe(303);
         expect(responses[1].status).toBe(303);
         expect(responses[0].headers.get("location")).toBe(responses[1].headers.get("location"));
-        expect(await prisma.collection.count({ where: { hubId: account.hub.id } })).toBe(2);
+        expect(await prisma.collection.count({ where: { hubId: account.currentHub.id } })).toBe(2);
         await page.getByRole("button", { name: /^Your account/ }).click();
         await page.getByRole("button", { name: "Sign out", exact: true }).click();
         await browserExpect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
@@ -3914,7 +3916,7 @@ it("[critical] saves a first link-only link through email, preserves retries, th
         await page.getByRole("button", { name: "Create collection", exact: true }).click();
         await browserExpect(page.locator("h1")).toHaveText("Returning reads");
         await browserExpect(page.locator(".toast")).toContainText("Collection started");
-        expect(await prisma.collection.count({ where: { hubId: account.hub.id } })).toBe(3);
+        expect(await prisma.collection.count({ where: { hubId: account.currentHub.id } })).toBe(3);
       }
     } finally {
       failCapture = false;
@@ -6067,9 +6069,14 @@ it("starts a collection signed in and lands in its reader", async () => {
       "Collection started. Name it, and say what it's for.",
     );
     // The hub comes with the first collection.
-    const user = await prisma.user.findUniqueOrThrow({ where: { email }, include: { hub: true } });
-    if (!user.hub) throw new Error("Missing hub");
-    const collection = await prisma.collection.findFirstOrThrow({ where: { hubId: user.hub.id } });
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { email },
+      include: { currentHub: true },
+    });
+    if (!user.currentHub) throw new Error("Missing hub");
+    const collection = await prisma.collection.findFirstOrThrow({
+      where: { hubId: user.currentHub.id },
+    });
     expect(collection.visibility).toBe("public");
     await browserExpect(page.locator(".doc-reader .byline")).toContainText("1 link");
     await browserExpect(page.locator(".comments-empty")).toContainText(
@@ -6117,10 +6124,13 @@ it("offers the three read settings on Start, with no cap on a premium account's 
     await page.getByLabel("Link", { exact: true }).fill("https://fixture-links.dev/by-link");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await browserExpect(page.locator("h1")).toHaveText(/^Saved links, /);
-    const user = await prisma.user.findUniqueOrThrow({ where: { email }, include: { hub: true } });
-    if (!user.hub) throw new Error("Missing hub");
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { email },
+      include: { currentHub: true },
+    });
+    if (!user.currentHub) throw new Error("Missing hub");
     const made = await prisma.collection.findFirstOrThrow({
-      where: { hubId: user.hub.id, title: { startsWith: "Saved links, " } },
+      where: { hubId: user.currentHub.id, title: { startsWith: "Saved links, " } },
     });
     expect(made.visibility).toBe("link");
     expect(made.linkNonce).toBeTruthy();
@@ -6139,7 +6149,7 @@ it("searches Discover: hubs, best matches with marked words, tags, more results 
     email: `search-${crypto.randomUUID()}@example.com`,
     name: "Searcher",
   });
-  const hub = await prisma.hub.findUniqueOrThrow({
+  const hub = await prisma.hub.findFirstOrThrow({
     where: { ownerUserId: signed.body.user.id },
   });
   await prisma.hub.update({ where: { id: hub.id }, data: { name: `The ${word} shelf` } });
@@ -6470,7 +6480,7 @@ it("appends Manage table pages with fixed headers, retry and native fallback", a
   const op = await operatorFixture("manage-pagination");
   await prisma.adminGrant.deleteMany();
   await prisma.adminGrant.create({ data: { userId: op.id, invitationId: crypto.randomUUID() } });
-  const hub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: op.id } });
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: op.id } });
   const prefix = `page-${crypto.randomUUID().slice(0, 8)}`;
   const people = await prisma.user.createManyAndReturn({
     data: Array.from({ length: 45 }, (_, i) => ({
@@ -6628,7 +6638,7 @@ it("appends Manage table pages with fixed headers, retry and native fallback", a
 it("normalizes hub and service audit identities with full ID copying and stable actor filters", async () => {
   const op = await operatorFixture("audit-identities");
   const user = await prisma.user.findUniqueOrThrow({ where: { id: op.id } });
-  const hub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: op.id } });
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: op.id } });
   const missing = "019abcde-0123-7000-8000-aaaa12345678";
   const other = "019abcde-0123-7000-8000-bbbb12345678";
   const collectionId = "019abcde-0123-7000-8000-cccc12345678";
@@ -7192,7 +7202,7 @@ it("shares hubs, collections and the site through one popup", async () => {
   });
   const actor = await prisma.user.findUniqueOrThrow({
     where: { id: signed.body.user.id },
-    include: { hub: true },
+    include: { currentHub: true },
   });
   const token = signed.headers["set-auth-token"];
   const create = async (visibility: Visibility) =>
@@ -7211,7 +7221,7 @@ it("shares hubs, collections and the site through one popup", async () => {
   const restrictedId = restricted.id;
   const access = restricted.linkKey ?? "";
   expect(access).not.toBe("");
-  const ownedHub = actor.hub;
+  const ownedHub = actor.currentHub;
   if (!ownedHub) throw new Error("Sharing fixture requires a hub");
   for (const js of [true, false]) {
     const { page, close } = await freshPage(js);
@@ -7294,7 +7304,7 @@ it("records authenticated copy links and successful opens across all share targe
   );
   const actor = await prisma.user.findUniqueOrThrow({
     where: { id: signed.body.user.id },
-    include: { hub: true },
+    include: { currentHub: true },
   });
   const collection = (
     await request(app.getHttpServer())
@@ -7312,7 +7322,7 @@ it("records authenticated copy links and successful opens across all share targe
     }
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     for (const [kind, id, from, within, trigger] of [
-      ["hub", actor.hub?.id, `/@${actor.hub?.handle}?view=public`, "main", "Share"],
+      ["hub", actor.currentHub?.id, `/@${actor.currentHub?.handle}?view=public`, "main", "Share"],
       ["collection", collection.id, `/c/${collection.id}`, ".bar-page", "Share"],
       ["site", null, "/about", "main", "Share Ntumie"],
     ] as const) {
@@ -9473,7 +9483,7 @@ it("offers deliberate account creation, an optional name and never a hub after e
         await browserExpect(page).toHaveURL(`${origin}${destination}`);
         const user = await prisma.user.findUniqueOrThrow({ where: { email } });
         if (signup) expect(user.name).toBe("Amina Hassan");
-        expect(await prisma.hub.findUnique({ where: { ownerUserId: user.id } })).toBeNull();
+        expect(await prisma.hub.findFirst({ where: { ownerUserId: user.id } })).toBeNull();
       } finally {
         await close();
       }
@@ -9599,7 +9609,7 @@ it("reviews bookmark collection drafts, edits in place and imports in the backgr
       await browserExpect(
         page.getByRole("link", { name: "View collection", exact: true }),
       ).toBeVisible();
-      const hub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: userId } });
+      const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: userId } });
       const collections = await prisma.collection.findMany({
         where: { hubId: hub.id },
         include: { resources: true },
@@ -9712,8 +9722,8 @@ it("saves collection URLs through Add a link for owners and contributors with an
       email: `link-contributor-${crypto.randomUUID()}@example.com`,
       name: "Contributor",
     });
-    const hub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: signed.body.user.id } });
-    const otherHub = await prisma.hub.findUniqueOrThrow({
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.body.user.id } });
+    const otherHub = await prisma.hub.findFirstOrThrow({
       where: { ownerUserId: contributor.body.user.id },
     });
     const target = await prisma.collection.create({
@@ -10033,7 +10043,7 @@ it("creates CSV collections and sections without destination mapping with and wi
       name: "CSV importer",
     });
     const userId = signed.body.user.id;
-    const hub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: userId } });
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: userId } });
     const existing = await prisma.collection.create({
       data: { hubId: hub.id, title: "CSV library" },
     });
@@ -10275,7 +10285,7 @@ it("preserves capture input typed before hydration through preview and native sa
     email: `early-input-${crypto.randomUUID()}@example.com`,
     name: "Early input reader",
   });
-  const hub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: actor.body.user.id } });
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: actor.body.user.id } });
   const destination = await prisma.collection.create({
     data: { hubId: hub.id, title: "Early reference" },
   });

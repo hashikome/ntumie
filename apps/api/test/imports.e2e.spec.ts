@@ -387,7 +387,7 @@ describe("reviewed imports", () => {
       .field("sourceKind", "text")
       .attach("file", Buffer.from(url()), "links.txt")
       .expect(201);
-    expect(await db.hub.findUnique({ where: { ownerUserId: other.id } })).toMatchObject({
+    expect(await db.hub.findFirst({ where: { ownerUserId: other.id } })).toMatchObject({
       collectionCount: 0,
     });
     const d = await draft([url()]);
@@ -805,7 +805,7 @@ it("turns browser branches into named collections and preserves reference order 
   // Child success creates its ancestors even before their own links are ready.
   await db.linkMetadata.update({ where: { url: direct }, data: { state: "pending" } });
   d = (await commit(d).expect(201)).body.data.draft;
-  const hub = await db.hub.findUniqueOrThrow({ where: { ownerUserId: userId } });
+  const hub = await db.hub.findFirstOrThrow({ where: { ownerUserId: userId } });
   const library = await db.collection.findFirstOrThrow({
     where: { hubId: hub.id, title: "Library" },
   });
@@ -911,7 +911,7 @@ it("imports through a single-reference folder chain without creating empty inter
   expect((await rows(d.id))[0]).toMatchObject({ collectionTitle: "links", sectionTitle: "ai" });
   await resolve([address]);
   const result = (await commit(d).expect(201)).body.data;
-  const hub = await db.hub.findUniqueOrThrow({ where: { ownerUserId: userId } });
+  const hub = await db.hub.findFirstOrThrow({ where: { ownerUserId: userId } });
   const created = await db.collection.findMany({
     where: { hubId: hub.id, id: { not: collectionId } },
     include: { resources: { orderBy: { position: "asc" } } },
@@ -1317,7 +1317,7 @@ for (const discardParent of [false, true]) {
     expect(d.closed).toBe(true);
     expect(d.counts).toMatchObject({ imported: 2, skipped: 1 });
     expect(await db.resource.count({ where: { url: loose } })).toBe(0);
-    const hub = await db.hub.findUniqueOrThrow({ where: { ownerUserId: userId } });
+    const hub = await db.hub.findFirstOrThrow({ where: { ownerUserId: userId } });
     const saved = await db.collection.findMany({
       where: { hubId: hub.id, id: { not: collectionId } },
       include: {

@@ -36,7 +36,7 @@ deletion. Request/replay fields are not returned by the timeline API.
 
 ## What it replaced
 
-Separate audit storage (ADR-0009) and the Audit context split (ADR-0014), and briefly the
+Separate audit storage (ADR-0009) and the Audit context split (ADR-0014, since replaced by ADR-0079), and briefly the
 `/me/audit` and `/operations/audit` compatibility routes, which risked divergent filtering
 and cursor precision. Their permission boundaries stand. ADR-0015's attribution source is
 the content events here; ADR-0021's bounded evidence is unchanged.

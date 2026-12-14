@@ -6,8 +6,8 @@ scheme. Settled in [ADR-0002](../engineering-decisions/0002-immutable-identities
 and [ADR-0004](../engineering-decisions/0004-passwordless-email-codes.md).
 
 [People and hubs](people-and-hubs.md) defines implemented separate usernames and
-optional hubs; a person has no public page. Signup optionally creates a named hub;
-otherwise the first collection does (ADR-0044, ADR-0069).
+optional hubs; a person has no public page. Signup creates no hub; a hub comes with a
+collection (ADR-0044, ADR-0079).
 
 ## Identity
 

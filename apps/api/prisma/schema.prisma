@@ -46,7 +46,10 @@ model User {
   adminGrant           AdminGrant?
 
   importDrafts       ImportDraft[]
-  hub                Hub?
+  ownedHubs          Hub[]               @relation("HubOwner")
+  // The hub this person is in; honoured only while they still have a role in it.
+  currentHubId       String?             @map("current_hub_id") @db.Uuid
+  currentHub         Hub?                @relation("CurrentHub", fields: [currentHubId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   createdCollections Collection[]        @relation("CollectionCreator")
   shares             CollectionShare[]
   collectionInvitationsSent CollectionInvitation[] @relation("CollectionInvitationsSent")
@@ -62,13 +65,14 @@ model User {
   featureInterest    FeatureInterest[]
 
   @@index([deletionScheduledFor])
+  @@index([currentHubId])
   @@map("users")
 }
 
 model Hub {
   handleChangedAt          DateTime? @map("handle_changed_at") @db.Timestamptz(6)
   id                       String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  ownerUserId              String    @unique @map("owner_user_id") @db.Uuid
+  ownerUserId              String    @map("owner_user_id") @db.Uuid
   handle                   String    @unique @db.VarChar(60)
   name                     String    @default("My hub") @db.VarChar(255)
   description              String?
@@ -79,12 +83,14 @@ model Hub {
   createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
 
-  owner                    User          @relation(fields: [ownerUserId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  owner                    User          @relation("HubOwner", fields: [ownerUserId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  currentFor               User[]        @relation("CurrentHub")
   importDrafts             ImportDraft[]
   collections              Collection[]
   firstCaptureCollectionId String?       @map("first_capture_collection_id") @db.Uuid
   firstCaptureCollection   Collection?   @relation("FirstCapture", fields: [firstCaptureCollectionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
+  @@index([ownerUserId])
   @@map("hubs")
 }
 

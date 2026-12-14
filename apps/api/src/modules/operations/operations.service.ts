@@ -37,6 +37,7 @@ import { availableAccountActions } from "../../operations/account-actions";
 import { visibilities } from "../collections/dto/visibility";
 import { availableCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
+import { currentHub } from "../hubs/current-hub";
 import type { AccountListQueryDto } from "./operations.dto";
 
 export type OperatorRequest = RequestWithId & { user: AuthUser };
@@ -145,7 +146,12 @@ export class OperationsService {
     accountState: true,
     deletionScheduledFor: true,
     operationsVersion: true,
-    hub: { select: { id: true, handle: true, name: true } },
+    // An account's first hub stands for it in the operator's list.
+    ownedHubs: {
+      select: { id: true, handle: true, name: true },
+      orderBy: { createdAt: "asc" },
+      take: 1,
+    },
     operatorGrant: { select: { userId: true } },
     adminGrant: { select: { userId: true } },
     _count: { select: { sessions: { where: { expiresAt: { gt: new Date() } } } } },
@@ -173,7 +179,7 @@ export class OperationsService {
         email: u.email,
         emailVerified: u.emailVerified,
         lastLoginAt: u.lastLoginAt?.toISOString() ?? null,
-        hub: u.hub,
+        hub: u.ownedHubs[0] ?? null,
         createdAt: u.createdAt.toISOString(),
         state: u.accountState as OperatorAccount["state"],
         deletionScheduledFor: u.deletionScheduledFor?.toISOString() ?? null,
@@ -198,7 +204,7 @@ export class OperationsService {
               OR: [
                 { email: { contains: key, mode: "insensitive" } },
                 { username: { contains: key } },
-                { hub: { handle: { contains: key } } },
+                { ownedHubs: { some: { handle: { contains: key } } } },
               ],
             }
         : {};
@@ -284,9 +290,14 @@ export class OperationsService {
         const rawId = isUUID(q) ? q : /^\/c\/([0-9a-f-]{36})\/?$/i.exec(path)?.[1];
         search = rawId && isUUID(rawId) ? { id: rawId.toLowerCase() } : { id: { in: [] } };
       }
-      const page = this.page(query, `managed-collections:${req.user.userId}:${operator}:${q}`);
+      // Manage acts on the current hub, plus what is shared with the person.
+      const hub = await currentHub(this.prisma, req.user.userId);
+      const page = this.page(
+        query,
+        `managed-collections:${req.user.userId}:${hub?.id ?? ""}:${operator}:${q}`,
+      );
       const access: Prisma.CollectionWhereInput[] = [
-        { hub: { ownerUserId: req.user.userId, owner: { accountState: "active" } } },
+        ...(hub ? [{ hubId: hub.id, hub: { owner: { accountState: "active" } } }] : []),
         {
           AND: [availableCollections(), { shares: { some: { userId: req.user.userId } } }],
         },
@@ -552,10 +563,7 @@ export class OperationsService {
           (await this.prisma.adminGrant.findUnique({ where: { userId } })),
       );
       const work = async () => {
-        const hub = await this.prisma.hub.findUnique({
-          where: { ownerUserId: userId },
-          select: { id: true },
-        });
+        const hub = await currentHub(this.prisma, userId);
         const filters = await resolveAuditFilters(this.prisma, query);
         const page = auditPage(
           query,

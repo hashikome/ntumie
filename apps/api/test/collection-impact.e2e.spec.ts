@@ -55,7 +55,7 @@ describe("owner collection reference lifecycle", () => {
       return {
         id,
         token: result.headers["set-auth-token"] as string,
-        hubId: (await db.hub.findUniqueOrThrow({ where: { ownerUserId: id } })).id,
+        hubId: (await db.hub.findFirstOrThrow({ where: { ownerUserId: id } })).id,
       };
     }
     owner = await person(`reference-owner-${randomUUID()}@example.com`);

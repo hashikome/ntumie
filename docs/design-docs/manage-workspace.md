@@ -1,7 +1,7 @@
 # Manage
 
 Status: shared workspace implemented at `/manage`.
-Decision: [ADR-0014](../engineering-decisions/0014-one-management-workspace.md).
+Decision: [ADR-0079](../engineering-decisions/0079-hubs-run-by-owners-managers-and-editors.md) (one workspace; its hub sections act on the current hub).
 
 One workspace serves hub owners, operators and admins. Navigation shows the
 union of their implemented capabilities. A hub has one owner; collection

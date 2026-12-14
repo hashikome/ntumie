@@ -45,7 +45,6 @@ lives in the linked design documents.
 
 ## Decision index
 
-- [0001-drive-tenancy-model.md](0001-drive-tenancy-model.md) — Google-Drive tenancy: one hub per user, per-collection sharing.
 - [0002-immutable-identities.md](0002-immutable-identities.md) — Immutable UUIDv7 identities; mutable names never in contracts.
 - [0003-backend-owns-the-rules.md](0003-backend-owns-the-rules.md) — The backend owns validation, authorization and derived state; clients are delivery surfaces.
 - [0004-passwordless-email-codes.md](0004-passwordless-email-codes.md) — Passwordless sign-in with six-digit email codes and their limits; better-auth owns credentials.
@@ -58,10 +57,7 @@ lives in the linked design documents.
 - [0011-toolchain.md](0011-toolchain.md) — Toolchain: Bun, Biome, reviewed Prisma migrations.
 - [0012-bulk-import-through-reviewed-drafts.md](0012-bulk-import-through-reviewed-drafts.md) — Bulk import through reviewed drafts: owner-only, bookmark HTML, CSV and plain text, folder-derived collections, background collection drafts.
 - [0013-permission-roles-and-display-labels.md](0013-permission-roles-and-display-labels.md) — Permission roles are stable; display labels are chosen per surface.
-- [0014-one-management-workspace.md](0014-one-management-workspace.md) — One Manage workspace, sections by capability, with one Collections table and one audit log.
 - [0015-attribution-from-activity-records.md](0015-attribution-from-activity-records.md) — Attribution comes from activity records.
-- [0017-hubs-are-entities-with-members.md](0017-hubs-are-entities-with-members.md) — Hubs as entities with members (rejected; GitHub-style organizations later if ever needed).
-- [0018-people-and-hubs-are-separate.md](0018-people-and-hubs-are-separate.md) — People and hubs are separate identities; a hub comes with the first collection (amends 0001).
 - [0019-copy-permission-and-source-credit.md](0019-copy-permission-and-source-credit.md) — Add to my collection requires owner permission and source credit.
 - [0020-logging-after-core-operations.md](0020-logging-after-core-operations.md) — Audit strategy and wide event logging get separate milestones after core operations; existing recording remains.
 - [0021-bounded-audit-effects.md](0021-bounded-audit-effects.md) — Interim core audit captures bounded state changes and no-op results; full strategy remains deferred.
@@ -147,8 +143,6 @@ lives in the linked design documents.
 
 - [0066 — Edge-cached public pages for signed-out visitors](0066-edge-cached-public-pages.md): origin-decided public caching with a Cloudflare cookie bypass.
 - [0067 — Cobalt visual system](0067-cobalt-visual-system.md): one cobalt hue per theme with separate fill and link roles, pill controls and orange only for annotation.
-- [0068 — Partner hub credit](0068-partner-hub-credit.md): one owning hub credits partner hubs on a collection after they accept; display only, no access; narrows 0017.
-- [0069 — Hubs come with the first collection](0069-hubs-come-with-the-first-collection.md): no empty hubs; a hub is created only with a first collection; sign-up hub and Create hub removed.
 - [0070 — Product analytics and fake doors](0070-product-analytics-and-fake-doors.md): unbuilt designed features record interest (`feature_interest`) and say they are coming; PostHog (US Cloud) in the web client when its token is set, cookieless, no replay.
 - [0071 — Bound unnoticed failure, not recovery](0071-bound-unnoticed-failure-not-recovery.md): jobs retry a bounded number of times and keep failures; durable rows report when stuck; a lost Redis connection is detected within `REDIS_OUTAGE_LIMIT_MS`, logged fatal and ends the worker, which production restarts every 30 s with no cap.
 - [0073 — A failed update rolls back](0073-failed-updates-roll-back.md): api, web and worker take `failure_action: rollback` with a 30s monitor; Swarm rolls back, the release action's own rollback stays off. Supersedes ADR-0061's pause-for-review rule.
@@ -158,3 +152,4 @@ lives in the linked design documents.
 - [0076-editing-in-place.md](0076-editing-in-place.md) — Collections are edited in the reader; section titles are editable; a section may be empty and readers see it once it holds a link; contributors rename.
 - [0077-collections-stay-in-their-hub-and-comments-are-always-on.md](0077-collections-stay-in-their-hub-and-comments-are-always-on.md) — A collection stays in the hub where it was made; every collection takes comments (no switch).
 - [0078-private-collections-are-premium.md](0078-private-collections-are-premium.md) — Public and link-only are free and unlimited; private is premium; a free account's private collections stay private and read-only.
+- [0079-hubs-run-by-owners-managers-and-editors.md](0079-hubs-run-by-owners-managers-and-editors.md) — A person may own, manage or edit several hubs; each hub has one owner plus managers and editors; access order hub role → direct share → link key → public; hubs are never empty, can be hidden, deleted (30 days) or transferred to a manager. Replaces 0001, 0014, 0017, 0018 and 0069.

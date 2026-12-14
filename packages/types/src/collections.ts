@@ -171,12 +171,7 @@ export interface CollectionImpact {
  * Designed features that are not built yet. Using one records interest
  * (POST /api/v1/interest) and the client says it is on the way.
  */
-export const interestFeatures = [
-  "subscriptions",
-  "communities",
-  "partners",
-  "private_collections",
-] as const;
+export const interestFeatures = ["subscriptions", "communities", "private_collections"] as const;
 export type InterestFeature = (typeof interestFeatures)[number];
 
 /** A tag on public collections, with how many use it. */

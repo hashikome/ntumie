@@ -10,6 +10,7 @@ import type { ImportFolder } from "../../generated/prisma/client";
 import { CollectionsService } from "../collections/collections.service";
 import { visibilities } from "../collections/dto/visibility";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
+import { hubsOf } from "../hubs/current-hub";
 import { ensurePersonalHub } from "../hubs/hub-onboarding";
 import { requirePlanFor } from "../hubs/plan";
 import { requestLinkMetadata } from "../resources/link-metadata";
@@ -92,7 +93,7 @@ export class ImportsService {
       where: {
         userId: user.userId,
         expiresAt: { gt: new Date() },
-        hub: { ownerUserId: user.userId },
+        hubId: { in: (await hubsOf(this.prisma, user.userId)).map((hub) => hub.id) },
       },
       include: {
         folders: { orderBy: { position: "asc" } },
@@ -740,7 +741,7 @@ export class ImportsService {
   private async ensureDestination(user: AuthUser, draft: LoadedDraft, folder: ImportFolder) {
     if (!folder.targetCollectionId) {
       if (!folder.newTitle.trim()) throw appError("invalid_import");
-      const created = await this.collections.create(user, {
+      const created = await this.collections.createInHub(user, draft.hubId, {
         title: folder.newTitle,
         visibility: wireToken(folder.visibility, visibilities),
       });
@@ -802,7 +803,7 @@ export class ImportsService {
         id,
         userId: user.userId,
         expiresAt: { gt: new Date() },
-        hub: { ownerUserId: user.userId },
+        hubId: { in: (await hubsOf(this.prisma, user.userId)).map((hub) => hub.id) },
       },
       include: {
         folders: { orderBy: { position: "asc" } },

@@ -3,9 +3,10 @@
 ## Purpose
 
 Ntumie turns the links people collect into curated, shareable collections.
-Each user may own one hub (their publishing space, the tenant root); each collection
-is Public (on Discover), Anyone with the link or Only people with access, and is
-shared per collection, Google-Drive style.
+A hub is a publishing space and the tenant root; a person may own, manage or edit
+several hubs. Each collection belongs to one hub, is Public (on Discover), Anyone
+with the link or Only people with access, and is shared per collection,
+Google-Drive style.
 
 This is the repository's stable system-architecture authority. Product purpose,
 users, scope and acceptance criteria belong in `PRODUCT.md`; the visual system
@@ -14,18 +15,19 @@ foundations and their rationale in `docs/engineering-decisions/`; repeatable
 procedures in `docs/runbooks/`.
 
 ```txt
-User (1:0..1) Hub → Collections → Resources (links, references, headings)
+User —owns (1:n)→ Hub ←manager/editor (n:m)— User
+Hub → Collections → Resources (links, references, headings)
 ```
 
-People have usernames and names, shown as plain text (a person has no page of their own); hubs
-have independent handles and names and their own pages.
-A hub is created only with its first collection, in the same transaction
-(ADR-0069). Hubs and collections are never transferred (ADR-0077). See
-[people and hubs](docs/design-docs/people-and-hubs.md).
-
-There are no memberships, invitations into hubs or hub roles.
-Collaboration is per-collection sharing only; a hub is never a space others
-join.
+People have usernames and names; a person has no page of their own, and a name links to the
+oldest visible hub its person owns, else it is plain text. Hubs have independent handles and
+names and their own pages.
+Each hub has exactly one owner, plus managers and editors who join by emailed
+invitation ([ADR-0079](docs/engineering-decisions/0079-hubs-run-by-owners-managers-and-editors.md)). A hub is created only with a collection, in the same
+transaction, and is never empty. The owner may transfer the hub to a manager;
+collections never move between hubs (ADR-0077). The hub a person is in is a
+remembered preference (`users.current_hub_id`), never a permission. People outside
+a hub collaborate per collection. See [people and hubs](docs/design-docs/people-and-hubs.md).
 
 The collection URL contract ([ADR-0053](docs/engineering-decisions/0053-id-only-collection-addresses.md))
 uses `/c/<collectionId>` for all collection addresses and handles only for hub
@@ -78,7 +80,7 @@ ref/               disposable, git-ignored implementation context
 | --- | --- |
 | `auth` (`apps/api/src/auth`) | better-auth adapter + app-owned signup hooks and shared transactional authentication completion; handler mounted in `app.setup.ts` |
 | `common/guards` | `AuthGuard`/`OptionalAuthGuard` via `resolveSessionUser` |
-| `hubs` | one-hub-per-user ownership + handle management (`HubsService`), the account plan (`plan.ts`: private is premium, read-only on the free plan), collection access policy — owner → direct share → link key → public, independently for each collection (`CollectionPolicyService`) |
+| `hubs` | hubs, their owner, managers and editors, and handle management (`HubsService`), the hub owner's plan (`plan.ts`: private is premium, read-only on the free plan), collection access policy — hub role → direct share → link key → public, independently for each collection (`CollectionPolicyService`) |
 | `email` (`apps/api/src/email`) | encrypted PostgreSQL outbox, BullMQ relay/worker, capture/Resend providers, signed delivery webhooks and cleanup |
 | `sharing` | canonical previews (`site`, `hub`, `collection`), share entries and reported opens at `/share`; creator/resource-owner analytics and admin metadata obey existing access boundaries |
 | `users` | self-service profile at `/profile` (username, full name, optional hub identity); there is no public person endpoint |
@@ -104,9 +106,11 @@ User            — global identity (better-auth). userId immutable; name (the
                   only premium makes a collection private (ADR-0078).
                   Avatars use the backend Gravatar/generated projection; stored vendor
                   image URLs do not select the displayed picture. No role column.
-Hub             — the user's optional publishing space. hubId immutable; ownerUserId
-                  (unique FK, at most one per user); handle (unique, editable every 30 days; no reuse, ADR-0043) — the public
-                  identity; name and description.
+Hub             — a publishing space and the tenant root. hubId immutable; ownerUserId
+                  (exactly one owner; a person may own several); managers and editors
+                  (ADR-0079); handle (unique, editable every 30 days; no reuse,
+                  ADR-0043) — the public identity; name and description. Never empty;
+                  may be hidden, or deleted after 30 days.
 HubHandleReservation — issued handle and originating hub ID; survives hub deletion.
 Collection      — belongs to a hub (hubId = owner). creatorUserId immutable
                   (provenance). title (not unique), description,
@@ -135,7 +139,7 @@ ShareEntry/ShareOpen — authenticated share requests and idempotent reported op
 separate from grants, with creator history, owner aggregates and admin metadata.
 
 CollectionShare — (collectionId, userId, role viewer|contributor). Per-collection
-                  access without any hub membership. Feeds the shared/ surface.
+                  access for people outside the hub; kept while a hub role covers it. Feeds the shared/ surface.
 CollectionInvitation — (collectionId, email, role, tokenHash, expiresAt). An
                   invitation to an address; accepted, it becomes a share.
 CollectionSave  — (collectionId, userId, savedAt, linkNonce, title). A bookmark of
@@ -222,18 +226,21 @@ explicit shared boundary.
    attributes and never appear in authorization rules, foreign keys, or durable
    route contracts. A durable link uses `hubId`/`collectionId`; renaming a
    handle never breaks a saved reference.
-2. **At most one hub per user.** The hub is the tenant root and has one owner
-   (`hub.ownerUserId`, unique). Every hub-owned query carries `hubId`; a route
-   id never proves access. Accounts may read, comment, receive shares and save collections without a hub.
+2. **The hub is the tenant root, with exactly one owner.** A person may own,
+   manage or edit several hubs (`hub.ownerUserId`, plus managers and editors).
+   Every hub-owned query carries `hubId`; a route id or the current hub never
+   proves access. Accounts may read, comment, receive shares and save collections without a hub.
 3. **Ownership is a relationship, not identity.** A collection's owner is its
-   `hubId`; a resource belongs to its collection. Collections and hubs are never
-   transferred; the immutable **creator** (`collection.creatorUserId`) is a record,
-   never a role.
-4. **Collaboration is per-collection, Drive-style.** The only ways a non-owner
-   gains access are a direct share (viewer/contributor), a valid link key while
-   the read setting is `link`, or the `public` setting. There is no hub membership or content-admin bypass. The hub
-   owner manages their space, subject to service availability
-   restrictions; operator authority never grants collection access.
+   `hubId`; a resource belongs to its collection. Collections never move between
+   hubs; a hub passes to a new owner only by an accepted transfer to one of its
+   managers. The immutable **creator** (`collection.creatorUserId`) is a record,
+   not a role; it decides only which collections an editor may delete.
+4. **Access is hub role first, then per collection.** The ways in are a hub
+   role (owner, manager, editor), then a direct share (viewer/contributor), a
+   valid link key while the read setting is `link`, or the `public` setting. There
+   is no content-admin bypass. The hub owner's plan decides whether its
+   collections may be private. Hubs are run subject to service availability
+   restrictions; operator authority never grants a hub role or collection access.
 5. **Collections are independent.** A grant applies to one collection and its
    resources. Referencing another collection grants no authority over it. There
    are no parent/child relationships or recursive ownership operations.

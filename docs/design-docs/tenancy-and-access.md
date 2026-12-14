@@ -1,9 +1,10 @@
 # Tenancy and access
 
-Status: implemented. The Google-Drive individual model: at most one hub per user,
-independent collections, per-collection access through one policy service.
-Settled in [ADR-0001](../engineering-decisions/0001-drive-tenancy-model.md);
-product behavior in [PRODUCT.md](../../PRODUCT.md).
+Status: implemented for one hub per person; [ADR-0079](../engineering-decisions/0079-hubs-run-by-owners-managers-and-editors.md) replaces
+that with several hubs per person, each with one owner plus managers and editors, and access
+order hub role → direct share → link key → public. It is being built in slice 3, and this
+document follows it as it lands. Independent collections, per-collection access through one
+policy service; product behavior in [PRODUCT.md](../../PRODUCT.md).
 
 ## Private is premium
 

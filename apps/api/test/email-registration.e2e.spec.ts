@@ -104,7 +104,7 @@ it("requires explicit consent after verified absence; creates one account, never
     expect(session.authenticationMethod).toBe("email");
     expect(session.verifiedAt).toEqual(stored.lastLoginAt);
     if (withName) expect(stored.name).toBe("Amina Hassan");
-    expect(await prisma.hub.findUnique({ where: { ownerUserId: user.id } })).toBeNull();
+    expect(await prisma.hub.findFirst({ where: { ownerUserId: user.id } })).toBeNull();
     expect(
       (await call("/email-registration/confirm", { confirm: true }, proof.cookie)).status,
     ).toBe(404);
@@ -269,7 +269,7 @@ it("allocates a username that never reuses a retired hub handle", async () => {
   const user = (await response.json()).user;
   expect(user.username).toBe(`${stem}-2`);
   await expectSignIns(prisma, user.id, ["google"]);
-  expect(await prisma.hub.findUnique({ where: { ownerUserId: user.id } })).toBeNull();
+  expect(await prisma.hub.findFirst({ where: { ownerUserId: user.id } })).toBeNull();
 });
 
 it("consumes creation consent once across simultaneous confirmations", async () => {

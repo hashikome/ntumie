@@ -33,8 +33,8 @@ inheriting access. Folder names are preserved, rather than replaced with
 ## Ownership prerequisite
 
 Imports are owner-only management actions. Like any first collection, an import
-creates the person's missing hub when a draft starts (ADR-0069; it stays hidden
-until a collection is committed into it). Only collections owned by that hub may
+creates the person's missing hub (ADR-0079 makes it come with the first committed
+collection, not when a draft starts). Only collections owned by that hub may
 be destinations, including an existing target shared with other people.
 Contributors can edit items but cannot import, even if they own another hub.
 The API enforces ownership and target existence independently of client guidance.

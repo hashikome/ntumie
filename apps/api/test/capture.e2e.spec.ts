@@ -67,7 +67,7 @@ describe("atomic link capture", () => {
       b = input();
     const [one, two] = await Promise.all([send(a).expect(201), send(b).expect(201)]);
     expect(one.body.data.collectionId).toBe(two.body.data.collectionId);
-    const hub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: owner.id } });
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
     expect(await prisma.collection.count({ where: { hubId: hub.id } })).toBe(1);
     const collection = await prisma.collection.findUniqueOrThrow({
       where: { id: one.body.data.collectionId },
@@ -114,7 +114,7 @@ describe("atomic link capture", () => {
     }).expect(201);
   });
   it("rolls back new collection and resource when receipt persistence fails, then permits retry", async () => {
-    const hub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: owner.id } });
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
     const before = await prisma.collection.count({ where: { hubId: hub.id } }),
       body = input("new");
     await prisma.$executeRawUnsafe(

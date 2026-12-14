@@ -4,6 +4,7 @@ import { AuthUser } from "src/common/interfaces/auth-user.interface";
 import { PrismaService } from "src/database/prisma.service";
 import { User } from "src/generated/prisma/client";
 import { appError } from "../../common/errors/app-exception";
+import { currentHub } from "../hubs/current-hub";
 import { handleChangeAvailableAt } from "../hubs/handle";
 import { HubsService } from "../hubs/hubs.service";
 import { UpdateUserDto } from "./dto/update-user.dto";
@@ -85,31 +86,23 @@ export class UsersService {
       data.name = dto.displayName;
     }
 
-    // The handle lives on the hub; validated + uniqueness-checked there.
-    if (dto.handle) {
-      await this.hubs.updateHandle(user.id, dto.handle);
+    // The hub fields edit the person's current hub; the handle is validated and
+    // uniqueness-checked there.
+    if (dto.handle || dto.hubName !== undefined || dto.hubDescription !== undefined) {
+      const hub = await currentHub(this.prisma, user.id);
+      if (!hub) throw new NotFoundException("Hub not found");
+      if (dto.handle) await this.hubs.updateHandle(hub.id, user.id, dto.handle);
+      if (dto.hubName !== undefined) await this.hubs.updateName(hub.id, user.id, dto.hubName);
+      if (dto.hubDescription !== undefined)
+        await this.hubs.updateDescription(hub.id, user.id, dto.hubDescription);
     }
-
-    if (dto.hubName !== undefined) await this.hubs.updateName(user.id, dto.hubName);
-    if (dto.hubDescription !== undefined)
-      await this.hubs.updateDescription(user.id, dto.hubDescription);
 
     const saved = await this.prisma.user.update({ where: { id: user.id }, data });
     return this.toProfile(saved);
   }
 
   private async toProfile(user: User): Promise<Profile> {
-    const hub = await this.prisma.hub.findUnique({
-      where: { ownerUserId: user.id },
-      select: {
-        id: true,
-        handle: true,
-        handleChangedAt: true,
-        name: true,
-        description: true,
-        collectionCount: true,
-      },
-    });
+    const hub = await currentHub(this.prisma, user.id);
     return {
       id: user.id,
       username: user.username,

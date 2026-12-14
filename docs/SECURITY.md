@@ -11,13 +11,14 @@
 ## Authorization
 
 - The API is the source of truth. UI hiding is never a security rule.
-- Each person has at most one hub, created on first collection ownership;
-  account creation alone does not create it. See [people and hubs](design-docs/people-and-hubs.md).
-  There are no hub memberships or administrative
-  content-access bypasses. Service-operator authority is separate; it
+- A person may own, manage or edit several hubs; each hub has exactly one owner,
+  and a hub is created only with a collection, never by account creation
+  ([ADR-0079](engineering-decisions/0079-hubs-run-by-owners-managers-and-editors.md); [people and hubs](design-docs/people-and-hubs.md)).
+  Hub roles come only by accepted invitation; there are no administrative
+  content-access bypasses, and the current hub is never a permission. Service-operator authority is separate; it
   grants account operations and distribution restrictions, never private reads.
-- Collection access resolves through `CollectionPolicyService`: hub owner
-  (full access) → direct share (viewer/contributor) → a valid link key while the
+- Collection access resolves through `CollectionPolicyService`: hub role
+  (owner, manager, editor) → direct share (viewer/contributor) → a valid link key while the
   read setting is `link` (read and save, never comment) → `public`; grants apply
   only to that collection. References grant no access, and link keys never travel
   to referenced targets. Only a premium account makes a collection private
@@ -158,7 +159,7 @@ one public origin. Next never proxies API paths (ADR-0036).
   checks on imports). Multipart import parsing enforces a 10 MiB file limit,
   one file, two fields and three parts before acquiring the shared authority
   lock. The authenticated session is rechecked under that lock after parsing.
-- Imports run in the importer's own hub, created hidden when missing (ADR-0069).
+- Imports run in a hub the importer runs; a missing first hub comes with the first committed collection (ADR-0079).
   Private drafts bind to the account and hub; only owner-managed collections may be targets. No service-role bypass.
   Invalid addresses remain repairable rows; malformed file structure rejects the
   upload. Draft edits and commits require a revision. The API rechecks destinations

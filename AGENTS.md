@@ -15,7 +15,8 @@ each milestone's close-out). Then:
 1. Read `PRODUCT.md` — the product definition (PRD): users, journeys,
    requirements, acceptance criteria, current state and open decisions.
 2. Read `ARCHITECTURE.md` — the system-architecture authority: the
-   Google-Drive individual model (at most one hub per user, independent collections),
+   hub model (several hubs per person, each with one owner plus managers and
+   editors; independent collections shared per collection),
    codemap, domain model, dependency rules and architectural invariants.
 3. For web work, read `DESIGN.md` (the visual system and tokens).
 4. Read the focused design for the area being changed
@@ -127,12 +128,12 @@ data without the owner's explicit go at the time.
   types.
 - Sign-up onboarding stays in an app-owned service callable from any auth
   path (the SSO direction depends on this).
-- Every hub-owned query carries `hubId`; route IDs never prove access;
-  collection access flows through the single policy service — Google-Drive
-  model: hub owner (full) → direct share (viewer/contributor) → link key (read
-  setting `link`) → public. At most one hub per user; no memberships, no roles beyond owner/viewer/
-  contributor in the implemented collection contract, no admin bypass. Optional hubs
-  and person usernames are implemented (ADR-0018). See `PRODUCT.md` §5. Service-operator
+- Every hub-owned query carries `hubId`; route IDs and the current hub never
+  prove access; collection access flows through the single policy service:
+  hub role (owner/manager/editor) → direct share (viewer/contributor) → link key
+  (read setting `link`) → public. A person may own, manage or edit several hubs;
+  each hub has exactly one owner; no admin bypass; the hub owner's plan decides
+  private (ADR-0079, ADR-0078). See `PRODUCT.md` §5. Service-operator
   permissions are separate and never grant private-content access; see
   `docs/design-docs/service-operations.md`.
 - NestJS route order: literal routes are declared before parameter routes in

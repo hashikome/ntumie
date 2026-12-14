@@ -1,11 +1,12 @@
 # ADR-0077: Collections stay in their hub, and comments are always on
 
-**Status:** accepted
+**Status:** accepted; widened 14 December 2026 by [ADR-0079](0079-hubs-run-by-owners-managers-and-editors.md):
+a hub's ownership may be transferred to one of its managers; collections still never move
 
 **Date:** 2026-12-14
 
-**Amends:** [ADR-0018](0018-people-and-hubs-are-separate.md), [ADR-0069](0069-hubs-come-with-the-first-collection.md),
-[ADR-0053](0053-id-only-collection-addresses.md), [ADR-0068](0068-partner-hub-credit.md) and
+**Amends:** ADR-0018 and ADR-0069 (both since replaced by ADR-0079),
+[ADR-0053](0053-id-only-collection-addresses.md) and
 [ADR-0047](0047-owner-scoped-collection-references.md) (no collection transfer);
 [ADR-0003](0003-backend-owns-the-rules.md)'s example field.
 
@@ -15,8 +16,8 @@ A collection could be transferred to one of its contributors' hubs (`POST collec
 reachable only from the `/c/<id>/actions` page, and its owner could turn comments off from the `/edit`
 page. The locked redesign prototype edits a collection in the reader and keeps the owner's actions in
 its toolbar (Manage access, Delete collection, Export); it has no per-collection transfer and no
-comments switch. Its Manage › People transfers a whole hub's ownership to a manager, which belongs to
-the hubs-with-managers work of slice 3. The owner approved slice 2's removals in the build plan.
+comments switch. Its Manage › People transfers a whole hub's ownership to a manager, which
+[ADR-0079](0079-hubs-run-by-owners-managers-and-editors.md) decides. The owner approved slice 2's removals in the build plan.
 
 ## Options considered
 
@@ -27,9 +28,9 @@ the hubs-with-managers work of slice 3. The owner approved slice 2's removals in
 ## Decision
 
 - A collection is never moved to another hub on its own. It stays in the hub where it was made, its
-  address (`/c/<id>`) unchanged; people collaborate on it through Manage access. Whether a hub's
-  ownership can pass to someone else is decided with hubs that have managers (slice 3); until then
-  hubs are not transferred either.
+  address (`/c/<id>`) unchanged; people collaborate on it through its hub's roles and Manage access.
+  A whole hub, with every collection in it, may pass to one of its managers (ADR-0079); that moves no
+  collection between hubs.
 - Every collection takes comments from those who may comment (people added; not link readers); a
   held collection takes none. There is no per-collection switch (`collections.comments_enabled` and
   the `comments_disabled` answer are removed).
@@ -37,8 +38,7 @@ the hubs-with-managers work of slice 3. The owner approved slice 2's removals in
 
 ## Rationale
 
-- One owner per collection for its life keeps attribution, references (same owner only) and partner
-  credits simple.
+- One owner per collection for its life keeps attribution and references (same owner only) simple.
 - Discussion is part of what a collection is in the redesign; moderation (pin, mark the answer,
   delete, report, hold) covers what the switch was for.
 

@@ -62,7 +62,7 @@ describe("read settings (e2e)", () => {
     contributor = await person("settings-contributor");
     keyHolder = await person("settings-key-holder");
     stranger = await person("settings-stranger");
-    hubId = (await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: owner.id } })).id;
+    hubId = (await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } })).id;
   });
   // The matrix makes many requests from one address; each test starts with a fresh budget.
   beforeEach(async () => {
@@ -336,7 +336,7 @@ describe("read settings (e2e)", () => {
 
   it("counts only public collections on the hub, on every change of setting", async () => {
     const curator = await person("settings-counts", true);
-    const hub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: curator.id } });
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: curator.id } });
     const made = await create("private", curator);
     const counts = async () => {
       const row = await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } });

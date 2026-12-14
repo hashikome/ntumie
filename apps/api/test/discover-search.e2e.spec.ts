@@ -115,10 +115,10 @@ describe("Discover search (e2e)", () => {
     const hubWord = word("hubword");
     const me = await owner();
     await me.create(`Shelf ${hubWord}`);
-    const hub = await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: me.userId } });
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: me.userId } });
     await prisma.hub.update({ where: { id: hub.id }, data: { name: `The ${hubWord} hub` } });
     const hidden = await owner();
-    const hiddenHub = await prisma.hub.findUnique({ where: { ownerUserId: hidden.userId } });
+    const hiddenHub = await prisma.hub.findFirst({ where: { ownerUserId: hidden.userId } });
     if (hiddenHub)
       await prisma.hub.update({ where: { id: hiddenHub.id }, data: { name: `${hubWord} empty` } });
     const result = (await search({ q: hubWord }).expect(200)).body.data;
@@ -162,7 +162,7 @@ describe("Discover search (e2e)", () => {
       return token ? call.auth(token, { type: "bearer" }) : call;
     };
     const hubOf = async (userId: string) =>
-      (await prisma.hub.findUniqueOrThrow({ where: { ownerUserId: userId } })).id;
+      (await prisma.hub.findFirstOrThrow({ where: { ownerUserId: userId } })).id;
     const links = (body: { data: { links: Array<{ id: string }> } }) =>
       body.data.links.map((link) => link.id);
     const add = (

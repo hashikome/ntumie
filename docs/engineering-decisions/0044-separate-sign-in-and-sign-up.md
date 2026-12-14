@@ -2,11 +2,11 @@
 
 **Status:** accepted  
 **Date:** 2026-10-10  
-**Amends:** ADR-0004 email onboarding and ADR-0018 hub creation. Their credential, identity,
+**Amends:** ADR-0004 email onboarding and ADR-0018 hub creation (since replaced by ADR-0079). Their credential, identity,
 same-email linking and invitation boundaries remain accepted. Google's part is
 [ADR-0039](0039-google-sign-in-and-account-creation.md). This record first also offered an optional
-hub on account creation; [ADR-0069](0069-hubs-come-with-the-first-collection.md) removed it, so a
-hub now comes only with a first collection.
+hub on account creation; that was removed, so a hub comes only with a collection
+([ADR-0079](0079-hubs-run-by-owners-managers-and-editors.md)).
 
 ## Context
 

@@ -11,6 +11,7 @@ import { wireToken } from "../../common/utils/wire-token";
 import { PrismaService } from "../../database/prisma.service";
 import { availableCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
+import { hubsOf } from "../hubs/current-hub";
 import { ensurePersonalHub } from "../hubs/hub-onboarding";
 import { rememberedVisibility, unlockedCollections } from "../hubs/plan";
 import { ResourcesService } from "../resources/resources.service";
@@ -216,11 +217,12 @@ export class CaptureService {
   }
 
   /**
-   * Where a link can be saved: every collection the person may write (their own, and those shared with
-   * them as a contributor), most recently updated first, with `here` first of all. Each says how many
+   * Where a link can be saved: every collection the person may write (those in their hubs, and those
+   * shared with them as a contributor), most recently updated first, with `here` first of all. Each says how many
    * links it holds, whether the person's last save went there, and where in it they last saved.
    */
   async destinations(user: AuthUser, here?: string): Promise<CaptureDestination[]> {
+    const hubs = await hubsOf(this.prisma, user.userId);
     const rows = await this.prisma.collection.findMany({
       where: {
         AND: [
@@ -229,7 +231,7 @@ export class CaptureService {
           unlockedCollections,
           {
             OR: [
-              { hub: { ownerUserId: user.userId } },
+              { hubId: { in: hubs.map((hub) => hub.id) } },
               { shares: { some: { userId: user.userId, role: "contributor" } } },
             ],
           },
