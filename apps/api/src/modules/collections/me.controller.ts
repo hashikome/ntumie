@@ -1,11 +1,13 @@
-import { Controller, Get, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Post, Query, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { CurrentUser } from "src/common/decorators/current-user.decorator";
 import { AuthGuard } from "src/common/guards/auth.guard";
 import type { AuthUser } from "src/common/interfaces/auth-user.interface";
 import { apiOk } from "src/common/utils/response.util";
 import { CursorQueryDto } from "../../common/dto/cursor-query.dto";
+import { HubsService } from "../hubs/hubs.service";
 import { CollectionsService } from "./collections.service";
+import { CurrentHubDto } from "./dto/current-hub.dto";
 
 // User-level surfaces: shared/ (access granted to you) and saved/ (what you
 // kept from the public surface).
@@ -14,7 +16,16 @@ import { CollectionsService } from "./collections.service";
 @UseGuards(AuthGuard)
 @Controller("api/v1/me")
 export class MeController {
-  constructor(private readonly collectionsService: CollectionsService) {}
+  constructor(
+    private readonly collectionsService: CollectionsService,
+    private readonly hubs: HubsService,
+  ) {}
+
+  // The account menu's hub switcher.
+  @Post("current-hub")
+  async currentHub(@CurrentUser() user: AuthUser, @Body() dto: CurrentHubDto) {
+    return apiOk(await this.hubs.setCurrentHub(user.userId, dto.hubId));
+  }
 
   @Get("people")
   async people(@CurrentUser() user: AuthUser, @Query() query: CursorQueryDto) {

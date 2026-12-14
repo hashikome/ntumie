@@ -47,8 +47,6 @@ export interface SessionHub {
   role: HubRole;
 }
 export interface SessionView {
-  /** The current hub; the same as currentHubId. */
-  hubId: string | null;
   /** The hub the person is in (the one they last chose while they still have a role in it, else their oldest). */
   currentHubId: string | null;
   /** Every hub the person has a role in, oldest first. */

@@ -270,6 +270,20 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     (step 4 moves them onto `hubRole`, and `currentHub`'s fallback onto `hubsOf`); imports still make
     their hub when the draft starts (step 6, with the empty-hub migration); code comments citing ADR-0069
     describe today's hide-when-empty behaviour and change with it (step 6).
+  - [x] (2026-12-14) Step 2: Your home, the switcher and Start a hub. Your home at `/home` (the logo's
+    address; sections `/home/recent|shared|saved|communities`): with a current hub the left list (its
+    page as visitors see it with Share only, Recent, Shared with me, Saved, Communities fake door,
+    Manage); with none the person's banner, 3 cards and the library. What's new and Subscriptions are
+    left out (Q8). The account menu's Your hubs (role, check on the current one; `POST me/current-hub`
+    and `/forms/current-hub`), Start a hub / Start a new hub, Manage for staff only. Start a hub at
+    `/hubs/new` (two steps, no bar) and `POST /hubs` (hub and first collection in the request's one
+    transaction through Save a link's path; handle from the name avoiding handles, reservations,
+    reserved words and usernames; 5 a day; audited `hub.started`, migration
+    `20261214140000_hub_started_audit`). `/h/<id>` and `/@handle` are the visitor view for everyone
+    (Back to your hub for people in it; `?sort=name`, API `sort`); a hub with no public collections
+    opens (Q4). Removed: `/hub`, `OwnedHub`, the owner branches and `?view=public`, the menu's Your hub
+    row, `SessionView.hubId`, `StartCollectionPrompt`, the owner's list rows and their CSS, the hub
+    list's contributors. Shared with me leaves out hubs you have a role in.
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace
   `plans/shared-identity/tasks/sign-in-service.md`, with 07cb2ac, 11f6340, 7de69be, 30fff23 (Ntumie's API joins `auth-signin-ntumie`) and 8d25c44 (auth emails codes and links;
   pages `/sign-in/new-password?token=`, `/invitations/accept?token=`, `/sign-in?invite=`): an invited existing

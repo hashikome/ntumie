@@ -43,3 +43,17 @@ export function handleChangeAvailableAt(changedAt: Date | null | undefined): str
   const availableAt = new Date(changedAt.getTime() + HANDLE_CHANGE_COOLDOWN_MS);
   return availableAt.getTime() > Date.now() ? availableAt.toISOString() : null;
 }
+
+// A new hub's handle from its name (prototype createHub): its letters and digits as hyphenated
+// words, cut at a whole word to about 18 characters, never shorter than 3.
+export function handleStem(name: string): string {
+  const full =
+    name
+      .normalize("NFKD")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "hub";
+  const cut =
+    full.length <= 18 ? full : full.slice(0, 19).replace(/-[^-]*$/, "") || full.slice(0, 18);
+  return cut.padEnd(3, "0");
+}

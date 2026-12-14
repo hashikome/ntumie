@@ -1,13 +1,12 @@
 import type { HubPage } from "@ntumie/types";
 import type { Metadata } from "next";
 import { Feedback } from "../../../components/feedback";
-import { OwnedHub } from "../../../components/owned-hub";
 import { PublicHub } from "../../../components/public-hub";
 import { ShareOpen } from "../../../components/share-open";
-import { failure, queryValue, withCursor } from "../../../lib/http";
+import { failure, queryValue } from "../../../lib/http";
+import { hubListPath, hubSort } from "../../../lib/hub-page";
 import { readShared } from "../../../lib/server-api";
-import { readOwnProfile } from "../../../lib/session";
-import { sourcePath } from "../../../lib/sharing";
+import { readSession } from "../../../lib/session";
 import { isUuid } from "../../../lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -17,9 +16,11 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const result = isUuid(id) ? await readShared<HubPage>(withCursor(`/api/v1/hubs/${id}`)) : null;
+  const result = isUuid(id) ? await readShared<HubPage>(hubListPath(`/api/v1/hubs/${id}`)) : null;
   return { title: result?.ok ? result.data.hub.name : "Hub" };
 }
+// A hub's page is the same for everyone (prototype visitorView); someone in the hub also finds the
+// way back to Your home.
 export default async function Page({
   params,
   searchParams,
@@ -30,36 +31,22 @@ export default async function Page({
   const { id } = await params;
   if (!isUuid(id)) return <Feedback hub error={failure("not_found", 404)} />;
   const query = await searchParams;
-  const report = <ShareOpen shareId={queryValue(query.via)} kind="hub" resourceId={id} />;
-  // Shared with metadata and started before the owner check resolves.
-  const firstPage = readShared<HubPage>(withCursor(`/api/v1/hubs/${id}`));
-  const profile = queryValue(query.view) === "public" ? null : await readOwnProfile();
-  if (profile?.hubId === id)
-    return (
-      <>
-        {report}
-        <OwnedHub
-          profile={profile}
-          tab={queryValue(query.tab)}
-          notice={queryValue(query.notice)}
-          cursor={queryValue(query.cursor)}
-          returnTo={sourcePath(`/h/${id}`, query)}
-        />
-      </>
-    );
+  const sort = hubSort(query.sort);
   const cursor = queryValue(query.cursor);
-  const result = await (cursor
-    ? readShared<HubPage>(withCursor(`/api/v1/hubs/${id}`, cursor))
-    : firstPage);
+  const [result, session] = await Promise.all([
+    readShared<HubPage>(hubListPath(`/api/v1/hubs/${id}`, sort, cursor)),
+    readSession(),
+  ]);
   if (!result.ok) return <Feedback hub error={result} resetPath={`/h/${id}`} />;
   return (
     <>
-      {report}
+      <ShareOpen shareId={queryValue(query.via)} kind="hub" resourceId={id} />
       <PublicHub
-        returnTo={sourcePath(`/h/${id}`, query)}
         data={result.data}
         nextCursor={result.meta?.nextCursor}
-        preview={queryValue(query.view) === "public"}
+        view={session?.hubs.some((hub) => hub.id === id) ? "member" : "visitor"}
+        path={`/h/${id}`}
+        sort={sort}
         notice={queryValue(query.notice)}
       />
     </>

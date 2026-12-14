@@ -21,7 +21,7 @@ export async function securityForm(
   if (action === "email-start") {
     const intent = form.get("intent") === "sign-up" ? "sign-up" : "sign-in";
     const email = (form.get("email") ?? "").trim().toLowerCase();
-    const returnTo = safeReturn(form.get("returnTo") ?? "/hub");
+    const returnTo = safeReturn(form.get("returnTo") ?? "/home");
     const result = await formPost(request, "/api/v1/auth/sign-in/identify", { email }, true);
     if (!result.ok)
       return redirectResponse(
@@ -63,7 +63,7 @@ export async function securityForm(
   }
   if (action === "google-cancel" || action === "email-registration-cancel") {
     const previous = await readFlow();
-    const returnTo = safeReturn(previous?.returnTo ?? "/hub");
+    const returnTo = safeReturn(previous?.returnTo ?? "/home");
     const result = await formPost(
       request,
       action === "google-cancel"
@@ -74,7 +74,7 @@ export async function securityForm(
     );
     return redirectResponse(
       result.ok
-        ? returnTo === "/hub"
+        ? returnTo === "/home"
           ? "/sign-in"
           : `/sign-in?returnTo=${encodeURIComponent(returnTo)}`
         : `/sign-up/confirm?method=${action === "google-cancel" ? "google" : "email"}&notice=unavailable`,
@@ -105,7 +105,7 @@ export async function securityForm(
       {
         ...previous,
         email: result.data.user.email,
-        returnTo: previous?.returnTo ?? "/hub",
+        returnTo: previous?.returnTo ?? "/home",
         issued: previous?.issued ?? Date.now(),
       },
       result,
@@ -127,7 +127,7 @@ export async function securityForm(
     const flow = {
       ...previous,
       email: pending.data.email,
-      returnTo: previous?.returnTo ?? "/hub",
+      returnTo: previous?.returnTo ?? "/home",
       googleConnection: true,
       ...resendTiming(null, result, webServerConfig().codeResendSeconds),
     };
@@ -137,7 +137,7 @@ export async function securityForm(
     );
   }
   if (action === "auth-start" || action === "google-start" || action === "google-link") {
-    const returnTo = safeReturn(form.get("returnTo") ?? "/hub");
+    const returnTo = safeReturn(form.get("returnTo") ?? "/home");
     const clearFactor = serverCookie(
       `${webServerConfig().publicOrigin.startsWith("https:") ? "__Secure-" : ""}better-auth.two_factor`,
       "",

@@ -35,10 +35,12 @@ Like YouTube channels (`/@handle`):
   plus a buffer for future routes) and every reserved handle. Handles reserve
   API path words (`api`, `discover`, `hubs`, `collections`, …). Both reserve
   `ntumie`, Ntumie's own account and hub.
-- **The hub page** (`/@handle`) shows its picture, name, @handle, description,
-  collection saves and count, Subscribe (a fake door until subscriptions exist),
-  Share, and its public collections as rows, with **Find in <hub>** opening the
-  hub's search.
+- **The hub page** (`/@handle`, `/h/<hubId>`) is the same for everyone: its
+  picture, name, @handle, description, collection saves and count, Subscribe (a
+  fake door until subscriptions exist) and Share, then its public collections as
+  rows, with **Find in <hub>** opening the hub's search and Sort (Last updated or
+  Name). A hub with none says "No public collections yet." People in the hub see
+  it as visitors do, with **Back to your hub** in place of the actions.
 - Permanent addresses use IDs: `/h/<hubId>` and `/c/<id>`. Collections have only
   the ID address.
 
@@ -78,7 +80,8 @@ the same saved limit.
 | **Sign in** | Authenticate an existing account; a verified missing identity requires explicit account creation |
 | **Create account** | Verified creation offers an optional named hub, off by default. Initial hub handle equals the generated username; existing and retired hub handles are excluded. Without a hub, the person can read, bookmark, comment and collaborate (ADR-0044) |
 | **Bookmark a collection** | Saves a private reference for the person (`CollectionSave.userId`); no hub is needed or created |
-| **No hub yet** | `/hub` sends a hubless person to Start a collection (`/start`); a hub comes with the first collection (ADR-0079), and opening a page never creates one |
+| **No hub yet** | Your home (`/home`) is the person's own banner with Start a collection; a first hub comes with the first collection (ADR-0079), and opening a page never creates one |
+| **Start a hub** | `/hubs/new`, from the account menu: the hub's name (at most 60, not one the person already runs), then its first collection (first link, optional name, who can read it); `POST /api/v1/hubs` makes both in one transaction, at most 5 a day per person. The handle comes from the name (whole words, about 18 characters, `-2` when taken), avoiding handles in use or retired, reserved words and people's usernames. The new hub becomes current |
 | **Import** | Owner-only, into an existing personal hub; a missing hub returns `hub_unavailable`. Contributors cannot import into shared collections |
 | **Save your first link** | Sign in (or sign up) **and add the link**. No hub yet: it is created on the spot with a first private collection holding the link. A hub with collections: the person chooses the collection (or a new one), as on Save a link. Existing accounts are never turned away |
 | **Save a link** / creating a collection (signed in) | The same rule: the hub is created if missing, otherwise the link goes where the person chooses |
@@ -118,9 +121,12 @@ followed. See [hub home and subscriptions](hub-home-and-following.md).
 ## Settings and account entry points
 
 Profile editing lives under the account menu's **Your account** entry at
-`/settings`. The account menu lists Your hub (when the person has one),
-Notifications, Your account, Manage (when authorized) and Sign out, with Privacy,
-Terms and Help at its foot. A hubless person's `/hub` goes to Start a collection.
+`/settings`. The account menu lists Your hubs (each with its picture and role, a
+check on the current one; choosing one makes it current through
+`POST /api/v1/me/current-hub` and opens Your home), Start a hub (Start a new hub
+once there is one), Notifications, Your account, Manage (service staff only) and
+Sign out, with Privacy, Terms and Help at its foot. People in a hub reach its
+Manage from Your home's left list.
 Settings initializes newly available hub controls from the returned profile
 without discarding newer edits. Notification preferences belong in Settings, in
 their own section.

@@ -18,6 +18,7 @@ export const auditActions = [
   "link.reset",
   "hub.handle_changed",
   "hub.name_changed",
+  "hub.started",
   "audit.read",
   // Content changes (ADR-0015): attribution is derived from these.
   "collection.created",

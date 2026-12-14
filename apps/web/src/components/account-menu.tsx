@@ -5,10 +5,15 @@ import { useEffect, useRef, useState } from "react";
 import { plural } from "../lib/words";
 import { AppForm } from "./app-form";
 import { Avatar } from "./avatar";
+import { HubMark } from "./hub-mark";
 import { Icon } from "./icon";
 
+const roleLabel = { owner: "Owner" } as const;
+
 // Your picture in the bar opens the account menu (the locked prototype's openAccount): who you are,
-// your hub, Notifications, Your account, Manage, Sign out, then Privacy, Terms and Help.
+// Your hubs (choosing one makes it the current hub and opens Your home), Start a hub, Notifications,
+// Your account, Manage for the service's staff, Sign out, then Privacy, Terms and Help. People in a
+// hub reach its Manage from Your home.
 export function AccountMenu({ session }: { session: SessionView }) {
   const menu = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
@@ -34,7 +39,6 @@ export function AccountMenu({ session }: { session: SessionView }) {
       window.removeEventListener("notifications:seen", seen);
     };
   }, []);
-  const manage = session.operator || session.admin || !!session.hubId;
   return (
     <>
       <button
@@ -76,12 +80,48 @@ export function AccountMenu({ session }: { session: SessionView }) {
             </div>
           </div>
           <nav className="acct-list" aria-label="Account navigation">
-            {session.hubId && (
-              <a className="acct-row" href={`/h/${session.hubId}`}>
-                <Icon name="home" />
-                <span>Your hub</span>
-              </a>
+            {session.hubs.length > 0 && (
+              <p className="acct-group" role="presentation">
+                Your hubs
+              </p>
             )}
+            {session.hubs.map((hub) => {
+              const current = hub.id === session.currentHubId;
+              return (
+                <AppForm
+                  key={hub.id}
+                  action="/forms/current-hub"
+                  method="post"
+                  // Choosing the hub you're on while on Your home changes no address: close here.
+                  onSubmit={() => menu.current?.hidePopover()}
+                >
+                  <input type="hidden" name="hubId" value={hub.id} />
+                  <button
+                    className="acct-row acct-hub"
+                    type="submit"
+                    aria-current={current ? "true" : undefined}
+                  >
+                    <span className="acct-hubpic" aria-hidden="true">
+                      <HubMark hubId={hub.id} size={28} />
+                    </span>
+                    <span>
+                      {hub.name}
+                      <small>{roleLabel[hub.role]}</small>
+                    </span>
+                    {current && (
+                      <span className="acct-on">
+                        <Icon name="check" />
+                        <span className="sr-only">(current)</span>
+                      </span>
+                    )}
+                  </button>
+                </AppForm>
+              );
+            })}
+            <a className="acct-row" href="/hubs/new">
+              <Icon name="plus" />
+              <span>{session.hubs.length ? "Start a new hub" : "Start a hub"}</span>
+            </a>
             <hr className="acct-sep" />
             <a
               className="acct-row"
@@ -96,7 +136,7 @@ export function AccountMenu({ session }: { session: SessionView }) {
               <Icon name="person" />
               <span>Your account</span>
             </a>
-            {manage && (
+            {(session.operator || session.admin) && (
               <a className="acct-row" href="/manage">
                 <Icon name="grid" />
                 <span>Manage</span>

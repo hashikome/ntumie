@@ -58,13 +58,7 @@ export async function SaveLinkForm({
         choices.find((c) => c.lastUsed)?.id ??
         choices[0]?.id ??
         fresh);
-  const cancel = editable
-    ? `/c/${editable}`
-    : profile.ok
-      ? profile.data.hubId
-        ? `/h/${profile.data.hubId}`
-        : "/discover"
-      : "/";
+  const cancel = editable ? `/c/${editable}` : profile.ok ? "/home" : "/";
   const notice = queryValue(query.notice);
   const into = choices.find((c) => c.id === draft?.destination);
   const error =

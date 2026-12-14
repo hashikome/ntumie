@@ -1,7 +1,8 @@
 # Hub home, saved collections and subscriptions
 
-Status: the public hub, and the owner's My collections, Shared with me and Saved,
-are implemented. Subscriptions and subscriber counts are planned. Identity follows
+Status: the hub page, and Your home (the hub's page, Recent, Shared with me, Saved,
+Communities as a fake door), are implemented. Subscriptions, What's new and
+subscriber counts are planned (slice 6). Identity follows
 [people and hubs](people-and-hubs.md).
 
 ## Public hub page
@@ -21,20 +22,25 @@ records the scope.
 
 ## Your home
 
-What the owner sees at their own hub, Google-Drive style, switching between:
+Your home (`/home`, the logo's address) is the person's, Google-Drive style. Its
+left list, with a current hub (chosen in the account menu's Your hubs):
 
-- **My collections** — every collection in the hub, private ones included.
-- **Shared with me** — collections people added you to; opening a link never puts
-  a collection here.
+- **The hub's name** — its page exactly as visitors see it, with Share only.
+- **Recent** — "Pick up where you left off": up to 9 cards of what you keep (the
+  current hub's collections), contribute to and saved, most recently updated first.
+- **Shared with me** — collections people added you to in hubs you have no role
+  in; opening a link never puts a collection here.
 - **Saved** — collections you saved, from anything you could read, like saved
   documents in Google Drive. One you can no longer read keeps its place labelled
   "Currently unavailable", showing only its title as you last saw it and when you
   saved it, and opens again once you can read it.
-- **Subscriptions** *(planned)* — hubs you subscribe to and their latest public
-  collections, like YouTube subscriptions.
+- **Communities** — a fake door that records interest.
+- **Manage** — the hub's [Manage](manage-workspace.md).
 
-Settings’ "View your public hub" link shows the page as visitors see it. Managing the
-hub happens in [Manage](manage-workspace.md), not here.
+Each list has Find and the Last updated / Name sort. With no hub, Your home is the
+person's own banner (picture, name, @username, Start a collection), up to 3 cards
+to pick up, and the same lists. **Subscriptions** and **What's new** join the list
+with subscriptions (planned).
 
 ## Subscriptions (planned)
 

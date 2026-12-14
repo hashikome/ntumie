@@ -13,8 +13,7 @@ import { signInWithCode } from "./fixtures/sign-in";
 import { setVisibility } from "./fixtures/visibility";
 
 // Contracts added for the cobalt redesign (M2): link notes, section-tied
-// comments, remembered visibility, named new collections and hub visibility
-// (ADR-0069).
+// comments, remembered visibility, named new collections and a hub's public count.
 describe("cobalt redesign contracts", () => {
   let app: INestApplication, prisma: PrismaService;
   type Person = { id: string; email: string; token: string };
@@ -165,15 +164,16 @@ describe("cobalt redesign contracts", () => {
     await post({ body: "x".repeat(2000) }).expect(201);
   });
 
-  it("keeps a hub public only while it has a public collection, and hides its byline otherwise", async () => {
+  it("opens a hub for everyone whether or not it has a public collection, counting only public ones", async () => {
     const who = await person("quiet");
     const id = (await capture(who, { visibility: "private", link: { url: link() } }).expect(201))
       .body.data.collectionId as string;
     const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: who.id } });
     expect(hub).toMatchObject({ collectionCount: 1, publicCollectionCount: 0 });
 
-    await request(server()).get(`/api/v1/hubs/${hub.id}`).expect(404);
-    await auth(request(server()).get(`/api/v1/hubs/${hub.id}`), reader).expect(404);
+    // A hub with no public collections opens with none listed (decision Q4).
+    await request(server()).get(`/api/v1/hubs/${hub.id}`).expect(200);
+    await auth(request(server()).get(`/api/v1/hubs/${hub.id}`), reader).expect(200);
     await auth(request(server()).get(`/api/v1/hubs/${hub.id}`), who).expect(200);
 
     await prisma.collection.update({ where: { id }, data: { visibility: "public" } });
@@ -191,15 +191,15 @@ describe("cobalt redesign contracts", () => {
       collectionCount: 1,
       publicCollectionCount: 0,
     });
-    await request(server()).get(`/api/v1/hubs/${hub.id}`).expect(404);
+    await request(server()).get(`/api/v1/hubs/${hub.id}`).expect(200);
 
-    // Removing the last collection hides the hub but keeps it for the next one.
+    // Removing the last collection keeps the hub for the next one.
     await prisma.collection.delete({ where: { id } });
     expect(await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).toMatchObject({
       collectionCount: 0,
       publicCollectionCount: 0,
     });
-    await request(server()).get(`/api/v1/hubs/${hub.id}`).expect(404);
+    await request(server()).get(`/api/v1/hubs/${hub.id}`).expect(200);
     const again = await capture(who, { link: { url: link() } }).expect(201);
     const reused = await prisma.collection.findUniqueOrThrow({
       where: { id: again.body.data.collectionId },
@@ -283,39 +283,6 @@ describe("cobalt redesign contracts", () => {
       resourceCount: 3,
     });
     await request(server()).get("/api/v1/discover/guides?limit=13").expect(400);
-  });
-
-  it("says who else shapes the owner's rows", async () => {
-    const curator = await person("profile-owner");
-    const helper = await person("profile-helper");
-    const created = await capture(curator, {
-      collectionTitle: "Feeding your soil",
-      link: { url: link() },
-    }).expect(201);
-    const id = created.body.data.collectionId as string;
-    await auth(request(server()).post(`/api/v1/collections/${id}/shares`), curator)
-      .send({ emails: [helper.email], role: "contributor" })
-      .expect(201);
-    for (let added = 0; added < 3; added++)
-      await capture(helper, { destination: id, link: { url: link() } }).expect(201);
-
-    const hubId =
-      created.body.data.hubId ??
-      (await prisma.collection.findUniqueOrThrow({ where: { id } })).hubId;
-    const rows = (
-      await auth(request(server()).get(`/api/v1/hubs/${hubId}/collections`), curator).expect(200)
-    ).body.data as Array<{
-      id: string;
-      contributors?: { people: Array<{ userId: string }>; total: number };
-    }>;
-    expect(rows.find((row) => row.id === id)?.contributors).toMatchObject({
-      people: [{ userId: helper.id }],
-      total: 1,
-    });
-    // Visitors' listings carry no contributor summary.
-    const visible = (await request(server()).get(`/api/v1/hubs/${hubId}/collections`).expect(200))
-      .body.data as Array<{ id: string; contributors?: unknown }>;
-    expect(visible.find((row) => row.id === id)?.contributors).toBeUndefined();
   });
 
   it("discovers popular collections, hubs and tags, filters by tag and counts saves", async () => {
@@ -550,11 +517,11 @@ describe("cobalt redesign contracts", () => {
     ]);
     await request(server()).get(`/api/v1/collections/${hiddenId}/outline`).expect(404);
 
-    // A hub with nothing public (ADR-0069) is not shown to a link reader.
+    // With nothing public left, a link reader still finds the hub, and only what they may read.
     for (const id of [firstId, secondId])
       await setVisibility(server(), curator.token, id, "private");
     const lonely = await outline(hiddenId, undefined, sharing.body.data.linkKey);
-    expect(lonely).toMatchObject({ hub: null });
+    expect(lonely.hub).toMatchObject({ id: expect.any(String) });
     expect(lonely.collections.map((c: { id: string }) => c.id)).toEqual([hiddenId]);
 
     // The collection read carries its counts.

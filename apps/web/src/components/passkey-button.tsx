@@ -20,7 +20,7 @@ async function post<T>(path: PasskeyPath, body: unknown = {}): Promise<T> {
 }
 export function PasskeyButton({
   register = false,
-  returnTo = "/hub",
+  returnTo = "/home",
   pending = false,
   email,
   googleConnection = false,
@@ -165,7 +165,7 @@ export function PasskeyButton({
 // browser lists this site's passkeys saved on the device under the field, so
 // a passkey signs in from the first screen without the site learning or
 // revealing which emails have accounts. Does nothing where unsupported.
-export function PasskeyAutofill({ returnTo = "/hub" }: { returnTo?: string }) {
+export function PasskeyAutofill({ returnTo = "/home" }: { returnTo?: string }) {
   const finish = useRef<HTMLFormElement>(null);
   const [error, setError] = useState("");
   useEffect(() => {

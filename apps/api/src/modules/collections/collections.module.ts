@@ -7,6 +7,7 @@ import { CollectionsService } from "./collections.service";
 import { DiscoverController } from "./discover.controller";
 import { HubsController } from "./hubs.controller";
 import { MeController } from "./me.controller";
+import { StartHubService } from "./start-hub.service";
 
 @Module({
   imports: [ResourcesModule],
@@ -17,7 +18,7 @@ import { MeController } from "./me.controller";
     HubsController,
     MeController,
   ],
-  providers: [CollectionsService, CaptureService],
+  providers: [CollectionsService, CaptureService, StartHubService],
   exports: [CollectionsService],
 })
 export class CollectionsModule {}

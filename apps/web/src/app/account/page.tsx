@@ -52,7 +52,7 @@ export default async function Page({
   // Recovery proves its own identity, which can differ from the current session.
   if (recovery.ok || !profile.ok || done === "reactivate" || done === "cancel_deletion") {
     const signIn = await readFlow();
-    const returnTo = safeReturn(signIn?.returnTo ?? "/hub");
+    const returnTo = safeReturn(signIn?.returnTo ?? "/home");
     const signInHref = `/sign-in?returnTo=${encodeURIComponent(returnTo)}`;
     const saving = isDraftPath(returnTo);
     const waiting = returnTo.startsWith("/start/")

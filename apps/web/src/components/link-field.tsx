@@ -166,9 +166,7 @@ export function LinkField({
       ) : (
         href && (
           <div className="link-preview" id={`${id}-preview`} aria-live="polite">
-            <span className="link-preview-mark" aria-hidden="true">
-              {(shown?.title ?? site).charAt(0).toUpperCase()}
-            </span>
+            <Icon name="link" />
             <span>
               <b>{shown ? (shown.title ?? site) : "Finding the title…"}</b>
               {shown?.collection ? (

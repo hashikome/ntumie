@@ -18,6 +18,13 @@ export class HubsService {
       throw new ForbiddenException("Forbidden");
   }
 
+  /** Choose the hub the person is in: one they have a role in, never any other. */
+  async setCurrentHub(userId: string, hubId: string) {
+    if (!(await hubRole(this.prisma, userId, hubId))) throw appError("forbidden");
+    await this.prisma.user.update({ where: { id: userId }, data: { currentHubId: hubId } });
+    return { currentHubId: hubId };
+  }
+
   async getHubByHandle(handle: string) {
     return this.prisma.hub.findUnique({ where: { handle: handle.trim().toLowerCase() } });
   }

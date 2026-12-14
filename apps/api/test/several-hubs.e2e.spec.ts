@@ -22,7 +22,7 @@ describe("several hubs and the current hub (e2e)", () => {
     const r = await (hub ? signInHubOwner : signInWithCode)(server(), input, { plan: "premium" });
     return { id: r.body.user.id, token: r.headers["set-auth-token"] as string };
   };
-  // A second hub, inserted directly: no screen starts one yet.
+  // A second hub, inserted directly (Start a hub has its own spec).
   const secondHub = (owner: Person) =>
     prisma.hub.create({
       data: {
@@ -67,7 +67,6 @@ describe("several hubs and the current hub (e2e)", () => {
     const second = await secondHub(amina);
     const view = await session(amina);
     expect(view.currentHubId).toBe(first.id);
-    expect(view.hubId).toBe(first.id);
     expect(view.hubs).toEqual([
       { id: first.id, name: first.name, handle: first.handle, role: "owner" },
       { id: second.id, name: "Second hub", handle: second.handle, role: "owner" },
@@ -110,7 +109,7 @@ describe("several hubs and the current hub (e2e)", () => {
     // A person with no hub has no current hub.
     const hubless = await person("hubless", false);
     expect(await currentHub(prisma, hubless.id)).toBeNull();
-    expect(await session(hubless)).toMatchObject({ hubId: null, currentHubId: null, hubs: [] });
+    expect(await session(hubless)).toMatchObject({ currentHubId: null, hubs: [] });
   });
 
   it("makes one hub from two first saves at once", async () => {

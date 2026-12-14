@@ -227,7 +227,7 @@ The code flow is held in a short-lived encrypted HttpOnly cookie; email and code
 never appear in navigation URLs. No code is consumed by GET. Form submission
 hides the previous document until fresh server rendering, including cancellation
 recovery. Signed-in navigation shows an avatar-only account menu containing
-Your hub (when there is one), Notifications, Your account, role-gated Manage and
+Your hubs, Start a hub, Notifications, Your account, Manage for service staff and
 Sign out, with Privacy, Terms and Help at its foot.
 The notification badge counts items newer than the account's last visit to
 Notifications (`users.notifications_seen_at`); “Clear all” sets
@@ -372,7 +372,7 @@ The count uses public visibility rules across all pages, excluding private or he
 Full-name changes never rename a hub or change its description. Account email
 is fixed (ADR-0041), and hubs are not transferable.
 In Settings, View your public hub appears beneath Handle, using
-`/h/:hubId?view=public`. Ordinary clicks
+`/h/:hubId`. Ordinary clicks
 wait for pending autosave and use the immutable hub ID.
 Without JavaScript, links use the last saved values. There is no copy-link action.
 Native POST forwards PATCH with signed form-source attribution; Origin, backend
@@ -409,8 +409,8 @@ Light, Dark and System choices. Light is the default. The choice is saved in
 this browser and applies only with a valid session; signed-out pages are always
 light. The header has no theme control. Existing reader appearance
 cookies are ignored. JavaScript-free behavior is a fallback, not a product gate.
-The account-menu trigger shows only the avatar; the popup begins with Your hub,
-followed by Notifications.
+The account-menu trigger shows only the avatar; the popup begins with Your hubs
+and Start a hub, followed by Notifications.
 
 
 Profile and hub fields except Handle autosave after an 800ms typing pause. Show Saving/Saved
@@ -453,8 +453,8 @@ attribution and description as the public page. Save a link lives in the top bar
 “+” icon below 640 px). Your collections is a separate section below this identity;
 it includes the owner’s private collections.
 
-The wordmark links signed-in users to `/h/:hubId`, or `/hub` for explicit hub
-creation when absent, and signed-out users to the landing page.
+The wordmark links signed-in users to Your home (`/home`) and signed-out users to
+the landing page.
 Keep its normal ink color in all interaction states and remove link underlining;
 retain the shared focus outline. Notification rows are informational, with no
 link/hover affordance that implies in-app invitation acceptance. They direct
@@ -561,12 +561,10 @@ list and says so. Editing needs JavaScript; without it the mode menu offers Comp
 and Detailed. The API's `canEdit` capability shows the mode; the API still decides
 every write. Visitors see read-only content.
 
-Both `/h/:hubId` and `/@handle` resolve the hub and show its authenticated owner
-their own collections. Everyone else receives only the public list. `/hub` redirects to an existing owned hub or to Start a collection when
-none exists; it is never the shared address. Settings alone offers View your
-public hub, using `?view=public`; that explicit preview always uses public list
-queries, including pagination. Copy links omit the preview flag and use the
-immutable ID. Private listing authorization remains backend-owned.
+Both `/h/:hubId` and `/@handle` resolve the hub and show everyone the public
+list (people in the hub get Back to your hub); `?sort=name` orders it by name,
+including pagination. Copy links use the immutable ID. Private listing
+authorization remains backend-owned.
 
 
 ## Shared visual system

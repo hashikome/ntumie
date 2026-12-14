@@ -58,6 +58,7 @@ import {
   sessionCookie,
   withQuery,
 } from "../../../lib/http";
+import { currentHubForm, hubStartForm } from "../../../lib/hub-forms";
 import { importForm } from "../../../lib/import-forms";
 import { sealSearch } from "../../../lib/manage-search";
 import {
@@ -1109,4 +1110,6 @@ const formHandlers: Record<string, FormHandler> = {
   "collection-invite-resume": collectionInviteResumeForm,
   "collection-edit": collectionEditForm,
   "collection-export": collectionExportForm,
+  "current-hub": currentHubForm,
+  "hub-start": hubStartForm,
 };

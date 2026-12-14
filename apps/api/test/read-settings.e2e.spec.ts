@@ -358,10 +358,9 @@ describe("read settings (e2e)", () => {
         setting,
         counts: { total: 1, public: expected },
       });
-      // A hub is public only with a public collection (ADR-0069); a link-only one never counts.
-      await request(server())
-        .get(`/api/v1/hubs/${hub.id}`)
-        .expect(expected ? 200 : 404);
+      // The hub opens for everyone either way; a link-only collection never counts as public.
+      const visitor = await request(server()).get(`/api/v1/hubs/${hub.id}`).expect(200);
+      expect(visitor.body.data.collections).toHaveLength(expected);
     }
   });
 

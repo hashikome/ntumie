@@ -5,7 +5,7 @@ import { Icon } from "./icon";
 // A row of tabs that scrolls sideways on a phone (its child marked `data-row`): it opens on the item
 // you're on, fades where there is more, and has ‹ › to move along it. On a wide screen the wrapper
 // is invisible and the arrows never show.
-export function ScrollRow({ children }: { children: ReactNode }) {
+export function ScrollRow({ children, className }: { children: ReactNode; className?: string }) {
   const wrap = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
   const row = () => wrap.current?.querySelector<HTMLElement>("[data-row]") ?? null;
@@ -38,7 +38,7 @@ export function ScrollRow({ children }: { children: ReactNode }) {
     el?.scrollBy({ left: direction * el.clientWidth * 0.7, behavior: "smooth" });
   };
   return (
-    <div className="row-wrap" ref={wrap}>
+    <div className={className ? `row-wrap ${className}` : "row-wrap"} ref={wrap}>
       {edges.left && (
         <button
           className="btn quiet icon row-arrow prev"

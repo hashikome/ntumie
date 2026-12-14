@@ -370,7 +370,7 @@ export function safeReturn(value: unknown): string {
     return `${parsed.pathname}${query.size ? `?${query}` : ""}`;
   }
   if (
-    /^\/(?:account|hub|settings(?:\/security)?|notifications|discover|support|confirm|manage(?:\/(?:analytics|audit|people|team|invitations|import-export(?:\/[a-f0-9-]{36}(?:\/rows\/[a-f0-9-]{36})?)?|collections|accounts\/[a-f0-9-]{36}|collections\/[a-f0-9-]{36}))?)$/.test(
+    /^\/(?:account|home(?:\/(?:recent|shared|saved|communities))?|hubs\/new|settings(?:\/security)?|notifications|discover|support|confirm|manage(?:\/(?:analytics|audit|people|team|invitations|import-export(?:\/[a-f0-9-]{36}(?:\/rows\/[a-f0-9-]{36})?)?|collections|accounts\/[a-f0-9-]{36}|collections\/[a-f0-9-]{36}))?)$/.test(
       parsed.pathname,
     )
   )

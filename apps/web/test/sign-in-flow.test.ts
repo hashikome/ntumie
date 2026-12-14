@@ -4,7 +4,7 @@ import { openSignInFlow, resendTiming, sealSignInFlow } from "../src/lib/sign-in
 it("keeps a throttled resend flow valid without moving issuance into the future", () => {
   const now = 1800000000000,
     secret = "test-flow-secret";
-  const previous = { email: "reader@example.com", returnTo: "/hub", issued: now - 45000 };
+  const previous = { email: "reader@example.com", returnTo: "/home", issued: now - 45000 };
   const timing = resendTiming(previous, { ok: false, status: 429, retryAfter: 60 }, 30, now);
   expect(timing).toEqual({ issued: previous.issued, retryAt: now + 60000 });
   const sealed = sealSignInFlow({ ...previous, ...timing }, secret);
@@ -19,7 +19,12 @@ it("keeps a throttled resend flow valid without moving issuance into the future"
 it("bounds cooldowns, preserves failures and rejects future or tampered flow issuance", () => {
   const now = 1800000000000,
     secret = "test-flow-secret";
-  const flow = { email: "reader@example.com", returnTo: "/hub", issued: now, retryAt: now + 60000 };
+  const flow = {
+    email: "reader@example.com",
+    returnTo: "/home",
+    issued: now,
+    retryAt: now + 60000,
+  };
   expect(resendTiming(flow, { ok: false, status: 503 }, 30, now)).toEqual({
     issued: now,
     retryAt: now + 60000,

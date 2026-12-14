@@ -281,7 +281,7 @@ export function ProfileEditor({ profile, theme }: { profile: Profile; theme: The
             : "Your earlier changes were saved. You still have unsaved changes.",
         });
         if (unchanged && navigateAfterSave.current && result.data.hubId) {
-          navigateInApp(`/h/${encodeURIComponent(result.data.hubId)}?view=public`);
+          navigateInApp(`/h/${encodeURIComponent(result.data.hubId)}`);
           navigateAfterSave.current = null;
         }
         window.dispatchEvent(

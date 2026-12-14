@@ -7,7 +7,7 @@ import { NativeForm } from "./native-form";
 export async function OperatorNav() {
   const session = await readSession();
   if (!session) return null;
-  const { operator, admin, hubId } = session;
+  const { operator, admin, currentHubId: hubId } = session;
   const tabs: [OpsTab, string, string][] = [];
   if (operator) tabs.push(["accounts", "/manage", "Accounts"]);
   if (hubId) tabs.push(["people", "/manage/people", "Access"]);

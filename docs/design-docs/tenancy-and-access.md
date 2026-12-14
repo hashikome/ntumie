@@ -132,8 +132,9 @@ a collection stays in the hub it was created in, and the account email is fixed 
 ## Public collections and saves
 
 - **Public** puts a collection on **Discover** (`GET /discover`) and its hub's
-  page; Anyone with the link and Only people with access are never listed. A hub
-  is public only while it has a public collection (`hubs.public_collection_count`).
+  page; Anyone with the link and Only people with access are never listed. A hub's
+  page opens for everyone, also while it has no public collection ("No public
+  collections yet."); `hubs.public_collection_count` counts them.
 - **Each setting is independent.** A public source does not expose any referenced
   collection; its unreadable references remain neutral unavailable entries.
 - **Saves.** Anyone who can read a collection can save it, link readers included;

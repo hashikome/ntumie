@@ -18,7 +18,7 @@ export default async function Page({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const query = await searchParams;
-  const returnTo = safeReturn(queryValue(query.returnTo) ?? "/hub");
+  const returnTo = safeReturn(queryValue(query.returnTo) ?? "/home");
   const waiting = draftId(returnTo);
   const [draft, pending] = await Promise.all([
     waiting ? readDraft(waiting) : null,

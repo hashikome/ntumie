@@ -17,12 +17,12 @@ const offersStart = (path: string) =>
 export function Bar({ session, page }: { session: SessionView | null; page?: ReactNode }) {
   const path = usePathname() ?? "/";
   const current = (href: string) => (path === href ? "page" : undefined);
-  const home = session ? (session.hubId ? `/h/${session.hubId}` : "/hub") : "/";
   return (
     <header className="bar">
       <div className="bar-brand">
         {session ? (
-          <a className="mark" href={home} aria-label="ntumie. home" title="Home">
+          // The logo goes to Your home.
+          <a className="mark" href="/home" aria-label="ntumie. home" title="Home">
             {/* biome-ignore lint/performance/noImgElement: the app icon is a static SVG. */}
             <img src="/icon.svg" alt="" width={28} height={28} />
           </a>

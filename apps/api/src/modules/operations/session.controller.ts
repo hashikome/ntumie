@@ -36,7 +36,6 @@ export class SessionController {
     ]);
     return apiOk({
       userId: user.id,
-      hubId: current?.id ?? null,
       currentHubId: current?.id ?? null,
       hubs: hubs.map(({ id, name, handle, role }) => ({ id, name, handle, role })),
       email: user.email,

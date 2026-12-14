@@ -26,6 +26,12 @@ describe("web HTTP boundary", () => {
     expect(safeReturn("/c/invite/continue?token=x")).toBe("/c/invite/continue");
     expect(safeReturn("/c/invite/elsewhere")).toBe("/");
   });
+  it("returns to Your home's sections and Start a hub after sign-in", () => {
+    for (const path of ["/home", "/home/recent", "/home/shared", "/home/saved", "/hubs/new"])
+      expect(safeReturn(path)).toBe(path);
+    expect(safeReturn("/home/elsewhere")).toBe("/");
+    expect(safeReturn("/hub")).toBe("/");
+  });
   it("submits native form enhancements with bounded same-origin requests and safe errors", async () => {
     const body = new URLSearchParams({ displayName: "Draft" });
     const success = await submitForm("/forms/profile-save", body, (async (

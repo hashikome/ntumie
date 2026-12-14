@@ -198,6 +198,10 @@ export async function CollectionReader({
       <div className="sheet-col">
         {!discussionNotice && <FormNotice code={notice} />}
         {savedTo && <Toast message={savedTo} />}
+        {/* Start a hub lands here; the name is the hub's own, never the address's. */}
+        {notice === "hub-started" && outline.hub && (
+          <Toast message={`${outline.hub.name} started, with its first collection.`} />
+        )}
         {collection.restriction && (
           <p className="held-note" role="status">
             <Icon name="lock" />

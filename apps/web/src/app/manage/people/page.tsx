@@ -17,7 +17,7 @@ export default async function Page({
 }) {
   const session = await operatorRead<SessionView>("/api/v1/session", "/manage/people");
   if (!session.ok) return <OperatorFailure error={session} />;
-  if (!session.data.hubId) redirect("/manage");
+  if (!session.data.currentHubId) redirect("/manage");
   const result = await operatorRead<HubPerson[]>(
     withCursor("/api/v1/me/people", queryValue((await searchParams).cursor)),
     "/manage/people",

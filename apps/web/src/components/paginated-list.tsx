@@ -5,18 +5,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { browserRead } from "../lib/browser-api";
 import { type ApiPath, type Failure, withCursor } from "../lib/http";
 import { refreshInApp } from "../lib/navigation";
-import { CollectionCard, HubCollectionRow, OwnedCollectionRow } from "./collection-card";
+import { CollectionCard, HubCollectionRow } from "./collection-card";
 import { Retry } from "./feedback";
 
 type Props = {
   path: ApiPath;
   nextCursor?: string | null;
-  publicHub?: { handle: string; preview?: boolean };
+  /** A hub page's answer (HubPage), not a list. */
+  hubPage?: boolean;
   /** The page's own query (a tab or tag) that its no-JavaScript links keep. */
   pageParams?: Record<string, string>;
   initial: Collection[];
-  /** Cards (Discover), a hub's rows to visitors, or the owner's rows. */
-  layout: "cards" | "hub" | "rows";
+  /** Cards (Discover) or a hub's rows. */
+  layout: "cards" | "hub";
   /** Cards name each collection's hub except on that hub's own page. */
   showHub?: boolean;
 };
@@ -77,7 +78,7 @@ export function PaginatedList(props: Props) {
       setError(result);
       return;
     }
-    const data = props.publicHub
+    const data = props.hubPage
       ? (result.data as HubPage).collections
       : (result.data as Collection[]);
     const seen = new Set(items.map((item) => item.id));
@@ -89,36 +90,23 @@ export function PaginatedList(props: Props) {
     setItems((current) => [...current, ...additions]);
     setCursor(result.meta?.nextCursor);
     setAnnouncement(`${additions.length} more collections loaded.`);
-  }, [cursor, items, props.path, props.publicHub]);
-  const viewParams = {
-    ...props.pageParams,
-    ...(props.publicHub?.preview ? { view: "public" } : {}),
-  };
+  }, [cursor, items, props.path, props.hubPage]);
+  const viewParams = { ...props.pageParams };
   const fallback = `?${new URLSearchParams({ cursor: cursor ?? "", ...viewParams })}`;
   return (
     <>
-      <ul
-        className={
-          props.layout === "cards"
-            ? "collection-cards"
-            : props.layout === "hub"
-              ? "hlist"
-              : "collection-rows"
-        }
-      >
+      <ul className={props.layout === "cards" ? "collection-cards" : "hlist"}>
         {items.map((item) =>
           props.layout === "cards" ? (
             <CollectionCard key={item.id} item={item} showHub={props.showHub} />
-          ) : props.layout === "hub" ? (
-            <HubCollectionRow key={item.id} item={item} />
           ) : (
-            <OwnedCollectionRow key={item.id} item={item} />
+            <HubCollectionRow key={item.id} item={item} />
           ),
         )}
       </ul>
       {!items.length && (
         <p className="empty">
-          {props.publicHub ? "No public collections here yet." : "No public collections yet."}
+          {props.hubPage ? "No public collections here yet." : "No public collections yet."}
         </p>
       )}
       <p aria-live="polite" className="sr-only">

@@ -2,15 +2,9 @@
 
 import { type CaptureDestination, maxNoteLength, maxTags, type Visibility } from "@ntumie/types";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
-import { submitForm } from "../lib/http";
-import {
-  premiumLine,
-  premiumSetting,
-  premiumTag,
-  readSettings,
-  visibilityOrder,
-} from "../lib/read-settings";
+import { premiumLine } from "../lib/read-settings";
 import { AppForm } from "./app-form";
+import { AudiencePill, AudienceStep } from "./audience-step";
 import { Icon, type IconName } from "./icon";
 import { LinkField, linkProblem, type PreviewStatus } from "./link-field";
 import { ReadSettingChoice } from "./read-setting-choice";
@@ -124,7 +118,6 @@ export function SaveLinkPanel({
   );
   const [secName, setSecName] = useState(initialNewSection ?? "");
   const [vis, setVis] = useState(initialVisibility);
-  const [audPick, setAudPick] = useState(initialVisibility);
   const [step, setStep] = useState<"form" | "dest" | "sec" | "aud">("form");
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -384,85 +377,24 @@ export function SaveLinkPanel({
     );
   };
   const audienceStep = () => (
-    <div className="sv-audstep">
-      <div className="sv-audhead">
-        <button
-          className="btn quiet icon"
-          type="button"
-          aria-label="Back"
-          title="Back"
-          onClick={() => {
-            setStep("form");
-            focusAfter.current = "#sv-aud";
-          }}
-        >
-          <Icon name="back" />
-        </button>
-        <h3 id="sv-aud-h" tabIndex={-1}>
-          Who can read it?
-        </h3>
-      </div>
-      <p className="sv-hint sv-audlead">Your new collection's readers. You can change it later.</p>
-      <fieldset className="sv-audlist">
-        <legend className="sr-only">Who can read it</legend>
-        {visibilityOrder.map((setting) => (
-          <label key={setting} className="sv-audrow">
-            <span className="sv-aud-ic" aria-hidden="true">
-              <Icon name={readSettings[setting].icon} />
-            </span>
-            <span className="sv-audtxt">
-              <b>
-                {readSettings[setting].label}
-                {free && premiumSetting(setting) && (
-                  <span className="premium-tag">{premiumTag}</span>
-                )}
-              </b>
-              <small>{readSettings[setting].line}</small>
-            </span>
-            <input
-              type="radio"
-              name="sv-aud"
-              value={setting}
-              checked={audPick === setting}
-              onChange={() => {
-                // On the free plan, choosing private is the Upgrade fake door: the interest is
-                // recorded and the choice stays as it was.
-                if (free && premiumSetting(setting)) {
-                  const body = new URLSearchParams({
-                    feature: "private_collections",
-                    returnTo: window.location.pathname,
-                  });
-                  void submitForm("/forms/interest", body);
-                  setDoor((n) => n + 1);
-                  return;
-                }
-                setAudPick(setting);
-              }}
-            />
-          </label>
-        ))}
-      </fieldset>
-      <div className="share-foot">
-        <span />
-        <span className="foot-end">
-          <button
-            className="btn primary"
-            type="button"
-            onClick={() => {
-              setVis(audPick);
-              setStep("form");
-              focusAfter.current = "#sv-aud";
-            }}
-          >
-            Done
-          </button>
-        </span>
-      </div>
-    </div>
+    <AudienceStep
+      value={vis}
+      free={free}
+      headingId="sv-aud-h"
+      onBack={() => {
+        setStep("form");
+        focusAfter.current = "#sv-aud";
+      }}
+      onDone={(setting) => {
+        setVis(setting);
+        setStep("form");
+        focusAfter.current = "#sv-aud";
+      }}
+      onUpgrade={() => setDoor((n) => n + 1)}
+    />
   );
 
   const sections = chosen?.sections ?? [];
-  const read = readSettings[vis];
   return (
     <AppForm
       ref={form}
@@ -538,25 +470,14 @@ export function SaveLinkPanel({
             )}
             {isNew ? (
               <>
-                <p className="sv-audline">
-                  <button
-                    type="button"
-                    className="btn sv-aud"
-                    id="sv-aud"
-                    aria-haspopup="dialog"
-                    aria-label={`Who can read it: ${read.label}`}
-                    onClick={() => {
-                      setAudPick(vis);
-                      setStep("aud");
-                      focusAfter.current = "#sv-aud-h";
-                    }}
-                  >
-                    <Icon name={read.icon} />
-                    {read.label}
-                    <Icon name="down" />
-                  </button>
-                  <span className="sv-hint">{read.line}</span>
-                </p>
+                <AudiencePill
+                  id="sv-aud"
+                  value={vis}
+                  onOpen={() => {
+                    setStep("aud");
+                    focusAfter.current = "#sv-aud-h";
+                  }}
+                />
                 <p className="sv-hint">You'll name it and describe it on the collection itself.</p>
               </>
             ) : sec === "new" ? (

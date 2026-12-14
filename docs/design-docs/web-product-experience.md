@@ -26,11 +26,11 @@ slice. See
 One bar (`apps/web/src/components/bar.tsx`) runs across every page. Signed out it
 shows the lowercase `ntumie.` wordmark (to `/`), Discover, then About on the
 pages whose hero offers Start a collection (`/`, `/about`, `/start`) or, on every
-other page, the same + as signed in (it starts a collection), then Sign in. Signed in it shows the app icon (to the person's
-`/h/<hubId>`, or `/hub`, which sends a hubless person to `/start`), Discover, Save
-a link and the avatar-only account menu: Your hub (when there is one),
-Notifications, Your account (`/settings`), Manage when authorized and Sign out,
-with Privacy, Terms and Help at its foot. A page adds its own part to the bar
+other page, the same + as signed in (it starts a collection), then Sign in. Signed in it shows the app icon (to Your home,
+`/home`), Discover, Save a link and the avatar-only account menu: Your hubs (choosing
+one makes it current and opens Your home), Start a hub (`/hubs/new`, a single-task
+page with no bar), Notifications, Your account (`/settings`), Manage for service
+staff and Sign out, with Privacy, Terms and Help at its foot. A page adds its own part to the bar
 through the parallel route slot `app/@bar`: a collection adds its title (opening
 the side list as a drawer on tablets and phones), Discussion, its contributors and
 Share; Help adds its section link.
@@ -134,16 +134,22 @@ and links; without JavaScript it is the page `/h/:id/search`. See
 Hub pages show the hub's picture, independent name, `@handle`, description,
 collection saves and count, Subscribe (a fake door) and Share, then its public
 collections as rows. Never substitute email for a missing name.
-Visitors see public collections; the authenticated owner sees their own
-collections, including private ones. The API authorizes both lists. Settings
-alone offers **View your public hub** with `?view=public`, always using public
-queries. `/hub` is a signed-in shortcut, not a shared address.
+Everyone sees the same page of public collections, sorted by Last updated or
+Name; people in the hub see it as visitors do, with Back to your hub.
+
+**Your home** (`/home`) has a left list: with a current hub, the hub's page (as
+visitors see it, Share only), Recent ("Pick up where you left off", up to 9
+cards), then Shared with me (collections the person was added to in hubs they
+have no role in), Saved, Communities (a fake door) and Manage; each list has Find
+and the Last updated / Name sort. With no hub, the person's banner (Start a
+collection), up to 3 cards to pick up and the same lists.
 
 Desktop lists fit complete rows in the available frame with Previous/Next.
 Mobile has explicit More collections; native cursor links work without
 JavaScript. Hide pagination when everything fits. Empty Discover says “No
-public collections yet.” Empty public hubs say “No public collections here
-yet.” Empty owner hubs offer Start a collection.
+public collections yet.” A hub with none says “No public collections yet.”; to
+the people in it, “Nothing here yet. The hub's first public collection shows
+here.” with Start a collection.
 
 ## Collections and discussion
 

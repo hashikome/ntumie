@@ -12,6 +12,9 @@ export async function hubRole(db: Db, userId: string, hubId: string): Promise<Hu
   return hub?.ownerUserId === userId ? "owner" : null;
 }
 
+/** Whether the role runs the hub (its people, profile and every collection): the owner. */
+export const runsHub = (role: HubRole | null) => role === "owner";
+
 /** Every hub the person has a role in, oldest first. */
 export async function hubsOf(db: Db, userId: string): Promise<(Hub & { role: HubRole })[]> {
   const owned = await db.hub.findMany({

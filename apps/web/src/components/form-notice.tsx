@@ -1,12 +1,11 @@
 import { Toast } from "./toast";
 
 const messages: Record<string, string> = {
-  "save-removed": "Removed from your saved collections.",
+  "save-removed": "Removed from Saved",
   "soon-search": "Search is on the way. Thanks for trying it; it helps us decide what comes next.",
   "soon-subscriptions":
     "Subscriptions are on the way. Thanks for trying; it helps us decide what comes next.",
-  "soon-communities":
-    "Communities are on the way. Thanks for trying; it helps us decide what comes next.",
+  "soon-communities": "Noted. We'll tell you when communities open.",
   "soon-private_collections": "Plans are coming. We noted that you asked.",
   "import-saved": "Ready links saved. Review any links still waiting below.",
   "import-queued": "Import queued. You can review another collection while it finishes.",
@@ -27,6 +26,7 @@ const messages: Record<string, string> = {
   "google-failed": "Google sign-in could not be completed. Try again or continue with email.",
   "collection-started": "Collection started. Name it, and say what it's for.",
   "collection-deleted": "Collection deleted.",
+  "hub-limit": "You've started today's hubs. Try again tomorrow.",
   "link-not-public":
     "Use a public web address. Local, private and example addresses can't be opened by the people you share with.",
   "link-invalid":
@@ -116,6 +116,7 @@ const errors = new Set([
   "link-not-public",
   "save-failed",
   "export-failed",
+  "hub-limit",
   "profile-invalid",
   "handle-unavailable",
   "handle-invalid",

@@ -1,8 +1,6 @@
 import { type Collection, searchMarkEnd, searchMarkStart } from "@ntumie/types";
 import { permalink } from "../lib/http";
-import { readSettings } from "../lib/read-settings";
 import { plural } from "../lib/words";
-import { Avatar } from "./avatar";
 import { HubMark } from "./hub-mark";
 import { Updated } from "./local-time";
 
@@ -84,45 +82,6 @@ export function CollectionCard({
       <span className="card-meta">
         <CollectionCounts item={item} />
       </span>
-    </li>
-  );
-}
-
-export function OwnedCollectionRow({ item }: { item: Collection }) {
-  const others = item.contributors?.people ?? [];
-  return (
-    <li className="owned-row collection-item">
-      <div>
-        <a className="owned-row-title" href={permalink(item.id)}>
-          {item.title}
-        </a>
-        {item.description && <span className="owned-row-description">{item.description}</span>}
-        <span className="owned-row-meta">
-          <span className={`visibility-pill${item.visibility === "public" ? " is-published" : ""}`}>
-            {readSettings[item.visibility].label}
-          </span>
-          <span>
-            Updated <Updated at={item.updatedAt} />
-            {item.resourceCount !== undefined && ` · ${plural(item.resourceCount, "resource")}`}
-            {item.saveCount ? ` · ${plural(item.saveCount, "save")}` : ""}
-          </span>
-        </span>
-      </div>
-      {others.length > 0 && (
-        <span
-          className="avatar-stack"
-          role="img"
-          aria-label={`Also shaped by ${others.map((person) => person.username).join(", ")}${
-            (item.contributors?.total ?? 0) > others.length
-              ? ` and ${(item.contributors?.total ?? 0) - others.length} more`
-              : ""
-          }`}
-        >
-          {others.slice(0, 3).map((person) => (
-            <Avatar key={person.userId} userId={person.userId} />
-          ))}
-        </span>
-      )}
     </li>
   );
 }

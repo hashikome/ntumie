@@ -25,7 +25,7 @@ export default function SettingsHubFields() {
       {!saved.hubId ? (
         <p className="field-help">
           Your hub is created when you save your first link or create a collection. You can read and
-          contribute without one. <a href="/hub">Create your hub</a> or{" "}
+          contribute without one. <a href="/hubs/new">Start a hub</a> or{" "}
           <a href="/start">Start a collection</a>.
         </p>
       ) : (
@@ -94,7 +94,7 @@ export default function SettingsHubFields() {
               </button>
               <p id="handle-help" className="field-help">
                 <a
-                  href={`/h/${encodeURIComponent(saved.hubId)}?view=public`}
+                  href={`/h/${encodeURIComponent(saved.hubId)}`}
                   onClick={(event) => openPublicView(event, "hub")}
                 >
                   View your public hub

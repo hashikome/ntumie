@@ -65,11 +65,11 @@ the address. The public URL shapes are:
 | `/h/<hubId>` | Stable hub page, backed by `GET /api/v1/hubs/:hubId`. Survives handle and name changes; hubs are not transferable. |
 | `/@handle` | Hub page. Backed by `GET /api/v1/hubs/by-handle/:handle`. |
 
-Owners see their own collections at both hub address forms; visitors see only
-public collections. The web resolves the authenticated profile's immutable
-hub ID before selecting the owner list endpoint. `/hub` is the signed-in
-shortcut to the viewer's own `/h/<hubId>`, or Start a collection (`/start`) when no hub exists. Settings provides an explicit `?view=public` preview,
-which always uses public queries. This view choice never grants API access.
+Both hub address forms show the same page to everyone: the hub's public
+collections, sorted by Last updated or Name (`?sort=name`). Someone with a role in
+the hub sees it as visitors do, with "Back to your hub" to Your home (`/home`);
+Your home opens on the person's current hub. Nothing on the page grants API
+access.
 
 Rules that keep it drift-proof:
 

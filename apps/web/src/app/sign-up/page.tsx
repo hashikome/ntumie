@@ -11,7 +11,7 @@ export default async function Page({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const query = await searchParams;
-  const returnTo = safeReturn(queryValue(query.returnTo) ?? "/hub");
+  const returnTo = safeReturn(queryValue(query.returnTo) ?? "/home");
   if (isDraftPath(returnTo)) redirect(`/sign-in?returnTo=${encodeURIComponent(returnTo)}`);
   return <AuthEntry intent="sign-up" returnTo={returnTo} notice={queryValue(query.notice)} />;
 }
