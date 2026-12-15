@@ -91,8 +91,8 @@ happened, in order.
 
 Read, in this order:
 
-1. [PRODUCT.md](../../PRODUCT.md) — end to end. Hold: at most one hub per user
-   (Drive-style sharing); collections are independent; references stay within the same owner's hub and grant no
+1. [PRODUCT.md](../../PRODUCT.md) — end to end. Hold:
+   collections are independent; references stay within the same hub and grant no
    access to their destinations; Add a link recognizes readable same-hub collection addresses as references;
    other collection URLs remain ordinary links. Tags use normalized relations
    (API names remain arrays);
@@ -108,7 +108,7 @@ Read, in this order:
 2. [ARCHITECTURE.md](../../ARCHITECTURE.md) — the domain model, codemap,
    runtime and architectural invariants.
 3. [tenancy-and-access.md](../design-docs/tenancy-and-access.md) — the access
-   model (owner → direct share → link key → public, independently per
+   model (hub role → direct share → link key → public, independently per
    collection) — and [identity-and-handles.md](../design-docs/identity-and-handles.md)
    for handles and the Web URL scheme: `/c/<id>` is the only collection address;
    `/@handle` resolves hubs (ADR-0053).

@@ -20,13 +20,13 @@ Design register: product.
 
 A reader arrives through a link or discovers recently updated collections,
 understands what a collection covers, then opens a useful resource. An owner
-returns to their own hub to save links one at a time, in the middle of other
-work, and to share one durable address. A contributor reads or edits one
+returns to their hub to save links one at a time, in the middle of other
+work, and to share one durable address. Managers and editors help run a hub. A contributor reads or edits one
 specific collection; they never join a hub.
 
 ### Everyday Owner
 
-Anyone with a hub (the author is user zero). Collects resources on topics they
+Anyone with a hub, or several (the author is user zero). Collects resources on topics they
 care about, usually one link at a time in the middle of other work, often on a
 laptop.
 
@@ -37,9 +37,14 @@ Needs:
 - Share the good ones, or make them public; manage who has access.
 - Find again what they saved, shared with them, or followed.
 
+### Manager And Editor
+
+People the owner invited into a hub by email. A manager runs it with the owner; an
+editor makes and edits its collections. What each may do is in §2, Roles.
+
 ### Contributor
 
-Someone the owner granted Can contribute on one collection (`contributor` in the
+Someone granted Can contribute on one collection (`contributor` in the
 API). They act as a person;
 collaboration requires no hub membership or hub of their own.
 
@@ -314,9 +319,9 @@ Purpose: bring an existing library in, reviewed before it lands — Save a link
 at scale. Status: Built (reviewed drafts, API/worker and web);
 design: `docs/design-docs/bulk-import.md`, ADR-0012.
 
-- Owner-only: an existing personal hub is required. The import page prompts
-  explicit hub creation when absent; the API never creates a hub during import
-  and rejects imports into collections the caller does not own.
+- For those who run a hub, its owner and managers: an import goes into the hub they
+  are in. Editors and contributors have no Import. Someone with no hub can still start
+  one; its first imported collection makes the hub.
 - Sources: bookmarks HTML, plain-text files (one URL per line), and one product CSV
   layout: `collection,section,url,tags`. CSV is bulk creation:
   every named collection is new, with no matching or updates to existing content.
@@ -332,7 +337,7 @@ design: `docs/design-docs/bulk-import.md`, ADR-0012.
 - Failed rows are fixed in place (re-checked), revalidated or dropped.
 - Bookmark imports ignore browser wrappers. Meaningful roots and branching folders
   become collections named after those folders; leaf children become flat sections.
-  Same-owner collection references preserve navigation; intermediary folders that
+  Collection references within the hub preserve navigation; intermediary folders that
   would contain only one reference are collapsed. Unfiled links need a named
   collection. There is no arrangement or per-folder mapping step.
 - Review lists **collection drafts**. **Import** queues all ready links in that
@@ -357,10 +362,10 @@ Editing and attribution Built.
   works without JavaScript.
 - The bar shows the collection's title, Discussion, its contributors and
   **Share**; a reader's toolbar holds the mode menu (Detailed, Compact), Save and
-  Focus; a keeper's holds **Manage access** and **Delete collection** (the
-  owner's), then the mode menu with **Editing** first, and Focus. The viewer’s
+  Focus; a keeper's holds **Manage access** (those who run the hub) and
+  **Delete collection** (they, or the editor who made it), then the mode menu with **Editing** first, and Focus. The viewer’s
   main actions are Share and commenting.
-- **Editing** (ADR-0076) changes the collection in place, for the owner and its
+- **Editing** (ADR-0076) changes the collection in place, for the hub's people and the collection's
   contributors: the title ("Name this collection") and description, section
   titles and descriptions (500), a link's note ("Why it's here", 280) and its
   tags (at most 8). The empty line at the end, or the + beside any line, adds a
@@ -370,8 +375,8 @@ Editing and attribution Built.
   a link moves with its note and a section with its links. Every change saves on
   its own, and a failed save says so with Retry. A collection started from Save a
   link opens in Editing with its dated name selected. Editing needs JavaScript;
-  without it the mode menu offers Compact and Detailed. Contributors change the
-  title and description; the read setting, people and deleting are the owner's.
+  without it the mode menu offers Compact and Detailed. Editors and contributors change the title and description; the read setting and people are
+  for those who run the hub.
 - The header shows up to three collection-tag chips, ranked by the number of items
   using each tag (highest first, alphabetical ties), then **+N tags** for the remaining
   stored tags; empty collections show no tags.
@@ -383,8 +388,8 @@ Editing and attribution Built.
   reloads the collection and says so, never silently overwriting.
 - **Attribution** (ADR-0015): like commits and contributors on
   GitHub, every change is recorded as "who did what to which item". The
-  collection's bar lists its **Contributors** by username; the owner reads the
-  record in Manage's audit log.
+  collection's bar lists the people who can edit it, by role; those who run the hub read the
+  record in Manage's audit log, and an editor their own part of it.
 
 ### 1.4 Link Previews And Notes
 
@@ -420,14 +425,15 @@ Built; access requests Planned. Decisions:
   changed in **Manage access › General access** (with Undo): **Public** (on
   Discover and the hub, readable by anyone), **Anyone with the link** (anyone
   with its address `/c/<id>?k=<key>`; never listed) and **Only people with
-  access** (the owner and people added). The link's key is derived from a
+  access** (the hub's people and those added). The link's key is derived from a
   per-collection nonce, never stored; **Reset link** makes a new one and the old
   address stops working at once. Changing the setting keeps the key, so Undo
   restores the same link. Like every grant, the setting applies only to that
   collection; referenced collections need their own.
-- **Manage access** (the owner, from the keeper's toolbar) is one popup: **Add
+- **Manage access** (those who run the hub, from the keeper's toolbar) is one popup: **Add
   people by email** as Can view (default) or Can contribute, with an optional
-  message; **People with access**, each with a role to change or **Remove**;
+  message; **People with access**, the hub's people with their
+  fixed roles and then those added, each with a role to change or **Remove**;
   **General access**; and **Copy link**. An address with an active account is
   added at once; any other gets an invitation, valid 30 days, accepted by that
   address's verified session through the emailed link (`/c/invite`), including
@@ -437,15 +443,15 @@ Built; access requests Planned. Decisions:
   account sends at most 10 sharing emails (new people, invitations, role
   changes) per UTC day. A signed-out invitee signs in and returns to the
   invitation (`/c/invite/continue`).
-- **Private is premium** ([ADR-0078](docs/engineering-decisions/0078-private-collections-are-premium.md)). A free account choosing
+- **Private is premium** ([ADR-0078](docs/engineering-decisions/0078-private-collections-are-premium.md)). The hub owner's plan decides. In a free owner's hub, choosing
   Only people with access gets **Upgrade**, a fake door that records the
   interest; the API refuses it (`premium_required`). Premium private collections
-  have no people limit. A free account's existing private collection stays
+  have no people limit. An existing private collection there stays
   private and is **read-only**: its people keep reading and commenting, nobody
   edits its content or adds people (`collection_read_only`), and accepting an
-  open invitation is refused (the invitation is kept). The owner may still
+  open invitation is refused (the invitation is kept). Those who run the hub may still
   delete it, remove people, change roles, or make it public or link-only, which
-  unlocks it; keepers keep Export and comment moderation. The owner sees a
+  unlocks it; keepers keep Export and comment moderation. They see a
   read-only note with Upgrade, and Manage access shows that line instead of the
   invite field. Nothing ever makes a private collection public or deletes it
   because of a plan.
@@ -455,19 +461,19 @@ Built; access requests Planned. Decisions:
 - A collection on hold can be made private but not opened wider, and takes no
   new people.
 - **Request access** *(planned)*: signed-in people who can't open a collection
-  can ask for Can view or Can contribute; the owner answers in Manage › Access. The
+  can ask for Can view or Can contribute; those who run the hub answer in Manage › Access. The
   request always reads "sent", so it never reveals whether a private
   collection exists.
-- **Delete:** the owner deletes a collection from its toolbar (Delete collection),
-  after a preview of the same-owner references to it, which go with it; their
+- **Delete:** those who run the hub, and the editor who made it, delete a collection from its
+  toolbar (Delete collection), after a preview of the same-hub references to it, which go with it; their
   sections' headings stay. Other collections and ordinary URLs remain; a changed
-  impact requires fresh confirmation (ADR-0047). Collections and hubs are never
-  transferred ([ADR-0077](docs/engineering-decisions/0077-collections-stay-in-their-hub-and-comments-are-always-on.md)).
+  impact requires fresh confirmation (ADR-0047). A hub's last collection goes
+  only with the hub (Delete both, the owner's). Collections are never transferred ([ADR-0077](docs/engineering-decisions/0077-collections-stay-in-their-hub-and-comments-are-always-on.md)).
 
 ### 1.6 Discover, Subscriptions And Your Home
 
 Purpose: find good collections and come back to them. Status: Discover, Save
-and the owner's Shared with me and Saved lists Built; subscriptions Planned
+and Shared with me and Saved Built; subscriptions Planned
 (`docs/design-docs/hub-home-and-following.md`).
 
 - **Discover** lists public collections, newest first, page by page, and
@@ -518,13 +524,13 @@ Purpose: questions and answers next to the resources. Status: Built.
 - Anyone signed in who can read it can comment and reply, so help never waits
   on the contributors; signed-out readers are invited to sign in. A link reader
   who wasn't added reads the discussion but doesn't write in it.
-- Contributors' replies are badged **Contributor**. The question's author or a
-  contributor can mark one reply per question as the answer (shown first);
-  contributors hide comments (still visible to them). Each question shows up to
+- Replies from people who keep the collection carry their role: **Owner**, **Manager**,
+  **Editor** or **Contributor**. Any of them, or the question's author, can mark one reply per
+  question as the answer (shown first); they also hide comments (still visible to them). Each question shows up to
   100 replies, with **More replies**.
-- The owner can pin one question to the top of the discussion; pinning another
+- Those who run the hub can pin one question to the top of the discussion; pinning another
   replaces it.
-- An author's name links to their hub whenever that hub is public; otherwise it
+- An author's name links to the oldest hub they own that the reader can see; otherwise it
   is plain text.
 - Authors edit or delete their own comments; a question with replies keeps a
   placeholder.
@@ -547,26 +553,26 @@ notifications Built; the rest Planned (`docs/design-docs/notifications.md`).
 
 Purpose: one workspace (`/manage`, ADR-0079) for hub owners, managers, editors, operators and admins,
 with sections and actions determined by their capabilities. The shared shell,
-owner Collections/Access/Audit and service controls (§1.12) are built.
+the hub's pages and service controls (§1.12) are built.
 See `docs/design-docs/manage-workspace.md` for implemented and planned sections.
-Accounts is service-wide; Access is the owner's current collection access list.
-Hubs, collections and the site share through one Share popup (WhatsApp, X, LinkedIn, Email, and the link with Copy; a phone's own share sheet on phones) with durable ID addresses. A collection owner's access controls are the reader toolbar's **Manage access** popup (§1.5). A shared API resolves addresses/access and creates entries with default or custom plain-text messages and optional structured creation context. Authenticated Copy returns a `via`-tagged address; successful client loads report idempotent opens with forgiving optional attribution/context and a client occurrence time. New opens return 201, retries 200; metadata warnings do not prevent recording. Creator activity, resource-owner aggregate analytics and admin service metadata have separate API boundaries. Counts represent share requests and reported opens, not confirmed delivery or unique people. Manage Analytics is available to operators and admins, with all-time service share/open totals, resource/destination breakdowns and manual Refresh. Personal analytics dashboards and paid API credentials remain deferred.
+Accounts is service-wide; the hub's pages are those of the person's role in the hub they are in.
+Hubs, collections and the site share through one Share popup (WhatsApp, X, LinkedIn, Email, and the link with Copy; a phone's own share sheet on phones) with durable ID addresses. A collection's access controls are the reader toolbar's **Manage access** popup (§1.5). A shared API resolves addresses/access and creates entries with default or custom plain-text messages and optional structured creation context. Authenticated Copy returns a `via`-tagged address; successful client loads report idempotent opens with forgiving optional attribution/context and a client occurrence time. New opens return 201, retries 200; metadata warnings do not prevent recording. Creator activity, resource-owner aggregate analytics and admin service metadata have separate API boundaries. Counts represent share requests and reported opens, not confirmed delivery or unique people. Manage Analytics is available to operators and admins, with all-time service share/open totals, resource/destination breakdowns and manual Refresh. Personal analytics dashboards and paid API credentials remain deferred.
 
 Collections and Audit Log each use one permission-scoped view without My hub / Service tabs. All audit events share one AuditLog model (ADR-0024).
 
-Further owner capabilities:
+The hub's pages:
 
-- **Collections** rows (owner and contributors): **Edit** opens the collection
-  in Editing (`/c/<id>?mode=editing`), **Add a link** opens Save a link on it,
-  and the owner's **Delete** opens the collection, whose toolbar has Delete
-  collection.
-- **The owner:** **Collections** (all collections as a table),
-  **Comments** across the hub (hide, show, mark answers), **Access** (access
-  requests, every share, link-only collections), **Invitations** (send and track collection-access
-  invitations), **Access** (accepted collaborators and their granted access,
-  subscribers and blocked accounts),
-  **Import**, and **Activity** — the hub's audit trail.
-- **Blocking** happens where a person appears — a comment, a subscriber, an
+- **Overview**, **Collections** (all of them, in columns), **Comments** across the hub, and the
+  **Audit log**. A collection's row has **Edit**, **Add a link** and, for those who may, **Delete**.
+- **People:** the hub's owner, managers and editors, invitations waiting, and Transfer (the owner's).
+  The owner invites managers and editors; a manager invites editors.
+- **Access:** every share and link-only collection in the hub.
+- **Profile:** the hub's picture, name, description and handle (the owner's), Hide hub and Delete
+  hub (the owner's). A deleted hub can be restored for 30 days and takes nothing new meanwhile.
+- **Import** (those who run the hub).
+- Editors see Collections, People and their own part of the Audit log.
+- *(planned)* Access requests, subscribers, blocked accounts and analytics for the hub.
+- **Blocking** *(planned)* happens where a person appears — a comment, a subscriber, an
   access request, a share — and is undone in Access. A blocked account can't
   comment, subscribe, be shared into or open link-only collections; public
   collections stay public to everyone.
@@ -576,7 +582,7 @@ Further owner capabilities:
 Purpose: take a collection out of the product as a document. Status: one
 collection's Export Built; several at once from Manage planned.
 
-- A collection's owner and contributors **Export** it from its toolbar as PDF
+- A hub's people and a collection's contributors **Export** it from its toolbar as PDF
   (the default), Word or Markdown: one file, named after the collection, to
   read, print or pass on. Readers read, save, share the link or print the page.
   Several collections at once (one document each, zipped) are exported from
@@ -630,8 +636,8 @@ self-service account lifecycle, public Gravatar avatars and passwordless securit
   nothing is emailed until the person chooses **Send code**; codes pasted with
   spaces or dashes work. An interrupted action continues afterwards, only for
   the person it belongs to.
-- **Settings:** username, full name, email and member-since; optional hub name,
-  handle, description and permanent id. A public hub never names its owner. A person has no public page; names show as plain text. A missing hub is explained with a first-save action. Profile changes
+- **Settings:** username, full name, email and member-since. The hub's own settings are in Manage ›
+  Profile (§1.9). A public hub never names its owner. A person has no public page. Profile changes
   save as they are made. Timezone defaults to Automatic (the device); an explicit
   choice is stored on the account and follows it across devices, including initial
   server-rendered dates and calendar filters (ADR-0045). Appearance (Light by default, Dark,
@@ -651,8 +657,8 @@ self-service account lifecycle, public Gravatar avatars and passwordless securit
   existing generated icons when no image is available or the provider fails.
   Profile Settings links to picture instructions in Help, without a picture
   preview. Gravatar is optional; no Gravatar account is required to use the product.
-- **Hub handles:** owners can change the handle and name as the hub's purpose
-  evolves. Shared links keep using the stable hub ID. Issued spellings remain
+- **Hub handles:** a hub's owner can change its handle, and those who run it its name, as its
+  purpose evolves. Shared links keep using the stable hub ID. Issued spellings remain
   retired forever once replaced, including for the same owner. Changes require
   30 days between successful renames; the initial generated handle can be
   customized immediately (ADR-0043).
@@ -792,7 +798,7 @@ or billing event silently makes a private collection public or deletes it. See [
 - References never inherit direct shares, link access or a Public setting. A contributor
   can reference a readable collection in the source's hub, then tag, reorder or
   remove the reference without access to its target. Confirmed target deletion
-  removes the owner's incoming references and keeps their sections' headings;
+  removes the hub's incoming references and keeps their sections' headings;
   deleting a source never deletes its targets.
 - Export expansion is one level deep and separately authorized, so cycles can't
   recurse and private content can't leak.
@@ -845,7 +851,7 @@ decided by how it was added, never by inspecting a URL:
   context is limited to 500 characters. A section may be empty; readers see it
   once it holds a web link or collection reference (ADR-0076).
 - **Collection reference**: points to another collection by its permanent id,
-  within the same owner's hub. Source owners and contributors may add it when
+  within the same hub. Anyone who can edit the source may add it when
   they can independently read the target; references can be reused and may form cycles. It grants no access:
   readers who couldn't open the target anyway see a neutral "unavailable"
   entry, without its title. **Add a link** recognizes readable same-hub collection
@@ -879,8 +885,7 @@ Roles come in three separate scopes (ADR-0013, ADR-0079):
 Contributors and viewers are a collection's **collaborators**, invited by name;
 unlike a link-only address, their access can't be forwarded.
 
-Per collection, everyone who can change its content is a **contributor** (the discussion
-badge, attribution). The collection's **creator** is a record of who created
+The collection's **creator** is a record of who created
 it, never a role; it decides only which collections an editor may delete. "Curator" names the professional
 account type, not a role.
 
@@ -889,7 +894,7 @@ account type, not a role.
 The API decides every rule, permission and derived state; the web and the
 browser extension are replaceable surfaces, and hidden controls are never a
 permission. Access to a collection resolves per collection, strongest first:
-owner → direct share → a valid link key while the setting is Anyone with the link → Public. Anything else is "not
+hub role (owner, manager, editor) → direct share → a valid link key while the setting is Anyone with the link → Public. Anything else is "not
 found", so private collections can't be probed.
 
 ## 3. Non-functional requirements
@@ -917,7 +922,7 @@ are scoped, revocable and rate-limited per plan.
 
 - Email addresses are never public. People appear
   by username or name as plain text, with an optional public connection to their hub. Invited
-  collaborators’ email addresses are visible only in the owner’s access list.
+  collaborators’ email addresses are visible only to those who run the hub.
   Person references use immutable user IDs and current usernames (ADR-0079).
   Usernames are stored lowercase (3–20 ASCII letters/digits, single internal
   hyphens); case and hyphens never distinguish availability. Dots are invalid,
@@ -1010,15 +1015,15 @@ Delivery sequence and remaining work (completed foundations are marked):
    once per address. Bulk import and previews build on it.
 2. **Activity and attribution** (§1.3) — done
    ([attribution-and-activity](docs/design-docs/attribution-and-activity.md)).
-3. **People and hubs** — done: separate usernames and optional
-   hubs created explicitly or on first ownership, with independent names and @handles
+3. **People and hubs** — done: separate usernames, and several hubs per person run by an owner,
+   managers and editors, each with its own name and @handle
    ([people-and-hubs](docs/design-docs/people-and-hubs.md)). Subscriptions remain
    in the home/subscriptions slice below.
 4. **Collaborators and routes** — done: collection roles are **viewer** and
    **contributor**; every collection lives at `/c/<collectionId>`, its links and
    sections as anchors.
    [Implementation and verification](docs/exec-plans/completed/deliver-collaborators-and-routes.md).
-5. **Manage** for the hub owner (§1.9) — core built; remaining extensions in
+5. **Manage** for a hub's people (§1.9) — core built; remaining extensions in
    [manage-workspace](docs/design-docs/manage-workspace.md).
 6. **Bulk import** (§1.2) — built;
    [deliver-bulk-import](docs/exec-plans/completed/deliver-bulk-import.md).

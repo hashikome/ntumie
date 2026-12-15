@@ -72,6 +72,26 @@ summary of what changed after completed work has been promoted out of `ref/`.
     (a migration drops `collections.comments_enabled`), and `POST /api/v1/hubs`. Collections stay
     in their hub and every collection takes comments (ADR-0077). Operators gain "Set to Only people
     with access", which a hold doesn't refuse.
+- The redesign's third slice, Hubs (built on `slice-3`, released with the complete version;
+  ADR-0079 replaces ADRs 0001, 0014, 0017, 0018 and 0069):
+  - A person may own, manage or edit several hubs, and switches between them in the account menu.
+    Your home is at `/home`; Start a hub (`/hubs/new`) makes a hub with its first collection, 5 a day.
+  - A hub has one owner plus managers and editors, invited by email for 30 days. Access resolves
+    hub role, then direct share, link key and public. The hub owner's plan decides private.
+  - Manage is shaped by the person's role in the hub they're in: Overview, Collections in columns,
+    Comments, People, Access, Profile (with a generated picture to shuffle), Import and the Audit log.
+  - The owner can hide a hub, delete it (30 days to restore it, then a purge job) and hand it to a
+    manager of at least 7 days. A hub's last collection goes only with the hub. A deleted hub takes
+    no new collections, links or imports.
+  - A collection on hold stays open to the people who were in its hub when it was placed; someone
+    who joins later is kept out until the release. Stopping an account cancels the hub invitations it
+    sent, and its hubs can't be handed over meanwhile.
+  - Import is for those who run the hub, and a first import makes the hub with its first collection.
+  - Every page has one width, 60rem beside the side list.
+  - Collection lists page by the database's exact time, so none is skipped after an import.
+  - Removed: `/hub`, Settings › Hub, the `partners` fake door, `SessionView.hubId`, the hub fields of
+    `PATCH profile` and `profile/handle-availability`.
+- Email is sent with Ntumie's own Resend key (`ntumie_resend_20261215_v1`).
 - Local development, CI (verify, browser) and the release-image rehearsal run Redis 8.6.3, the
   version production's queue moved to on 6 December 2026, so every environment matches.
 - The onboarding guide no longer pins a commit: `check:guide-pin` is gone from `bun run verify`. It

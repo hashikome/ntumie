@@ -256,7 +256,7 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     private falls back to Public for a free account. An entitlement on the account marks premium
     (no plans are sold yet). Recorded in a new ADR amending ADR-0075, with PRODUCT.md, monetization,
     tenancy-and-access, sharing and the backlog row.
-- [ ] Slice 3 Hubs.
+- [x] (2026-12-15) Slice 3 Hubs.
   - [x] (2026-12-14) Step 0: gap map (`ref/slice-3-gap-map.md`, git-ignored); Paul's answers in the Decision
     Log; the prototype amended to them first (AMENDMENTS.md, "Slice 3 decisions"; 21 journeys pass).
   - [x] (2026-12-14) Step 1: the model and the current hub, under today's screens. Migration
@@ -389,6 +389,11 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     waits while its owner isn't active; stopping an account cancels the hub invitations it sent;
     someone who joins during a hold can't open the held collection; failed role changes, Show and
     Restore say why; an invitation survives a limit or an outage.
+  - [x] (2026-12-15) Finish-work: code review (1 P1, 2 P2, 4 P3) and security review (2 medium, 1 low), all
+    fixed with tests: a deleted hub takes nothing new, a hold keeps out people who join after it, no transfer
+    while the owner is stopped, exact-time paging, inactive members listed. Docs brought to the several-hubs
+    model. The design audit waits for slice 7, as in slices 1 and 2. The migration that deletes hubs with no
+    collections is held until Paul releases it.
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace
   `plans/shared-identity/tasks/sign-in-service.md`, with 07cb2ac, 11f6340, 7de69be, 30fff23 (Ntumie's API joins `auth-signin-ntumie`) and 8d25c44 (auth emails codes and links;
   pages `/sign-in/new-password?token=`, `/invitations/accept?token=`, `/sign-in?invite=`): an invited existing

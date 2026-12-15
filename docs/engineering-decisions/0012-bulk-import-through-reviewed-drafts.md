@@ -28,10 +28,9 @@ draft owned by the account, checked by the same rules as any save, with titles
 resolved in the background. Nothing is written straight into a collection from a
 file.
 
-- **Owner management.** Importing requires management authority over the
-  destination, including when committing; contributors cannot import. A
-  new-collection import creates the person's missing hub with its first committed collection
-  (ADR-0079).
+- **Who imports.** Those who run the hub, its owner and managers, including when committing;
+  editors and contributors cannot import. For someone with no hub, the first committed
+  collection makes it (ADR-0079).
 - **Formats.** Browser bookmark HTML; CSV with exactly the columns
   `collection,section,url,tags`, which only creates new collections in the order
   written and never matches, appends to or updates existing content; and plain

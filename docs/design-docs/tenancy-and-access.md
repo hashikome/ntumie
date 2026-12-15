@@ -1,27 +1,26 @@
 # Tenancy and access
 
-Status: implemented for one hub per person; [ADR-0079](../engineering-decisions/0079-hubs-run-by-owners-managers-and-editors.md) replaces
-that with several hubs per person, each with one owner plus managers and editors, and access
-order hub role → direct share → link key → public. It is being built in slice 3, and this
-document follows it as it lands. Independent collections, per-collection access through one
-policy service; product behavior in [PRODUCT.md](../../PRODUCT.md).
+Status: implemented. A person may own, manage or edit several hubs; each has one owner plus
+managers and editors ([ADR-0079](../engineering-decisions/0079-hubs-run-by-owners-managers-and-editors.md)).
+Collections are independent, with per-collection access through one policy service: hub role →
+direct share → link key → public; product behavior in [PRODUCT.md](../../PRODUCT.md).
 
 ## Private is premium
 
 [ADR-0078](../engineering-decisions/0078-private-collections-are-premium.md) amends
 [ADR-0075](../engineering-decisions/0075-three-read-settings-and-derived-link-keys.md):
 an account has a plan, `free` (the default) or `premium` (`users.plan`; no plans are
-sold yet). Public and link-only collections are free and unlimited. Only a premium
-account makes a collection private; otherwise the API refuses with
+sold yet). Public and link-only collections are free and unlimited. The hub owner's plan decides:
+only a premium owner's hub takes private collections, whoever makes them; otherwise the API refuses with
 `premium_required` (`requirePlanFor`, `apps/api/src/modules/hubs/plan.ts`). A
 remembered default of private falls back to Public for a free account.
 
 A private collection whose owner is on the free plan is **read-only**: the policy
-resolves `canWriteContent: false` and `readOnly: true` for its owner and contributors,
+resolves `canWriteContent: false` and `readOnly: true` for the hub's people and its contributors,
 who keep `keeps` (Export and comment moderation). Its people keep reading and
 commenting; content writes and adding people fail with `collection_read_only`, and
 accepting an open invitation is refused inside the transaction (`requireUnlocked`), so
-the invitation is kept. The owner may still delete it, remove people, change roles, or
+the invitation is kept. Those who run the hub may still delete it, remove people, change roles, or
 make it public or link-only, which unlocks it. Premium private collections have no
 people limit. The operator's Set to Only people with access works whatever the plan.
 Payment never grants access by itself.
@@ -39,8 +38,8 @@ operators private-content access.
 A single policy service (`CollectionPolicyService`) is the one source of truth.
 For a collection it resolves the strongest independent grant:
 
-1. **Owner** — owns the collection's hub: read, write content (unless read-only)
-   and manage.
+1. **Hub role** — in the collection's hub: the owner, managers and editors read and write
+   content (unless read-only, or the hub is deleted); the owner and managers manage.
 2. **Direct share** — viewer or contributor on that collection.
 3. **Link key** — a valid key (`?k=` or the `x-link-key` header) while the read
    setting is `link`: read and save, never comment.
@@ -50,7 +49,8 @@ Otherwise the collection is **not found** (404, so callers cannot probe for
 things they can't access). Reads that fail resolve to 404; writes a viewer may
 not perform resolve to 403.
 
-- **Manage** (import, read setting, Reset link, people, delete) is **owner-only**.
+- **Manage** (import, read setting, Reset link, people, delete) is for **those who run the hub**,
+  its owner and managers. An editor also deletes the collections they made.
 - **Contributor** scope is content: the collection's title and description, its
   items, sections, notes and tags, unless the collection is read-only. Contributors
   never manage.

@@ -6,15 +6,15 @@ chosen in ADR-0033 and restores the mutable-handle direction of ADR-0002.
 
 ## Context
 
-A person's hub may begin as an engineering toolkit and change purpose over the
+A hub may begin as an engineering toolkit and change purpose over the
 years. Its name and handle should follow that purpose. Stable identity and shared
 references already use the immutable hub UUID; permanent claiming unnecessarily
 restricts expression without improving those references.
 
 ## Decision
 
-Owners may change hub names and handles repeatedly through the validated profile
-endpoint. Handles retain existing normalization, format, reserved-word and
+A hub's owner may change its handle, and those who run it its name (ADR-0079), repeatedly
+through the validated profile endpoint. Handles retain existing normalization, format, reserved-word and
 uniqueness checks. No permanent claim state or confirmation is needed. Remove
 `handleClaimedAt`, `confirmHandle`, claim errors, checkbox/claim UI and the SQL
 permanence check. The migration drops obsolete claim metadata and replaces only
@@ -23,7 +23,7 @@ the reservation trigger function; IDs, content and grants remain untouched.
 Shared hub links use `/h/<hubId>` and collection links use `/c/<collectionId>`,
 so they survive renames. Which spellings stay retired is ADR-0043's.
 
-Settings always offers an editable Handle field, availability feedback and an
+Manage › Profile offers the owner an editable Handle field, availability feedback and an
 explicit Save handle button, which avoids reserving intermediate text while someone
 types. Save handle submits only the handle through its own native form; other
 profile fields keep autosave and their no-JavaScript Save changes form, so a draft

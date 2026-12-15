@@ -16,24 +16,22 @@ the account goes. Every collection takes comments; there is no switch
 the collection policy, unchanged: reading the discussion requires `canRead`;
 posting additionally requires a session, access that didn't come only from a link
 key (a link reader who wasn't added gets `comment_needs_access`, and the list
-returns `canComment: false`) and no active hold; hiding requires `keeps` (owner or direct contributor, read-only or not);
+returns `canComment: false`) and no active hold; hiding requires `keeps` (a hub role or a direct contributor, read-only or not);
 marking a reply as the answer is open to the question's author or a moderator
-(`keeps`), and marking another replaces it; pinning requires the
-collection's owner and no hold, and pinning another question
+(`keeps`), and marking another replaces it; pinning requires running the
+hub (its owner or a manager) and no hold, and pinning another question
 replaces the pin (the pin lives on the comment, so it never changes the
-collection's `updated_at`); edit/delete require authorship. Replies from the owner or a
-contributor carry the role in the API (`author.role`: `owner` | `contributor`) and are
-badged **Contributor** in the web — one label for everyone who maintains the
-collection ([roles and labels](tenancy-and-access.md#roles-and-labels)). Hide is moderation of
-others' comments (spam, abuse, off-topic) — contributors can't delete someone
+collection's `updated_at`); edit/delete require authorship. Replies from people who keep the
+collection carry their role in the API (`author.role`: `owner` | `manager` | `editor` |
+`contributor`) and the same badge in the web ([roles and labels](tenancy-and-access.md#roles-and-labels)). Hide is moderation of
+others' comments (spam, abuse, off-topic) — nobody deletes someone
 else's words; on their own comments they see Delete instead. Routes:
 `GET|POST /api/v1/collections/:id/comments` (link key accepted, cursor over
 questions newest first, the pinned question first on the first page) and `PATCH|DELETE /api/v1/comments/:id`,
 `POST /api/v1/comments/:id/{hide,show,accept,unaccept,pin,unpin}`.
 
-Authors appear by username. An author's name links to their hub whenever that hub
-is public (it has a public collection). The collection's owner carries
-`author.role: owner`.
+Authors appear by username. An author's name links to the oldest hub they own
+that the reader can see.
 
 ## Writing signed out
 
