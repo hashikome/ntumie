@@ -8,6 +8,24 @@ import type { Prisma } from "../../generated/prisma/client";
 
 export const invitationMail = (invitationId: string) => `collection-invitation:${invitationId}`;
 
+/**
+ * Cancel every waiting collection invitation this account sent last, and its unsent email: its access
+ * is being revoked, and an invitation it could no longer send must not let anyone in.
+ */
+export async function cancelCollectionInvitationsFrom(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  secret: string,
+) {
+  const sent = await tx.collectionInvitation.findMany({
+    where: { invitedById: userId },
+    select: { id: true },
+  });
+  const ids = sent.map((invitation) => invitation.id);
+  await tx.collectionInvitation.deleteMany({ where: { id: { in: ids } } });
+  await cancelQueuedEmails(tx, secret, ids.map(invitationMail));
+}
+
 export async function queueShareMail(
   tx: Prisma.TransactionClient,
   input: {

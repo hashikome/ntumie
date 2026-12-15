@@ -372,12 +372,15 @@ export class CollectionsService {
         if (!invitation) throw new NotFoundException("Invitation not found");
         // An email still waiting names the old role: it's replaced by one with the new role and a
         // new link (only the token's hash is kept). One already sent stays sent; its link takes the
-        // invitation's role when it's accepted.
+        // invitation's role when it's accepted. The new email is this person's invitation now.
         const unsent = (await cancelInvitationMail(tx, [invitation.id])) > 0;
         const token = randomBytes(32).toString("base64url");
         await tx.collectionInvitation.update({
           where: { id: invitation.id },
-          data: { role, ...(unsent ? { tokenHash: hashToken(token) } : {}) },
+          data: {
+            role,
+            ...(unsent ? { tokenHash: hashToken(token), invitedById: user.userId } : {}),
+          },
         });
         if (!unsent) return;
         const inviter = await tx.user.findUniqueOrThrow({

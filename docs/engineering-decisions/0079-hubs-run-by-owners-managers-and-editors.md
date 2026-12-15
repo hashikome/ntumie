@@ -82,7 +82,7 @@ Each hub has exactly one **owner** (`hubs.owner_user_id`), and any number of **m
 - A member whose account isn't active keeps their role. Those who run the hub see them in People,
   marked only "Inactive", and can remove them; they can't be given the hub, and everyone else's
   lists of the hub's people leave them out.
-- Stopping an account (suspension, deactivation, deletion) cancels the hub invitations it sent last,
+- Stopping an account (suspension, deactivation, deletion) cancels the hub and collection invitations it sent last,
   and their unsent emails, as it does the service invitations it sent.
 - Someone who already had collections shared with them directly keeps those shares when they join the
   hub; the hub role covers them while it lasts, and they apply again if the person leaves.

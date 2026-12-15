@@ -189,7 +189,7 @@ for deactivation and deletion. Suspension:
 - Revokes sessions, operator grants and outstanding authentication/handover
   proofs. Pending mail is cancelled where possible; mail already sent cannot
   authenticate after suspension or regain validity on reactivation.
-- Cancels the hub invitations the account sent last and their unsent emails. A transfer of a hub it
+- Cancels the hub and collection invitations the account sent last and their unsent emails. A transfer of a hub it
   owns waits and can't be accepted until it is reactivated.
 - Hides the suspended owner's hub and collections from everyone outside the hub,
   including public discovery, hub and collection ID reads, direct shares, link keys,

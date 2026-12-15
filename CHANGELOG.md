@@ -84,8 +84,8 @@ summary of what changed after completed work has been promoted out of `ref/`.
     manager of at least 7 days. A hub's last collection goes only with the hub. A deleted hub takes
     no new collections, links or imports.
   - A collection on hold stays open to the people who were in its hub when it was placed; someone
-    who joins later is kept out until the release. Stopping an account cancels the hub invitations it
-    sent, and its hubs can't be handed over meanwhile.
+    who joins later is kept out until the release. Stopping an account cancels the hub and collection
+    invitations it sent, and its hubs can't be handed over meanwhile.
   - Import is for those who run the hub, and a first import makes the hub with its first collection.
   - Every page has one width, 60rem beside the side list.
   - Collection lists page by the database's exact time, so none is skipped after an import.

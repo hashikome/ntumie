@@ -12,6 +12,7 @@ import { readSecret } from "../src/config/secret";
 import { PrismaService } from "../src/database/prisma.service";
 import { emailConfig } from "../src/email/config";
 import { emailKey, unseal } from "../src/email/outbox";
+import { serviceAdmin } from "./fixtures/operator";
 import { signInHubOwner, signInWithCode } from "./fixtures/sign-in";
 import { setVisibility } from "./fixtures/visibility";
 
@@ -94,6 +95,41 @@ describe("Collection invitations (e2e)", () => {
     if (!token) throw new Error("Missing invitation token in the email");
     return token;
   };
+
+  it("cancels the invitations a suspended manager sent last, and no one else's", async () => {
+    const operate = await serviceAdmin(app.getHttpServer(), prisma);
+    const owner = await account("inv-owner", true);
+    const manager = await account("inv-manager");
+    const id = await create(owner.token);
+    const { hubId } = await prisma.collection.findUniqueOrThrow({ where: { id } });
+    await prisma.hubMember.create({ data: { hubId, userId: manager.id, role: "manager" } });
+    const [theirs, resent, changed, owners] = ["theirs", "resent", "changed", "owners"].map(
+      (name) => address(`inv-${name}`),
+    );
+    await share(manager.token, id, { emails: [theirs, resent, changed] }).expect(201);
+    await share(owner.token, id, { emails: [owners] }).expect(201);
+    // Sent again by the owner, or with a role the owner changed before it went, it is the owner's.
+    await share(owner.token, id, { emails: [resent] }).expect(201);
+    await as(owner.token)
+      .patch(`/api/v1/collections/${id}/invitations/${(await invitationOf(id, changed)).id}`, {
+        role: "contributor",
+      })
+      .expect(200);
+    const sent = await invitationOf(id, theirs);
+    const token = await tokenFor(sent.id);
+    await operate("account.suspend", manager.id);
+
+    const invited = await signIn(theirs);
+    await accept(invited.token, token).expect(404);
+    await as(invited.token).get(`/api/v1/collections/${id}`).expect(404);
+    expect((await mail(`collection-invitation:${sent.id}`)).map((row) => row.state)).toEqual([
+      "cancelled",
+    ]);
+    for (const email of [resent, changed, owners]) {
+      const kept = await tokenFor((await invitationOf(id, email)).id);
+      await accept((await signIn(email)).token, kept).expect(201);
+    }
+  });
 
   it("adds an account, invites a new address, skips the owner and mails each once", async () => {
     const owner = await account("inv-owner", true);

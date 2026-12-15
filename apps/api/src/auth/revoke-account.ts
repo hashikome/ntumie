@@ -1,5 +1,6 @@
 import { cancelQueuedEmails } from "../email/outbox";
 import type { Prisma } from "../generated/prisma/client";
+import { cancelCollectionInvitationsFrom } from "../modules/collections/share-mail";
 import { cancelHubInvitationsFrom } from "../modules/hubs/hub-invitations";
 import { invalidateAccountInvitations } from "../operations/invitations";
 import { handoverIdentifiers } from "./handover-proofs";
@@ -32,4 +33,5 @@ export async function revokeAccountAccess(
   await tx.adminGrant.deleteMany({ where: { userId } });
   await invalidateAccountInvitations(tx, userId, address);
   await cancelHubInvitationsFrom(tx, userId, secret);
+  await cancelCollectionInvitationsFrom(tx, userId, secret);
 }

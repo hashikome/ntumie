@@ -40,8 +40,8 @@
 availability and admin/operator grants in the backend, including raw auth/session
 paths and every content
 surface. Suspension revokes sessions, proofs, applicable service roles and
-pending incoming/authored invitations, the hub invitations the account sent last
-included. Account email is fixed; no email-change
+pending incoming/authored invitations, the hub and collection invitations the account
+sent last included. Account email is fixed; no email-change
 workflow is exposed. Recent completed authentication is required for operator
 mutations, with enrolled protection enforced. Startup/recovery only issues the initial admin invitation. The recipient must explicitly accept using the emailed token before a UUID
 grant exists, then verify a fresh invitation-bound email OTP. Consent creates no
