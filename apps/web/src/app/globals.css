@@ -5629,7 +5629,7 @@ main .link-box input:not([type="hidden"]):not([type="checkbox"]):not([type="radi
 
 /* ---------- A hub's page as visitors see it (prototype visitorView) ---------- */
 main.shell:has(> .hub-visit) {
-  width: min(100%, calc(52rem + 3rem));
+  width: min(100%, calc(60rem + 3rem));
   padding-inline: 1.5rem;
 }
 .banner {
@@ -6101,31 +6101,13 @@ main.shell:has(> .home3) {
 }
 
 /* ---------- Manage (prototype manage.js): Your home's frame, a side list with chevron items ---------- */
-/* Settings' frame: the side list, then the page, centred (Not available has no list). */
-.home3.settings,
-.home3.manage {
+/* Not available has no side list: its card takes the page's one measure (60rem, as .home3 leaves
+   beside the list). */
+.home3:not(:has(.home-nav)) {
+  grid-template-columns: minmax(0, 60rem);
   justify-content: center;
 }
-.home3.settings {
-  grid-template-columns: 15rem minmax(0, 44rem);
-}
-.home3.manage {
-  grid-template-columns: 15rem minmax(0, 56rem);
-}
-@media (max-width: 87.99rem) {
-  .home3.settings {
-    grid-template-columns: 13rem minmax(0, 44rem);
-  }
-  .home3.manage {
-    grid-template-columns: 13rem minmax(0, 56rem);
-  }
-}
-@media (max-width: 47.99rem) {
-  .home3.settings,
-  .home3.manage {
-    grid-template-columns: 1fr;
-  }
-}
+
 .home-nav .nav-sect summary {
   display: flex;
   align-items: center;
@@ -6730,17 +6712,59 @@ main.shell:has(> .home3) {
     padding-left: 1rem;
   }
 }
-.ov-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
+/* A collection's row in Manage: its facts in columns the list's rows share, its action at the right.
+   Cells carry the gap, so a column no row uses takes no room. Below 75rem the facts sit under the title. */
+.mg-row.ov-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.25rem 1rem;
 }
-.ov-row > a:first-child {
-  font-weight: 600;
+.ov-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-.ov-row .linkish {
-  margin-left: auto;
+.ov-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  gap: 0.25rem 0.875rem;
+}
+@media (min-width: 75rem) {
+  .mg-rows:has(> .ov-row) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) [read] auto [links] auto [saves] auto [updated] auto [act] auto;
+  }
+  .mg-row.ov-row {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    column-gap: 0;
+  }
+  .ov-facts {
+    display: contents;
+  }
+  .ov-facts > *,
+  .ov-row > .linkish {
+    grid-row: 1;
+    padding-left: 1.5rem;
+    white-space: nowrap;
+  }
+  .ov-read {
+    grid-column: read;
+  }
+  .ov-links {
+    grid-column: links;
+  }
+  .ov-saves {
+    grid-column: saves;
+  }
+  .ov-updated {
+    grid-column: updated;
+  }
+  .ov-row > .linkish {
+    grid-column: act;
+  }
 }
 .mg-card .mg-row > a:not(.btn):not(.mg-cm-t),
 .ov-row a {

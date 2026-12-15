@@ -34,7 +34,9 @@ reserved for metadata such as domains, dates and attribution. See DESIGN for val
 Desktop page gutter is 32 px and the shell stops at 1120 px. Every page starts
 at the shell's left content edge (the wordmark's edge); narrower surfaces keep
 their own measure without re-centering: reader 768 px, settings 1056 px, sign-in
-and capture 512 px. Prose is capped at 65–70 characters. Below 640 px use 20 px
+and capture 512 px. Your home, Manage and a hub's page are centred at one measure,
+960 px (60rem), beside the side list where there is one, and the rows of a list
+share their columns. Prose is capped at 65–70 characters. Below 640 px use 20 px
 gutters and stack the title/action group. The shell must fit 320 px without
 horizontal scrolling. At 1024 px the collection reader places discussion beside the
 resources; narrow screens put discussion after the reader. DOM reading order

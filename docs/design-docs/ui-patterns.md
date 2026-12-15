@@ -17,6 +17,7 @@ the same change, with his words and the date, and says so; a pattern is updated,
 | Piece | Reference | Notes |
 | --- | --- | --- |
 | Side list with sections | Manage (`#amina-manage`) | Pigfarm's sections: chevron items, one open, the current one bold, pages along a rule; a phone shows tabs |
+| A page's width | Your home, Manage, Settings, a hub's page | One centred measure, 60rem, beside the side list or alone, so the list stays put between pages (Paul, 15 December 2026; workspace design-taste.md); only wide tables and things side by side take the full width |
 | Side list, plain | Settings (`#amina-settings`) | Icons and names, the current page tinted |
 | Bar with search in the middle | Discover (`#amina-discover`), Help | The product's one search field and dropdown |
 | Chips that scroll, with ‹ › | Discover, Help | `DISCOVER.chipRow`; never wrap |
@@ -54,6 +55,7 @@ the same change, with his words and the date, and says so; a pattern is updated,
 | Cards of rows | Manage pages (`mg-card`, `mg-row`) | A card's h2, then rows with their actions at the end |
 | A settings page | Settings › Notifications (`#amina-settings/notifications`) | Titled cards of rows: a card's title and one-line intro, then rows of a setting's name, one short line and its control on the right; a form opens under its row. No bold second line under a heading. Every Settings page, Account and Sign-in and security too; a profile (a picture with its name and fields) is Manage › Profile's card instead: the picture block, then fields stacked at full width, saved as you go (Paul, 13 December 2026: "a settings page that delivers a uniform cohesive experience") |
 | A set-up that takes steps | Sign-in and security › Add a passkey, Set up your authenticator app | A dialog titled for the task; above the title, the back arrow (from step 2) and "Step 1 of 2", as Start a collection (none for one step), as HashiNet's sign-in flows (Paul, 13 December 2026); a passkey is added, then tried; the authenticator is scanned, then confirmed with its code |
+| A collection's row in Manage | Manage › Collections (`#amina-manage/content`) | Title (and Held), then who can read it, links, saves and updated in columns the rows share, the action at the right; below 75rem the facts sit under the title |
 | Dashboard | Manage › Overview | At a glance; Needs your attention (links to sections); latest items |
 
 ## Actions

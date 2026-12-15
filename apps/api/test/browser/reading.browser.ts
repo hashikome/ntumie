@@ -6471,9 +6471,19 @@ it("lists the current hub's collections in Manage, and sums the hub up in Overvi
       await browserExpect(plotRow.locator(".mg-pill")).toHaveText("Held");
       const gardenRow = rows.filter({ hasText: "Starting a kitchen garden" });
       await browserExpect(gardenRow.locator(".hpill")).toHaveCount(0);
-      await browserExpect(gardenRow.locator(".set-hint")).toContainText(
-        "1 link · 1 save · updated",
-      );
+      await browserExpect(gardenRow.locator(".ov-links")).toHaveText("1 link");
+      await browserExpect(gardenRow.locator(".ov-saves")).toHaveText("1 save");
+      await browserExpect(gardenRow.locator(".ov-updated")).not.toBeEmpty();
+      // One width for every page, and columns the rows share.
+      await page.setViewportSize({ width: 1440, height: 900 });
+      expect((await page.locator(".home-main").boundingBox())?.width).toBe(960);
+      for (const cell of [".ov-links", ".ov-saves", ".ov-updated", ".linkish"]) {
+        const lefts = await rows
+          .locator(cell)
+          .evaluateAll((cells) => cells.map((c) => Math.round(c.getBoundingClientRect().left)));
+        expect(lefts).toHaveLength(3);
+        expect(new Set(lefts).size).toBe(1);
+      }
       await browserExpect(gardenRow.getByRole("link", { name: "Access" })).toHaveAttribute(
         "href",
         `/manage/access/${garden.id}`,
@@ -6497,7 +6507,7 @@ it("lists the current hub's collections in Manage, and sums the hub up in Overvi
       );
       const latest = page.locator('section[aria-labelledby="ov-latest"] .mg-row');
       await browserExpect(latest).toHaveCount(3);
-      await browserExpect(latest.first()).toContainText("saves · updated");
+      await browserExpect(latest.first()).toContainText("saves");
       await browserExpect(latest.first()).not.toContainText("views");
       const comment = page.locator('section[aria-labelledby="ov-cm"] .mg-row');
       await browserExpect(comment).toHaveCount(1);

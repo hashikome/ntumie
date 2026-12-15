@@ -377,6 +377,12 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     leaves its managers' and editors' switchers; accepting a transfer is one audit row (the
     prototype writes two); Settings' refusal lives on the current /account page until slice 4's
     Leave Ntumie. A hidden or deleted hub reads as the prototype's "Not available".
+  - [x] (2026-12-15) One page width (Paul: "now the page is used well, let's go with that"): Your home,
+    Manage and a hub's page share one centred measure, 60rem, so the side list stays in place between
+    them; a collection's row in Manage has its facts in columns the rows share; Not available takes the
+    measure instead of the side list's column. Start a hub keeps sign-in's small card. Settings takes
+    60rem when slice 4 builds it (the prototype has it); the service's wide tables take the full width
+    in slice 5.
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace
   `plans/shared-identity/tasks/sign-in-service.md`, with 07cb2ac, 11f6340, 7de69be, 30fff23 (Ntumie's API joins `auth-signin-ntumie`) and 8d25c44 (auth emails codes and links;
   pages `/sign-in/new-password?token=`, `/invitations/accept?token=`, `/sign-in?invite=`): an invited existing
