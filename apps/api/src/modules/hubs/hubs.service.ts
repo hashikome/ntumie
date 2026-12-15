@@ -11,7 +11,8 @@ import { PrismaService } from "src/database/prisma.service";
 import { recordAudit } from "../../common/audit";
 import { appError } from "../../common/errors/app-exception";
 import type { Hub, Prisma } from "../../generated/prisma/client";
-import { hubRole, runsHub } from "./current-hub";
+import { hubCollectionsFor } from "./availability";
+import { hubRole, lockHubAs, ownsHub, runsHub } from "./current-hub";
 import { handleChangeAvailableAt, hasValidHandleFormat, isReservedHandle } from "./handle";
 import { hubState } from "./hub-lifecycle.service";
 
@@ -39,6 +40,7 @@ export class HubsService {
     return this.toProfile(
       this.prisma,
       await this.prisma.hub.findUniqueOrThrow({ where: { id: hubId } }),
+      userId,
       role,
     );
   }
@@ -83,11 +85,12 @@ export class HubsService {
     }
     try {
       return await this.prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT 1 FROM hubs WHERE id = ${hubId}::uuid FOR UPDATE`;
-        const role = await hubRole(tx, userId, hubId);
-        if (!role || !runsHub(role) || (handle !== undefined && role !== "owner"))
-          throw appError("forbidden");
-        const hub = await tx.hub.findUniqueOrThrow({ where: { id: hubId } });
+        const { hub, role } = await lockHubAs(
+          tx,
+          hubId,
+          userId,
+          handle === undefined ? runsHub : ownsHub,
+        );
         const data: Prisma.HubUpdateInput = {};
         const audit = (action: AuditAction) =>
           recordAudit(tx, { hubId, actorUserId: userId, action });
@@ -121,7 +124,7 @@ export class HubsService {
         const saved = Object.keys(data).length
           ? await tx.hub.update({ where: { id: hubId }, data })
           : hub;
-        return this.toProfile(tx, saved, role);
+        return this.toProfile(tx, saved, userId, role);
       });
     } catch (error) {
       if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002")
@@ -131,8 +134,9 @@ export class HubsService {
   }
 
   private async toProfile(
-    db: Pick<Prisma.TransactionClient, "collection">,
+    db: Pick<Prisma.TransactionClient, "collection" | "$queryRaw">,
     hub: Hub,
+    userId: string,
     role: HubProfile["role"],
   ): Promise<HubProfile> {
     return {
@@ -144,15 +148,18 @@ export class HubsService {
       handleChangeAvailableAt: handleChangeAvailableAt(hub.handleChangedAt),
       role,
       state: hubState(hub),
-      collectionCount: await db.collection.count({ where: { hubId: hub.id } }),
+      collectionCount: await db.collection.count({
+        where: await hubCollectionsFor(db, hub.id, userId),
+      }),
     };
   }
 }
 
 /**
  * The hubs this person owns that have managers or editors, not counting one being deleted: they
- * hand each over or delete it before their account is deactivated or deleted (ADR-0079, decision
- * Q10), so the people working in it don't lose it with them.
+ * hand each over or delete it before their account is deactivated or deleted (ADR-0079), so the
+ * people working in it don't lose it with them. Inactive ones count: the owner sees and removes them
+ * in People.
  */
 export function hubsToHandOver(db: Pick<Prisma.TransactionClient, "hub">, userId: string) {
   return db.hub.findMany({

@@ -1,18 +1,15 @@
 import { Injectable } from "@nestjs/common";
-import type { HubState } from "@ntumie/types";
+import { type HubState, hubDeletionDays } from "@ntumie/types";
 import { PrismaService } from "src/database/prisma.service";
 import { recordAudit } from "../../common/audit";
 import { appError } from "../../common/errors/app-exception";
 import { emitEvent } from "../../common/observability/telemetry";
 import { authorityContext } from "../../database/authority-context";
 import type { Hub, Prisma } from "../../generated/prisma/client";
-import { hubRole } from "./current-hub";
+import { lockHubAs, ownsHub } from "./current-hub";
 import { endTransfer } from "./hub-transfer";
 
 type Tx = Prisma.TransactionClient;
-
-/** A deleted hub waits this long, restorable by its owner, before the purge job deletes it. */
-const hubDeletionDays = 30;
 
 export const hubState = (hub: Pick<Hub, "hiddenAt" | "deleteAfter">): HubState => ({
   hidden: hub.hiddenAt !== null,
@@ -79,9 +76,8 @@ export class HubLifecycleService {
 
   private async asOwner(hubId: string, userId: string, work: (tx: Tx, hub: Hub) => Promise<Hub>) {
     const hub = await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT 1 FROM hubs WHERE id = ${hubId}::uuid FOR UPDATE`;
-      if ((await hubRole(tx, userId, hubId)) !== "owner") throw appError("forbidden");
-      return work(tx, await tx.hub.findUniqueOrThrow({ where: { id: hubId } }));
+      const { hub } = await lockHubAs(tx, hubId, userId, ownsHub);
+      return work(tx, hub);
     });
     return hubState(hub);
   }
@@ -90,6 +86,7 @@ export class HubLifecycleService {
 /**
  * Start the hub's 30 days (Delete hub, and Delete both from its last collection), under the hub's
  * row lock with its owner checked. A transfer waiting on it ends: nobody else can open the hub now.
+ * It stops being its owner's current hub: they choose it again to restore it.
  */
 export async function startHubDeletion(tx: Tx, hubId: string, userId: string) {
   const now = new Date();
@@ -100,6 +97,10 @@ export async function startHubDeletion(tx: Tx, hubId: string, userId: string) {
       deleteAfter: new Date(now.getTime() + hubDeletionDays * 86_400_000),
       deletedByUserId: userId,
     },
+  });
+  await tx.user.updateMany({
+    where: { id: userId, currentHubId: hubId },
+    data: { currentHubId: null },
   });
   await endTransfer(tx, hubId, userId);
   await recordAudit(tx, { hubId, actorUserId: userId, action: "hub.deleted" });

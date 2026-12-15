@@ -1,5 +1,5 @@
-import { spendDailyBudget } from "../../common/daily-budget";
-import type { Prisma } from "../../generated/prisma/client";
+import type { Prisma } from "../generated/prisma/client";
+import { spendDailyBudget } from "./daily-budget";
 
 // Sharing emails (invitations, new shares and role changes) per account per UTC day: nothing else
 // bounds how many people one account invites, and every product shares one mail budget. Past the

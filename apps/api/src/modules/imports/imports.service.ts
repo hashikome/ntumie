@@ -10,7 +10,7 @@ import type { ImportFolder } from "../../generated/prisma/client";
 import { CollectionsService } from "../collections/collections.service";
 import { visibilities } from "../collections/dto/visibility";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
-import { currentHub, hubRole, hubsOf, runsHub } from "../hubs/current-hub";
+import { hubForNewWork, hubRole, hubsOf, runsHub } from "../hubs/current-hub";
 import { ensurePersonalHub } from "../hubs/hub-onboarding";
 import { requireHubPlan, requireOwnerPlan } from "../hubs/plan";
 import { requestLinkMetadata } from "../resources/link-metadata";
@@ -43,15 +43,20 @@ export class ImportsService {
   ) {}
 
   async create(user: AuthUser, dto: CreateImportDto, file?: { buffer: Buffer; size: number }) {
-    // The draft goes into the hub the person is in, which they must run. A hub is never empty
-    // (ADR-0079): someone with no hub yet gets a draft of their own, and its hub is made with its
+    // The draft goes where their new collections do, a hub they must run. A hub is never empty
+    // (ADR-0079): someone with no live hub gets a draft of their own, and its hub is made with its
     // first committed collection.
-    const hub = await currentHub(this.prisma, user.userId);
+    const hub = await hubForNewWork(this.prisma, user.userId);
     if (hub && !runsHub(await hubRole(this.prisma, user.userId, hub.id)))
       throw appError("forbidden");
     if (
       (await this.prisma.importDraft.count({
-        where: { userId: user.userId, closed: false, expiresAt: { gt: new Date() } },
+        where: {
+          userId: user.userId,
+          closed: false,
+          expiresAt: { gt: new Date() },
+          ...(await this.importable(user)),
+        },
       })) >= 3
     )
       throw appError("too_many_requests");
@@ -754,7 +759,7 @@ export class ImportsService {
   }
   /**
    * The draft's hub, bound once, at its first commit, and never changed: the hub it started in, or,
-   * for a person who had none, their current hub (which they must run) or a first hub made now, in
+   * for a person who had none, the one their new work goes to (which they must run) or one made now, in
    * this commit's transaction with its first collection, so a failed batch leaves no empty hub.
    */
   private async bindHub(user: AuthUser, draft: LoadedDraft): Promise<BoundDraft> {
@@ -853,10 +858,11 @@ export class ImportsService {
     return draft;
   }
   // Imports are for those who run a hub (Manage › Import); editors have no Import. A person's own
-  // draft with no hub yet is theirs too.
+  // draft with no hub yet is theirs too. A draft in a hub being deleted waits, out of reach, until
+  // the hub is restored.
   private async importable(user: AuthUser) {
     const hubIds = (await hubsOf(this.prisma, user.userId))
-      .filter((hub) => runsHub(hub.role))
+      .filter((hub) => runsHub(hub.role) && !hub.deletedAt)
       .map((hub) => hub.id);
     return { OR: [{ hubId: null }, { hubId: { in: hubIds } }] };
   }

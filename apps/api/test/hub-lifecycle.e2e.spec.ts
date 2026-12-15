@@ -17,6 +17,7 @@ import { PrismaService } from "../src/database/prisma.service";
 import { emailConfig } from "../src/email/config";
 import { emailKey, unseal } from "../src/email/outbox";
 import { purgeDeletedHubs } from "../src/modules/hubs/hub-lifecycle.service";
+import { serviceAdmin } from "./fixtures/operator";
 import { signInHubOwner, signInWithCode } from "./fixtures/sign-in";
 
 // A hub's life after it starts (ADR-0079), its owner's alone: Hide and Show, Delete hub (30 days,
@@ -288,6 +289,7 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
 
     // The last one: refused alone, and Delete both is the owner's.
     expect((await impact(amina, only.id)).lastInHub).toEqual({
+      hubId: hub.id,
       hubName: hub.name,
       ownerName: "amina",
       owner: true,
@@ -438,5 +440,207 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
     await as(managers[3]).post(`/api/v1/hubs/${hub.id}/leave`).expect(200);
     await lapsed(managers[3], fourth);
     expect(await audited(hub.id, "hub.transfer_cancelled")).toBe(4);
+  });
+
+  // Delete hub (its handle typed) and Delete both (its last collection) start the same 30 days.
+  const startDeletion = async (who: Person, hubId: string, how: "hub" | "both", only: string) => {
+    if (how === "hub") {
+      const { handle } = await prisma.hub.findUniqueOrThrow({ where: { id: hubId } });
+      await as(who).delete(`/api/v1/hubs/${hubId}`, { handle }).expect(200);
+    } else await as(who).delete(`/api/v1/collections/${only}`, { withHub: true }).expect(200);
+  };
+  const save = (who: Person, destination: string) =>
+    as(who).post("/api/v1/capture", {
+      operationId: randomUUID(),
+      destination,
+      startedAt: Date.now(),
+      link: { url: `https://fixture-links.dev/${randomUUID()}` },
+    });
+  const upload = async (who: Person, address = `https://fixture-links.dev/${randomUUID()}`) =>
+    (
+      await request(server())
+        .post("/api/v1/imports")
+        .set("Authorization", `Bearer ${who.token}`)
+        .field("sourceKind", "text")
+        .attach("file", Buffer.from(address), "links.txt")
+        .expect(201)
+    ).body.data as { id: string; version: number };
+  const hubOfCollection = async (id: string) =>
+    (await prisma.collection.findUniqueOrThrow({ where: { id } })).hubId;
+
+  for (const how of ["hub", "both"] as const)
+    it(`puts new work in another live hub once this one is deleted (Delete ${how})`, async () => {
+      const amina = await person("amina");
+      const gone = await hubOf(amina);
+      const only = await create(amina, "Only one");
+      const before = await upload(amina);
+      const live = await prisma.hub.create({
+        data: { ownerUserId: amina.id, handle: `live-${randomUUID().slice(0, 8)}`, name: "Live" },
+      });
+      const kept = await prisma.collection.create({
+        data: { hubId: live.id, title: "Kept", visibility: "public" },
+      });
+      await startDeletion(amina, gone.id, how, only.id);
+
+      // The current hub falls back to the live one; the switcher still lists the deleted one.
+      const view = await session(amina);
+      expect(view.currentHubId).toBe(live.id);
+      expect(view.newCollectionHubId).toBe(live.id);
+      expect(view.hubs.map((h) => h.id)).toEqual([gone.id, live.id]);
+
+      const holds = async () => ({
+        collections: await prisma.collection.count({ where: { hubId: gone.id } }),
+        links: await prisma.resource.count({ where: { collection: { hubId: gone.id } } }),
+        drafts: await prisma.importDraft.count({ where: { hubId: gone.id } }),
+      });
+      const untouched = await holds();
+      const destinations = async () =>
+        (
+          (await as(amina).get("/api/v1/capture/destinations").expect(200)).body.data as {
+            id: string;
+          }[]
+        ).map((d) => d.id);
+      const works = async () => {
+        expect((await create(amina, "Made after")).hubId).toBe(live.id);
+        const saved = (await save(amina, "new").expect(201)).body.data as { collectionId: string };
+        expect(await hubOfCollection(saved.collectionId)).toBe(live.id);
+        const draft = await upload(amina);
+        expect(
+          (await prisma.importDraft.findUniqueOrThrow({ where: { id: draft.id } })).hubId,
+        ).toBe(live.id);
+        await prisma.importDraft.delete({ where: { id: draft.id } });
+      };
+      await works();
+      expect(await destinations()).toContain(kept.id);
+      expect(await destinations()).not.toContain(only.id);
+      // Nor by naming the deleted hub's own collection or its waiting draft.
+      await save(amina, only.id).expect(403);
+      await as(amina)
+        .post(`/api/v1/collections/${only.id}/resources/external`, {
+          url: "https://fixture-links.dev/into-deleted",
+          position: 0,
+        })
+        .expect(403);
+      await as(amina).get(`/api/v1/imports/${before.id}`).expect(404);
+
+      // Chosen in the switcher, it opens to be restored, and still takes no new work.
+      await as(amina).post("/api/v1/me/current-hub", { hubId: gone.id }).expect(201);
+      const chosen = await session(amina);
+      expect(chosen.currentHubId).toBe(gone.id);
+      expect(chosen.newCollectionHubId).toBe(live.id);
+      await as(amina).get(`/api/v1/hubs/${gone.id}/profile`).expect(200);
+      await works();
+      expect(await holds()).toEqual(untouched);
+
+      await as(amina).post(`/api/v1/hubs/${gone.id}/restore`).expect(200);
+      expect((await create(amina, "Back in it")).hubId).toBe(gone.id);
+      await as(amina).get(`/api/v1/imports/${before.id}`).expect(200);
+      expect(await destinations()).toContain(only.id);
+    });
+
+  for (const how of ["hub", "both"] as const)
+    for (const work of ["save", "create", "import"] as const)
+      it(`makes a new hub for someone whose only hub is deleted (Delete ${how}, then ${work})`, async () => {
+        const amina = await person("amina");
+        const gone = await hubOf(amina);
+        const only = await create(amina, "Only one");
+        await startDeletion(amina, gone.id, how, only.id);
+        expect((await as(amina).get("/api/v1/capture/destinations").expect(200)).body.data).toEqual(
+          [],
+        );
+        expect((await session(amina)).newCollectionHubId).toBeNull();
+
+        if (work === "create") await create(amina, "Starting again");
+        else if (work === "save") await save(amina, "first").expect(201);
+        else {
+          const address = `https://fixture-links.dev/${randomUUID()}`;
+          const draft = await upload(amina, address);
+          // Waiting on the person, as a hubless person's draft does, until something is committed.
+          expect(
+            (await prisma.importDraft.findUniqueOrThrow({ where: { id: draft.id } })).hubId,
+          ).toBeNull();
+          const named = (
+            await as(amina)
+              .patch(`/api/v1/imports/${draft.id}/destination`, {
+                version: draft.version,
+                collectionTitle: "Imported",
+              })
+              .expect(200)
+          ).body.data as { version: number };
+          await prisma.linkMetadata.updateMany({
+            where: { url: address },
+            data: { state: "ready", title: "Resolved" },
+          });
+          await as(amina)
+            .post(`/api/v1/imports/${draft.id}/commit`, { version: named.version })
+            .expect(201);
+        }
+        const hubs = await prisma.hub.findMany({
+          where: { ownerUserId: amina.id },
+          orderBy: { createdAt: "asc" },
+        });
+        expect(hubs).toHaveLength(2);
+        const [deleted, made] = hubs;
+        expect(deleted).toMatchObject({ id: gone.id, handle: gone.handle });
+        expect(deleted.deletedAt).not.toBeNull();
+        expect(made.handle).toBe(`${gone.handle}-2`);
+        expect(await prisma.collection.count({ where: { hubId: gone.id } })).toBe(1);
+        expect(await prisma.collection.count({ where: { hubId: made.id } })).toBe(1);
+        expect((await session(amina)).currentHubId).toBe(made.id);
+        // The deleted one is still theirs to restore, under its own handle.
+        await as(amina).post(`/api/v1/hubs/${gone.id}/restore`).expect(200);
+        await page(null, gone.id).expect(200);
+      });
+
+  it("holds a transfer while its owner's account is stopped, and takes it up once they are back", async () => {
+    const operate = await serviceAdmin(server(), prisma);
+    for (const [stop, back] of [
+      ["account.suspend", ["account.reactivate"]],
+      ["account.delete", ["account.cancel_deletion", "account.reactivate"]],
+    ] as const) {
+      await prisma.requestBudget.deleteMany();
+      const amina = await person("amina");
+      const hub = await hubOf(amina);
+      await create(amina, "Public notes");
+      const juma = await person("juma", { hub: false });
+      await join(amina, hub.id, juma, "manager");
+      await serve(hub.id, juma.id, 8);
+      await as(amina).post(`/api/v1/hubs/${hub.id}/transfer`, { toUserId: juma.id }).expect(201);
+      const { token } = await mailTo(`hub-transfer:${hub.id}`);
+      await operate(stop, amina.id);
+      await as(juma).post("/api/v1/hubs/transfers/accept", { token }).expect(404);
+      expect((await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).ownerUserId).toBe(
+        amina.id,
+      );
+      await page(null, hub.id).expect(404);
+      expect(await prisma.hubTransfer.findUnique({ where: { hubId: hub.id } })).not.toBeNull();
+      for (const action of back) await operate(action, amina.id);
+      await as(juma).post("/api/v1/hubs/transfers/accept", { token }).expect(201);
+      expect((await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).ownerUserId).toBe(
+        juma.id,
+      );
+      await page(null, hub.id).expect(200);
+    }
+  });
+
+  it("leaves a held collection open to the owner who hands the hub over", async () => {
+    const operate = await serviceAdmin(server(), prisma);
+    const amina = await person("amina");
+    const hub = await hubOf(amina);
+    const held = await create(amina, "Held notes");
+    const juma = await person("juma", { hub: false });
+    await join(amina, hub.id, juma, "manager");
+    await serve(hub.id, juma.id, 8);
+    await operate("collection.hold", held.id);
+    await as(amina).post(`/api/v1/hubs/${hub.id}/transfer`, { toUserId: juma.id }).expect(201);
+    const { token } = await mailTo(`hub-transfer:${hub.id}`);
+    await as(juma).post("/api/v1/hubs/transfers/accept", { token }).expect(201);
+    await as(amina).get(`/api/v1/collections/${held.id}`).expect(200);
+    await as(juma).get(`/api/v1/collections/${held.id}`).expect(200);
+    // Their time as a manager still starts at the handover.
+    const member = await prisma.hubMember.findUniqueOrThrow({
+      where: { hubId_userId: { hubId: hub.id, userId: amina.id } },
+    });
+    expect(member.since.getTime()).toBeGreaterThan(Date.now() - 60_000);
   });
 });

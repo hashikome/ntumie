@@ -41,6 +41,11 @@ export interface HubState {
 export const hubSorts = ["updated", "name"] as const;
 export type HubSort = (typeof hubSorts)[number];
 
+/** A deleted hub waits this many days, restorable by its owner, before it is purged. */
+export const hubDeletionDays = 30;
+/** Days between two changes of a hub's handle. */
+export const handleChangeDays = 30;
+
 /** The longest hub name Start a hub and Manage › Hub › Profile take. */
 export const maxHubNameLength = 60;
 /** The longest description a hub's profile takes for a new edit (a longer one is kept until edited). */
@@ -220,6 +225,8 @@ export interface HubPersonView {
   role: import("./operations.js").HubRole;
   /** When they took this role (the owner: when the hub started). */
   since: IsoTimestamp;
+  /** False for someone whose account isn't active; only those who run the hub are told. */
+  active: boolean;
 }
 
 /** An invitation into the hub, waiting (or lapsed: `expiresAt` passed) until its address accepts. */

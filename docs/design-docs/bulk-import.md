@@ -32,16 +32,22 @@ inheriting access. Folder names are preserved, rather than replaced with
 
 ## Ownership prerequisite
 
-Imports are owner-only management actions. Like any first collection, an import
-creates the person's missing hub (ADR-0079 makes it come with the first committed
-collection, not when a draft starts). Only collections owned by that hub may
-be destinations, including an existing target shared with other people.
-Contributors can edit items but cannot import, even if they own another hub.
-The API enforces ownership and target existence independently of client guidance.
+Imports are for those who run a hub, its owner and managers; editors and
+contributors have no Import. A draft goes into the hub the person's new work goes
+to: their current hub, or another live one while that is being deleted; no
+`hubId` input is accepted, and someone who only edits that hub is refused. Only
+collections in that hub that the importer manages may be destinations, an
+existing one shared with other people included. The API enforces this
+independently of client guidance.
 
-Draft creation resolves the caller's hub; no `hubId` input is accepted.
-Creating a draft without a hub returns `hub_unavailable`. Other accounts cannot
-read or mutate a draft (404); service roles confer no draft access.
+A person with no live hub can still start a draft. It waits on them with no hub,
+and the hub is made with the first committed collection, in that commit's
+transaction (a hub is never empty, ADR-0079). A draft keeps the hub it was bound
+to; while that hub is being deleted the draft is out of reach, and it returns if
+the hub is restored.
+
+Other accounts cannot read or mutate a draft (404); service roles confer no draft
+access.
 
 ## Journey
 

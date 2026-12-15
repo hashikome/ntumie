@@ -142,6 +142,19 @@ describe("several hubs and the current hub (e2e)", () => {
     expect(await prisma.hub.count({ where: { ownerUserId: viaApi.id } })).toBe(1);
   });
 
+  it("keeps a first hub's numbered handle off another person's username", async () => {
+    const name = `neema${randomUUID().slice(0, 6)}`;
+    const neema = await person("neema", false);
+    const other = await person("other", false);
+    const holder = await person("holder");
+    await prisma.user.update({ where: { id: neema.id }, data: { username: name } });
+    await prisma.user.update({ where: { id: other.id }, data: { username: `${name}-2` } });
+    await prisma.hub.create({ data: { ownerUserId: holder.id, handle: name, name: "Taken" } });
+    expect((await ensurePersonalHub(prisma, neema.id)).handle).toBe(`${name}-3`);
+    // Their own username is theirs to take.
+    expect((await ensurePersonalHub(prisma, other.id)).handle).toBe(`${name}-2`);
+  });
+
   it("puts new collections, first saves and imports into the current hub, and scopes each hub", async () => {
     const chiku = await person("chiku");
     const first = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: chiku.id } });

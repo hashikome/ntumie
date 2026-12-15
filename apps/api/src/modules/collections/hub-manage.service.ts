@@ -9,24 +9,20 @@ import type {
   HubComments,
   HubOverview,
 } from "@ntumie/types";
-import { isUUID } from "class-validator";
 import { CursorQueryDto } from "../../common/dto/cursor-query.dto";
 import { ResourceKind } from "../../common/enums/resource-kind.enum";
 import { appError } from "../../common/errors/app-exception";
-import {
-  decodeCursor,
-  encodeCursor,
-  readTimeIdCursor,
-  timeIdCursor,
-} from "../../common/utils/cursor.util";
+import { readTimeIdCursor, timeIdCursor } from "../../common/utils/cursor.util";
 import { wireToken } from "../../common/utils/wire-token";
 import { PrismaService } from "../../database/prisma.service";
 import type { Prisma } from "../../generated/prisma/client";
+import { hubCollectionsFor } from "../hubs/availability";
 import { hubRole, runsHub } from "../hubs/current-hub";
 import { hubPeopleOf } from "../hubs/hub-people";
 import type { HubAccessQueryDto, HubCommentsQueryDto } from "./dto/hub-manage-query.dto";
 import { visibilities } from "./dto/visibility";
 import { linkKey } from "./link-key";
+import { afterRecent, recentCursor, recentFirst } from "./recent-page";
 
 const PAGE = 50;
 const LATEST = 3;
@@ -64,7 +60,8 @@ const discussionSelect = {
   _count: { select: { replies: { where: { state: { in: ["visible", "hidden"] } } } } },
 } satisfies Prisma.CollectionCommentSelect;
 
-// Manage's hub pages: every collection in the hub, whoever can see it, and the hub at a glance.
+// Manage's hub pages: every collection in the hub, whoever can see it (but for one held from a person
+// who joined since, hubCollectionsFor), and the hub at a glance.
 // Each read takes the hub explicitly and checks the person's role in it; the current hub is only
 // which hub the page asks about.
 @Injectable()
@@ -84,30 +81,14 @@ export class HubManageService {
     query: CursorQueryDto,
   ): Promise<{ data: HubCollectionRows; nextCursor: string | null }> {
     await this.requireRole(hubId, userId);
-    const cursor = query.cursor ? decodeCursor<{ u?: unknown; id?: unknown }>(query.cursor) : null;
-    if (
-      query.cursor &&
-      (typeof cursor?.u !== "string" ||
-        Number.isNaN(Date.parse(cursor.u)) ||
-        typeof cursor.id !== "string" ||
-        !isUUID(cursor.id))
-    )
-      throw appError("invalid_cursor");
-    const after: Prisma.CollectionWhereInput =
-      typeof cursor?.u === "string" && typeof cursor.id === "string"
-        ? {
-            OR: [
-              { updatedAt: { lt: new Date(cursor.u) } },
-              { updatedAt: new Date(cursor.u), id: { lt: cursor.id } },
-            ],
-          }
-        : {};
+    const after = await afterRecent(this.prisma, query.cursor);
+    const inHub = await hubCollectionsFor(this.prisma, hubId, userId);
     const [total, rows] = await Promise.all([
-      this.prisma.collection.count({ where: { hubId } }),
+      this.prisma.collection.count({ where: inHub }),
       this.prisma.collection.findMany({
-        where: { hubId, ...after },
+        where: { AND: [inHub, after] },
         select: rowSelect,
-        orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+        orderBy: recentFirst,
         take: PAGE + 1,
       }),
     ]);
@@ -115,17 +96,15 @@ export class HubManageService {
     const last = page.at(-1);
     return {
       data: { total, collections: page.map(toRow) },
-      nextCursor:
-        rows.length > PAGE && last
-          ? encodeCursor({ u: last.updatedAt.toISOString(), id: last.id })
-          : null,
+      nextCursor: rows.length > PAGE && last ? await recentCursor(this.prisma, last) : null,
     };
   }
 
   /** Manage › Overview, for those who run the hub. */
   async overview(hubId: string, userId: string): Promise<HubOverview> {
     const role = await this.requireRole(hubId, userId, true);
-    const inHub = { collection: { hubId } };
+    const hubCollections = await hubCollectionsFor(this.prisma, hubId, userId);
+    const inHub = { collection: hubCollections };
     const [
       saves,
       questionsWaiting,
@@ -144,9 +123,9 @@ export class HubManageService {
       }),
       this.prisma.hubInvitation.count({ where: { hubId, expiresAt: { gt: new Date() } } }),
       this.prisma.collection.findMany({
-        where: { hubId },
+        where: hubCollections,
         select: rowSelect,
-        orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+        orderBy: recentFirst,
         take: LATEST,
       }),
       // Hidden ones too: those who run the hub see them.
@@ -191,8 +170,9 @@ export class HubManageService {
     await this.requireRole(hubId, userId, true);
     const state = query.state ?? "all";
     const collectionId = query.collectionId ?? null;
+    const hubCollections = await hubCollectionsFor(this.prisma, hubId, userId);
     const collections = await this.prisma.collection.findMany({
-      where: { hubId },
+      where: hubCollections,
       select: { id: true, title: true },
       orderBy: [{ title: "asc" }, { id: "asc" }],
     });
@@ -206,7 +186,7 @@ export class HubManageService {
     )
       throw appError("invalid_cursor");
     const limit = query.limit ?? 20;
-    const inHub = { collection: { hubId }, parentId: null };
+    const inHub = { collection: hubCollections, parentId: null };
     const count = (key: keyof typeof discussionStates) =>
       this.prisma.collectionComment.count({ where: { ...inHub, ...discussionStates[key] } });
     const [all, waiting, answered, hidden, rows] = await Promise.all([
@@ -249,12 +229,12 @@ export class HubManageService {
    * Manage › Access, for those who run the hub: everyone with access to its collections (or one of
    * them), by person, and its link-only collections with their links. The hub's managers and editors
    * are listed with their hub role on every collection; their direct shares stay unlisted while the
-   * role covers them (Q11), as in Manage access. The owner isn't listed.
+   * role covers them, as in Manage access. The owner isn't listed.
    */
   async access(hubId: string, userId: string, query: HubAccessQueryDto): Promise<HubAccess> {
     await this.requireRole(hubId, userId, true);
     const collections = await this.prisma.collection.findMany({
-      where: { hubId },
+      where: await hubCollectionsFor(this.prisma, hubId, userId),
       select: { id: true, title: true, visibility: true, linkNonce: true, version: true },
       orderBy: [{ title: "asc" }, { id: "asc" }],
     });
@@ -326,8 +306,9 @@ export class HubManageService {
       row.grants.sort(
         (a, b) => (order.get(a.collectionId) ?? 0) - (order.get(b.collectionId) ?? 0),
       );
+    // Inactive members are People's to show; here the role still covers their direct shares.
     const roles = hubPeople.flatMap((person) =>
-      person.role === "owner"
+      person.role === "owner" || !person.active
         ? []
         : [
             {

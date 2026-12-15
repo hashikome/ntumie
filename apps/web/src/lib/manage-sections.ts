@@ -26,7 +26,7 @@ export type ManageItem =
 
 // The hub's part of Manage for each role (prototype manage.js SECTIONS). Owners and managers run the
 // hub: its everyday pages, then Hub › (Access, People, Profile), then Import. Editors work on its
-// collections: Collections, People (read only, with Leave) and the Audit log (decision Q6).
+// collections: Collections, People (read only, with Leave) and the Audit log.
 const runnerPages = [
   "overview",
   "content",
@@ -70,11 +70,11 @@ export function currentRole(session: SessionView): HubRole | null {
 }
 
 /**
- * Whether private is premium for a new collection here: its hub is the current hub, whose owner's
- * plan decides (Q1); with no hub yet, the first one will be the person's own.
+ * Whether private is premium for a new collection: the plan of the owner of the hub it goes into
+ * decides; when it makes a hub, that hub will be the person's own.
  */
-export function currentHubFree(session: SessionView | null): boolean {
-  const hub = session?.hubs.find((row) => row.id === session.currentHubId);
+export function newCollectionHubFree(session: SessionView | null): boolean {
+  const hub = session?.hubs.find((row) => row.id === session.newCollectionHubId);
   return hub ? !hub.premium : session?.plan !== "premium";
 }
 

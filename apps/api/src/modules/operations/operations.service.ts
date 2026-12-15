@@ -37,7 +37,7 @@ import { PrismaService } from "../../database/prisma.service";
 import { Prisma } from "../../generated/prisma/client";
 import { availableAccountActions } from "../../operations/account-actions";
 import { visibilities } from "../collections/dto/visibility";
-import { availableCollections } from "../hubs/availability";
+import { heldFromMember, hubCollectionsFor, openCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { currentHub, hubRole, rolesInHub, runsHub } from "../hubs/current-hub";
 import type { AccountListQueryDto } from "./operations.dto";
@@ -291,7 +291,7 @@ export class OperationsService {
       }
       const page = this.page(query, `managed-collections:${req.user.userId}:${q}`);
       const access: Prisma.CollectionWhereInput[] = [
-        { AND: [{ visibility: "public" }, availableCollections()] },
+        { AND: [{ visibility: "public" }, openCollections] },
         { hold: { is: { active: true } } },
       ];
       const where: Prisma.CollectionWhereInput = {
@@ -549,7 +549,7 @@ export class OperationsService {
       );
       const work = async () => {
         const hub = await currentHub(this.prisma, userId);
-        // The current hub's own events (decision Q7): those who run it read everyone's in it, an
+        // The current hub's own events: those who run it read everyone's in it, an
         // editor their own. Sign-ins and security events are each person's own; the team's
         // authority adds its events and never another hub's content.
         const everyone = hub ? runsHub(await hubRole(this.prisma, userId, hub.id)) : false;
@@ -568,7 +568,7 @@ export class OperationsService {
           filters,
           page,
           accessSql,
-          hub?.id ?? null,
+          hub ? { hubId: hub.id, except: await heldFromMember(this.prisma, userId) } : null,
         );
         const rows = await this.prisma.auditLog.findMany({
           // Filtering (including the exact PostgreSQL timestamp cursor) already ran in SQL.
@@ -593,8 +593,10 @@ export class OperationsService {
               this.prisma.collection
                 .findMany({
                   where: {
-                    id: { in: own.flatMap((r) => (r.collectionId ? [r.collectionId] : [])) },
-                    hubId: hub.id,
+                    AND: [
+                      await hubCollectionsFor(this.prisma, hub.id, userId),
+                      { id: { in: own.flatMap((r) => (r.collectionId ? [r.collectionId] : [])) } },
+                    ],
                   },
                   select: { id: true, title: true },
                 })

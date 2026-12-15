@@ -14,7 +14,7 @@ import {
   type UpdateHubRequest,
 } from "@ntumie/types";
 import { formPost, redirectResponse } from "./form-server";
-import { formReply } from "./http";
+import { type ApiPath, formReply } from "./http";
 import { notePremiumInterest, premiumNotice } from "./premium-door";
 import { visibilityFrom } from "./read-settings";
 import { looksLikeEmail } from "./support";
@@ -123,18 +123,7 @@ export async function hubProfileForm(request: Request, form: URLSearchParams) {
 // transfer and its cancel. The page's scripts send these as JSON (submitForm) and show the answer in
 // place; without a script each answer returns to People with a notice (Leave goes to Your home). The
 // API checks the person's role in the hub.
-const peopleOps = [
-  "invite",
-  "resend",
-  "revoke",
-  "role",
-  "remove",
-  "leave",
-  "transfer",
-  "transfer-cancel",
-] as const;
-type PeopleOp = (typeof peopleOps)[number];
-const peopleDone: Record<PeopleOp, string> = {
+const peopleDone = {
   invite: "hub-invited",
   resend: "hub-resent",
   revoke: "hub-revoked",
@@ -144,69 +133,70 @@ const peopleDone: Record<PeopleOp, string> = {
   transfer: "transfer-sent",
   "transfer-cancel": "transfer-cancelled",
 };
+type PeopleOp = keyof typeof peopleDone;
+const peopleRefused: Partial<Record<string, string>> = {
+  already_in_hub: "already-in-hub",
+  already_invited: "already-invited",
+  invitation_limit: "invitation-limit",
+  transfer_unavailable: "transfer-unavailable",
+};
+
+type HubRequest = [path: ApiPath, body: object, method: "POST" | "PATCH" | "DELETE"];
+
+// The API call an op makes, or null when the form doesn't hold what it needs.
+function peopleRequest(op: PeopleOp, hub: ApiPath, form: URLSearchParams): HubRequest | null {
+  const role = form.get("role") === "manager" ? "manager" : "editor";
+  const userId = form.get("userId");
+  const invitationId = form.get("invitationId");
+  switch (op) {
+    case "invite": {
+      const email = (form.get("email") ?? "").trim().toLowerCase().slice(0, 255);
+      const body = { email, role } satisfies InviteToHubRequest;
+      return looksLikeEmail(email) ? [`${hub}/invitations`, body, "POST"] : null;
+    }
+    case "resend":
+      return isUuid(invitationId)
+        ? [`${hub}/invitations/${invitationId}/resend`, {}, "POST"]
+        : null;
+    case "revoke":
+      return isUuid(invitationId) ? [`${hub}/invitations/${invitationId}`, {}, "DELETE"] : null;
+    case "role": {
+      const body = { role } satisfies ChangeHubRoleRequest;
+      return isUuid(userId) ? [`${hub}/people/${userId}`, body, "PATCH"] : null;
+    }
+    case "remove":
+      return isUuid(userId) ? [`${hub}/people/${userId}`, {}, "DELETE"] : null;
+    case "leave":
+      return [`${hub}/leave`, {}, "POST"];
+    case "transfer": {
+      const toUserId = form.get("to");
+      return isUuid(toUserId)
+        ? [`${hub}/transfer`, { toUserId } satisfies TransferHubRequest, "POST"]
+        : null;
+    }
+    case "transfer-cancel":
+      return [`${hub}/transfer`, {}, "DELETE"];
+    default:
+      return null;
+  }
+}
 
 export async function hubPeopleForm(request: Request, form: URLSearchParams) {
   const json = request.headers.get("accept")?.includes("application/json");
   const op = form.get("op") as PeopleOp;
-  const hubId = form.get("hubId"),
-    userId = form.get("userId"),
-    invitationId = form.get("invitationId"),
-    to = form.get("to");
-  const role = form.get("role") === "manager" ? "manager" : "editor";
-  const email = (form.get("email") ?? "").trim().toLowerCase().slice(0, 255);
+  const hubId = form.get("hubId");
   const back = (notice: string) => redirectResponse(`/manage/people?notice=${notice}`);
-  const request_ =
-    !isUuid(hubId) || !peopleOps.includes(op)
-      ? null
-      : op === "invite" && looksLikeEmail(email)
-        ? ([
-            `/api/v1/hubs/${hubId}/invitations`,
-            { email, role } satisfies InviteToHubRequest,
-            "POST",
-          ] as const)
-        : op === "resend" && isUuid(invitationId)
-          ? ([`/api/v1/hubs/${hubId}/invitations/${invitationId}/resend`, {}, "POST"] as const)
-          : op === "revoke" && isUuid(invitationId)
-            ? ([`/api/v1/hubs/${hubId}/invitations/${invitationId}`, {}, "DELETE"] as const)
-            : op === "role" && isUuid(userId)
-              ? ([
-                  `/api/v1/hubs/${hubId}/people/${userId}`,
-                  { role } satisfies ChangeHubRoleRequest,
-                  "PATCH",
-                ] as const)
-              : op === "remove" && isUuid(userId)
-                ? ([`/api/v1/hubs/${hubId}/people/${userId}`, {}, "DELETE"] as const)
-                : op === "leave"
-                  ? ([`/api/v1/hubs/${hubId}/leave`, {}, "POST"] as const)
-                  : op === "transfer" && isUuid(to)
-                    ? ([
-                        `/api/v1/hubs/${hubId}/transfer`,
-                        { toUserId: to } satisfies TransferHubRequest,
-                        "POST",
-                      ] as const)
-                    : op === "transfer-cancel"
-                      ? ([`/api/v1/hubs/${hubId}/transfer`, {}, "DELETE"] as const)
-                      : null;
-  if (!request_)
+  const target = isUuid(hubId) ? peopleRequest(op, `/api/v1/hubs/${hubId}`, form) : null;
+  if (!target)
     return json ? formReply({ ok: false, code: "bad_request", status: 400 }) : back("unavailable");
-  const [path, body, method] = request_;
+  const [path, body, method] = target;
   const result = await formPost(request, path, body, false, method);
   if (json) return formReply(result);
   if (result.status === 401) return redirectResponse(signInTo("/manage/people"));
   if (result.ok)
     return op === "leave" ? redirectResponse("/home?notice=hub-left") : back(peopleDone[op]);
   return back(
-    result.code === "already_in_hub"
-      ? "already-in-hub"
-      : result.code === "already_invited"
-        ? "already-invited"
-        : result.code === "invitation_limit"
-          ? "invitation-limit"
-          : result.code === "transfer_unavailable"
-            ? "transfer-unavailable"
-            : result.status === 403
-              ? "forbidden"
-              : "unavailable",
+    peopleRefused[result.code ?? ""] ?? (result.status === 403 ? "forbidden" : "unavailable"),
   );
 }
 
@@ -247,7 +237,9 @@ export async function hubStateForm(request: Request, form: URLSearchParams) {
   );
   if (json) return formReply(result);
   if (result.status === 401) return redirectResponse(signInTo(page));
-  if (result.ok) return back(done);
+  // A deleted hub is no longer the one Manage or Your home is about: its own page restores it.
+  if (result.ok)
+    return op === "delete" ? redirectResponse(`/h/${hubId}?notice=${done}`) : back(done);
   return back(
     result.code === "hub_handle_mismatch"
       ? "hub-handle-mismatch"

@@ -12,11 +12,13 @@ interface HubPersonRole {
   email: string;
   role: HubRole;
   since: Date;
+  active: boolean;
 }
 
 /**
- * A hub's people with an active account: its owner, then its managers, then its editors, each
- * longest-serving first. Hub roles come from hubRole's tables; this only lists them.
+ * Everyone with a role in a hub: its owner, then its managers, then its editors, each longest-serving
+ * first. An inactive account keeps its role, so those who run the hub can see and remove it; what
+ * everyone else sees is activeHubPeople. Hub roles come from hubRole's tables; this only lists them.
  */
 export async function hubPeopleOf(db: Db, hubId: string): Promise<HubPersonRole[]> {
   const person = { id: true, name: true, username: true, email: true, accountState: true } as const;
@@ -32,7 +34,7 @@ export async function hubPeopleOf(db: Db, hubId: string): Promise<HubPersonRole[
     }),
   ]);
   if (!hub) return [];
-  const rows: (HubPersonRole & { active: boolean })[] = [
+  return [
     { ...view(hub.owner), role: "owner", since: hub.createdAt },
     ...members
       .filter((member) => member.role === "manager")
@@ -41,8 +43,11 @@ export async function hubPeopleOf(db: Db, hubId: string): Promise<HubPersonRole[
       .filter((member) => member.role === "editor")
       .map((member) => ({ ...view(member.user), role: "editor" as const, since: member.since })),
   ];
-  return rows.filter((row) => row.active).map(({ active: _, ...row }) => row);
 }
+
+/** The hub's people whose account is active: whom the product shows as keeping its collections. */
+export const activeHubPeople = async (db: Db, hubId: string) =>
+  (await hubPeopleOf(db, hubId)).filter((person) => person.active);
 
 const view = (user: {
   id: string;
@@ -59,8 +64,8 @@ const view = (user: {
 });
 
 /**
- * Where each person's name links: the oldest hub they own that is open to everyone (decision Q5,
- * 14 December 2026; not hidden or deleted, its owner active), never the hub they happen to be in.
+ * Where each person's name links: the oldest hub they own that is open to everyone (not
+ * hidden or deleted, its owner active), never the hub they happen to be in.
  * People who own none have no link.
  */
 export async function ownedHubLinks(

@@ -3,12 +3,14 @@
 import {
   type HandleAvailability,
   type HubProfile,
+  handleChangeDays,
   maxHubDescriptionLength,
   maxHubNameLength,
 } from "@ntumie/types";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { browserRead } from "../lib/browser-api";
 import { type ApiPath, submitForm } from "../lib/http";
+import { longDate } from "../lib/time";
 import { AppForm } from "./app-form";
 import { FakeDoor } from "./fake-door";
 import { HubMark } from "./hub-mark";
@@ -16,8 +18,7 @@ import { HubMark } from "./hub-mark";
 type Field = "name" | "description";
 type Check = HandleAvailability["status"] | "checking" | "error" | "";
 const fieldLabel: Record<Field, string> = { name: "Hub name", description: "Description" };
-const handleHint =
-  "Your hub's address. You can change it once every 30 days; links that use the hub's ID keep working, and an old handle is retired, never reused.";
+const handleHint = `Your hub's address. You can change it once every ${handleChangeDays} days; links that use the hub's ID keep working, and an old handle is retired, never reused.`;
 const handleErrors: Partial<Record<Check, string>> = {
   invalid:
     "Use 3 to 60 lowercase letters, numbers and hyphens, starting and ending with a letter or number.",
@@ -28,15 +29,12 @@ const handleErrors: Partial<Record<Check, string>> = {
 };
 const failed = (code: string) =>
   code === "handle_change_cooldown"
-    ? "You can change your hub's handle once every 30 days."
+    ? `You can change your hub's handle once every ${handleChangeDays} days.`
     : code === "handle_unavailable"
       ? "That handle is taken."
       : code === "unauthorized"
         ? "Your session ended. Sign in again to save."
         : "Couldn't save. Try again.";
-const longDate = (at: string) =>
-  new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-
 // Manage › Hub › Profile (prototype settings.js hubSection): the hub's picture with Shuffle and
 // Upload (a fake door), then its name and description, saved as each is left, and the handle, checked
 // as it is typed and changed with its button. Without a script each part is a form of its own.
@@ -289,9 +287,9 @@ export function HubProfileEditor({ hub, host }: { hub: HubProfile; host: string 
               )}
               <p className="set-hint" id={`${id}-handle-hint`} aria-live="polite">
                 {waiting
-                  ? `You changed it on ${longDate(new Date(Date.parse(waiting) - 30 * 86400000).toISOString())}. You can change it again on ${longDate(waiting)}.`
+                  ? `You changed it on ${longDate(Date.parse(waiting) - handleChangeDays * 86_400_000)}. You can change it again on ${longDate(waiting)}.`
                   : check === "available"
-                    ? "Available. After you change it, the next change waits 30 days."
+                    ? `Available. After you change it, the next change waits ${handleChangeDays} days.`
                     : handleHint}
               </p>
               <p

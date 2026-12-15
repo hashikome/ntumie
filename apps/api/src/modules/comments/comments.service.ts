@@ -309,7 +309,7 @@ export class CommentsService {
   }
 
   // Authors are people, whether or not they have a hub: each with their role in the collection's
-  // hub (or as its contributor) and the oldest hub they own (Q5).
+  // hub (or as its contributor) and the oldest hub they own.
   private async authors(collection: Collection, rows: CollectionComment[]) {
     const ids = [...new Set(rows.flatMap((row) => (row.authorUserId ? [row.authorUserId] : [])))];
     if (!ids.length) return new Map<string, CommentAuthor>();

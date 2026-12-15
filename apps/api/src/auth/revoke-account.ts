@@ -1,5 +1,6 @@
-import { emailKey } from "../email/outbox";
+import { cancelQueuedEmails } from "../email/outbox";
 import type { Prisma } from "../generated/prisma/client";
+import { cancelHubInvitationsFrom } from "../modules/hubs/hub-invitations";
 import { invalidateAccountInvitations } from "../operations/invitations";
 import { handoverIdentifiers } from "./handover-proofs";
 import { invalidateSecurityChallenges } from "./security-handler";
@@ -24,16 +25,11 @@ export async function revokeAccountAccess(
     ...(intent ? Object.values(handoverIdentifiers(secret, intent)) : []),
   ];
   await tx.verification.deleteMany({ where: { identifier: { in: identifiers } } });
-  await tx.emailOutbox.updateMany({
-    where: {
-      challengeKey: { in: identifiers.map((id) => emailKey(secret, "challenge", id)) },
-      state: "pending",
-    },
-    data: { state: "cancelled", payload: null },
-  });
+  await cancelQueuedEmails(tx, secret, identifiers);
   await tx.emailChangeIntent.deleteMany({ where: { userId } });
   await tx.session.deleteMany({ where: { userId } });
   await tx.operatorGrant.deleteMany({ where: { userId } });
   await tx.adminGrant.deleteMany({ where: { userId } });
   await invalidateAccountInvitations(tx, userId, address);
+  await cancelHubInvitationsFrom(tx, userId, secret);
 }

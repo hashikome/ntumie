@@ -1,13 +1,10 @@
-import { createHash } from "node:crypto";
 import { recordAudit } from "../../common/audit";
 import { emailConfig } from "../../email/config";
-import { emailKey } from "../../email/outbox";
+import { cancelQueuedEmails } from "../../email/outbox";
 import type { Prisma } from "../../generated/prisma/client";
 
 type Tx = Prisma.TransactionClient;
 
-export const hashTransferToken = (token: string) =>
-  createHash("sha256").update(token).digest("hex");
 /** The outbox identifier of a hub's transfer email: a new transfer replaces one still waiting. */
 export const transferMail = (hubId: string) => `hub-transfer:${hubId}`;
 
@@ -21,11 +18,7 @@ export async function endTransfer(tx: Tx, hubId: string, actorUserId: string, on
   const transfer = await tx.hubTransfer.findUnique({ where: { hubId } });
   if (!transfer || (onlyTo && transfer.toUserId !== onlyTo)) return null;
   await tx.hubTransfer.delete({ where: { hubId } });
-  const { secret } = emailConfig();
-  await tx.emailOutbox.updateMany({
-    where: { challengeKey: emailKey(secret, "challenge", transferMail(hubId)), state: "pending" },
-    data: { state: "cancelled", payload: null },
-  });
+  await cancelQueuedEmails(tx, emailConfig().secret, [transferMail(hubId)]);
   await recordAudit(tx, {
     hubId,
     actorUserId,

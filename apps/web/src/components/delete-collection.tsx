@@ -1,8 +1,9 @@
 "use client";
-import type { CollectionImpact } from "@ntumie/types";
+import { type CollectionImpact, hubDeletionDays } from "@ntumie/types";
 import { useEffect, useRef, useState } from "react";
 import { browserRead } from "../lib/browser-api";
 import { submitForm } from "../lib/http";
+import { longDate } from "../lib/time";
 import { plural } from "../lib/words";
 import { FocusOnOpen } from "./focus-on-open";
 import { Icon } from "./icon";
@@ -12,8 +13,6 @@ import { Icon } from "./icon";
 // API's impact token makes sure the delete is of what was shown. A hub is never empty: its last
 // collection offers its owner Delete both (the hub's 30 days, both restorable), and tells anyone
 // else why it can't go.
-const longDate = (at: number) =>
-  new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 export function DeleteCollection({
   id,
   title,
@@ -64,7 +63,7 @@ export function DeleteCollection({
     if (result.ok)
       return window.location.assign(
         last
-          ? "/home?notice=hub-and-collection-deleted"
+          ? `/h/${last.hubId}?notice=hub-and-collection-deleted`
           : "/manage/content?notice=collection-deleted",
       );
     setBusy(false);
@@ -125,8 +124,9 @@ export function DeleteCollection({
         ) : last.owner ? (
           <p className="act-t">
             It's the hub's last collection, and a hub can't be empty, so the hub goes with it: its
-            page and its handle. Both are deleted on {longDate(Date.now() + 30 * 86_400_000)}; until
-            then you can restore them from the hub's page.
+            page and its handle. Both are deleted on{" "}
+            {longDate(Date.now() + hubDeletionDays * 86_400_000)}; until then you can restore them
+            from the hub's page.
           </p>
         ) : (
           <p className="act-t">

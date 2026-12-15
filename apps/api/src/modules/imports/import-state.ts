@@ -10,8 +10,9 @@ import { appError } from "../../common/errors/app-exception";
 import { wireToken } from "../../common/utils/wire-token";
 import type { ImportDraft, ImportFolder, ImportRow, Prisma } from "../../generated/prisma/client";
 import { visibilities } from "../collections/dto/visibility";
+import { hubCollectionsFor } from "../hubs/availability";
 
-type Db = Pick<Prisma.TransactionClient, "linkMetadata" | "resource" | "collection">;
+type Db = Pick<Prisma.TransactionClient, "linkMetadata" | "resource" | "collection" | "$queryRaw">;
 export type LoadedDraft = ImportDraft & { folders: ImportFolder[]; rows: ImportRow[] };
 export function destination(folder: ImportFolder, folders: ImportFolder[]): ImportFolder | null {
   let current: ImportFolder | undefined = folder;
@@ -29,18 +30,20 @@ export async function importState(db: Db, draft: LoadedDraft) {
   ];
   // A draft with no hub yet (its person had none) has no destinations or receipts: its hub is bound
   // with the first committed collection.
+  // A destination held from its person (they left the hub and came back since) is unavailable.
   const hubId = draft.hubId;
+  const inHub = hubId ? await hubCollectionsFor(db, hubId, draft.userId) : {};
   const [metadata, existing, targets, receipts] = await Promise.all([
     db.linkMetadata.findMany({ where: { url: { in: urls } } }),
     hubId
       ? db.resource.findMany({
-          where: { collectionId: { in: ids }, collection: { hubId }, url: { in: urls } },
+          where: { collectionId: { in: ids }, collection: inHub, url: { in: urls } },
           select: { collectionId: true, url: true },
         })
       : [],
     hubId
       ? db.collection.findMany({
-          where: { id: { in: ids }, hubId },
+          where: { AND: [inHub, { id: { in: ids } }] },
           select: { id: true, title: true, visibility: true },
         })
       : [],
@@ -48,7 +51,7 @@ export async function importState(db: Db, draft: LoadedDraft) {
       ? db.resource.findMany({
           where: {
             id: { in: draft.rows.flatMap((r) => (r.resourceId ? [r.resourceId] : [])) },
-            collection: { hubId },
+            collection: inHub,
           },
           select: {
             id: true,
@@ -64,7 +67,7 @@ export async function importState(db: Db, draft: LoadedDraft) {
       ? await db.resource.findMany({
           where: {
             collectionId: { in: [...new Set(receipts.map((r) => r.collectionId))] },
-            collection: { hubId },
+            collection: inHub,
             kind: "heading",
           },
           select: { collectionId: true, position: true, titleOverride: true },

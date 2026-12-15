@@ -47,6 +47,11 @@ export function shortTime(at: string, timeZone?: string, now = Date.now()) {
     timeZone,
   });
 }
+
+/** "15 December 2026", in the viewer's time zone. */
+export const longDate = (at: number | string) =>
+  new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+
 // Numeric ISO calendar date and 24-hour clock in the viewer's time zone.
 export function internationalTime(at: string, timeZone?: string) {
   const parts = new Intl.DateTimeFormat("en-GB-u-ca-iso8601-nu-latn", {

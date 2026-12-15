@@ -60,7 +60,7 @@ export async function accountActionContext(
   };
 }
 
-// Decision Q10 (ADR-0079): no deactivating or deleting the account while it owns a hub that has
+// ADR-0079: no deactivating or deleting the account while it owns a hub that has
 // managers or editors; its owner hands each over or deletes it first. Checked when the code is sent
 // and again when it is confirmed, since a transfer can change what they own in between.
 export async function requireNothingToHandOver(

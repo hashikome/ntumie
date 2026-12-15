@@ -3,11 +3,16 @@ import type { CollectionImpact } from "@ntumie/types";
 import { recordAudit } from "../../common/audit";
 import { appError } from "../../common/errors/app-exception";
 import type { Collection, Prisma } from "../../generated/prisma/client";
+import { heldFromMember } from "../hubs/availability";
 
 // What deleting a collection changes elsewhere: the links to it in its owner's other collections.
 // Run under the authority transaction for both preview and mutation. Only rows owned by the
 // current collection owner can be removed by this operation.
-export async function collectionImpact(tx: Prisma.TransactionClient, collection: Collection) {
+export async function collectionImpact(
+  tx: Prisma.TransactionClient,
+  collection: Collection,
+  viewerId: string,
+) {
   const references = await tx.resource.findMany({
     where: {
       kind: "collection_link",
@@ -25,7 +30,10 @@ export async function collectionImpact(tx: Prisma.TransactionClient, collection:
     include: { resources: { orderBy: { position: "asc" } } },
     orderBy: { id: "asc" },
   });
-  const groups = affected.map((source) => ({
+  // Links from a collection held from this person are removed and counted too, but never named.
+  const held = new Set(await heldFromMember(tx, viewerId));
+  const named = affected.filter((source) => !held.has(source.id));
+  const groups = named.map((source) => ({
     collectionId: source.id,
     title: source.title,
     referenceCount: references.filter((r) => r.collectionId === source.id).length,
@@ -68,7 +76,7 @@ export async function applyCollectionImpact(
   actorUserId: string,
   token?: string,
 ) {
-  const impact = await collectionImpact(tx, collection);
+  const impact = await collectionImpact(tx, collection, actorUserId);
   if ((token && token !== impact.view.token) || (!token && impact.view.referenceCount))
     throw appError("version_conflict");
   for (const source of impact.affected) {

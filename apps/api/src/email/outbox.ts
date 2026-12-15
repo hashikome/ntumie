@@ -67,6 +67,23 @@ export async function enqueueEmail(
   });
 }
 
+/** Cancel the emails with these identifiers still waiting to go; returns how many there were. */
+export async function cancelQueuedEmails(
+  tx: Prisma.TransactionClient,
+  secret: string,
+  identifiers: string[],
+) {
+  if (!identifiers.length) return 0;
+  const cancelled = await tx.emailOutbox.updateMany({
+    where: {
+      challengeKey: { in: identifiers.map((id) => emailKey(secret, "challenge", id)) },
+      state: "pending",
+    },
+    data: { state: "cancelled", payload: null },
+  });
+  return cancelled.count;
+}
+
 export async function enqueueRenderedEmail(
   tx: Prisma.TransactionClient,
   input: {
@@ -89,10 +106,7 @@ export async function enqueueRenderedEmail(
     "recipient",
     input.to.trim().toLowerCase(),
   );
-  await tx.emailOutbox.updateMany({
-    where: { challengeKey, state: "pending" },
-    data: { state: "cancelled", payload: null },
-  });
+  await cancelQueuedEmails(tx, input.secret, [input.identifier]);
   const suppressed =
     !input.unsuppressible && (await tx.emailSuppression.findUnique({ where: { recipientKey } }));
   return tx.emailOutbox.create({

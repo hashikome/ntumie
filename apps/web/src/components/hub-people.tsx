@@ -10,18 +10,15 @@ import { FocusOnOpen } from "./focus-on-open";
 import { Icon } from "./icon";
 import { LocalTime } from "./local-time";
 
-const failure = (code?: string) =>
-  code === "already_in_hub"
-    ? "They're already in this hub."
-    : code === "already_invited"
-      ? "That address already has an invitation waiting."
-      : code === "invitation_limit"
-        ? "You've sent today's invitations. Try again tomorrow."
-        : code === "forbidden"
-          ? "That isn't part of your role here."
-          : code === "transfer_unavailable"
-            ? "Only a manager of at least 7 days can be given the hub."
-            : "That didn't work. Try again in a moment.";
+const failures: Partial<Record<string, string>> = {
+  already_in_hub: "They're already in this hub.",
+  already_invited: "That address already has an invitation waiting.",
+  invitation_limit: "You've sent today's invitations. Try again tomorrow.",
+  forbidden: "That isn't part of your role here.",
+  not_found: "They're no longer in this hub. Reload the page.",
+  transfer_unavailable: "Only a manager of at least 7 days can be given the hub.",
+};
+const failure = (code = "") => failures[code] ?? "That didn't work. Try again in a moment.";
 
 /**
  * Manage › Hub › People (prototype settings.js hubPeople): the hub's owner, managers and editors, its
@@ -37,6 +34,8 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
   const canInvite = owner || role === "manager";
   const [enhanced, setEnhanced] = useState(false);
   useEffect(() => setEnhanced(true), []);
+  // Why a role didn't change, on the row it was changed on.
+  const [roleError, setRoleError] = useState<{ userId: string; text: string } | null>(null);
   const ownerRow = people.people.find((p) => p.role === "owner");
   const managers = people.people.filter((p) => p.role === "manager");
   const editors = people.people.filter((p) => p.role === "editor");
@@ -83,7 +82,13 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
         </b>
         <small>
           @{p.username} · {sub}
+          {!p.active && " · Inactive"}
         </small>
+        {roleError?.userId === p.userId && (
+          <small className="share-error" role="alert">
+            {roleError.text}
+          </small>
+        )}
       </span>
       <div className="mg-acts">{acts}</div>
     </li>
@@ -106,8 +111,11 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
           if (!enhanced) return;
           const chosen = event.target.value;
           event.target.value = p.role;
+          setRoleError(null);
           const result = await send({ op: "role", userId: p.userId, role: chosen });
-          if (result?.ok) navigateInApp("/manage/people?notice=hub-role-changed", true);
+          if (!result) return;
+          if (result.ok) return navigateInApp("/manage/people?notice=hub-role-changed", true);
+          setRoleError({ userId: p.userId, text: failure(result.code) });
         }}
       >
         <option value="manager">Manager</option>
@@ -156,7 +164,7 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
   const managesInvitation = (v: HubInvitationView) =>
     owner || (role === "manager" && v.role === "editor");
   const lapsed = (v: HubInvitationView) => new Date(v.expiresAt).getTime() < Date.now();
-  const count = people.people.length;
+  const count = people.people.filter((p) => p.active).length;
 
   return (
     <>
@@ -305,7 +313,7 @@ function Ownership({
   ) => (event: FormEvent<HTMLFormElement>) => Promise<void>;
 }) {
   const pending = ownership.transferTo;
-  const candidates = managers.filter(mayOwn);
+  const candidates = managers.filter((p) => p.active && mayOwn(p));
   const [to, setTo] = useState("");
   // Without a script the browser asks for a choice; with one, the popup says it in place.
   const [enhanced, setEnhanced] = useState(false);

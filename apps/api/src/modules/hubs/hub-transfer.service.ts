@@ -1,25 +1,18 @@
-import { randomBytes } from "node:crypto";
 import { Injectable } from "@nestjs/common";
-import { publicOrigins } from "@ntumie/config/public-origins";
 import { renderHubTransfer } from "@ntumie/email";
 import type { AcceptHubInvitationResult } from "@ntumie/types";
 import { PrismaService } from "src/database/prisma.service";
 import { recordAudit } from "../../common/audit";
 import { appError } from "../../common/errors/app-exception";
+import { spendSharingEmails } from "../../common/sharing-emails";
 import { emailConfig } from "../../email/config";
 import { enqueueRenderedEmail } from "../../email/outbox";
-import type { Prisma } from "../../generated/prisma/client";
-import { spendSharingEmails } from "../collections/invitation-budget";
-import { hubRole } from "./current-hub";
-import { endTransfer, hashTransferToken, transferMail } from "./hub-transfer";
-
-type Tx = Prisma.TransactionClient;
+import { hubRole, lockHubAs, ownsHub } from "./current-hub";
+import { hashHubToken, hubAcceptUrl, newHubToken } from "./hub-email-link";
+import { endTransfer, transferMail } from "./hub-transfer";
 
 /** A manager can be given the hub once they have been one this long (prototype WEEK_OK). */
 const transferAfterDays = 7;
-// The email's link goes to the accept page that serves hub invitations (decision: one accept page).
-const acceptUrl = (token: string) =>
-  new URL(`/invitations/accept#token=${token}`, publicOrigins(process.env).webOrigin).href;
 
 /**
  * Handing a hub to one of its managers (ADR-0079): only its owner starts or cancels a transfer, to a
@@ -34,7 +27,7 @@ export class HubTransferService {
   /** Start (or replace) the hub's transfer; the manager gets the email. */
   async start(hubId: string, userId: string, toUserId: string) {
     return this.prisma.$transaction(async (tx) => {
-      const hub = await this.lockAsOwner(tx, hubId, userId);
+      const { hub } = await lockHubAs(tx, hubId, userId, ownsHub);
       if (hub.deletedAt) throw appError("conflict");
       const member = await tx.hubMember.findUnique({
         where: { hubId_userId: { hubId, userId: toUserId } },
@@ -48,9 +41,9 @@ export class HubTransferService {
         throw appError("transfer_unavailable");
       await endTransfer(tx, hubId, userId);
       await spendSharingEmails(tx, userId, 1);
-      const token = randomBytes(32).toString("base64url");
+      const token = newHubToken();
       await tx.hubTransfer.create({
-        data: { hubId, fromUserId: userId, toUserId, tokenHash: hashTransferToken(token) },
+        data: { hubId, fromUserId: userId, toUserId, tokenHash: hashHubToken(token) },
       });
       const [owner, hasPrivate] = await Promise.all([
         tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true, email: true } }),
@@ -66,7 +59,7 @@ export class HubTransferService {
           ownerName: owner.name,
           hubName: hub.name,
           hasPrivate: hasPrivate > 0,
-          acceptUrl: acceptUrl(token),
+          acceptUrl: hubAcceptUrl(token),
           supportUrl: config.supportUrl,
           recipient: member.user.email,
         }),
@@ -87,7 +80,7 @@ export class HubTransferService {
   /** Cancel the waiting transfer: its link stops working and the owner stays the owner. */
   async cancel(hubId: string, userId: string) {
     return this.prisma.$transaction(async (tx) => {
-      await this.lockAsOwner(tx, hubId, userId);
+      await lockHubAs(tx, hubId, userId, ownsHub);
       await endTransfer(tx, hubId, userId);
       return { hubId, cancelled: true };
     });
@@ -97,7 +90,7 @@ export class HubTransferService {
   async isTransferToken(token: string) {
     return Boolean(
       await this.prisma.hubTransfer.findUnique({
-        where: { tokenHash: hashTransferToken(token) },
+        where: { tokenHash: hashHubToken(token) },
         select: { hubId: true },
       }),
     );
@@ -106,28 +99,33 @@ export class HubTransferService {
   /**
    * The manager it names accepts with their own session: they become the owner (their manager row
    * goes), and the old owner becomes a manager from today. A token for someone else, a cancelled,
-   * replaced or used one, and a transfer that lapsed all answer not found. The hub becomes the new
-   * owner's current hub.
+   * replaced or used one, and a transfer that lapsed all answer not found, and so does one whose owner
+   * isn't active: it would open a hub the team has closed. That one keeps waiting. The hub becomes the
+   * new owner's current hub.
    */
   async accept(userId: string, token: string): Promise<AcceptHubInvitationResult> {
     return this.prisma.$transaction(async (tx) => {
       // The hub is found by the token, then locked, then the transfer read again under the lock (the
       // order every change to the hub's people takes).
       const found = await tx.hubTransfer.findUnique({
-        where: { tokenHash: hashTransferToken(token) },
+        where: { tokenHash: hashHubToken(token) },
         select: { hubId: true },
       });
       if (!found) throw appError("not_found");
       const hubId = found.hubId;
       await tx.$queryRaw`SELECT 1 FROM hubs WHERE id = ${hubId}::uuid FOR UPDATE`;
       const transfer = await tx.hubTransfer.findUnique({ where: { hubId } });
-      const hub = await tx.hub.findUniqueOrThrow({ where: { id: hubId } });
+      const hub = await tx.hub.findUniqueOrThrow({
+        where: { id: hubId },
+        include: { owner: { select: { accountState: true } } },
+      });
       if (
         !transfer ||
-        transfer.tokenHash !== hashTransferToken(token) ||
+        transfer.tokenHash !== hashHubToken(token) ||
         transfer.toUserId !== userId ||
         transfer.fromUserId !== hub.ownerUserId ||
         hub.deletedAt ||
+        hub.owner.accountState !== "active" ||
         // A transfer ends when its manager stops being one; this holds if one ever outlived that.
         (await hubRole(tx, userId, hubId)) !== "manager"
       )
@@ -136,7 +134,14 @@ export class HubTransferService {
       await tx.hubMember.delete({ where: { hubId_userId: { hubId, userId } } });
       await tx.hub.update({ where: { id: hubId }, data: { ownerUserId: userId } });
       await tx.hubMember.create({
-        data: { hubId, userId: transfer.fromUserId, role: "manager", since: new Date() },
+        data: {
+          hubId,
+          userId: transfer.fromUserId,
+          role: "manager",
+          since: new Date(),
+          // In the hub since it began: a hold placed while they owned it doesn't shut them out.
+          createdAt: hub.createdAt,
+        },
       });
       await tx.user.update({ where: { id: userId }, data: { currentHubId: hubId } });
       await recordAudit(tx, {
@@ -147,11 +152,5 @@ export class HubTransferService {
       });
       return { hubId };
     });
-  }
-
-  private async lockAsOwner(tx: Tx, hubId: string, userId: string) {
-    await tx.$queryRaw`SELECT 1 FROM hubs WHERE id = ${hubId}::uuid FOR UPDATE`;
-    if ((await hubRole(tx, userId, hubId)) !== "owner") throw appError("forbidden");
-    return tx.hub.findUniqueOrThrow({ where: { id: hubId } });
   }
 }

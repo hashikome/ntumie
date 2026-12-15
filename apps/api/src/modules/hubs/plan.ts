@@ -2,7 +2,7 @@ import { appError } from "../../common/errors/app-exception";
 import type { Prisma } from "../../generated/prisma/client";
 
 // Only people with access (private) is a premium feature, with no free allowance; public and
-// link-only are free (Paul, 14 December 2026). No plans are sold yet: premium is set in the database.
+// link-only are free. No plans are sold yet: premium is set in the database.
 
 // A private collection whose owner is on the free plan stays private and is read-only: nobody
 // changes its content or adds people until its owner makes it public or link-only.

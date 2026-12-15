@@ -186,7 +186,7 @@ export interface CollectionImpactRequest {
 export interface CollectionImpact {
   token: string;
   /** The hub's last collection: deleting it deletes the hub (its owner only), or nothing. */
-  lastInHub: { hubName: string; ownerName: string; owner: boolean } | null;
+  lastInHub: { hubId: string; hubName: string; ownerName: string; owner: boolean } | null;
   referenceCount: number;
   collections: {
     collectionId: string;

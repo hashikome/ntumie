@@ -40,7 +40,8 @@
 availability and admin/operator grants in the backend, including raw auth/session
 paths and every content
 surface. Suspension revokes sessions, proofs, applicable service roles and
-pending incoming/authored invitations. Account email is fixed; no email-change
+pending incoming/authored invitations, the hub invitations the account sent last
+included. Account email is fixed; no email-change
 workflow is exposed. Recent completed authentication is required for operator
 mutations, with enrolled protection enforced. Startup/recovery only issues the initial admin invitation. The recipient must explicitly accept using the emailed token before a UUID
 grant exists, then verify a fresh invitation-bound email OTP. Consent creates no
@@ -100,7 +101,8 @@ administrator database credentials; migrations get their own `DATABASE_URL_FILE`
   (`/invitations/accept#token=…`; the API says only whether a token is a hub
   invitation's or a transfer's). Only hashes are stored. A transfer is accepted only by
   the session of the manager it names, under the hub's row lock, and ends on Cancel, on
-  the hub's deletion, or when that person stops being a manager.
+  the hub's deletion, or when that person stops being a manager. It is refused (404), and
+  keeps waiting, while the current owner's account isn't active.
 - Hiding, deleting, restoring and transferring a hub are its owner's alone, checked
   under the hub's row lock in the write's transaction; operators gain nothing from them.
 - Application secrets reach services through deployment-secret `_FILE`
@@ -167,7 +169,7 @@ one public origin. Next never proxies API paths (ADR-0036).
   one file, two fields and three parts before acquiring the shared authority
   lock. The authenticated session is rechecked under that lock after parsing.
 - Imports run in a hub the importer runs; a missing first hub comes with the first committed collection (ADR-0079).
-  Private drafts bind to the account and hub; only owner-managed collections may be targets. No service-role bypass.
+  Private drafts bind to the account and hub; only collections the importer manages in that hub may be targets. No service-role bypass.
   Invalid addresses remain repairable rows; malformed file structure rejects the
   upload. Draft edits and commits require a revision. The API rechecks destinations
   and writes content, receipts and audit evidence in one authority transaction.
@@ -200,7 +202,7 @@ role in their current hub: its owner and managers see every content event in it,
 editor their own; everyone sees their own authentication events; service authority
 additionally permits operation/authentication evidence, never foreign private content.
 Collection titles are attached to (and searched in) only the current hub's own content
-events, for collections still in it. Caller
+events, for collections still in it and not held from the reader. Caller
 hub IDs and foreign pagination cursors cannot widen access. Each read also
 records `audit.read`. Historical rows stay with their original hub. Audit identifiers deliberately have no
 cascading foreign keys: deleting a collection cannot erase its history.

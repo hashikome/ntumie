@@ -53,9 +53,20 @@ export interface SessionHub {
   premium: boolean;
 }
 export interface SessionView {
-  /** The hub the person is in (the one they last chose while they still have a role in it, else their oldest). */
+  /**
+   * The hub the person is in: the one they last chose while they still have a role in it, else the
+   * first of `hubs` not being deleted, else one they deleted and can restore.
+   */
   currentHubId: string | null;
-  /** Every hub the person has a role in, oldest first. */
+  /**
+   * Where a new collection, link or import goes: the current hub, or, while that one is being
+   * deleted, the first of `hubs` that isn't. Null when the first collection will make a hub.
+   */
+  newCollectionHubId: string | null;
+  /**
+   * Every hub the person has a role in: those they own, then those they manage or edit, each oldest
+   * first. One they deleted is listed until it is purged.
+   */
   hubs: SessionHub[];
   username: string;
   email: string;

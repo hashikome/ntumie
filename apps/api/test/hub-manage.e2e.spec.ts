@@ -9,7 +9,7 @@ import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
 import { signInHubOwner, signInWithCode } from "./fixtures/sign-in";
 
-// Manage's hub pages (slice 3, step 3): the hub's profile (name, description, handle, Shuffle),
+// Manage's hub pages: the hub's profile (name, description, handle, Shuffle),
 // Overview and Collections, each for the hub it names and the person's role in it.
 describe("Manage › Hub: profile, overview and collections (e2e)", () => {
   let app: INestApplication, prisma: PrismaService;
@@ -290,6 +290,66 @@ describe("Manage › Hub: profile, overview and collections (e2e)", () => {
       collectionTitle: "Latest",
       author: { id: reader.id },
     });
+  });
+
+  it("pages collections updated within one millisecond, and at one same instant, without a gap", async () => {
+    const gita = await person("gita");
+    const hub = await hubOf(gita);
+    const row = async (title: string, at: string) => {
+      const made = await collection(hub.id, title);
+      // A plain update would have its trigger stamp the row with now().
+      await prisma.$executeRaw`DELETE FROM collections WHERE id = ${made.id}::uuid`;
+      await prisma.$executeRaw`INSERT INTO collections (id, hub_id, title, visibility, updated_at)
+        VALUES (${made.id}::uuid, ${hub.id}::uuid, ${title}, 'public', ${at}::timestamptz)`;
+      return made.id;
+    };
+    const tied: string[] = [];
+    for (let n = 0; n < 60; n++) tied.push(await row(`Tied ${n}`, "2026-03-01T10:00:00.123456Z"));
+    const close: string[] = [];
+    for (const micros of ["789", "788", "001"])
+      close.push(await row(`Close ${micros}`, `2026-03-01T10:00:00.124${micros}Z`));
+    const older = await row("Older", "2026-03-01T10:00:00.123001Z");
+    const expected = [...close, ...tied.sort().reverse(), older];
+    const walk = async (
+      path: string,
+      who: Person | null,
+      ids: (data: never) => { id: string }[],
+    ) => {
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const to = `${path}${cursor ? `${path.includes("?") ? "&" : "?"}cursor=${encodeURIComponent(cursor)}` : ""}`;
+        const req = request(server()).get(to);
+        const page = await (who ? as(req, who) : req).expect(200);
+        seen.push(...ids(page.body.data as never).map((c) => c.id));
+        cursor = page.body.meta.nextCursor;
+      } while (cursor && seen.length <= expected.length);
+      return seen;
+    };
+    expect(
+      await walk(
+        `/api/v1/hubs/${hub.id}/manage/collections`,
+        gita,
+        (data: HubCollectionRows) => data.collections,
+      ),
+    ).toEqual(expected);
+    for (const limit of [1, 7])
+      expect(
+        await walk(`/api/v1/hubs/${hub.id}/collections?limit=${limit}`, null, (data) => data),
+      ).toEqual(expected);
+    const cursorFor = (u: unknown) =>
+      Buffer.from(JSON.stringify({ u, id: older })).toString("base64url");
+    for (const bad of [
+      "yesterday",
+      "2026-02-31T10:00:00.000000Z",
+      "0000-01-01T00:00:00.000000Z",
+      7,
+    ])
+      for (const path of ["manage/collections", "collections"])
+        await as(
+          request(server()).get(`/api/v1/hubs/${hub.id}/${path}?cursor=${cursorFor(bad)}`),
+          gita,
+        ).expect(400);
   });
 
   it("records interest in uploading a hub picture (a fake door)", async () => {

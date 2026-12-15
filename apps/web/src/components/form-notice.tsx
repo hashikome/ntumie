@@ -1,3 +1,4 @@
+import { handleChangeDays, hubDeletionDays } from "@ntumie/types";
 import { Toast } from "./toast";
 
 const messages: Record<string, string> = {
@@ -41,7 +42,7 @@ const messages: Record<string, string> = {
   "profile-invalid": "Check your profile fields, then try again.",
   "username-unavailable": "That username is already in use. Choose another.",
   "username-invalid": "Choose a different username using lowercase letters, numbers and hyphens.",
-  "handle-cooldown": "You can change your hub's handle once every 30 days.",
+  "handle-cooldown": `You can change your hub's handle once every ${handleChangeDays} days.`,
   "handle-changed": "Handle changed.",
   "hub-saved": "Saved.",
   "picture-shuffled": "New picture",
@@ -82,11 +83,10 @@ const messages: Record<string, string> = {
   "hub-joined": "You're in. This is the hub's home now.",
   "hub-hidden": "Hidden. Only its people can open it and its collections.",
   "hub-shown": "Visible again.",
-  "hub-deleted": "Deleted. It goes after 30 days; until then you can restore it.",
+  "hub-deleted": `Deleted. It goes after ${hubDeletionDays} days; until then you can restore it.`,
   "hub-restored": "Restored. It's back as it was.",
   "hub-handle-mismatch": "Type the hub's handle exactly to delete it.",
-  "hub-and-collection-deleted":
-    "The hub and its last collection are deleted. They go after 30 days; until then you can restore them from the hub's page.",
+  "hub-and-collection-deleted": `The hub and its last collection are deleted. They go after ${hubDeletionDays} days; until then you can restore them.`,
   "transfer-sent": "Transfer sent. They become the owner when they accept.",
   "transfer-cancelled": "Transfer cancelled.",
   "transfer-unavailable": "Only a manager of at least 7 days can be given the hub.",
@@ -97,6 +97,8 @@ const messages: Record<string, string> = {
     "This collection isn't taking new people right now. Ask the person who invited you.",
   "invite-invalid":
     "That invitation link doesn't work. Sign in with the address it was sent to, or ask for a new one.",
+  "invite-retry":
+    "We couldn't check your invitation just now. It's kept here: try again in a moment.",
   conflict: "This changed since you opened it. Review the latest state before submitting again.",
   forbidden: "This action isn't available for this account or collection.",
   signin: "Your session ended. Continue with email to return.",
@@ -159,6 +161,7 @@ const errors = new Set([
   "hub-invalid",
   "hub-handle-mismatch",
   "transfer-unavailable",
+  "invite-retry",
   "invalid",
   "unavailable",
   "signout-failed",

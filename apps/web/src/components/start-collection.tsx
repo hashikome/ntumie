@@ -3,7 +3,7 @@ import { webServerConfig } from "@ntumie/config/web-server";
 import { maxNoteLength } from "@ntumie/types";
 import type { CaptureDraft } from "../lib/capture-draft";
 import { queryValue } from "../lib/http";
-import { currentHubFree } from "../lib/manage-sections";
+import { newCollectionHubFree } from "../lib/manage-sections";
 import { readSession } from "../lib/session";
 import { FormNotice } from "./form-notice";
 import { LinkField } from "./link-field";
@@ -70,7 +70,7 @@ export async function StartCollection({
             placeholder="Why this link is worth reading"
           />
         </div>
-        <ReadSettingChoice value={visibility} free={currentHubFree(session)} />
+        <ReadSettingChoice value={visibility} free={newCollectionHubFree(session)} />
         <button type="submit" className="button primary auth-submit">
           {session ? "Create collection" : "Continue"}
         </button>

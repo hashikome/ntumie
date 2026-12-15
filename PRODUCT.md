@@ -685,7 +685,8 @@ Built.
 - Suspension blocks the account's sign-in and others' access to its content;
   reactivation allows a fresh sign-in and restores sharing except where a
   collection is held. A hold keeps a public collection available to its owner
-  for correction but hidden from everyone else; only operators release it.
+  and to those in its hub when it was placed, for correction, but hidden from everyone else,
+  anyone who joins the hub later included; only operators release it.
   **Set to Only people with access** takes a collection out of public and link
   view, whatever the owner's plan and even when it is held; it reads nothing
   inside the collection.

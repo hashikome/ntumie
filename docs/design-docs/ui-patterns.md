@@ -40,7 +40,7 @@ the same change, with his words and the date, and says so; a pattern is updated,
 | A single-task card's top line | Start a collection (`#visitor-start`), Start a hub, Sign in | A back arrow at the top left (a later step goes to the one before, keeping what was typed; the first goes back where the person came from), then "Step n of m", never a row of step names; one card width through every step; a choice step inside it (Who can read it?) has no arrow: Done is its way out |
 | Starting a hub | Start a hub (`#amina-newhub`) | Start a collection's page adapted: the hub's name, then its first collection; a hub never starts empty |
 | Hiding a hub | Manage › Hub › Profile (`#amina-manage/hub`) | Owner only, red, above Delete hub: out of sight for everyone outside the hub until shown again; nothing deleted; its people keep working (YouTube's Hide) |
-| Deleting a hub | Manage › Hub › Profile (`#amina-manage/hub`) | Owner only, red, at the page's foot; the popup names what goes and asks for the handle typed and a recent sign-in; 30 days out of sight, restorable; deleting a hub's last collection is Delete both |
+| Deleting a hub | Manage › Hub › Profile (`#amina-manage/hub`) | Owner only, red, at the page's foot; the popup names what goes and asks for the handle typed; 30 days out of sight, restorable; deleting a hub's last collection is Delete both |
 | Switching hubs | The picture's menu | "Your hubs" with role and a check; Start a new hub |
 | Public pages | Landing, About, Help, Privacy, Terms | Wordmark signed out (icon signed in); the one-line footer at the window's foot |
 | A page of answers | Help's question (`/help/<question>`, `#visitor-help/recovery`) | Three columns: the side list (chevron topics, the one you're in open, the page you're on in blue), the answer under a crumb, On this page following the reading; "Was this helpful?" then "Next:"; a phone gets one strip of the side list, opened on the current page |
@@ -64,6 +64,7 @@ the same change, with his words and the date, and says so; a pattern is updated,
 | --- | --- | --- |
 | Any action that asks | The shared popup (`popup`) | No title band: the question is the heading, a small × in the top-right corner, one short sentence of consequence, fields, then Cancel and the verb at the bottom right. A popup with no question (Share, Save a link) takes its title as the heading, so the × sits beside a title, never over a field (a rule for every product: the workspace's brand/design-taste.md) |
 | Invite | Team's Invite a moderator | Email only; an address already in or invited is said so |
+| Accepting an invitation | The team's (`#visitor-invite/grace@example.org`), a hub's, an offer of ownership | One light card, as Pigfarm's: one sentence (who invited which address to what), First name and Last name only when the address is new, Accept; then Choose how you'll sign in, or sign in as usual (Paul, 15 December 2026) |
 | Resend and Revoke | Team's | Both ask first |
 | A destructive action in a row | Remove, Revoke (Manage › People, Team, Manage access, Manage › Access) | Red quiet text in the row (danger), and it asks first with a red confirm |
 | An action that shuts something or someone out | Deactivate, Suspend, Hold, Hold hub, Cancel transfer | Red, though it can be undone: it takes effect at once |

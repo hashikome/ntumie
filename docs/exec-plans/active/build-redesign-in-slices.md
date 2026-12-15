@@ -383,6 +383,12 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     measure instead of the side list's column. Start a hub keeps sign-in's small card. Settings takes
     60rem when slice 4 builds it (the prototype has it); the service's wide tables take the full width
     in slice 5.
+  - [x] (2026-12-15) Review fixes: a deleted hub takes no new work (`hubForNewWork`, session
+    `newCollectionHubId`); Manage's and the hub's collection pages page by the database's exact
+    timestamp (`recent-page.ts`); inactive members show in People to those who run the hub; a transfer
+    waits while its owner isn't active; stopping an account cancels the hub invitations it sent;
+    someone who joins during a hold can't open the held collection; failed role changes, Show and
+    Restore say why; an invitation survives a limit or an outage.
 - [ ] Slice 4 Sign-in on Zitadel. The contract is approved (workspace
   `plans/shared-identity/tasks/sign-in-service.md`, with 07cb2ac, 11f6340, 7de69be, 30fff23 (Ntumie's API joins `auth-signin-ntumie`) and 8d25c44 (auth emails codes and links;
   pages `/sign-in/new-password?token=`, `/invitations/accept?token=`, `/sign-in?invite=`): an invited existing

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import { FormNotice } from "../../../../components/form-notice";
 import { NativeForm } from "../../../../components/native-form";
-import { hasHubInvite, hasHubTransfer } from "../../../../lib/access-forms";
+import { hasHubInvite, hasHubTransfer, waitingOpenInvite } from "../../../../lib/access-forms";
 
 export const metadata: Metadata = { title: "Join a hub" };
 export const dynamic = "force-dynamic";
@@ -14,8 +15,27 @@ export default async function Page({
 }) {
   // A waiting transfer or invitation is told by its cookie (sign-in keeps no query of its own); a
   // refused one comes back marked by kind.
-  const [waitingTransfer, waitingInvite] = await Promise.all([hasHubTransfer(), hasHubInvite()]);
-  const transfer = waitingTransfer || (!waitingInvite && (await searchParams).kind === "transfer");
+  const [waitingOpen, waitingTransfer, waitingInvite, { kind, notice }] = await Promise.all([
+    waitingOpenInvite(),
+    hasHubTransfer(),
+    hasHubInvite(),
+    searchParams,
+  ]);
+  const notes = <FormNotice code={typeof notice === "string" ? notice : undefined} />;
+  // Opened while the service couldn't say what it is: the same step again.
+  if (waitingOpen)
+    return (
+      <section className="reader account-flow">
+        <h1>Open your invitation</h1>
+        {notes}
+        <NativeForm action="/forms/invitation-open">
+          <button type="submit" className="button">
+            Try again
+          </button>
+        </NativeForm>
+      </section>
+    );
+  const transfer = waitingTransfer || (!waitingInvite && kind === "transfer");
   if (!waitingTransfer && !waitingInvite)
     return (
       <section className="reader feedback">
@@ -30,6 +50,7 @@ export default async function Page({
   return (
     <section className="reader account-flow">
       <h1>{transfer ? "Own a hub" : "Join a hub"}</h1>
+      {notes}
       <p>
         {transfer
           ? "You're signed in. Accept to become the hub's owner; its owner stays on as a manager."

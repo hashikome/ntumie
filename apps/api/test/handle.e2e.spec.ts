@@ -86,7 +86,7 @@ describe("Hub handles (e2e)", () => {
       data: { handleChangedAt: new Date(Date.now() - 30 * 86400000 - 60000) },
     });
     await patch({ handle: `${handle}-new` }).expect(200);
-    // A hub with no public collection still opens (decision Q4).
+    // A hub with no public collection still opens.
     const hub = await request(app.getHttpServer())
       .get(`/api/v1/hubs/${original.id}`)
       .auth(token, { type: "bearer" })

@@ -1,14 +1,13 @@
 "use client";
-import type { HubProfile } from "@ntumie/types";
+import { type HubProfile, hubDeletionDays } from "@ntumie/types";
 import { type FormEvent, useEffect, useState } from "react";
 import { submitForm } from "../lib/http";
 import { navigateInApp } from "../lib/navigation";
+import { longDate } from "../lib/time";
 import { plural } from "../lib/words";
 import { AppForm } from "./app-form";
 import { ConfirmPopup, sayInPopup } from "./confirm-popup";
 
-const longDate = (at: number | string) =>
-  new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 const failure = (code?: string) =>
   code === "hub_handle_mismatch"
     ? "Type the handle exactly."
@@ -26,15 +25,20 @@ export function HubStanding({ hub }: { hub: HubProfile }) {
   useEffect(() => setEnhanced(true), []);
   const things = plural(hub.collectionCount, "collection");
   const its = hub.collectionCount === 1 ? "its collection" : `its ${things}`;
-  const send = async (fields: Record<string, string>, done: string, form?: HTMLFormElement) => {
+  const send = async (fields: Record<string, string>, done: string, form: HTMLFormElement) => {
     const result = await submitForm(
       "/forms/hub-state",
       new URLSearchParams({ hubId: hub.id, ...fields }),
     );
-    if (result.ok) return navigateInApp(`/manage/hub?notice=${done}`, true);
+    // Deleted, it is no longer the hub Manage is about (another live one is): its own page restores it.
+    if (result.ok)
+      return navigateInApp(
+        fields.op === "delete" ? `/h/${hub.id}?notice=${done}` : `/manage/hub?notice=${done}`,
+        true,
+      );
     if (result.status === 401)
       return navigateInApp(`/sign-in?returnTo=${encodeURIComponent("/manage/hub")}`);
-    if (form) sayInPopup(form, failure(result.code));
+    sayInPopup(form, failure(result.code));
   };
   const plain = (op: string, done: string) => (event: FormEvent<HTMLFormElement>) => {
     if (!enhanced) return;
@@ -63,12 +67,13 @@ export function HubStanding({ hub }: { hub: HubProfile }) {
             <button className="btn" type="submit">
               Restore hub
             </button>
+            <p className="share-error act-err" role="alert" hidden />
           </AppForm>
         </div>
       </section>
     );
   // The date the hub would go, were it deleted now.
-  const until = longDate(Date.now() + 30 * 86_400_000);
+  const until = longDate(Date.now() + hubDeletionDays * 86_400_000);
   return (
     <>
       <section className="set-card">
@@ -88,6 +93,7 @@ export function HubStanding({ hub }: { hub: HubProfile }) {
               <button className="btn primary" type="submit">
                 Show hub
               </button>
+              <p className="share-error act-err" role="alert" hidden />
             </AppForm>
           ) : (
             <ConfirmPopup
@@ -109,7 +115,8 @@ export function HubStanding({ hub }: { hub: HubProfile }) {
         <div>
           <b>Delete hub</b>
           <p className="set-hint">
-            Deletes {hub.name} with {its}, after 30 days; you can restore it until then.
+            Deletes {hub.name} with {its}, after {hubDeletionDays} days; you can restore it until
+            then.
           </p>
         </div>
         <div>

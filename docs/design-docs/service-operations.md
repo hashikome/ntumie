@@ -189,7 +189,9 @@ for deactivation and deletion. Suspension:
 - Revokes sessions, operator grants and outstanding authentication/handover
   proofs. Pending mail is cancelled where possible; mail already sent cannot
   authenticate after suspension or regain validity on reactivation.
-- Hides the suspended owner's hub and collections from all non-owners,
+- Cancels the hub invitations the account sent last and their unsent emails. A transfer of a hub it
+  owns waits and can't be accepted until it is reactivated.
+- Hides the suspended owner's hub and collections from everyone outside the hub,
   including public discovery, hub and collection ID reads, direct shares, link keys,
   resources, sections and exports. The suspended owner has no authenticated
   access either; ownership determines scope.
@@ -223,11 +225,14 @@ cannot grant access or bypass the hold. Renaming or old links cannot bypass it.
   checked under the mutation lock. A stale report for now-private content
   cannot authorize inspection or a new hold. Repeating an existing hold is
   idempotent even though the content is now hidden.
-- Non-owners lose reads/writes to the held collection, including direct shares
+- Everyone outside the hub loses reads/writes to the held collection, including direct shares
   and exports. Public lists filter before pagination; reference resources show
   a neutral unavailable entry without target titles or previews.
-- Active owners can read and correct content, make it private, remove people,
-  remove saves or delete their collection. They see the bounded hold reason and
+- The hub's owner, and the managers and editors who were in the hub when the hold was placed, keep
+  the access their role gives: they can read and correct content, make it private, remove people,
+  remove saves or delete the collection. Someone who joins the hub during the hold is outside it for
+  this collection until the release ([tenancy and access](tenancy-and-access.md), Out of sight).
+- They see the bounded hold reason and
   support destination. They cannot open the read setting wider, add people or
   have invitations accepted until release. Managing a reference never changes a destination's hold.
 - Releasing a hold restores only access allowed by current owner settings and

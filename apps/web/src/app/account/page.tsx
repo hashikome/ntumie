@@ -116,7 +116,7 @@ export default async function Page({
     : accountActions.find((value) => value === queryValue(query.action));
   const actions: AccountAction[] = ["deactivate", "delete"];
   const notice = queryValue(query.notice);
-  // Decision Q10 (prototype Leave Ntumie): hubs with managers or editors are handed over or deleted
+  // Prototype Leave Ntumie: hubs with managers or editors are handed over or deleted
   // first; the API refuses otherwise.
   const handOver = profile.data.handOver;
   const blocked = handOver.length > 0;

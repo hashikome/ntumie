@@ -18,6 +18,7 @@ import { decodeCursor, encodeCursor } from "../../common/utils/cursor.util";
 import { PrismaService } from "../../database/prisma.service";
 import { Prisma, type ShareEntry as StoredShareEntry } from "../../generated/prisma/client";
 import { CollectionsService } from "../collections/collections.service";
+import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { hubRole } from "../hubs/current-hub";
 import { OperationsService, type OperatorRequest } from "../operations/operations.service";
 import {
@@ -41,6 +42,7 @@ export class SharingService {
     private readonly prisma: PrismaService,
     private readonly operations: OperationsService,
     private readonly collections: CollectionsService,
+    private readonly policy: CollectionPolicyService,
   ) {}
 
   async create(
@@ -226,13 +228,15 @@ export class SharingService {
           throw new BadRequestException();
         const id = query.resourceId;
         // A hub's or collection's share analytics are for the hub's people.
-        const hubId =
+        const collection =
+          query.kind === "collection"
+            ? await this.prisma.collection.findUnique({ where: { id } })
+            : null;
+        const role =
           query.kind === "hub"
-            ? id
-            : (await this.prisma.collection.findUnique({ where: { id }, select: { hubId: true } }))
-                ?.hubId;
-        if (!hubId || !(await hubRole(this.prisma, req.user.userId, hubId)))
-          throw appError("not_found");
+            ? await hubRole(this.prisma, req.user.userId, id)
+            : collection && (await this.policy.resolve(collection, req.user)).hubRole;
+        if (!role) throw appError("not_found");
       }
       const where: Prisma.ShareEntryWhereInput = {
         ...(scope === "mine" ? { createdByUserId: req.user.userId } : {}),

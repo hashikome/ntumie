@@ -1,6 +1,6 @@
 import { renderCollectionInvitation } from "@ntumie/email";
 import { emailConfig } from "../../email/config";
-import { emailKey, enqueueRenderedEmail } from "../../email/outbox";
+import { cancelQueuedEmails, enqueueRenderedEmail } from "../../email/outbox";
 import type { Prisma } from "../../generated/prisma/client";
 
 // The email that tells a person a collection was shared with them: an account gets the collection's
@@ -44,17 +44,5 @@ export async function queueShareMail(
 }
 
 /** Cancels the unsent emails of these invitations; returns how many there were. */
-export async function cancelInvitationMail(tx: Prisma.TransactionClient, invitationIds: string[]) {
-  if (!invitationIds.length) return 0;
-  const { secret } = emailConfig();
-  const cancelled = await tx.emailOutbox.updateMany({
-    where: {
-      challengeKey: {
-        in: invitationIds.map((id) => emailKey(secret, "challenge", invitationMail(id))),
-      },
-      state: "pending",
-    },
-    data: { state: "cancelled", payload: null },
-  });
-  return cancelled.count;
-}
+export const cancelInvitationMail = (tx: Prisma.TransactionClient, invitationIds: string[]) =>
+  cancelQueuedEmails(tx, emailConfig().secret, invitationIds.map(invitationMail));

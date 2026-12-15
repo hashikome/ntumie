@@ -23,7 +23,8 @@ const fakeDb = (options: {
         options.reserved.includes(where.handle) ? { hubId: "other" } : null,
     },
     user: {
-      findUnique: async () => ({ currentHub: null }),
+      findUnique: async ({ where }: { where: { username?: string } }) =>
+        where.username ? null : { currentHub: null },
       findUniqueOrThrow: async () => options.person,
       update: async () => ({}),
     },

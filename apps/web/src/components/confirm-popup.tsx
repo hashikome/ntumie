@@ -99,7 +99,7 @@ export function ConfirmPopup({
   );
 }
 
-/** Show a refusal in the popup's form, where its error line waits. */
+/** Show a refusal in the form (a popup's, or a plain one), where its error line waits. */
 export function sayInPopup(form: HTMLFormElement, text: string) {
   const error = form.querySelector<HTMLElement>(".act-err");
   if (!error) return;

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test"
 import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import type { CollectionAccessList, HubPeople, SessionView } from "@ntumie/types";
+import type { CollectionAccessList, HubComments, HubPeople, SessionView } from "@ntumie/types";
 import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
@@ -10,6 +10,7 @@ import { PrismaService } from "../src/database/prisma.service";
 import { emailConfig } from "../src/email/config";
 import { emailKey, unseal } from "../src/email/outbox";
 import { currentHub, hubsOf } from "../src/modules/hubs/current-hub";
+import { serviceAdmin } from "./fixtures/operator";
 import { signInHubOwner, signInWithCode } from "./fixtures/sign-in";
 
 // A hub's people (ADR-0079): its owner, managers and editors, joined by an emailed invitation that
@@ -77,6 +78,13 @@ describe("Hub people and roles (e2e)", () => {
       hubId: string;
       version: number;
     };
+  const save = (who: Person, destination: string) =>
+    as(who).post("/api/v1/capture", {
+      operationId: randomUUID(),
+      destination,
+      startedAt: Date.now(),
+      link: { url: `https://fixture-links.dev/${randomUUID()}` },
+    });
   const version = async (who: Person, id: string) =>
     (await as(who).get(`/api/v1/collections/${id}`).expect(200)).body.data.version as number;
 
@@ -473,7 +481,7 @@ describe("Hub people and roles (e2e)", () => {
     expect([left.actorUserId, left.role]).toEqual([manager.id, "manager"]);
   });
 
-  it("keeps direct shares when someone joins, hidden while the role covers them (Q11)", async () => {
+  it("keeps direct shares when someone joins, hidden while the role covers them", async () => {
     const amina = await person("amina");
     const hub = await hubOf(amina);
     const baraka = await person("baraka", { hub: false });
@@ -510,7 +518,7 @@ describe("Hub people and roles (e2e)", () => {
     expect(after.people.map((p) => [p.userId, p.role])).toEqual([[baraka.id, "viewer"]]);
   });
 
-  it("decides private by the hub owner's plan, whoever chooses it (Q1)", async () => {
+  it("decides private by the hub owner's plan, whoever chooses it", async () => {
     const free = await person("free-owner", { plan: "free" });
     const freeHub = await hubOf(free);
     const premiumManager = await person("premium-manager", { hub: false, plan: "premium" });
@@ -564,5 +572,244 @@ describe("Hub people and roles (e2e)", () => {
     const destinations = (await as(amina).get("/api/v1/capture/destinations").expect(200)).body
       .data as { id: string }[];
     expect(destinations.map((d) => d.id)).toContain(there.id);
+  });
+
+  it("shows those who run the hub its inactive people, to remove them, and nobody else", async () => {
+    const operate = await serviceAdmin(server(), prisma);
+    const amina = await person("amina");
+    const hub = await hubOf(amina);
+    const notes = await create(amina, "Public notes", "public");
+    const manager = await person("manager", { hub: false });
+    const gone = await person("gone", { hub: false });
+    const editor = await person("editor", { hub: false });
+    await join(amina, hub.id, manager, "manager");
+    await join(amina, hub.id, gone, "manager");
+    await join(amina, hub.id, editor, "editor");
+    await prisma.hubMember.updateMany({
+      where: { hubId: hub.id, role: "manager" },
+      data: { since: new Date(Date.now() - 8 * 86_400_000) },
+    });
+    await operate("account.suspend", gone.id);
+
+    for (const who of [amina, manager]) {
+      const list = await people(who, hub.id);
+      expect(list.people.map((p) => [p.userId, p.active])).toEqual([
+        [amina.id, true],
+        ...[manager.id, gone.id].sort().map((id) => [id, id !== gone.id]),
+        [editor.id, true],
+      ]);
+      // Why they are inactive is never said.
+      expect(JSON.stringify(list)).not.toMatch(/suspend|deactivat|deletion/i);
+    }
+    expect((await people(editor, hub.id)).people.map((p) => p.userId)).not.toContain(gone.id);
+    const again = await invite(amina, hub.id, gone.email, "editor").expect(409);
+    expect(again.body.error.code).toBe("already_in_hub");
+    expect(
+      (await as(amina).post(`/api/v1/hubs/${hub.id}/transfer`, { toUserId: gone.id }).expect(409))
+        .body.error.code,
+    ).toBe("transfer_unavailable");
+
+    // The bar's people and the public collection still leave them out; adding them adds nobody.
+    const access = (await as(amina).get(`/api/v1/collections/${notes.id}/shares`).expect(200)).body
+      .data as CollectionAccessList;
+    expect(access.hubPeople.map((p) => p.userId)).not.toContain(gone.id);
+    // A direct share kept from before stays unlisted while the role covers it, here and in Access.
+    await prisma.collectionShare.create({
+      data: { collectionId: notes.id, userId: gone.id, role: "viewer" },
+    });
+    for (const path of [`collections/${notes.id}/shares`, `hubs/${hub.id}/manage/access`])
+      expect(
+        JSON.stringify((await as(amina).get(`/api/v1/${path}`).expect(200)).body.data),
+      ).not.toContain(gone.id);
+    const read = (await request(server()).get(`/api/v1/collections/${notes.id}`).expect(200)).body
+      .data as { keepers: { userId: string }[] };
+    expect(read.keepers.map((k) => k.userId)).not.toContain(gone.id);
+    expect(
+      (
+        await as(amina)
+          .post(`/api/v1/collections/${notes.id}/shares`, { emails: [gone.email], role: "viewer" })
+          .expect(201)
+      ).body.data,
+    ).toMatchObject({ added: [], invited: [] });
+
+    await as(amina).delete(`/api/v1/hubs/${hub.id}/people/${gone.id}`).expect(200);
+    expect((await people(amina, hub.id)).people.map((p) => p.userId)).not.toContain(gone.id);
+  });
+
+  it("cancels the invitations an account sent, and their emails, when it is stopped", async () => {
+    const operate = await serviceAdmin(server(), prisma);
+    const amina = await person("amina");
+    const hub = await hubOf(amina);
+    const manager = await person("manager", { hub: false });
+    await join(amina, hub.id, manager, "manager");
+    const [theirs, resent, owners] = await Promise.all(
+      ["theirs", "resent", "owners"].map((name) => person(name, { hub: false })),
+    );
+    await invite(manager, hub.id, theirs.email, "editor").expect(201);
+    await invite(manager, hub.id, resent.email, "editor").expect(201);
+    await invite(amina, hub.id, owners.email, "editor").expect(201);
+    // Sent again by the owner, it is the owner's invitation now.
+    const passed = await invitation(hub.id, resent.email);
+    await as(amina).post(`/api/v1/hubs/${hub.id}/invitations/${passed.id}/resend`).expect(200);
+    const sent = await invitation(hub.id, theirs.email);
+    const { token } = await tokenFor(sent.id);
+    await operate("account.suspend", manager.id);
+
+    await accept(theirs, token).expect(404);
+    expect(await prisma.hubMember.count({ where: { hubId: hub.id, userId: theirs.id } })).toBe(0);
+    expect(await prisma.hubInvitation.findUnique({ where: { id: sent.id } })).toBeNull();
+    expect(
+      await prisma.emailOutbox.count({
+        where: {
+          challengeKey: emailKey(emailConfig().secret, "challenge", `hub-invitation:${sent.id}`),
+          state: "pending",
+        },
+      }),
+    ).toBe(0);
+    for (const who of [resent, owners])
+      await accept(who, (await tokenFor((await invitation(hub.id, who.email)).id)).token).expect(
+        201,
+      );
+  });
+
+  it("keeps a held collection from those who join after the hold, until it is released", async () => {
+    const operate = await serviceAdmin(server(), prisma);
+    const amina = await person("amina");
+    const hub = await hubOf(amina);
+    const early = await person("early", { hub: false });
+    const manager = await person("manager", { hub: false });
+    const editor = await person("editor", { hub: false });
+    await join(amina, hub.id, early, "manager");
+    const open = await create(amina, "Sunny patch", "public");
+    const held = await create(amina, "Gloomy marsh", "public");
+    const unique = `fixture-${randomUUID().slice(0, 8)}`;
+    for (const { id } of [open, held])
+      await as(amina)
+        .post(`/api/v1/collections/${id}/resources/external`, {
+          url: `https://fixture-links.dev/${unique}/${id}`,
+          position: 0,
+        })
+        .expect(201);
+    // The held one links the open one, so what deleting the open one changes would name it.
+    await as(amina)
+      .post(`/api/v1/collections/${held.id}/resources/collection`, {
+        linkedCollectionId: open.id,
+        position: 1,
+      })
+      .expect(201);
+    for (const { id } of [open, held])
+      await as(early)
+        .post(`/api/v1/collections/${id}/comments`, { body: "Which soil first?" })
+        .expect(201);
+    // A direct share from before doesn't open it either.
+    await as(amina)
+      .post(`/api/v1/collections/${held.id}/shares`, {
+        emails: [editor.email],
+        role: "contributor",
+      })
+      .expect(201);
+    await operate("collection.hold", held.id);
+    await join(amina, hub.id, manager, "manager");
+    await join(amina, hub.id, editor, "editor");
+
+    const opens = async (who: Person, id: string) => {
+      const { status } = await as(who).get(`/api/v1/collections/${id}`);
+      return status === 200;
+    };
+    const manage = async <T>(who: Person, path: string) =>
+      (await as(who).get(`/api/v1/hubs/${hub.id}/manage/${path}`).expect(200)).body.data as T;
+    const exportOf = (who: Person, id: string) =>
+      as(who).post("/api/v1/exports", { format: "markdown", collectionIds: [id] });
+    /** Everything someone in the hub reads, and whether the held collection is named in each. */
+    const sees = async (who: Person, runs: boolean) => {
+      const lists = [
+        await manage(who, "collections"),
+        (await as(who).get(`/api/v1/hubs/${hub.id}/collections`).expect(200)).body.data,
+        (await as(who).get("/api/v1/capture/destinations").expect(200)).body.data,
+        (await as(who).get(`/api/v1/hubs/${hub.id}/search?q=${unique}`).expect(200)).body.data,
+        (await as(who).get(`/api/v1/hubs/${hub.id}/search?q=gloomy`).expect(200)).body.data,
+        (await as(who).get(`/api/v1/collections/${open.id}/outline`).expect(200)).body.data,
+        (await as(who).get("/api/v1/manage/audit").expect(200)).body.data,
+        ...(runs
+          ? [
+              await manage(who, "overview"),
+              await manage(who, "comments"),
+              await manage(who, "access"),
+              (await as(who).get(`/api/v1/collections/${open.id}/impact`).expect(200)).body.data,
+            ]
+          : []),
+      ].map((list) => JSON.stringify(list));
+      return lists.map((list) => list.includes("marsh"));
+    };
+    for (const [who, runs] of [
+      [manager, true],
+      [editor, false],
+    ] as const) {
+      expect(await opens(who, held.id)).toBe(false);
+      expect(await opens(who, open.id)).toBe(true);
+      const listed = await manage<{ total: number; collections: { id: string }[] }>(
+        who,
+        "collections",
+      );
+      expect(listed.total).toBe(1);
+      expect(listed.collections.map((c) => c.id)).toEqual([open.id]);
+      expect(JSON.stringify(await manage(who, "collections"))).not.toContain(held.id);
+      await as(who)
+        .patch(`/api/v1/collections/${held.id}`, { title: "Changed", version: held.version })
+        .expect(403);
+      await as(who).delete(`/api/v1/collections/${held.id}`).expect(403);
+      await save(who, held.id).expect(404);
+      await save(who, open.id).expect(201);
+      await exportOf(who, held.id).expect(404);
+      await exportOf(who, open.id).expect(201);
+      await as(who)
+        .get(`/api/v1/share/analytics?scope=resource&kind=collection&resourceId=${held.id}`)
+        .expect(404);
+      await as(who).get(`/api/v1/collections/${held.id}/comments`).expect(404);
+      if (runs) {
+        const comments = await manage<HubComments>(who, "comments");
+        expect(comments.counts.all).toBe(1);
+        expect(comments.collections.map((c) => c.id)).toEqual([open.id]);
+        expect(await manage(who, "overview")).toMatchObject({ questionsWaiting: 1 });
+        for (const page of ["comments", "access"])
+          await as(who)
+            .get(`/api/v1/hubs/${hub.id}/manage/${page}?collectionId=${held.id}`)
+            .expect(404);
+        // Searching the Audit log by its title finds nothing.
+        expect((await as(who).get("/api/v1/manage/audit?q=gloomy").expect(200)).body.data).toEqual(
+          [],
+        );
+        expect(
+          (await as(who).get(`/api/v1/hubs/${hub.id}/profile`).expect(200)).body.data
+            .collectionCount,
+        ).toBe(1);
+      }
+    }
+    for (const who of [manager, editor])
+      expect(await sees(who, who === manager)).not.toContain(true);
+    // Those in the hub when it was held keep it, whatever their role becomes; newcomers don't gain it.
+    await as(amina)
+      .patch(`/api/v1/hubs/${hub.id}/people/${early.id}`, { role: "editor" })
+      .expect(200);
+    await as(amina)
+      .patch(`/api/v1/hubs/${hub.id}/people/${editor.id}`, { role: "manager" })
+      .expect(200);
+    expect(await opens(early, held.id)).toBe(true);
+    expect(await opens(amina, held.id)).toBe(true);
+    expect(await sees(amina, true)).not.toContain(false);
+    expect(await opens(editor, held.id)).toBe(false);
+
+    await operate("collection.release", held.id);
+    for (const who of [manager, editor]) {
+      expect(await opens(who, held.id)).toBe(true);
+      await save(who, held.id).expect(201);
+      expect((await manage<{ total: number }>(who, "collections")).total).toBe(2);
+    }
+    // Held again, those now in the hub keep it; someone who leaves and comes back is new.
+    await operate("collection.hold", held.id);
+    expect(await opens(manager, held.id)).toBe(true);
+    await as(manager).post(`/api/v1/hubs/${hub.id}/leave`).expect(200);
+    await join(amina, hub.id, manager, "manager");
+    expect(await opens(manager, held.id)).toBe(false);
   });
 });

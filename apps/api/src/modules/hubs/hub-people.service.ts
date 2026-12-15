@@ -1,6 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
 import { Injectable } from "@nestjs/common";
-import { publicOrigins } from "@ntumie/config/public-origins";
 import { renderHubInvitation } from "@ntumie/email";
 import type {
   AcceptHubInvitationResult,
@@ -12,21 +10,18 @@ import type {
 import { PrismaService } from "src/database/prisma.service";
 import { recordAudit } from "../../common/audit";
 import { appError } from "../../common/errors/app-exception";
+import { spendSharingEmails } from "../../common/sharing-emails";
 import { emailConfig } from "../../email/config";
-import { emailKey, enqueueRenderedEmail } from "../../email/outbox";
+import { cancelQueuedEmails, enqueueRenderedEmail } from "../../email/outbox";
 import type { Prisma } from "../../generated/prisma/client";
-import { spendSharingEmails } from "../collections/invitation-budget";
-import { hubRole, runsHub } from "./current-hub";
+import { hubRole, lockHubAs, memberRole, ownsHub, runsHub } from "./current-hub";
+import { hashHubToken, hubAcceptUrl, newHubToken } from "./hub-email-link";
+import { hubInvitationMail } from "./hub-invitations";
 import { hubPeopleOf } from "./hub-people";
 import { endTransfer } from "./hub-transfer";
 
 // An invitation lasts 30 days (the approved email says so); Resend starts the 30 days again.
 const invitationLifetime = 30 * 86_400_000;
-const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
-const invitationMail = (invitationId: string) => `hub-invitation:${invitationId}`;
-// One accept page for invitations into a hub and the service's own; the token tells them apart.
-const acceptUrl = (token: string) =>
-  new URL(`/invitations/accept#token=${token}`, publicOrigins(process.env).webOrigin).href;
 
 type Tx = Prisma.TransactionClient;
 
@@ -41,7 +36,10 @@ type Tx = Prisma.TransactionClient;
 export class HubPeopleService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** The hub's people and invitations, for everyone in the hub (editors read only). */
+  /**
+   * The hub's people and invitations, for everyone in the hub (editors read only). Those who run it
+   * also see its inactive people, marked as no more than inactive: why is the team's to know.
+   */
   async list(hubId: string, userId: string): Promise<HubPeople> {
     const role = await hubRole(this.prisma, userId, hubId);
     if (!role) throw appError("forbidden");
@@ -71,13 +69,16 @@ export class HubPeopleService {
       hubId,
       name: hub.name,
       role,
-      people: people.map((person) => ({
-        userId: person.userId,
-        name: person.name,
-        username: person.username,
-        role: person.role,
-        since: person.since.toISOString(),
-      })),
+      people: people
+        .filter((person) => person.active || runsHub(role))
+        .map((person) => ({
+          userId: person.userId,
+          name: person.name,
+          username: person.username,
+          role: person.role,
+          since: person.since.toISOString(),
+          active: person.active,
+        })),
       invitations: invitations.map((invitation) => ({
         id: invitation.id,
         email: invitation.email,
@@ -96,7 +97,8 @@ export class HubPeopleService {
    */
   async invite(hubId: string, userId: string, rawEmail: string, role: HubMemberRole) {
     const email = rawEmail.trim().toLowerCase();
-    return this.write(hubId, userId, async (tx, actor) => {
+    return this.prisma.$transaction(async (tx) => {
+      const { role: actor } = await lockHubAs(tx, hubId, userId);
       if (!mayInvite(actor, role)) throw appError("forbidden");
       await requireOpenToNewPeople(tx, hubId);
       if ((await hubPeopleOf(tx, hubId)).some((person) => person.email.toLowerCase() === email))
@@ -104,7 +106,7 @@ export class HubPeopleService {
       if (await tx.hubInvitation.findUnique({ where: { hubId_email: { hubId, email } } }))
         throw appError("already_invited");
       await spendSharingEmails(tx, userId, 1);
-      const token = randomBytes(32).toString("base64url");
+      const token = newHubToken();
       const now = new Date();
       const invitation = await tx.hubInvitation.create({
         data: {
@@ -112,7 +114,7 @@ export class HubPeopleService {
           email,
           role,
           invitedById: userId,
-          tokenHash: hashToken(token),
+          tokenHash: hashHubToken(token),
           sentAt: now,
           expiresAt: new Date(now.getTime() + invitationLifetime),
         },
@@ -125,17 +127,20 @@ export class HubPeopleService {
 
   /** Send the invitation again: a new link for 30 days from now; the earlier link stops working. */
   async resend(hubId: string, userId: string, invitationId: string) {
-    return this.write(hubId, userId, async (tx, actor) => {
+    return this.prisma.$transaction(async (tx) => {
+      const { role: actor } = await lockHubAs(tx, hubId, userId);
       const invitation = await this.invitation(tx, hubId, invitationId);
       if (!mayInvite(actor, memberRole(invitation.role))) throw appError("forbidden");
       await requireOpenToNewPeople(tx, hubId);
       await spendSharingEmails(tx, userId, 1);
-      const token = randomBytes(32).toString("base64url");
+      const token = newHubToken();
       const now = new Date();
       const sent = await tx.hubInvitation.update({
         where: { id: invitation.id },
         data: {
-          tokenHash: hashToken(token),
+          // The email names whoever sends it, and revoking their access cancels it.
+          invitedById: userId,
+          tokenHash: hashHubToken(token),
           sentAt: now,
           expiresAt: new Date(now.getTime() + invitationLifetime),
         },
@@ -150,11 +155,12 @@ export class HubPeopleService {
 
   /** Revoke the invitation: its link stops working and an unsent email is cancelled. */
   async revoke(hubId: string, userId: string, invitationId: string) {
-    return this.write(hubId, userId, async (tx, actor) => {
+    return this.prisma.$transaction(async (tx) => {
+      const { role: actor } = await lockHubAs(tx, hubId, userId);
       const invitation = await this.invitation(tx, hubId, invitationId);
       if (!mayInvite(actor, memberRole(invitation.role))) throw appError("forbidden");
       await tx.hubInvitation.delete({ where: { id: invitation.id } });
-      await cancelMail(tx, invitation.id);
+      await cancelQueuedEmails(tx, emailConfig().secret, [hubInvitationMail(invitation.id)]);
       await audit(tx, hubId, userId, "hub.member_invitation_revoked", {
         role: memberRole(invitation.role),
       });
@@ -167,8 +173,8 @@ export class HubPeopleService {
    * transfer to a manager made an editor lapses.
    */
   async changeRole(hubId: string, userId: string, targetUserId: string, role: HubMemberRole) {
-    return this.write(hubId, userId, async (tx, actor) => {
-      if (actor !== "owner") throw appError("forbidden");
+    return this.prisma.$transaction(async (tx) => {
+      await lockHubAs(tx, hubId, userId, ownsHub);
       const member = await this.member(tx, hubId, targetUserId);
       if (member.role !== role)
         await tx.hubMember.update({
@@ -190,11 +196,12 @@ export class HubPeopleService {
 
   /**
    * Remove someone from the hub: the owner removes anyone, a manager removes editors. What they
-   * made stays; collections shared with them directly count again (decision Q11).
+   * made stays; collections shared with them directly count again.
    */
   async remove(hubId: string, userId: string, targetUserId: string) {
     if (targetUserId === userId) throw appError("bad_request");
-    return this.write(hubId, userId, async (tx, actor) => {
+    return this.prisma.$transaction(async (tx) => {
+      const { role: actor } = await lockHubAs(tx, hubId, userId);
       const member = await this.member(tx, hubId, targetUserId);
       if (!(actor === "owner" || (actor === "manager" && member.role === "editor")))
         throw appError("forbidden");
@@ -210,7 +217,8 @@ export class HubPeopleService {
 
   /** Leave the hub (a manager or an editor; its owner can't). Your home moves to your next hub. */
   async leave(hubId: string, userId: string) {
-    return this.write(hubId, userId, async (tx, actor) => {
+    return this.prisma.$transaction(async (tx) => {
+      const { role: actor } = await lockHubAs(tx, hubId, userId);
       if (actor === "owner") throw appError("forbidden");
       await tx.hubMember.delete({ where: { hubId_userId: { hubId, userId } } });
       await endTransfer(tx, hubId, userId, userId);
@@ -229,7 +237,7 @@ export class HubPeopleService {
    */
   async isInvitationToken(token: string) {
     const row = await this.prisma.hubInvitation.findUnique({
-      where: { tokenHash: hashToken(token) },
+      where: { tokenHash: hashHubToken(token) },
       select: { id: true },
     });
     return Boolean(row);
@@ -248,7 +256,7 @@ export class HubPeopleService {
     return this.prisma.$transaction(async (tx) => {
       // The row is locked first, so of two accepts of one token the second finds it gone.
       const [locked] = await tx.$queryRaw<{ id: string; hub_id: string }[]>`
-        SELECT id, hub_id FROM hub_invitations WHERE token_hash = ${hashToken(token)} FOR UPDATE`;
+        SELECT id, hub_id FROM hub_invitations WHERE token_hash = ${hashHubToken(token)} FOR UPDATE`;
       const invitation =
         locked && (await tx.hubInvitation.findUnique({ where: { id: locked.id } }));
       if (
@@ -269,16 +277,6 @@ export class HubPeopleService {
       await tx.hubInvitation.delete({ where: { id: invitation.id } });
       await tx.user.update({ where: { id: userId }, data: { currentHubId: hubId } });
       return { hubId };
-    });
-  }
-
-  // The hub's row lock, then the actor's role after it, then the write.
-  private write<T>(hubId: string, userId: string, work: (tx: Tx, role: HubRole) => Promise<T>) {
-    return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT 1 FROM hubs WHERE id = ${hubId}::uuid FOR UPDATE`;
-      const role = await hubRole(tx, userId, hubId);
-      if (!role) throw appError("forbidden");
-      return work(tx, role);
     });
   }
 
@@ -310,7 +308,7 @@ export class HubPeopleService {
       inviterName: inviter.name,
       hubName: hub.name,
       role: memberRole(invitation.role),
-      acceptUrl: acceptUrl(token),
+      acceptUrl: hubAcceptUrl(token),
       supportUrl: config.supportUrl,
       recipient: invitation.email,
     });
@@ -319,15 +317,13 @@ export class HubPeopleService {
       secret: config.secret,
       suppressionSecret: config.suppressionSecret,
       to: invitation.email,
-      identifier: invitationMail(invitation.id),
+      identifier: hubInvitationMail(invitation.id),
       rendered,
       expiresAt: invitation.expiresAt,
       replyTo: inviter.email,
     });
   }
 }
-
-const memberRole = (role: string): HubMemberRole => (role === "manager" ? "manager" : "editor");
 
 // The owner invites anyone; a manager invites (and resends or revokes) editors only.
 const mayInvite = (actor: HubRole, role: HubMemberRole) =>
@@ -341,17 +337,6 @@ function audit(
   extra: Pick<Parameters<typeof recordAudit>[1], "role" | "targetUserId" | "effect"> = {},
 ) {
   return recordAudit(tx, { hubId, actorUserId, action, ...extra });
-}
-
-async function cancelMail(tx: Tx, invitationId: string) {
-  const { secret } = emailConfig();
-  await tx.emailOutbox.updateMany({
-    where: {
-      challengeKey: emailKey(secret, "challenge", invitationMail(invitationId)),
-      state: "pending",
-    },
-    data: { state: "cancelled", payload: null },
-  });
 }
 
 // While the owner's account is suspended or deactivated, the hub's people keep working in it (ADR-0079)

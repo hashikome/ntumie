@@ -6,15 +6,14 @@ import { spendDailyBudget } from "../../common/daily-budget";
 import { appError } from "../../common/errors/app-exception";
 import { AuthUser } from "../../common/interfaces/auth-user.interface";
 import { PrismaService } from "../../database/prisma.service";
-import type { Prisma } from "../../generated/prisma/client";
 import { hubsOf, runsHub } from "../hubs/current-hub";
-import { handleStem, isReservedHandle } from "../hubs/handle";
+import { freeHandle, handleStem } from "../hubs/handle";
 import { requireOwnerPlan } from "../hubs/plan";
 import { CaptureService } from "./capture.service";
 import { StartHubDto } from "./dto/start-hub.dto";
 
 // Every handle is reserved for good, even after its hub is deleted: a daily allowance of new hubs
-// keeps anyone from squatting names, with no limit on how many hubs a person runs (decision Q2).
+// keeps anyone from squatting names, with no limit on how many hubs a person runs.
 const DAILY_HUB_STARTS = 5;
 
 @Injectable()
@@ -41,7 +40,7 @@ export class StartHubService {
       if (run.some((hub) => hub.name.toLowerCase() === name.toLowerCase()))
         throw appError("hub_name_taken");
       await spendDailyBudget(tx, "hub-starts", user.userId, 1, DAILY_HUB_STARTS, "hub_limit");
-      const handle = await freeHandle(tx, handleStem(name));
+      const handle = await freeHandle(tx, handleStem(name), user.userId);
       const hub = await tx.hub.create({ data: { ownerUserId: user.userId, handle, name } });
       await tx.user.update({ where: { id: user.userId }, data: { currentHubId: hub.id } });
       await recordAudit(tx, { hubId: hub.id, actorUserId: user.userId, action: "hub.started" });
@@ -58,19 +57,4 @@ export class StartHubService {
       return { hubId: hub.id, handle, name, collectionId: saved.collectionId };
     });
   }
-}
-
-// The stem, else stem-2, stem-3 …: never a handle in use or retired, a reserved word, or someone's
-// username, so @username stays its person's for their first hub (decision Q12).
-async function freeHandle(tx: Prisma.TransactionClient, stem: string) {
-  for (let n = 1; n <= 1000; n++) {
-    const handle = n === 1 ? stem : `${stem}-${n}`;
-    if (isReservedHandle(handle)) continue;
-    const [reserved, person] = await Promise.all([
-      tx.hubHandleReservation.findUnique({ where: { handle }, select: { handle: true } }),
-      tx.user.findUnique({ where: { username: handle }, select: { id: true } }),
-    ]);
-    if (!reserved && !person) return handle;
-  }
-  throw new Error("Could not derive a unique hub handle");
 }

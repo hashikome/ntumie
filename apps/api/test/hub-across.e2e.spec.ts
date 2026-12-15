@@ -9,9 +9,9 @@ import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
 import { signInHubOwner, signInWithCode } from "./fixtures/sign-in";
 
-// Manage across the hub (slice 3, step 5): Access (everyone with access to the hub's collections, by
+// Manage across the hub: Access (everyone with access to the hub's collections, by
 // person, and its link-only collections), Comments (every discussion on its collections) and the
-// Audit log by role (decision Q7). Each is scoped by the hub it names and the person's role in it.
+// Audit log by role. Each is scoped by the hub it names and the person's role in it.
 describe("Manage across the hub: Access, Comments and the Audit log (e2e)", () => {
   let app: INestApplication, prisma: PrismaService;
   type Person = { id: string; email: string; token: string };
@@ -63,7 +63,7 @@ describe("Manage across the hub: Access, Comments and the Audit log (e2e)", () =
         emails: [reader.email],
         role: id === garden.id ? "contributor" : "viewer",
       }).expect(201);
-    // An address with no account is invited; an editor's own direct share stays unlisted (Q11).
+    // An address with no account is invited; an editor's own direct share stays unlisted.
     const invited = `invited-${randomUUID()}@example.com`;
     await post(amina, `/api/v1/collections/${garden.id}/shares`, { emails: [invited] }).expect(201);
     await prisma.collectionShare.create({

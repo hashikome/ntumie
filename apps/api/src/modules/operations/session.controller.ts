@@ -5,7 +5,7 @@ import { apiOk } from "../../common/utils/response.util";
 import { wireToken } from "../../common/utils/wire-token";
 import { PrismaService } from "../../database/prisma.service";
 import { visibilities } from "../collections/dto/visibility";
-import { currentHub, hubsOf } from "../hubs/current-hub";
+import { currentHub, hubForNewWork, hubsOf } from "../hubs/current-hub";
 import { rememberedVisibility } from "../hubs/plan";
 import { notificationScope } from "./notifications.controller";
 import type { OperatorRequest } from "./operations.service";
@@ -30,11 +30,12 @@ export class SessionController {
         plan: true,
       },
     });
-    const [hubs, current] = await Promise.all([
+    const [hubs, current, target] = await Promise.all([
       hubsOf(this.prisma, user.id),
       currentHub(this.prisma, user.id),
+      hubForNewWork(this.prisma, user.id),
     ]);
-    // Whether each hub's collections can be private: its owner's plan, not the reader's (Q1).
+    // Whether each hub's collections can be private: its owner's plan, not the reader's.
     const premiumOwners = new Set(
       (
         await this.prisma.user.findMany({
@@ -46,6 +47,7 @@ export class SessionController {
     return apiOk({
       userId: user.id,
       currentHubId: current?.id ?? null,
+      newCollectionHubId: target?.id ?? null,
       hubs: hubs.map(({ id, name, handle, role, pictureSeed, ownerUserId }) => ({
         id,
         name,

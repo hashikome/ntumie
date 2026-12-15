@@ -22,6 +22,7 @@ import { isUUID } from "class-validator";
 import { CursorQueryDto } from "src/common/dto/cursor-query.dto";
 import { ResourceKind } from "src/common/enums/resource-kind.enum";
 import { AuthUser } from "src/common/interfaces/auth-user.interface";
+import { spendSharingEmails } from "src/common/sharing-emails";
 import { decodeCursor, encodeCursor } from "src/common/utils/cursor.util";
 import { toVersionEtag } from "src/common/utils/etag.util";
 import { PrismaService } from "src/database/prisma.service";
@@ -30,12 +31,18 @@ import { type AuditInput, recordAudit } from "../../common/audit";
 import { appError } from "../../common/errors/app-exception";
 import { wireToken } from "../../common/utils/wire-token";
 import { emailConfig } from "../../email/config";
-import { availableCollections, hubInSight, notHeld, openHubJoin } from "../hubs/availability";
+import {
+  availableCollections,
+  hubInSight,
+  notHeld,
+  openCollections,
+  openHubJoin,
+} from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
-import { hubRole, hubsOf, runsHub } from "../hubs/current-hub";
+import { hubRole, hubsOf, lockHubAs, runsHub } from "../hubs/current-hub";
 import { hubState, startHubDeletion } from "../hubs/hub-lifecycle.service";
 import { ensurePersonalHub } from "../hubs/hub-onboarding";
-import { hubPeopleOf, ownedHubLinks } from "../hubs/hub-people";
+import { activeHubPeople, hubPeopleOf, ownedHubLinks } from "../hubs/hub-people";
 import { HubsService } from "../hubs/hubs.service";
 import { hubOwnerPlan, requireHubPlan, requireUnlocked } from "../hubs/plan";
 import { applyCollectionImpact, collectionImpact } from "./collection-impact";
@@ -45,8 +52,8 @@ import { CreateShareDto } from "./dto/create-share.dto";
 import { HubCollectionsQueryDto } from "./dto/hub-collections-query.dto";
 import { UpdateCollectionDto } from "./dto/update-collection.dto";
 import { visibilities } from "./dto/visibility";
-import { spendSharingEmails } from "./invitation-budget";
 import { linkKey, newLinkNonce, visibleLinkKey } from "./link-key";
+import { afterRecent, recentCursor, recentFirst } from "./recent-page";
 import { isShownSection, shownSectionsSql } from "./sections-shown";
 import { cancelInvitationMail, invitationMail, queueShareMail } from "./share-mail";
 
@@ -142,7 +149,7 @@ export class CollectionsService {
     return this.prisma.withAuthority(async () => {
       const collection = await this.requireCollection(id);
       await this.policy.requireDelete(collection, user);
-      const { view } = await collectionImpact(this.prisma, collection);
+      const { view } = await collectionImpact(this.prisma, collection, user.userId);
       return { ...view, lastInHub: await this.lastInHub(collection, user) };
     });
   }
@@ -192,7 +199,12 @@ export class CollectionsService {
       where: { id: collection.hubId },
       select: { name: true, ownerUserId: true, owner: { select: { name: true } } },
     });
-    return { hubName: hub.name, ownerName: hub.owner.name, owner: hub.ownerUserId === user.userId };
+    return {
+      hubId: collection.hubId,
+      hubName: hub.name,
+      ownerName: hub.owner.name,
+      owner: hub.ownerUserId === user.userId,
+    };
   }
 
   // Reset link: a new key; the old link stops working (prototype: no confirm, a toast).
@@ -511,12 +523,14 @@ export class CollectionsService {
     // A share kept for someone now in the hub stays, unlisted, while their hub role covers it.
     const inHub = new Set(hubPeople.map((person) => person.userId));
     return {
-      hubPeople: hubPeople.map((person) => ({
-        userId: person.userId,
-        displayName: person.name,
-        username: person.username,
-        role: person.role,
-      })),
+      hubPeople: hubPeople
+        .filter((person) => person.active)
+        .map((person) => ({
+          userId: person.userId,
+          displayName: person.name,
+          username: person.username,
+          role: person.role,
+        })),
       people: shares
         .filter((share) => !inHub.has(share.userId))
         .map((share) => ({
@@ -568,7 +582,10 @@ export class CollectionsService {
     const shares = await this.prisma.collectionShare.findMany({
       where: {
         userId: user.userId,
-        collection: { ...availableCollections(user.userId), hubId: { notIn: ownHubs } },
+        collection: {
+          ...(await availableCollections(this.prisma, user.userId)),
+          hubId: { notIn: ownHubs },
+        },
       },
       include: { collection: { include: collectionListingInclude } },
       orderBy: { createdAt: "desc" },
@@ -809,7 +826,7 @@ export class CollectionsService {
     return this.buildHubPage(hub, viewer, query);
   }
 
-  // The same page for everyone, also while the hub has no public collection (decision Q4). A hub out
+  // The same page for everyone, also while the hub has no public collection. A hub out
   // of sight (hidden, deleted, its owner stopped) is not found, except by its people, who see it as
   // visitors would with its state; a held collection is never listed here.
   private async buildHubPage(
@@ -860,12 +877,12 @@ export class CollectionsService {
 
     const inHub = viewer !== null && (await hubRole(this.prisma, viewer.userId, hubId)) !== null;
 
-    // The hub's people see every collection; everyone else sees the public subset.
+    // The hub's people see every collection that isn't held from them; everyone else sees the public subset.
     return this.listCollectionsKeyset(query, {
       hubId,
       ...(inHub
-        ? availableCollections(viewer?.userId)
-        : { visibility: "public", ...availableCollections() }),
+        ? await availableCollections(this.prisma, viewer?.userId)
+        : { visibility: "public", ...openCollections }),
     });
   }
 
@@ -889,8 +906,8 @@ export class CollectionsService {
           where: {
             hubId: collection.hubId,
             ...(access.hubRole
-              ? availableCollections(viewer?.userId)
-              : { OR: [{ id }, { visibility: "public", ...availableCollections() }] }),
+              ? await availableCollections(this.prisma, viewer?.userId)
+              : { OR: [{ id }, { visibility: "public", ...openCollections }] }),
           },
           select: { id: true, title: true, visibility: true },
           orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -1045,10 +1062,10 @@ export class CollectionsService {
 
   // Everyone who can edit the collection: the hub's owner, managers and editors, then the people
   // added to it as contributors who aren't in the hub. Each name links to the oldest hub its person
-  // owns (Q5).
+  // owns.
   private async keepers(collection: Collection): Promise<CollectionKeeper[]> {
     const [hubPeople, contributors] = await Promise.all([
-      hubPeopleOf(this.prisma, collection.hubId),
+      activeHubPeople(this.prisma, collection.hubId),
       this.prisma.collectionShare.findMany({
         where: {
           collectionId: collection.id,
@@ -1081,11 +1098,12 @@ export class CollectionsService {
     return rows.map((row) => ({ ...row, hubId: links.get(row.userId) ?? null }));
   }
 
-  /** A new collection in a hub the person has a role in. */
+  /** A new collection in a hub the person has a role in; one being deleted takes none. */
   async createInHub(user: AuthUser, hubId: string, dto: CreateCollectionDto) {
     await requireHubPlan(this.prisma, hubId, dto.visibility);
     const saved = await this.prisma.$transaction(async (tx) => {
-      if (!(await hubRole(tx, user.userId, hubId))) throw appError("forbidden");
+      const { hub } = await lockHubAs(tx, hubId, user.userId);
+      if (hub.deletedAt) throw appError("forbidden");
       const visibility = dto.visibility ?? "public";
       const created = await tx.collection.create({
         include: collectionTags,
@@ -1112,7 +1130,7 @@ export class CollectionsService {
   ) {
     return this.listCollectionsKeyset(query, {
       visibility: "public",
-      ...availableCollections(),
+      ...openCollections,
       ...extraWhere,
     });
   }
@@ -1125,38 +1143,11 @@ export class CollectionsService {
   ) {
     const limit = query.limit ?? 20;
     const byName = query.sort === "name";
-    const cursor = query.cursor
-      ? decodeCursor<{ u?: unknown; n?: unknown; id?: unknown }>(query.cursor)
-      : null;
-    const position = byName ? cursor?.n : cursor?.u;
-    if (
-      query.cursor &&
-      (cursor === null ||
-        typeof position !== "string" ||
-        typeof cursor.id !== "string" ||
-        !isUUID(cursor.id) ||
-        (!byName && Number.isNaN(Date.parse(position))))
-    ) {
-      throw appError("invalid_cursor");
-    }
-    const after: Prisma.CollectionWhereInput | null =
-      cursor && typeof position === "string" && typeof cursor.id === "string"
-        ? byName
-          ? {
-              OR: [{ title: { gt: position } }, { title: position, id: { gt: cursor.id } }],
-            }
-          : {
-              OR: [
-                { updatedAt: { lt: new Date(position) } },
-                { updatedAt: new Date(position), id: { lt: cursor.id } },
-              ],
-            }
-        : null;
-
+    const after = byName ? afterName(query.cursor) : await afterRecent(this.prisma, query.cursor);
     const rows = await this.prisma.collection.findMany({
-      where: { AND: [where, ...(after ? [after] : [])] },
+      where: { AND: [where, after] },
       include: collectionListingInclude,
-      orderBy: byName ? [{ title: "asc" }, { id: "asc" }] : [{ updatedAt: "desc" }, { id: "desc" }],
+      orderBy: byName ? [{ title: "asc" }, { id: "asc" }] : recentFirst,
       take: limit + 1,
     });
 
@@ -1164,7 +1155,9 @@ export class CollectionsService {
     const last = items[items.length - 1];
     const nextCursor =
       rows.length > limit && last
-        ? encodeCursor(byName ? { n: last.title, id: last.id } : { u: last.updatedAt, id: last.id })
+        ? byName
+          ? encodeCursor({ n: last.title, id: last.id })
+          : await recentCursor(this.prisma, last)
         : null;
     return { items: await this.toListings(items), meta: { limit, nextCursor } };
   }
@@ -1252,3 +1245,11 @@ const collectionListingInclude = {
 type CollectionListingRow = Prisma.CollectionGetPayload<{
   include: typeof collectionListingInclude;
 }>;
+
+function afterName(cursor: string | undefined): Prisma.CollectionWhereInput {
+  if (!cursor) return {};
+  const at = decodeCursor<{ n?: unknown; id?: unknown }>(cursor);
+  if (typeof at?.n !== "string" || typeof at.id !== "string" || !isUUID(at.id))
+    throw appError("invalid_cursor");
+  return { OR: [{ title: { gt: at.n } }, { title: at.n, id: { gt: at.id } }] };
+}

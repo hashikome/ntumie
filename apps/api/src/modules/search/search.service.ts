@@ -86,7 +86,7 @@ export class SearchService {
     const search = parseSearch(q);
     if (!search) throw appError("bad_request");
     const candidates = await this.prisma.collection.findMany({
-      where: { hubId, ...availableCollections(viewer?.userId) },
+      where: { hubId, ...(await availableCollections(this.prisma, viewer?.userId)) },
     });
     const access = await this.policy.resolveMany(candidates, viewer);
     const readable = candidates.flatMap(({ id }) => (access.get(id)?.canRead ? [id] : []));

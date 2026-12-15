@@ -361,3 +361,12 @@ it("preserves only valid inline import correction and status parameters", () => 
   );
   expect(safeReturn(`${path}?collection=invalid`)).toBe(path);
 });
+
+it("a return to Start a hub keeps the name typed there, trimmed and bounded, and nothing else", () => {
+  expect(safeReturn("/hubs/new?name=Garden%20notes&step=collection&notice=x")).toBe(
+    "/hubs/new?name=Garden+notes",
+  );
+  expect(safeReturn("/hubs/new?name=%20%20")).toBe("/hubs/new");
+  expect(safeReturn(`/hubs/new?name=${"a".repeat(80)}`)).toBe(`/hubs/new?name=${"a".repeat(60)}`);
+  expect(safeReturn("/hubs/new")).toBe("/hubs/new");
+});

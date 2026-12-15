@@ -82,7 +82,7 @@ the same saved limit.
 | **Bookmark a collection** | Saves a private reference for the person (`CollectionSave.userId`); no hub is needed or created |
 | **No hub yet** | Your home (`/home`) is the person's own banner with Start a collection; a first hub comes with the first collection (ADR-0079), and opening a page never creates one |
 | **Start a hub** | `/hubs/new`, from the account menu: the hub's name (at most 60, not one the person already runs), then its first collection (first link, optional name, who can read it); `POST /api/v1/hubs` makes both in one transaction, at most 5 a day per person. The handle comes from the name (whole words, about 18 characters, `-2` when taken), avoiding handles in use or retired, reserved words and people's usernames. The new hub becomes current |
-| **Import** | Owner-only, into an existing personal hub; a missing hub returns `hub_unavailable`. Contributors cannot import into shared collections |
+| **Import** | Those who run the hub (owner, managers), into the hub their new work goes to; with no live hub, the draft waits on the person and its first committed collection makes the hub. Contributors and editors cannot import |
 | **Save your first link** | Sign in (or sign up) **and add the link**. No hub yet: it is created on the spot with a first private collection holding the link. A hub with collections: the person chooses the collection (or a new one), as on Save a link. Existing accounts are never turned away |
 | **Save a link** / creating a collection (signed in) | The same rule: the hub is created if missing, otherwise the link goes where the person chooses |
 
@@ -106,11 +106,10 @@ followed. See [hub home and subscriptions](hub-home-and-following.md).
 
 - `users.username` (unique, reserved words blocked); `hubs.handle` stays
   unique in its own namespace.
-- `hubs.owner_user_id` stays unique (one hub per person); a user may have none.
+- `hubs.owner_user_id` names the hub's one owner; a user may own several hubs, or none.
 - The account-creation hook assigns usernames; it creates no hub (ADR-0079). First-link saves and
-  collection creation create a missing hub under the authority transaction; failed first-link saves leave none. Imports need owner
-  management authority and create the missing hub when a draft starts
-  (ADR-0079 makes it come with the first committed collection); bookmarks require no hub.
+  collection creation create a missing hub under the authority transaction; failed first-link saves leave none. Imports need
+  management authority and create the missing hub with the first committed collection; bookmarks require no hub.
 - Person references in the API are `PersonRef { userId, username }`; hub
   references carry their own id, name and handle. There is no public person
   endpoint. Public hub responses carry the hub's id, name, handle and description,

@@ -1,6 +1,6 @@
 import { browserApiOrigin } from "@ntumie/config/web-browser";
 import type { ApiWarning, CursorMeta } from "@ntumie/types";
-import { isApiErrorCode, SHARE_ATTRIBUTION_KEYS } from "@ntumie/types";
+import { isApiErrorCode, maxHubNameLength, SHARE_ATTRIBUTION_KEYS } from "@ntumie/types";
 
 import { isDraftPath, isUuid } from "./validation";
 
@@ -384,8 +384,13 @@ export function safeReturn(value: unknown): string {
     if (isUuid(edit)) query.set("edit", edit);
     return `${parsed.pathname}${query.size ? `?${query}` : ""}`;
   }
+  if (parsed.pathname === "/hubs/new") {
+    // Start a hub keeps the name already typed.
+    const name = (parsed.searchParams.get("name") ?? "").trim().slice(0, maxHubNameLength).trim();
+    return `/hubs/new${name ? `?${new URLSearchParams({ name })}` : ""}`;
+  }
   if (
-    /^\/(?:account|home(?:\/(?:recent|shared|saved|communities))?|hubs\/new|settings(?:\/security)?|notifications|discover|support|confirm|manage(?:\/(?:analytics|audit|people|team|invitations|content|hub|accounts|import-export(?:\/[a-f0-9-]{36}(?:\/rows\/[a-f0-9-]{36})?)?|collections|accounts\/[a-f0-9-]{36}|collections\/[a-f0-9-]{36}))?)$/.test(
+    /^\/(?:account|home(?:\/(?:recent|shared|saved|communities))?|settings(?:\/security)?|notifications|discover|support|confirm|manage(?:\/(?:analytics|audit|people|team|invitations|content|hub|accounts|import-export(?:\/[a-f0-9-]{36}(?:\/rows\/[a-f0-9-]{36})?)?|collections|accounts\/[a-f0-9-]{36}|collections\/[a-f0-9-]{36}))?)$/.test(
       parsed.pathname,
     )
   )

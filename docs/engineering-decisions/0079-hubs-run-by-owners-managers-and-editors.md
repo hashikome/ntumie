@@ -54,7 +54,7 @@ stay consistent with it. In return a hub can be run by several people and outliv
 - Usernames and handles are separate namespaces, and neither takes the app's reserved route names
   (username availability: [ADR-0026](0026-username-availability.md)). A new hub's handle avoids
   other people's usernames as well as existing handles and reservations; a person's first hub takes
-  their own username as its handle when free, and a person may rename their own hub to it. Retired handles stay reserved forever, including after a hub is deleted
+  their own username as its handle when free (else numbered, by the same rule), and a person may rename their own hub to it. Retired handles stay reserved forever, including after a hub is deleted
   ([ADR-0043](0043-deliberate-hub-handle-changes.md)); handle edits follow
   [ADR-0042](0042-editable-hub-handles.md).
 - A person may own, manage or edit any number of hubs. There is no total limit; a creation budget
@@ -79,6 +79,11 @@ Each hub has exactly one **owner** (`hubs.owner_user_id`), and any number of **m
 - Managers and editors join only by an emailed invitation that lapses after 30 days (Resend restarts
   it). An address with no account can be invited and accepts at sign-up. Managers and editors may
   leave; removing someone keeps what they made in the hub. Hub roles never reset anyone's sign-in.
+- A member whose account isn't active keeps their role. Those who run the hub see them in People,
+  marked only "Inactive", and can remove them; they can't be given the hub, and everyone else's
+  lists of the hub's people leave them out.
+- Stopping an account (suspension, deactivation, deletion) cancels the hub invitations it sent last,
+  and their unsent emails, as it does the service invitations it sent.
 - Someone who already had collections shared with them directly keeps those shares when they join the
   hub; the hub role covers them while it lasts, and they apply again if the person leaves.
 
@@ -93,6 +98,12 @@ Each hub has exactly one **owner** (`hubs.owner_user_id`), and any number of **m
   setting ("the owner pays", [ADR-0078](0078-private-collections-are-premium.md)): a manager makes a
   collection private only in a premium owner's hub, and a free owner's private collections are
   read-only for everyone in the hub.
+- A collection on hold is for the people who were in its hub when the hold was placed, and always for
+  its owner. Someone who joins (or comes back) after it can't open, list, search, save to or export
+  it, see its discussion or its title in the Audit log, until the release; the rest of the hub is
+  theirs as usual. The date that counts is when they joined (`hub_members.created_at`), never
+  `since`, so a change of role moves nobody either way; an owner who hands the hub over counts from
+  the hub's start. Joining must not be a way around a hold.
 - Collections stay in the hub where they were made ([ADR-0077](0077-collections-stay-in-their-hub-and-comments-are-always-on.md)).
 
 ### A hub's life
@@ -121,7 +132,10 @@ Each hub has exactly one **owner** (`hubs.owner_user_id`), and any number of **m
   show "Currently unavailable". Nothing is deleted, and the hub's people keep working. Show reverses it.
 - **Delete** (owner only, its handle typed): the hub, its collections and its subscribers go after
   30 days (`hubs.deleted_at`, `delete_after`); until then only the owner sees it and can restore it,
-  and its managers and editors hold no role in it. A purge job deletes hubs past `delete_after`,
+  and its managers and editors hold no role in it. It takes no new collections, links or imports,
+  and stops being its owner's current hub: what they make next goes to another live hub of theirs,
+  or, with none, starts a new one as a first hub would. The switcher still lists it, and choosing it
+  opens it to be restored. A purge job deletes hubs past `delete_after`,
   batched and rechecked under each hub's row lock, recorded as a deployment operation; the handle
   stays reserved.
 - **Transfer** (owner only): to a manager of at least 7 days, who accepts by email; the old owner stays
@@ -129,13 +143,14 @@ Each hub has exactly one **owner** (`hubs.owner_user_id`), and any number of **m
   expiry). A transfer lapses if the target stops being a manager (role change, removal, leaving)
   and ends with Cancel or the hub's deletion. A transfer to a free-plan owner goes ahead with a
   warning (the popup and the email, when the hub has private collections) and makes the hub's
-  private collections read-only.
+  private collections read-only. While the owner's account isn't active the transfer can't be
+  accepted, since it would open a hub the team has closed; it waits and works again if they return.
 - **The owner's account.** A person cannot delete or deactivate their account while they own a hub
-  with managers or editors (one being deleted aside); they transfer or delete it first. The API
+  with managers or editors, inactive ones included (one being deleted aside); they transfer or delete it first. The API
   refuses with `hub_has_people` when the code is sent and again when it is confirmed. A suspended
   owner's hub stays open to its people and is out of sight for everyone else.
-- **Out of sight** is one rule in one home (`modules/hubs/availability.ts`), used by the policy,
-  the hub's page, Discover, search and name links.
+- **Out of sight**, holds included, is one rule in one home (`modules/hubs/availability.ts`), used by
+  the policy, the hub's page, Manage, the Audit log, imports, Discover, search and name links.
 
 ### Manage and the audit log
 

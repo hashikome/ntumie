@@ -112,7 +112,8 @@ recovery issues a fresh invitation instead of granting access. No private-conten
 Account/collection restrictions are evaluated before the access grants
 above, and on list/export/auth paths. A suspended owner cannot authenticate and
 their hub's content is unavailable to others. A held collection remains
-available to its active owner for correction, but unavailable to non-owners;
+available to its active owner, and to the managers and editors who were in the hub when the hold was
+placed, for correction, but to nobody else, anyone who joins the hub later included;
 no read setting change, new person or accepted invitation can bypass the hold. References confer no access.
 Recovery preserves owner settings without restoring revoked sessions/grants.
 Actions and audit are atomic. The linked contract owns concurrency, authority
@@ -135,7 +136,18 @@ A hub is open to everyone while its owner's account is active and it is neither 
 **deleted**. Otherwise only its people see it and its collections: its owner, managers and editors
 while it is hidden or its owner is suspended or deactivated, its owner alone while it is deleted
 (during the 30 days before the purge, managers and editors hold no role in it). A hold keeps a
-collection out of sight for everyone outside its hub. Out of sight means: the hub's page and its
+collection out of sight for everyone outside its hub, and for a manager or editor who joined after it
+was placed: their `hub_members.created_at` is later than the active hold's `updated_at`, which only
+hold and release write. `heldFromMember` finds those collections; `availableCollections` (reads) and
+`hubCollectionsFor` (Manage, the Audit log's titles, imports) leave them out. A change of role never
+touches `created_at`, and a transfer gives the old owner the hub's own, so neither shuts anyone out.
+
+A deleted hub also takes no new work: the policy refuses content writes in it, creating a collection
+locks and checks the hub, and new collections, saves and imports go to `hubForNewWork` (the current
+hub, else another live one, else a new one), never to a deleted current hub. Its owner still opens it
+to restore it. An import draft already in it is out of reach until then.
+
+Out of sight means: the hub's page and its
 collections answer not found, Discover and search leave them out, a save shows "Currently
 unavailable", and a name links to the next open hub its person owns, or none.
 

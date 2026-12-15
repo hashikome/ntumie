@@ -1,4 +1,6 @@
 import type { HubRole } from "@ntumie/types";
+import { appError } from "../../common/errors/app-exception";
+import { wireToken } from "../../common/utils/wire-token";
 import { type Hub, Prisma } from "../../generated/prisma/client";
 
 type Db = Pick<Prisma.TransactionClient, "hub" | "hubMember" | "user" | "$queryRaw">;
@@ -10,6 +12,23 @@ type Db = Pick<Prisma.TransactionClient, "hub" | "hubMember" | "user" | "$queryR
  */
 export async function hubRole(db: Db, userId: string, hubId: string): Promise<HubRole | null> {
   return (await hubRoles(db, userId, [hubId])).get(hubId) ?? null;
+}
+
+/**
+ * The hub and the person's role in it, under the hub's row lock: the role is read after the lock, in
+ * the write's transaction, so a role changed or a hub transferred meanwhile is seen. Refused without
+ * a role, or with one `may` turns down.
+ */
+export async function lockHubAs(
+  tx: Db,
+  hubId: string,
+  userId: string,
+  may: (role: HubRole) => boolean = () => true,
+): Promise<{ hub: Hub; role: HubRole }> {
+  await tx.$queryRaw`SELECT 1 FROM hubs WHERE id = ${hubId}::uuid FOR UPDATE`;
+  const role = await hubRole(tx, userId, hubId);
+  if (!role || !may(role)) throw appError("forbidden");
+  return { hub: await tx.hub.findUniqueOrThrow({ where: { id: hubId } }), role };
 }
 
 /**
@@ -48,9 +67,9 @@ export async function rolesInHub(
   return new Map(rows.flatMap((row) => (row.role ? [[row.id, asRole(row.role)] as const] : [])));
 }
 
-const asRole = (role: string): HubRole =>
-  role === "owner" ? "owner" : role === "manager" ? "manager" : "editor";
-const asMemberRole = (role: string): HubRole => (role === "manager" ? "manager" : "editor");
+const asRole = (role: string) => wireToken(role, ["owner", "manager", "editor"]);
+/** A member's stored role (the owner is never a member). */
+export const memberRole = (role: string) => wireToken(role, ["manager", "editor"]);
 
 /** The hubs this person has a role in, as a filter on hubs (for queries that can't call hubRole). */
 export const inHubOf = (userId: string): Prisma.HubWhereInput => ({
@@ -62,8 +81,12 @@ export const inHubOf = (userId: string): Prisma.HubWhereInput => ({
  * collection (Manage access, settings, delete). Editors only make and edit its collections.
  */
 export const runsHub = (role: HubRole | null | undefined) => role === "owner" || role === "manager";
+export const ownsHub = (role: HubRole | null | undefined) => role === "owner";
 
-/** Every hub the person has a role in: those they own first, then the rest, each oldest first. */
+/**
+ * Every hub the person has a role in: those they own first, then the rest, each oldest first. One
+ * they deleted stays listed until it is purged, so they can open it and restore it.
+ */
 export async function hubsOf(db: Db, userId: string): Promise<(Hub & { role: HubRole })[]> {
   const [owned, members] = await Promise.all([
     db.hub.findMany({
@@ -78,14 +101,17 @@ export async function hubsOf(db: Db, userId: string): Promise<(Hub & { role: Hub
   ]);
   return [
     ...owned.map((hub) => ({ ...hub, role: "owner" as const })),
-    ...members.map(({ hub, role }) => ({ ...hub, role: asMemberRole(role) })),
+    ...members.map(({ hub, role }) => ({ ...hub, role: memberRole(role) })),
   ];
 }
 
+const firstLive = (hubs: Hub[]) => hubs.find((hub) => !hub.deletedAt) ?? null;
+
 /**
  * The hub this person is in: the one they last chose while they still have a role in it, else the
- * first of their hubs (hubsOf's order), else null. The stored choice is a preference, never a
- * permission.
+ * first of their live hubs (hubsOf's order), else one they deleted (its page is where they restore
+ * it), else null. The stored choice is a preference, never a permission. New work goes to
+ * hubForNewWork, never here.
  */
 export async function currentHub(db: Db, userId: string): Promise<Hub | null> {
   const person = await db.user.findUnique({
@@ -94,5 +120,16 @@ export async function currentHub(db: Db, userId: string): Promise<Hub | null> {
   });
   if (person?.currentHub && (await hubRole(db, userId, person.currentHub.id)))
     return person.currentHub;
-  return (await hubsOf(db, userId))[0] ?? null;
+  const hubs = await hubsOf(db, userId);
+  return firstLive(hubs) ?? hubs[0] ?? null;
+}
+
+/**
+ * Where the person's new collections, links and imports go: their current hub, else the first of
+ * their live hubs, else null, when the first collection makes a hub. A hub in its 30 days of
+ * deletion takes none, even while its owner has it open to restore it.
+ */
+export async function hubForNewWork(db: Db, userId: string): Promise<Hub | null> {
+  const hub = await currentHub(db, userId);
+  return hub?.deletedAt ? firstLive(await hubsOf(db, userId)) : hub;
 }

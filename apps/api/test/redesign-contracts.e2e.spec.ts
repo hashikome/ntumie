@@ -171,7 +171,7 @@ describe("cobalt redesign contracts", () => {
     const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: who.id } });
     expect(hub).toMatchObject({ collectionCount: 1, publicCollectionCount: 0 });
 
-    // A hub with no public collections opens with none listed (decision Q4).
+    // A hub with no public collections opens with none listed.
     await request(server()).get(`/api/v1/hubs/${hub.id}`).expect(200);
     await auth(request(server()).get(`/api/v1/hubs/${hub.id}`), reader).expect(200);
     await auth(request(server()).get(`/api/v1/hubs/${hub.id}`), who).expect(200);

@@ -11,7 +11,7 @@ const text = { fontSize: "16px", lineHeight: "24px", margin: "16px 0 0" };
 const small = { fontSize: "14px", lineHeight: "21px", margin: "12px 0 0" };
 
 // The owner's transfer of a hub to one of its managers (the prototype's emails.html `transfer`).
-// When the hub holds private collections, it says what the free plan does to them (decision Q1):
+// When the hub holds private collections, it says what the free plan does to them:
 // the email never knows the recipient's plan, so it says "if".
 export async function renderHubTransfer(input: {
   ownerName: string;

@@ -27,11 +27,12 @@ import {
   accessVisibilityForm,
   collectionInviteOpenForm,
   collectionInviteResumeForm,
-  hubInviteOpen,
   hubInviteResumeForm,
   hubTransferResumeForm,
   inviteToken,
   linkResetForm,
+  openInvitation,
+  waitingOpenInvite,
 } from "../../../lib/access-forms";
 import { auditContinuation, auditQuery } from "../../../lib/audit-query";
 import type { CaptureDraft } from "../../../lib/capture-draft";
@@ -702,15 +703,16 @@ async function profileSaveForm(request: Request, form: URLSearchParams): Promise
 }
 
 // `/invitations/accept`: an invitation into a hub, or a hub's transfer, is accepted at once (signed
-// out, after sign-in); the service's own is reviewed first.
+// out, after sign-in); the service's own is reviewed first. Try again sends no token: it waits in its
+// cookie.
 async function invitationOpenForm(request: Request, form: URLSearchParams): Promise<Response> {
-  const token = inviteToken(form.get("token"));
+  const token = form.has("token") ? inviteToken(form.get("token")) : await waitingOpenInvite();
   if (!token) return redirectResponse("/invitations/accept?notice=invalid");
-  const hub = await hubInviteOpen(request, token);
-  if (hub) return hub;
-  return redirectResponse("/invitations/review", [
-    invitationCookie(sealInvitationFlow({ token, issued: Date.now() })),
-  ]);
+  return openInvitation(request, token, () =>
+    redirectResponse("/invitations/review", [
+      invitationCookie(sealInvitationFlow({ token, issued: Date.now() })),
+    ]),
+  );
 }
 
 async function invitationSignOutForm(request: Request, _form: URLSearchParams): Promise<Response> {

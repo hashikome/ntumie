@@ -5,7 +5,7 @@ import { isEmail } from "class-validator";
 import { appError } from "../common/errors/app-exception";
 import type { PrismaService } from "../database/prisma.service";
 import { emailConfig } from "../email/config";
-import { emailKey, enqueueRenderedEmail } from "../email/outbox";
+import { cancelQueuedEmails, enqueueRenderedEmail } from "../email/outbox";
 import type { Prisma, ServiceInvitation } from "../generated/prisma/client";
 
 export const invitationLifetime = 7 * 86400_000;
@@ -147,11 +147,5 @@ export async function clearInvitationCode(
 ) {
   const identifier = invitationCodeIdentifier(row);
   await tx.verification.deleteMany({ where: { identifier } });
-  await tx.emailOutbox.updateMany({
-    where: {
-      challengeKey: emailKey(emailConfig().secret, "challenge", identifier),
-      state: "pending",
-    },
-    data: { state: "cancelled", payload: null },
-  });
+  await cancelQueuedEmails(tx, emailConfig().secret, [identifier]);
 }

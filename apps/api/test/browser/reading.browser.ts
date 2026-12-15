@@ -1079,7 +1079,7 @@ describe("explore to resource: production browser journey", () => {
         await browserExpect(
           page.getByRole("link", { name: longTitle, exact: true }),
         ).toHaveAttribute("href", `/c/${sourceId}`);
-        // A hub with no public collection opens for everyone (decision Q4), saying so; to the
+        // A hub with no public collection opens for everyone, saying so; to the
         // people in it, it says where its first public collection will show.
         await ready(page, `/@${emptyHandle}`);
         // A first hub is named for the first word of its owner's name.
@@ -5823,7 +5823,7 @@ it("edits a hubless person's username and details without creating a hub", async
   }
 }, 45000);
 
-// Your home, the hub switcher and Start a hub (slice 3, step 2).
+// Your home, the hub switcher and Start a hub.
 const signedPage = async (js: boolean, signed: Awaited<ReturnType<typeof signInHubOwner>>) => {
   const fresh = await freshPage(js);
   for (const raw of signed.headers["set-cookie"] as unknown as string[]) {
@@ -6258,7 +6258,7 @@ it("shows a hub's page to the people in it with the way back, and to visitors wi
   }
 }, 60000);
 
-// Manage's hub pages (slice 3, step 3): Profile, Collections and Overview.
+// Manage's hub pages: Profile, Collections and Overview.
 it("edits the hub's profile: Shuffle, the Upload door, name, description and handle", async () => {
   await prisma.requestBudget.deleteMany();
   for (const js of [true, false]) {
@@ -8901,7 +8901,7 @@ it("lets a signed-out invitee open the invitation, make an account and land in t
   }
 }, 60000);
 
-// A hub's people (slice 3, step 4): accounts by the API, an invitation's link from the outbox.
+// A hub's people: accounts by the API, an invitation's link from the outbox.
 const hubPerson = async (name: string, hub = false, plan: "free" | "premium" = "premium") =>
   (hub ? signInHubOwner : signInWithCode)(
     app.getHttpServer(),
@@ -9431,7 +9431,75 @@ it("runs Manage › Access, Comments and the Audit log across the hub, with and 
   }
 }, 120000);
 
-// Hide, delete and transfer (slice 3, step 6): the owner's, from Manage › Hub › Profile and People,
+it("marks someone inactive in People for those who run the hub, and says why a role didn't change", async () => {
+  await prisma.requestBudget.deleteMany();
+  const owner = await hubPerson("Amina Hassan", true);
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.body.user.id } });
+  const manager = await hubPerson("Wanjiru Kamau");
+  const inactive = await hubPerson("Juma Mwangi");
+  const editor = await hubPerson("Peter Otieno");
+  await joinHub(owner, hub.id, manager, "manager");
+  await joinHub(owner, hub.id, inactive, "manager");
+  await joinHub(owner, hub.id, editor, "editor");
+  await prisma.hubMember.updateMany({
+    where: { hubId: hub.id },
+    data: { since: new Date(Date.now() - 8 * 86_400_000) },
+  });
+  await prisma.user.update({
+    where: { id: inactive.body.user.id },
+    data: { accountState: "suspended" },
+  });
+  const rows = (page: Page) => page.locator("section[aria-labelledby=hp-h] .mg-row");
+  for (const js of [true, false]) {
+    const { page, close } = await signedPage(js, owner);
+    try {
+      await ready(page, "/manage/people");
+      await browserExpect(page.locator(".set-hint").first()).toContainText(
+        `3 people work on ${hub.name}.`,
+      );
+      await browserExpect(rows(page).filter({ hasText: "· Inactive" })).toHaveCount(1);
+      const row = rows(page).filter({ hasText: "Juma Mwangi" });
+      await browserExpect(row).toContainText("· Inactive");
+      await browserExpect(page.locator("main")).not.toContainText(/suspended/i);
+      await noOverflow(page);
+      // They can't be handed the hub.
+      await page
+        .locator("section[aria-labelledby=ho-h]")
+        .getByRole("button", { name: "Transfer" })
+        .click();
+      const popup = page.locator(".access-pop:popover-open");
+      await browserExpect(popup.getByRole("radio")).toHaveCount(1);
+      await browserExpect(popup).toContainText("Wanjiru Kamau");
+      await popup.getByRole("button", { name: "Cancel" }).click();
+      if (js) {
+        // Removed in another tab meanwhile: the menu says so and goes back.
+        const gone = await prisma.hubMember.delete({
+          where: { hubId_userId: { hubId: hub.id, userId: editor.body.user.id } },
+        });
+        const peter = rows(page).filter({ hasText: "Peter Otieno" });
+        await peter.getByRole("combobox").selectOption("manager");
+        await browserExpect(peter.getByRole("alert")).toHaveText(
+          "They're no longer in this hub. Reload the page.",
+        );
+        await browserExpect(peter.getByRole("combobox")).toHaveValue("editor");
+        await noOverflow(page);
+        await prisma.hubMember.create({ data: gone });
+      } else {
+        await row.getByRole("button", { name: "Remove" }).click();
+        await page
+          .locator(".access-pop:popover-open")
+          .getByRole("button", { name: "Remove" })
+          .click();
+        await browserExpect(page.getByText("Removed. What they added stays.")).toBeVisible();
+        await browserExpect(rows(page).filter({ hasText: "Juma Mwangi" })).toHaveCount(0);
+      }
+    } finally {
+      await close();
+    }
+  }
+}, 120000);
+
+// Hide, delete and transfer: the owner's, from Manage › Hub › Profile and People,
 // the hub's page and the last collection's Delete; Settings refuses to let a shared hub's owner go.
 const newCollection = async (
   who: Awaited<ReturnType<typeof hubPerson>>,
@@ -9533,7 +9601,11 @@ it("hides and shows a hub, deletes it and restores it, from Profile and its page
         .locator(".access-pop:popover-open")
         .getByRole("button", { name: "Delete hub" })
         .click();
+      // It answers on the hub's own page; Profile says the same.
+      await page.waitForURL(`${origin}/h/${hub.id}?notice=hub-deleted`);
       await browserExpect(page.getByText("Deleted. It goes after 30 days")).toBeVisible();
+      await browserExpect(page.locator(".held-note")).toContainText("Deleted on");
+      await ready(page, "/manage/hub");
       const restore = page.locator(".set-card").filter({ hasText: "Restore hub" });
       await browserExpect(restore).toContainText("Deleted on");
       await browserExpect(restore).toContainText(
@@ -9568,6 +9640,88 @@ it("hides and shows a hub, deletes it and restores it, from Profile and its page
     }
   }
 }, 120000);
+
+it("moves on to another live hub once the current one is deleted, and comes back to restore it", async () => {
+  for (const js of [true, false]) {
+    await prisma.requestBudget.deleteMany();
+    const owner = await hubPerson("Amina Hassan", true);
+    const gone = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.body.user.id } });
+    await newCollection(owner, "Seed saving");
+    const live = await prisma.hub.create({
+      data: {
+        ownerUserId: owner.body.user.id,
+        handle: `live-${crypto.randomUUID().slice(0, 8)}`,
+        name: "Garden club",
+      },
+    });
+    const { page, close } = await signedPage(js, owner);
+    try {
+      await ready(page, "/manage/hub");
+      await page
+        .locator(".set-card")
+        .filter({ hasText: "Delete hub" })
+        .getByRole("button", { name: "Delete hub" })
+        .click();
+      const confirm = page.locator(".access-pop:popover-open");
+      await confirm.getByLabel(/Type its handle/).fill(`@${gone.handle}`);
+      await confirm.getByRole("button", { name: "Delete hub" }).click();
+      await page.waitForURL(`${origin}/h/${gone.id}?notice=hub-deleted`);
+      await browserExpect(
+        page.locator(".held-note").getByRole("button", { name: "Restore it" }),
+      ).toBeVisible();
+      // Your home is the live hub's, and a new collection goes there.
+      await ready(page, "/home");
+      await browserExpect(page.locator(".banner h1")).toHaveText("Garden club");
+      const made = await newCollection(owner, "Made after");
+      expect((await prisma.collection.findUniqueOrThrow({ where: { id: made } })).hubId).toBe(
+        live.id,
+      );
+      // The switcher still lists the deleted one, which opens to be restored.
+      await page.getByRole("button", { name: /^Your account/ }).click();
+      await page
+        .getByRole("navigation", { name: "Account navigation" })
+        .locator(".acct-hub")
+        .filter({ hasText: gone.name })
+        .click();
+      await page.waitForURL(`${origin}/home`);
+      await browserExpect(page.locator(".held-note")).toContainText("Deleted on");
+      await ready(page, "/manage/hub");
+      await page.getByRole("button", { name: "Restore hub" }).click();
+      await browserExpect(page.getByText("Restored. It's back as it was.")).toBeVisible();
+      expect((await prisma.hub.findUniqueOrThrow({ where: { id: gone.id } })).deletedAt).toBeNull();
+    } finally {
+      await close();
+    }
+  }
+}, 120000);
+
+it("says why Show hub and Restore hub didn't work", async () => {
+  await prisma.requestBudget.deleteMany();
+  const owner = await hubPerson("Amina Hassan", true);
+  const other = await hubPerson("Neema Joseph");
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.body.user.id } });
+  await newCollection(owner, "Seed saving");
+  const ownedBy = (who: typeof owner) =>
+    prisma.hub.update({ where: { id: hub.id }, data: { ownerUserId: who.body.user.id } });
+  const { page, close } = await signedPage(true, owner);
+  try {
+    for (const [verb, state] of [
+      ["Show hub", { hiddenAt: new Date() }],
+      ["Restore hub", { deletedAt: new Date(), deleteAfter: new Date(Date.now() + 86_400_000) }],
+    ] as const) {
+      await prisma.hub.update({ where: { id: hub.id }, data: state });
+      await ready(page, "/manage/hub");
+      // Handed over in another tab meanwhile.
+      await ownedBy(other);
+      const card = page.locator(".set-card").filter({ hasText: verb });
+      await card.getByRole("button", { name: verb }).click();
+      await browserExpect(card.getByRole("alert")).toHaveText("Only the hub's owner can do that.");
+      await ownedBy(owner);
+    }
+  } finally {
+    await close();
+  }
+}, 60000);
 
 it("deletes a hub's last collection only with the hub, by its owner (Delete both)", async () => {
   await prisma.requestBudget.deleteMany();
@@ -9610,7 +9764,7 @@ it("deletes a hub's last collection only with the hub, by its owner (Delete both
       .getByRole("dialog", { name: /^Delete “The only one” and/ })
       .getByRole("button", { name: "Delete both" })
       .click();
-    await page.waitForURL(`${origin}/home?notice=hub-and-collection-deleted`);
+    await page.waitForURL(`${origin}/h/${hub.id}?notice=hub-and-collection-deleted`);
     await browserExpect(page.locator(".held-note")).toContainText("Deleted on");
     expect(
       (await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).deletedAt,

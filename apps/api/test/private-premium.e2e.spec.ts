@@ -11,7 +11,7 @@ import { PrismaService } from "../src/database/prisma.service";
 import { setPlan, signInHubOwner, signInWithCode } from "./fixtures/sign-in";
 import { setVisibility } from "./fixtures/visibility";
 
-// Only people with access (private) is premium, with no free allowance (Paul, 14 December 2026):
+// Only people with access (private) is premium, with no free allowance:
 // a free account can't choose it anywhere, and a private collection its owner keeps on the free plan
 // is read-only until it's made public or link-only.
 describe("Private is premium (e2e)", () => {

@@ -12,7 +12,7 @@ import { readOnlyCollection } from "./plan";
 
 export interface CollectionAccess {
   canRead: boolean;
-  canWriteContent: boolean; // resources, tags (a hub role or a direct contributor), unless read-only
+  canWriteContent: boolean; // resources, tags (a hub role or a direct contributor), unless read-only or the hub is deleted
   keeps: boolean; // a hub role or a direct contributor, read-only or not (moderation, export)
   readOnly: boolean; // private on its hub owner's free plan: no content changes, no new people
   canManage: boolean; // imports, read setting, share, settings: those who run the hub
@@ -70,7 +70,7 @@ export class CollectionPolicyService {
       where: {
         AND: [
           { OR: collections.map(({ id, hubId }) => ({ id, hubId })) },
-          availableCollections(viewer?.userId),
+          await availableCollections(this.prisma, viewer?.userId),
         ],
       },
     });
@@ -79,8 +79,10 @@ export class CollectionPolicyService {
     // and the viewer's role in each hub.
     const hubIds = [...new Set(available.map((collection) => collection.hubId))];
     const hubs = viewer
-      ? await this.prisma.$queryRaw<{ id: string; plan: string; role: string | null }[]>`
-          SELECT h.id, u.plan, ${hubRoleSql(viewer.userId)} AS role
+      ? await this.prisma.$queryRaw<
+          { id: string; plan: string; deleted: boolean; role: string | null }[]
+        >`
+          SELECT h.id, u.plan, h.deleted_at IS NOT NULL AS deleted, ${hubRoleSql(viewer.userId)} AS role
           FROM hubs h JOIN users u ON u.id = h.owner_user_id
           WHERE h.id = ANY(${hubIds}::uuid[])`
       : [];
@@ -88,6 +90,7 @@ export class CollectionPolicyService {
     const roles = new Map(
       hubs.flatMap((hub) => (hub.role ? [[hub.id, hub.role as HubRole] as const] : [])),
     );
+    const deleted = new Set(hubs.flatMap((hub) => (hub.deleted ? [hub.id] : [])));
     const sharedIds = available
       .filter((collection) => !roles.has(collection.hubId))
       .map((collection) => collection.id);
@@ -106,7 +109,8 @@ export class CollectionPolicyService {
         const runs = runsHub(role);
         result.set(collection.id, {
           canRead: true,
-          canWriteContent: !readOnly,
+          // A deleted hub's owner opens it to restore it; it takes no new content until then.
+          canWriteContent: !readOnly && !deleted.has(collection.hubId),
           keeps: true,
           readOnly,
           canManage: runs,

@@ -40,8 +40,9 @@ function kindSql(key: AuditKind) {
 }
 
 /**
- * The matching events' IDs, newest first. `titlesIn` is the reader's current hub: its own events
- * about a collection still in it are searched by the collection's title too (they may open it);
+ * The matching events' IDs, newest first. `titles` is the reader's current hub: its own events
+ * about a collection still in it, but for `except` (those held from them), are searched by the
+ * collection's title too (they may open it);
  * no other event's title is ever read, so search can't reveal a title the reader can't see.
  */
 export async function auditSearchIds(
@@ -49,7 +50,7 @@ export async function auditSearchIds(
   filters: Awaited<ReturnType<typeof resolveAuditFilters>>,
   page: ReturnType<typeof auditPage>,
   access: Prisma.Sql,
-  titlesIn: string | null,
+  titles: { hubId: string; except: string[] } | null,
 ): Promise<string[]> {
   if (!access) throw new Error("Audit search requires authorization");
   const target = Prisma.sql`CASE
@@ -103,7 +104,8 @@ export async function auditSearchIds(
   const rows = await db.$queryRaw<{ id: string }[]>(Prisma.sql`
     SELECT a.id FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id
     LEFT JOIN collections c ON c.id = a.collection_id AND a.category = 'content'
-      AND a.hub_id = ${titlesIn}::uuid AND c.hub_id = ${titlesIn}::uuid
+      AND a.hub_id = ${titles?.hubId ?? null}::uuid AND c.hub_id = ${titles?.hubId ?? null}::uuid
+      AND c.id <> ALL(${titles?.except ?? []}::uuid[])
     WHERE ${Prisma.join(conditions, " AND ")}
     ORDER BY a.created_at DESC, a.id DESC LIMIT ${page.limit + 1}
   `);

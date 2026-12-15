@@ -122,7 +122,7 @@ it("bounds reference reads independently of page size", async () => {
     true,
   );
   expect(many.count).toBe(one.count);
-  expect(many.count).toBeLessThanOrEqual(14);
+  expect(many.count).toBeLessThanOrEqual(15);
   console.log("SQL reference page", one.count, many.count);
 });
 
@@ -134,7 +134,8 @@ it("bounds reference export reads including expansion", async () => {
     const many = await measured(() => run(sourceId));
     expect(many.value.body.toString()).toContain("Target 19");
     expect(many.count).toBe(one.count);
-    expect(many.count).toBeLessThanOrEqual(10);
+    // Expanding resolves access twice: for the collection, then for what it links.
+    expect(many.count).toBeLessThanOrEqual(expand ? 12 : 11);
     console.log("SQL export", expand, one.count, many.count);
   }
 });
@@ -145,9 +146,9 @@ it("bounds discussion reads independently of question count", async () => {
   expect(many.value.data.comments).toHaveLength(20);
   expect(many.value.data.comments.every((row) => row.replies[0]?.accepted)).toBe(true);
   expect(many.count).toBe(one.count);
-  // 13: one statement counts the whole discussion (All / Answered filter); the authors' hub roles
-  // and the hubs their names link to are a statement each.
-  expect(many.count).toBeLessThanOrEqual(13);
+  // 14: one statement counts the whole discussion (All / Answered filter); the authors' hub roles
+  // and the hubs their names link to are a statement each, as are the collections held from a later member.
+  expect(many.count).toBeLessThanOrEqual(14);
   console.log("SQL discussion", one.count, many.count);
 });
 
@@ -177,7 +178,7 @@ it("reuses comment mutation authority and returned rows", async () => {
     version: 4,
     canEdit: false,
   });
-  expect([created.count, updated.count, accepted.count, hidden.count]).toEqual([11, 11, 13, 11]);
+  expect([created.count, updated.count, accepted.count, hidden.count]).toEqual([12, 12, 14, 12]);
   console.log("SQL comment writes", created.count, updated.count, accepted.count, hidden.count);
 });
 
@@ -217,7 +218,7 @@ it("checks mixed grants, holds, suspension and revocation afresh for each batch"
     data: { collectionId: held.id, reason: "spam", actorUserId: owner.userId },
   });
   const batch = await measured(() => policy.resolveMany(records, viewer));
-  expect(batch.count).toBe(4);
+  expect(batch.count).toBe(5);
   expect(records.map((row) => batch.value.get(row.id)?.canRead)).toEqual([
     false,
     true,

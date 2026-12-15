@@ -1,6 +1,7 @@
 import { webServerConfig } from "@ntumie/config/web-server";
 import type { HubPage, HubSort } from "@ntumie/types";
 import { readSession } from "../lib/session";
+import { longDate } from "../lib/time";
 import { FakeDoor } from "./fake-door";
 import { FormNotice } from "./form-notice";
 import { HubMark } from "./hub-mark";
@@ -15,9 +16,6 @@ import { SortSelect } from "./sort-select";
  * with the way back); or the person on Your home, where the hub's page is theirs (`home`: Share only).
  */
 export type HubView = "visitor" | "member" | "home";
-
-const longDate = (at: string) =>
-  new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
 // A hub's page as visitors see it (prototype visitorView): its banner (picture, name, @handle,
 // description, saves and collections, then its actions), then its public collections, the same for

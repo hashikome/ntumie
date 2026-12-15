@@ -1977,12 +1977,11 @@ main:has(> .band-page) {
 }
 
 /* Fake doors and small forms sit inline, like the control they wrap. */
-.action-form.fake-door,
-.action-form.row-action {
+.action-form.fake-door {
   display: contents;
 }
 /* Their pending status is announced, not shown beside the control. */
-:is(.fake-door, .search-box, .row-action) > [role="status"] {
+:is(.fake-door, .search-box) > [role="status"] {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -2375,12 +2374,6 @@ button.switch[aria-checked="true"]::after {
   margin: 0;
   text-align: right;
   overflow-wrap: anywhere;
-}
-.hub-id {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.125rem;
 }
 .settings-toggle-control {
   width: var(--control);
@@ -3066,9 +3059,6 @@ main .ops-filters select {
   margin-top: 1rem;
 }
 @media (max-width: 767px) {
-  .settings-content .hub-id {
-    align-items: flex-start;
-  }
   .settings-layout {
     grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
@@ -3208,10 +3198,6 @@ main .ops-filters select {
 
 /* Make the complete highlighted row part of the disclosure's pointer target. */
 
-/* An explicit handle choice stays separate from autosaved profile fields. */
-.handle-save-button {
-  align-self: flex-start;
-}
 .account-lifecycle .back-link {
   display: inline-block;
   margin-bottom: 0.75rem;
