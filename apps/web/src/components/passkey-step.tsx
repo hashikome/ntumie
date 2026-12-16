@@ -18,7 +18,7 @@ async function call(path: PasskeyPath, body: unknown = {}) {
 }
 
 /** "Chrome on macOS", from the browser's own description of itself: a new passkey's name. */
-function deviceName() {
+export function deviceName() {
   const ua = navigator.userAgent;
   const browser = /Edg\//.test(ua)
     ? "Edge"

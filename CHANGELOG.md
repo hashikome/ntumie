@@ -91,6 +91,24 @@ summary of what changed after completed work has been promoted out of `ref/`.
   - Collection lists page by the database's exact time, so none is skipped after an import.
   - Removed: `/hub`, Settings › Hub, the `partners` fake door, `SessionView.hubId`, the hub fields of
     `PATCH profile` and `profile/handle-availability`.
+- The redesign's fourth slice, Sign-in on the sign-in service (built on `slice-4`, released with the
+  complete version):
+  - Settings is a side list of pages: Account, Sign-in and security, Notifications and On this
+    device, at `/settings/<page>`; `/settings` opens Account and the `?section=` addresses are gone.
+  - Account: the picture (Shuffle is a fake door), the display name and username saved as they are
+    left, the time zone set from the device or chosen, Member since, then Your data with Download
+    your data (a fake door) and Leave Ntumie.
+  - Sign-in and security changes the full name, the email (the new address, then its code), the
+    passkeys (each with when it was last used), the password and the authenticator through the
+    sign-in service, each in its own dialog. Confirm it's you is the dialog's first step after a
+    sign-in with the password alone: the password, then a code emailed to the address. A sign-in
+    with a passkey or the authenticator counts for 10 minutes. Every change is audited, emailed by
+    the sign-in service and ends the account's other sessions.
+  - Leave Ntumie: hubs with managers or editors are handed over first; then Ntumie's data and the
+    account at the sign-in service are deleted, and `/left` says so.
+  - Manage › Accounts › Delete account deletes at once, here and at the sign-in service. Pending
+    deletion, Cancel deletion and the 14-day prune are removed; accounts that had deactivated
+    themselves are active again.
 - Email is sent with Ntumie's own Resend key (`ntumie_resend_20261215_v1`).
 - Local development, CI (verify, browser) and the release-image rehearsal run Redis 8.6.3, the
   version production's queue moved to on 6 December 2026, so every environment matches.

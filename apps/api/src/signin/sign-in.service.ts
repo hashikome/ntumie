@@ -35,6 +35,8 @@ export interface FlowState {
   reset?: boolean;
   /** Names given before the code (an invitation's card), for the set-up step. */
   names?: Names;
+  /** The name a new account's passkey was given, kept with it at `done`. */
+  passkeyName?: string;
 }
 export const FLOW_SECONDS = 15 * 60;
 const FLOW_PURPOSE = "sign-in-flow";
@@ -62,7 +64,7 @@ export interface Outcome {
 }
 
 /** Auth's refusals as Ntumie's error codes; anything the person can't act on is unavailable. */
-function refused(error: unknown): never {
+export function refused(error: unknown): never {
   if (error instanceof SignInRefused) {
     switch (error.reason) {
       case "not-recognised":
@@ -81,6 +83,8 @@ function refused(error: unknown): never {
         throw appError("sign_in_flow_expired");
       case "too-many-passkeys":
         throw appError("sign_in_too_many_passkeys");
+      case "needs-passkey":
+        throw appError("sign_in_needs_passkey");
       case "invalid":
         throw appError("bad_request");
       default:
@@ -100,7 +104,7 @@ const SHOWN: readonly string[] = ["choose", "totp", "confirm-email", "set-up"];
  */
 
 /** Reports a problem with the sign-in service by name only: no address, token or message. */
-function problem(name: string, level: "warn" | "error" = "error") {
+export function problem(name: string, level: "warn" | "error" = "error") {
   emitEvent("auth.diagnostic", { "signin.problem": name }, level);
 }
 
@@ -197,6 +201,7 @@ export class SignInService {
                 userId: person.userId,
                 passkeyId: step.id,
                 credentialId: step.credentialId,
+                name: flow.passkeyName ?? "Passkey",
                 lastUsedAt: now,
               },
               update: { credentialId: step.credentialId, lastUsedAt: now },
@@ -212,6 +217,7 @@ export class SignInService {
           method,
           authSession,
           refreshToken: signedIn.refreshToken,
+          flow: step.flow,
         });
         await tx.user.update({ where: { id: person.userId }, data: { lastLoginAt: now } });
         await tx.auditLog.create({
@@ -256,9 +262,8 @@ export class SignInService {
     };
   }
 
-  /** Ends auth's session for a Ntumie session that ended; a failure there changes nothing here. */
   /** Ends the sessions that match, here and at auth. */
-  private async endSessionsOf(where: Prisma.UserSessionWhereInput, v?: Visitor) {
+  async endSessionsOf(where: Prisma.UserSessionWhereInput, v?: Visitor) {
     const ended = await this.prisma.$transaction(async (tx) => {
       const sessions = await tx.userSession.findMany({ where, select: { authSession: true } });
       await tx.userSession.deleteMany({ where });
@@ -352,7 +357,7 @@ export class SignInService {
   async setupPasskey(v: Visitor, flow: FlowState, credential: Credential, name = "Passkey") {
     const answer = await this.call((c) => c.setupPasskeyFinish(v, flow.flow, credential, name));
     if (!("next" in answer)) throw appError("sign_in_unavailable");
-    return this.next(v, { ...flow, method: "new-account" }, answer);
+    return this.next(v, { ...flow, method: "new-account", passkeyName: name }, answer);
   }
 
   // --- reset a password: auth emails the link to the product's own people only

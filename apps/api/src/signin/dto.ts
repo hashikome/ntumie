@@ -76,3 +76,43 @@ export class ResetCompleteDto extends ResetCheckDto {
   @Length(1, 1024)
   password: string;
 }
+
+export class ChangeNamesDto {
+  @IsString()
+  @Length(1, 200)
+  givenName: string;
+
+  @IsString()
+  @Length(1, 200)
+  familyName: string;
+}
+
+export class NewPasskeyDto {
+  @IsObject()
+  credential: Record<string, unknown>;
+
+  /** The device's own description ("Chrome on macOS"), the passkey's name. */
+  @IsString()
+  @Length(1, 100)
+  name: string;
+}
+
+export class PasskeyIdDto {
+  @IsString()
+  @Matches(/^[\w-]{1,64}$/)
+  id: string;
+}
+
+export class AuthenticatorBeginDto {
+  /** Replacing one: the code the current app shows. */
+  @IsOptional()
+  @Matches(/^\s*\d{6}\s*$/)
+  currentCode?: string;
+}
+
+export class EmailCodeDto extends CodeDto {
+  /** The new address the code was sent to. */
+  @IsEmail()
+  @MaxLength(254)
+  email: string;
+}

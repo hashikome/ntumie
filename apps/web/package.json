@@ -17,6 +17,7 @@
     "next": "16.3.8",
     "posthog-js": "^1.438.10",
     "proxy-addr": "2.0.7",
+    "qrcode.react": "4.2.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "server-only": "0.0.1"

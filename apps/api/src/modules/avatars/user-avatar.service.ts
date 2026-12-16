@@ -17,10 +17,9 @@ export class UserAvatarService {
     // Missing and unavailable accounts share the same generated fallback.
     const user = await this.prisma.user.findUnique({
       where: { id },
-      select: { email: true, emailVerified: true, accountState: true, deletionScheduledFor: true },
+      select: { email: true, emailVerified: true, accountState: true },
     });
-    if (!user?.emailVerified || user.accountState !== "active" || user.deletionScheduledFor)
-      return fallback;
+    if (!user?.emailVerified || user.accountState !== "active") return fallback;
     const image = await this.gravatar.resolve(user.email);
     if (!image) return fallback;
     // The provider can take time. Never serve an old email's picture or an
@@ -31,7 +30,6 @@ export class UserAvatarService {
         email: user.email,
         emailVerified: true,
         accountState: "active",
-        deletionScheduledFor: null,
       },
       select: { id: true },
     });

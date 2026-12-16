@@ -204,6 +204,8 @@ export const interestFeatures = [
   "communities",
   "private_collections",
   "hub_picture",
+  "person_picture",
+  "data_download",
 ] as const;
 export type InterestFeature = (typeof interestFeatures)[number];
 

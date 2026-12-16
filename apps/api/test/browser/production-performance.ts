@@ -180,7 +180,7 @@ export async function measureProduction({
           ["open-hub", `/h/${hubId}`],
           ["capture", "/capture"],
           ["collection", `/c/${sourceId}`],
-          ["settings", "/settings"],
+          ["settings", "/settings/account"],
         ]) {
           await cdp.send("Network.clearBrowserCache");
           await measure(journey, "cold-browser", (p) => p.goto(origin + path));

@@ -146,14 +146,9 @@ describe("public account avatar HTTP resolution", () => {
     const prisma = app.get(PrismaService);
     await request(app.getHttpServer()).get(path).expect(200);
     for (const data of [
-      { accountState: "active", emailVerified: false, deletionScheduledFor: null },
-      { accountState: "inactive", emailVerified: true, deletionScheduledFor: null },
-      { accountState: "suspended", emailVerified: true, deletionScheduledFor: null },
-      {
-        accountState: "inactive",
-        emailVerified: true,
-        deletionScheduledFor: new Date(Date.now() + 86400000),
-      },
+      { accountState: "active", emailVerified: false },
+      { accountState: "inactive", emailVerified: true },
+      { accountState: "suspended", emailVerified: true },
     ]) {
       await prisma.user.update({ where: { id }, data });
       resolveAvatar.mockClear();
@@ -164,7 +159,7 @@ describe("public account avatar HTTP resolution", () => {
     }
     await prisma.user.update({
       where: { id },
-      data: { accountState: "active", deletionScheduledFor: null },
+      data: { accountState: "active" },
     });
     await request(app.getHttpServer()).get(path).expect(200);
     await prisma.user.delete({ where: { id } });

@@ -62,6 +62,7 @@ import {
 import { visibilityFrom } from "../../../lib/read-settings";
 import { serverRead } from "../../../lib/server-api";
 import { readOwnProfile, readSession } from "../../../lib/session";
+import { settingsForm } from "../../../lib/settings-forms";
 import { signInForm } from "../../../lib/sign-in-forms";
 import { looksLikeEmail, maxSupportMessage, supportSentCookie } from "../../../lib/support";
 import { appearanceCookie } from "../../../lib/theme";
@@ -86,6 +87,8 @@ async function handlePost(request: Request, { params }: { params: Promise<{ acti
   if (importResponse) return importResponse;
   const signInResponse = await signInForm(action, request, form);
   if (signInResponse) return signInResponse;
+  const settingsResponse = await settingsForm(action, request, form);
+  if (settingsResponse) return settingsResponse;
   const handler = formHandlers[action] ?? (action.startsWith("comment-") ? commentForm : undefined);
   return handler ? handler(request, form, action) : new Response("Not found", { status: 404 });
 }
@@ -142,8 +145,7 @@ const commentLabels: Record<string, string> = {
 const operationLabels: Record<OperationCommand["action"], string> = {
   "account.suspend": "suspend this account",
   "account.deactivate": "deactivate this account",
-  "account.delete": "schedule deletion of this account",
-  "account.cancel_deletion": "cancel deletion of this account",
+  "account.delete": "delete this account",
   "account.reactivate": "reactivate this account",
   "sessions.revoke": "sign this account out everywhere",
   "collection.hold": "hold this collection",
@@ -546,7 +548,7 @@ async function devicePreferencesForm(request: Request, form: URLSearchParams): P
       { ok: true, data: { resourceSameTab: enabled } },
       { headers: { "Set-Cookie": cookie, "Cache-Control": "private, no-store, max-age=0" } },
     );
-  return redirectResponse("/settings?section=device&notice=device-saved", [cookie]);
+  return redirectResponse("/settings/device?notice=device-saved", [cookie]);
 }
 
 async function themeForm(request: Request, form: URLSearchParams): Promise<Response> {
@@ -563,12 +565,12 @@ async function themeForm(request: Request, form: URLSearchParams): Promise<Respo
         headers: { "Set-Cookie": cookie, "Cache-Control": "private, no-store, max-age=0" },
       },
     );
-  return redirectResponse("/settings?section=device&notice=appearance-saved", [cookie]);
+  return redirectResponse("/settings/device?notice=appearance-saved", [cookie]);
 }
 
 async function profileSaveForm(request: Request, form: URLSearchParams): Promise<Response> {
   const json = request.headers.get("accept")?.includes("application/json");
-  const settingsPath = "/settings?section=profile";
+  const settingsPath = "/settings/account";
   const displayName = form.get("displayName")?.trim() ?? "",
     username = form.get("username")?.trim().toLowerCase() ?? "";
   const body = {
@@ -584,7 +586,7 @@ async function profileSaveForm(request: Request, form: URLSearchParams): Promise
   )
     return json
       ? Response.json({ ok: false, code: "validation_failed", status: 400 }, { status: 400 })
-      : redirectResponse(`${settingsPath}&notice=profile-invalid`);
+      : redirectResponse(`${settingsPath}?notice=profile-invalid`);
   const result = await formPost<Profile>(request, "/api/v1/profile", body, false, "PATCH");
   if (json)
     return Response.json(result, {
@@ -602,7 +604,7 @@ async function profileSaveForm(request: Request, form: URLSearchParams): Promise
       issued: Date.now(),
     });
   return redirectResponse(
-    `${settingsPath}&notice=${result.ok ? "profile-saved" : result.code === "username_unavailable" ? "username-unavailable" : result.code === "username_reserved" || result.code === "username_invalid" ? "username-invalid" : noticeFor(result)}`,
+    `${settingsPath}?notice=${result.ok ? "profile-saved" : result.code === "username_unavailable" ? "username-unavailable" : result.code === "username_reserved" || result.code === "username_invalid" ? "username-invalid" : noticeFor(result)}`,
   );
 }
 
@@ -761,9 +763,11 @@ async function operationForm(
       label: operationLabels[command.action],
       issued: Date.now(),
     });
+  // A deleted account has no page left: back to the list.
+  const landing = result.ok && command.action === "account.delete" ? "/manage/accounts" : target;
   return redirectResponse(
     withQuery(
-      target,
+      landing,
       `notice=${result.ok ? "done" : noticeFor(result, { 409: "conflict", 403: "forbidden" })}`,
     ),
   );

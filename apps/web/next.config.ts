@@ -16,6 +16,10 @@ export default function config(): NextConfig {
     // Analytics (PostHog, US Cloud) through this origin: no third-party
     // origin in the page and fewer blocked events. See components/analytics.tsx.
     skipTrailingSlashRedirect: true,
+    // Settings opens on Account, redirected before anything is drawn or read.
+    async redirects() {
+      return [{ source: "/settings", destination: "/settings/account", permanent: false }];
+    },
     async rewrites() {
       return [
         {

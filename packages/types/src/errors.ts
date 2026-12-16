@@ -58,6 +58,20 @@ export const apiErrors = {
   sign_in_flow_expired: { status: 410, message: "That took too long. Start again." },
   sign_in_too_many_passkeys: { status: 409, message: "You have the most passkeys allowed" },
   sign_in_suspended: { status: 403, message: "This account is suspended" },
+  sign_in_needs_passkey: {
+    status: 403,
+    message: "Confirm it's you with your passkey to turn off the authenticator app",
+  },
+  sign_in_last_way_in: {
+    status: 409,
+    message: "That's your only way to sign in. Add another first.",
+  },
+  confirm_required: { status: 403, message: "Confirm it's you first" },
+  sign_in_same_email: { status: 400, message: "That's the email you sign in with now" },
+  hand_over_required: {
+    status: 409,
+    message: "Hand over or delete the hubs you own before you leave",
+  },
   sign_in_unavailable: {
     status: 503,
     message: "Signing in isn't available right now. Try again in a few minutes.",

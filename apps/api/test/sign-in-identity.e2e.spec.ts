@@ -54,19 +54,19 @@ describe("sign-in identity in the database", () => {
   it("records each passkey once per person, and goes with the person", async () => {
     const owner = await person();
     await prisma.signInPasskey.create({
-      data: { userId: owner.id, passkeyId: "401", credentialId: "cred-a" },
+      data: { userId: owner.id, passkeyId: "401", credentialId: "cred-a", name: "Phone" },
     });
     expect(
       await refused(
         prisma.signInPasskey.create({
-          data: { userId: owner.id, passkeyId: "401", credentialId: "cred-b" },
+          data: { userId: owner.id, passkeyId: "401", credentialId: "cred-b", name: "Phone" },
         }),
       ),
     ).toBe(true);
     expect(
       await refused(
         prisma.signInPasskey.create({
-          data: { userId: owner.id, passkeyId: "402", credentialId: "cred-a" },
+          data: { userId: owner.id, passkeyId: "402", credentialId: "cred-a", name: "Phone" },
         }),
       ),
     ).toBe(true);

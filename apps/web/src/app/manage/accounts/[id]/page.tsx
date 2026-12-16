@@ -68,14 +68,6 @@ export default async function Page({
             <dd>{a.suspensionReason?.replaceAll("_", " ") || "Not recorded"}</dd>
           </>
         )}
-        {a.deletionScheduledFor && (
-          <>
-            <dt>Deletion scheduled</dt>
-            <dd>
-              <LocalTime at={a.deletionScheduledFor} variant="international" />
-            </dd>
-          </>
-        )}
         <dt>Member since</dt>
         <dd>
           <LocalTime at={a.createdAt} variant="international" />
@@ -221,11 +213,6 @@ const actionDetails: Record<AccountOperationAction, { label: string; consequence
   "account.delete": {
     label: "Delete account",
     consequence:
-      "Deactivate this account immediately and schedule permanent deletion in 14 days. This deletes the account, its hub and owned collections. Contributions to other hubs remain without the account identity. An admin can cancel before deletion; completed deletion cannot be undone.",
-  },
-  "account.cancel_deletion": {
-    label: "Cancel deletion",
-    consequence:
-      "Cancel the scheduled permanent deletion. The account stays inactive. Reactivate it separately if access should be restored.",
+      "Delete this account now, with its hubs and the collections in them, and its sign-in account. Contributions to other hubs remain without the account identity. This can't be undone.",
   },
 };

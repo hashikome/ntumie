@@ -52,7 +52,6 @@ export function accountsRows(items: OperatorAccount[]): ManageRow[] {
           <span className={`ops-status ${a.state}`}>
             {{ active: "Active", inactive: "Inactive", suspended: "Suspended" }[a.state]}
           </span>
-          {a.deletionScheduledFor && <span className="ops-secondary">Deletion scheduled</span>}
         </td>
         <td data-label="Member since">
           <LocalTime at={a.createdAt} variant="international" />

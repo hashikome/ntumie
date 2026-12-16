@@ -6,7 +6,6 @@ const choices: Record<OperationAction, OperationReason[]> = {
   "account.suspend": ["spam", "harmful_content", "account_compromise", "owner_request"],
   "account.deactivate": ["owner_request", "access_administration"],
   "account.delete": ["owner_request", "spam", "harmful_content", "access_administration"],
-  "account.cancel_deletion": ["owner_request", "mistake_corrected", "review_completed"],
   "account.reactivate": ["review_completed", "mistake_corrected", "owner_request"],
   "sessions.revoke": ["account_compromise", "owner_request", "access_administration"],
   "collection.hold": ["spam", "harmful_content", "owner_request"],
@@ -37,7 +36,6 @@ export const accountActionLabels: Record<AccountOperationAction, string> = {
   "account.suspend": "Suspend",
   "account.reactivate": "Reactivate",
   "account.delete": "Delete account",
-  "account.cancel_deletion": "Cancel deletion",
 };
 
 // The fields every operation submits. The required reason plus a clearly

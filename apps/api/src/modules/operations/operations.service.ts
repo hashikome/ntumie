@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import {
   type AuditLogEntry,
   auditKindOf,
@@ -28,6 +28,7 @@ import type { CursorQueryDto } from "../../common/dto/cursor-query.dto";
 import { AppException, appError } from "../../common/errors/app-exception";
 import type { AuthUser } from "../../common/interfaces/auth-user.interface";
 import type { RequestWithId } from "../../common/middleware/request-id";
+import { emitEvent } from "../../common/observability/telemetry";
 import { decodeCursor, encodeCursor } from "../../common/utils/cursor.util";
 import { wireToken } from "../../common/utils/wire-token";
 import { readSecret } from "../../config/secret";
@@ -35,8 +36,12 @@ import { authorityContext } from "../../database/authority-context";
 import { PrismaService } from "../../database/prisma.service";
 import { Prisma } from "../../generated/prisma/client";
 import { availableAccountActions } from "../../operations/account-actions";
+import { deleteAccountData } from "../../operations/account-deletion";
 import { revokeAccountAccess } from "../../sessions/revoke-account";
 import { sessionToken } from "../../sessions/sessions";
+import type { SignInClient } from "../../signin/client";
+import { SIGN_IN_CLIENT } from "../../signin/sign-in.service";
+import { visitorOf } from "../../signin/visitor";
 import { visibilities } from "../collections/dto/visibility";
 import { heldFromMember, hubCollectionsFor, openCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
@@ -48,7 +53,6 @@ const reasons: Record<OperationAction, readonly OperationReason[]> = {
   "account.suspend": ["spam", "harmful_content", "account_compromise", "owner_request"],
   "account.deactivate": ["owner_request", "access_administration"],
   "account.delete": ["owner_request", "spam", "harmful_content", "access_administration"],
-  "account.cancel_deletion": ["owner_request", "mistake_corrected", "review_completed"],
   "account.reactivate": ["mistake_corrected", "review_completed", "owner_request"],
   "sessions.revoke": ["account_compromise", "owner_request", "access_administration"],
   "collection.hold": ["spam", "harmful_content", "owner_request"],
@@ -60,6 +64,7 @@ export class OperationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly policy: CollectionPolicyService,
+    @Inject(SIGN_IN_CLIENT) private readonly signIn: SignInClient | null,
   ) {}
 
   async run<T>(
@@ -145,7 +150,6 @@ export class OperationsService {
     lastLoginAt: true,
     createdAt: true,
     accountState: true,
-    deletionScheduledFor: true,
     operationsVersion: true,
     // An account's first hub stands for it in the operator's list.
     ownedHubs: {
@@ -183,7 +187,6 @@ export class OperationsService {
         hub: u.ownedHubs[0] ?? null,
         createdAt: u.createdAt.toISOString(),
         state: u.accountState as OperatorAccount["state"],
-        deletionScheduledFor: u.deletionScheduledFor?.toISOString() ?? null,
         version: u.operationsVersion,
         sessions: u._count.userSessions,
         operator: !!u.operatorGrant,
@@ -372,8 +375,9 @@ export class OperationsService {
       updatedAt: c.hold?.updatedAt.toISOString() ?? null,
     };
   }
-  command(req: OperatorRequest, command: OperationCommand) {
-    return this.run(req, true, async () => {
+  async command(req: OperatorRequest, command: OperationCommand) {
+    const removed: { subject: string | null } = { subject: null };
+    const result = await this.run(req, true, async () => {
       const { action, targetId, reason, version, operationId } = command;
       if (!reasons[action].includes(reason)) throw appError("bad_request");
       const payloadHash = createHash("sha256")
@@ -454,8 +458,7 @@ export class OperationsService {
         const actorAdmin = await this.prisma.adminGrant.findUnique({
           where: { userId: req.user.userId },
         });
-        if (["account.delete", "account.cancel_deletion"].includes(action) && !actorAdmin)
-          throw appError("forbidden");
+        if (action === "account.delete" && !actorAdmin) throw appError("forbidden");
         if (target.adminGrant && action !== "sessions.revoke") throw appError("forbidden");
         if (
           !actorAdmin &&
@@ -465,33 +468,28 @@ export class OperationsService {
           throw appError("forbidden");
 
         if (target.operationsVersion !== version) throw appError("version_conflict");
-        if (
-          target.deletionScheduledFor &&
-          !["account.delete", "account.cancel_deletion", "sessions.revoke"].includes(action)
-        )
-          throw appError("forbidden");
-        beforeState = target.deletionScheduledFor ? "pending_deletion" : target.accountState;
+        beforeState = target.accountState;
         state =
           action === "account.suspend"
             ? "suspended"
             : action === "account.deactivate"
               ? "inactive"
               : action === "account.delete"
-                ? "pending_deletion"
-                : action === "account.cancel_deletion"
-                  ? target.accountState
-                  : action === "account.reactivate"
-                    ? "active"
-                    : beforeState;
+                ? "deleted"
+                : action === "account.reactivate"
+                  ? "active"
+                  : beforeState;
         if (["account.suspend", "account.deactivate", "account.delete"].includes(action)) {
           if (targetId === req.user.userId) throw appError("forbidden");
         }
         if (action === "sessions.revoke")
           await this.prisma.userSession.deleteMany({ where: { userId: targetId } });
-        if (
-          ["suspended", "inactive", "pending_deletion"].includes(state) &&
-          beforeState !== state
-        ) {
+        if (action === "account.delete") {
+          // Deleted at once: Ntumie's data now, the account at auth once this commits.
+          const tx = authorityContext.getStore();
+          if (!tx) throw new Error("Missing authority transaction");
+          removed.subject = (await deleteAccountData(tx, targetId)).authSubject;
+        } else if (["suspended", "inactive"].includes(state) && beforeState !== state) {
           const tx = authorityContext.getStore();
           if (!tx) throw new Error("Missing authority transaction");
           await revokeAccountAccess(
@@ -501,21 +499,14 @@ export class OperationsService {
             readSecret("BETTER_AUTH_SECRET") ?? "dev-better-auth-secret",
           );
         }
-        const changed =
-          beforeState !== state || action === "sessions.revoke" || target.selfDeactivated;
+        const changed = beforeState !== state || action === "sessions.revoke";
         resultVersion = changed ? version + 1 : version;
-        if (changed)
+        if (changed && action !== "account.delete")
           await this.prisma.user.update({
             where: { id: targetId },
             data: {
-              accountState: state === "pending_deletion" ? "inactive" : state,
-              ...(action !== "sessions.revoke" ? { selfDeactivated: false } : {}),
+              accountState: state,
               operationsVersion: resultVersion,
-              ...(action === "account.delete"
-                ? { deletionScheduledFor: new Date(Date.now() + 14 * 86400000) }
-                : action === "account.cancel_deletion"
-                  ? { deletionScheduledFor: null }
-                  : {}),
               ...(action === "sessions.revoke"
                 ? {}
                 : {
@@ -538,6 +529,22 @@ export class OperationsService {
       });
       return { action, targetId, state, version: resultVersion } satisfies OperationResult;
     });
+    if (removed.subject) await this.removeAtAuth(req, removed.subject);
+    return result;
+  }
+
+  /**
+   * The account at auth, deleted once Ntumie's data is (auth tells the person). A failure leaves an
+   * account with nothing behind it here, which signing in would start afresh: reported, and retried
+   * by the same command, which finds the person already gone.
+   */
+  private async removeAtAuth(req: OperatorRequest, subject: string) {
+    if (!this.signIn) return;
+    try {
+      await this.signIn.removePerson(visitorOf(req), subject);
+    } catch {
+      emitEvent("auth.diagnostic", { "signin.problem": "remove_person_failed" }, "error");
+    }
   }
   async managedAudit(req: OperatorRequest, query: AuditLogQueryDto) {
     const result = await this.prisma.withAuthority(async () => {

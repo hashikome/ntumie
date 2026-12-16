@@ -1,7 +1,6 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { PrismaService } from "../database/prisma.service";
 import { purgeDeletedHubs } from "../modules/hubs/hub-lifecycle.service";
-import { pruneDeletedAccounts } from "../operations/account-deletion";
 import { emitEvent } from "./observability/telemetry";
 
 @Injectable()
@@ -20,7 +19,6 @@ export class RequestBudgetMaintenance implements OnModuleInit, OnModuleDestroy {
     this.timer.unref();
   }
   async prune(): Promise<void> {
-    await pruneDeletedAccounts(this.prisma);
     await purgeDeletedHubs(this.prisma);
     await this.prisma.$executeRaw`
       DELETE FROM pending_action_payloads WHERE token_hash IN (

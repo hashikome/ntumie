@@ -32,6 +32,8 @@ model User {
   // The account's own first and last name, as auth holds them; `name` is how Ntumie shows the person.
   givenName               String?   @map("given_name") @db.VarChar(200)
   familyName              String?   @map("family_name") @db.VarChar(200)
+  // When the account's password last changed, as auth said (Settings › Sign-in and security).
+  passwordChangedAt       DateTime? @map("password_changed_at") @db.Timestamptz(6)
   twoFactorEnabled        Boolean   @default(false) @map("two_factor_enabled")
   emailVerified           Boolean   @default(false) @map("email_verified")
   image                   String?
@@ -346,6 +348,11 @@ model UserSession {
   authSession  String    @map("auth_session") @db.VarChar(512)
   refreshToken String    @map("refresh_token")
   verifiedAt   DateTime? @map("verified_at") @db.Timestamptz(6)
+  // Auth's flow that may change the person's sign-in (sealed), and until when: a sign-in with a
+  // passkey or the authenticator, a new account's set-up, or a Confirm it's you (a time only with a
+  // flow; a Confirm it's you under way has no time yet).
+  changeFlow   String?   @map("change_flow")
+  changesUntil DateTime? @map("changes_until") @db.Timestamptz(6)
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
@@ -733,6 +740,8 @@ model SignInPasskey {
   userId       String    @map("user_id") @db.Uuid
   passkeyId    String    @map("passkey_id") @db.VarChar(64)
   credentialId String    @map("credential_id") @db.VarChar(512)
+  // The name Ntumie gave it, as auth holds it.
+  name         String    @db.VarChar(200)
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   lastUsedAt   DateTime? @map("last_used_at") @db.Timestamptz(6)
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)

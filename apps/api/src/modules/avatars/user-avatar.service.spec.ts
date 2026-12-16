@@ -10,7 +10,6 @@ const active = {
   email: "reader@example.com",
   emailVerified: true,
   accountState: "active",
-  deletionScheduledFor: null as Date | null,
 };
 function fixture(user: typeof active | null = active) {
   const lookup = mock(async () => user);
@@ -34,7 +33,6 @@ describe("public account avatar selection", () => {
       { ...active, emailVerified: false },
       { ...active, accountState: "inactive" },
       { ...active, accountState: "suspended" },
-      { ...active, deletionScheduledFor: new Date() },
     ]) {
       const { service, resolve } = fixture(user);
       expect(await service.resolve(id)).toEqual(fallback);

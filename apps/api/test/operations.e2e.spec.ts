@@ -9,7 +9,6 @@ import { configureApp } from "../src/app.setup";
 import { RequestBudgetMaintenance } from "../src/common/request-budget-maintenance";
 import { PrismaService } from "../src/database/prisma.service";
 import { ensurePersonalHub } from "../src/modules/hubs/hub-onboarding";
-import { pruneDeletedAccounts } from "../src/operations/account-deletion";
 import { changeOperatorGrant } from "./fixtures/operator";
 import { setPlan, signIn } from "./fixtures/sign-in";
 
@@ -198,45 +197,8 @@ describe("service operator authority (HTTP)", () => {
     expect(await prisma.userSession.count({ where: { userId: target.id } })).toBe(0);
   });
 
-  it("schedules admin deletion once, protects pending state and cancels into inactive", async () => {
-    const target = await login("deletion-cancel");
-    const profile = await as("get", `/api/v1/operations/accounts/${target.id}`).expect(200);
-    const operationId = randomUUID(),
-      before = Date.now();
-    const result = await command("account.delete", target.id, profile.body.data.version, {
-      operationId,
-    }).expect(201);
-    const scheduled = await prisma.user.findUniqueOrThrow({ where: { id: target.id } });
-    expect(scheduled.accountState).toBe("inactive");
-    expect(scheduled.deletionScheduledFor?.getTime()).toBeGreaterThanOrEqual(
-      before + 14 * 86400000,
-    );
-    expect(scheduled.deletionScheduledFor?.getTime()).toBeLessThanOrEqual(
-      Date.now() + 14 * 86400000,
-    );
-    await command("account.delete", target.id, profile.body.data.version, { operationId }).expect(
-      201,
-    );
-    expect(
-      (await prisma.user.findUniqueOrThrow({ where: { id: target.id } })).deletionScheduledFor,
-    ).toEqual(scheduled.deletionScheduledFor);
-    await command("account.reactivate", target.id, result.body.data.version).expect(403);
-    await command("account.cancel_deletion", target.id, profile.body.data.version, {
-      reason: "owner_request",
-    }).expect(409);
-    const cancel = await command("account.cancel_deletion", target.id, result.body.data.version, {
-      reason: "owner_request",
-    }).expect(201);
-    const account = await prisma.user.findUniqueOrThrow({ where: { id: target.id } });
-    expect(account.deletionScheduledFor).toBeNull();
-    expect(account.accountState).toBe("inactive");
-    await pruneDeletedAccounts(prisma, new Date(Date.now() + 15 * 86400000));
-    expect(await prisma.user.findUnique({ where: { id: target.id } })).not.toBeNull();
-    await command("account.reactivate", target.id, cancel.body.data.version).expect(201);
-  });
-
-  it("deletes only due accounts, cascades owned content and anonymizes retained contributions", async () => {
-    const target = await login("deletion-due");
+  it("deletes an account at once: its content, its access and its account at auth", async () => {
+    const target = await login("deletion-now");
     const own = await as("post", "/api/v1/collections", target)
       .send({ title: "Owned content" })
       .expect(201);
@@ -245,71 +207,31 @@ describe("service operator authority (HTTP)", () => {
       data: { collectionId: foreign.id, authorUserId: target.id, body: "Retained contribution" },
     });
     const profile = await as("get", `/api/v1/operations/accounts/${target.id}`).expect(200);
-    await command("account.delete", target.id, profile.body.data.version).expect(201);
-    await pruneDeletedAccounts(prisma);
-    expect(await prisma.user.findUnique({ where: { id: target.id } })).not.toBeNull();
-    const deadline = (await prisma.user.findUniqueOrThrow({ where: { id: target.id } }))
-      .deletionScheduledFor;
-    if (!deadline) throw new Error("Missing deletion deadline");
-    await prisma.$executeRawUnsafe(
-      `CREATE FUNCTION test_fail_deletion_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action = 'account.deleted' THEN RAISE EXCEPTION 'synthetic cleanup failure'; END IF; RETURN NEW; END $$`,
-    );
-    await prisma.$executeRawUnsafe(
-      `CREATE TRIGGER test_fail_deletion_audit BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION test_fail_deletion_audit()`,
-    );
-    try {
-      await expect(pruneDeletedAccounts(prisma, deadline)).rejects.toThrow();
-      expect(await prisma.user.findUnique({ where: { id: target.id } })).not.toBeNull();
-      expect(
-        await prisma.collection.findUnique({ where: { id: own.body.data.id } }),
-      ).not.toBeNull();
-    } finally {
-      await prisma.$executeRawUnsafe("DROP TRIGGER test_fail_deletion_audit ON audit_logs");
-      await prisma.$executeRawUnsafe("DROP FUNCTION test_fail_deletion_audit()");
-    }
-    await pruneDeletedAccounts(prisma, deadline);
-    await pruneDeletedAccounts(prisma, deadline);
+    expect(profile.body.data.availableActions).toContain("account.delete");
+    const operationId = randomUUID();
+    const deleted = await command("account.delete", target.id, profile.body.data.version, {
+      operationId,
+    }).expect(201);
+    expect(deleted.body.data.state).toBe("deleted");
     expect(await prisma.user.findUnique({ where: { id: target.id } })).toBeNull();
+    expect(await prisma.userSession.count({ where: { userId: target.id } })).toBe(0);
     expect(await prisma.collection.findUnique({ where: { id: own.body.data.id } })).toBeNull();
     expect(
       (await prisma.collectionComment.findUniqueOrThrow({ where: { id: comment.id } }))
         .authorUserId,
     ).toBeNull();
-    expect(
-      await prisma.auditLog.count({
-        where: { targetUserId: target.id, action: "account.deleted" },
-      }),
-    ).toBe(1);
-    expect(
-      await prisma.auditLog.count({
-        where: { targetUserId: target.id, action: "account.delete" },
-      }),
-    ).toBe(1);
-  });
-
-  it("serializes deletion cancellation against due cleanup", async () => {
-    const target = await login("deletion-race");
-    const profile = await as("get", `/api/v1/operations/accounts/${target.id}`).expect(200);
-    const schedule = await command("account.delete", target.id, profile.body.data.version).expect(
+    // Auth deleted the account and told the person.
+    const mail = (await (
+      await fetch(`${process.env.SIGNIN_URL}/_fake/mail?to=${encodeURIComponent(target.email)}`)
+    ).json()) as { kind: string; value: string }[];
+    expect(mail.some((m) => m.kind === "changed" && m.value === "removed")).toBe(true);
+    // The same command again answers what it did; nothing is deleted twice.
+    await command("account.delete", target.id, profile.body.data.version, { operationId }).expect(
       201,
     );
-    const due = (await prisma.user.findUniqueOrThrow({ where: { id: target.id } }))
-      .deletionScheduledFor;
-    if (!due) throw new Error("Missing deadline");
-    const [cancel] = await Promise.all([
-      command("account.cancel_deletion", target.id, schedule.body.data.version, {
-        reason: "owner_request",
-      }),
-      pruneDeletedAccounts(prisma, due),
-    ]);
-    const remaining = await prisma.user.findUnique({ where: { id: target.id } });
-    if (cancel.status === 201) {
-      expect(remaining?.deletionScheduledFor).toBeNull();
-      expect(remaining?.accountState).toBe("inactive");
-    } else {
-      expect(cancel.status).toBe(404);
-      expect(remaining).toBeNull();
-    }
+    expect(
+      await prisma.auditLog.count({ where: { targetUserId: target.id, action: "account.delete" } }),
+    ).toBe(1);
   });
 
   it("unifies collections without private-title disclosure or a service content bypass", async () => {

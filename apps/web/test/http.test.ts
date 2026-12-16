@@ -214,16 +214,16 @@ it("drops retired Manage scopes from sign-in returns", async () => {
   expect(safeReturn("/manage/team?scope=hub")).toBe("/manage/team");
 });
 
-it("keeps only recognized Settings sections in sign-in return paths", async () => {
+it("keeps only Settings' own pages in sign-in return paths, with no query", async () => {
   const { safeReturn } = await import("../src/lib/http");
-  expect(safeReturn("/settings?section=hub")).toBe("/settings");
   for (const path of ["/manage/content", "/manage/hub", "/manage/accounts"])
     expect(safeReturn(path)).toBe(path);
-  expect(safeReturn("/settings?section=notifications")).toBe("/settings?section=notifications");
-  expect(safeReturn("/settings?section=device&next=https://evil.test")).toBe(
-    "/settings?section=device",
+  for (const path of ["/settings/account", "/settings/security", "/settings/leave"])
+    expect(safeReturn(path)).toBe(path);
+  expect(safeReturn("/settings/security?change=email&next=https://evil.test")).toBe(
+    "/settings/security",
   );
-  expect(safeReturn("/settings?section=unknown")).toBe("/settings");
+  expect(safeReturn("/settings/unknown")).not.toBe("/settings/unknown");
   expect(safeReturn("/manage/analytics?scope=service")).toBe("/manage/analytics");
 });
 

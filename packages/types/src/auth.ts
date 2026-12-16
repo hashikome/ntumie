@@ -42,3 +42,43 @@ export interface ResetCompleteRequest {
   token: string;
   password: string;
 }
+
+/**
+ * Settings › Sign-in and security: the person's ways in, held by auth. `changesUntil` says until
+ * when the session may change them without Confirm it's you first (null: confirm first).
+ */
+export interface SignInSettings {
+  givenName: string;
+  familyName: string;
+  email: string;
+  passkeys: { id: string; name: string; addedAt: string; lastUsedAt: string | null }[];
+  password: { set: boolean; changedAt: string | null };
+  authenticator: boolean;
+  changesUntil: string | null;
+}
+
+/** The steps of Confirm it's you, inside a change's dialog. */
+export const confirmSteps = ["choose", "totp", "email-code", "confirmed"] as const;
+export type ConfirmStep = (typeof confirmSteps)[number];
+export type ConfirmWay = "passkey" | "totp" | "password";
+
+export interface ConfirmAnswer {
+  step: ConfirmStep;
+  /** At the start: the ways offered first (a passkey, the authenticator), else the password. */
+  ways: ConfirmWay[] | null;
+  /** WebAuthn options, after a passkey's were asked for. */
+  passkey: Record<string, unknown> | null;
+  /** After a code was emailed: how long it lasts, and when another may be sent. */
+  sent: { expiresIn: number; resendAfter: number } | null;
+}
+
+/** A new authenticator app's set-up: the QR code's address and the key typed instead. */
+export interface AuthenticatorSetup {
+  uri: string;
+  secret: string;
+}
+
+/** The hubs a person owns that have managers or editors: handed over or deleted before leaving. */
+export interface LeaveBlockers {
+  hubs: { id: string; name: string; handle: string }[];
+}

@@ -968,7 +968,7 @@ describe("explore to resource: production browser journey", () => {
       if (!sessionCookie) throw new Error("Expected browser session cookie");
       const [name, ...value] = sessionCookie.split("=");
       await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
-      await ready(page, "/settings?section=device");
+      await ready(page, "/settings/device");
       const documentId = await page.evaluate(() => performance.timeOrigin);
       const theme = page.locator(".theme-picker");
       let release = () => {};
@@ -2045,20 +2045,11 @@ async function signInWithPassword(page: Page, totpSecret: string | null = null) 
     await page.getByRole("button", { name: /^(Sign in|Create collection)$/ }).click();
   }
 }
-async function settingsSection(
-  page: Page,
-  name: "Profile" | "Hub" | "Notifications" | "On this device",
-) {
-  await page
-    .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("link", { name, exact: true })
-    .click();
-}
 async function browserOwnerSettings(page: Page, email: string) {
-  await browserSignIn(page, email, "/settings");
+  await browserSignIn(page, email, "/settings/account");
   const person = await prisma.user.findUniqueOrThrow({ where: { email } });
   await prisma.withAuthority(() => ensurePersonalHub(prisma, person.id));
-  await ready(page, "/settings");
+  await ready(page, "/settings/account");
 }
 
 /**
@@ -2571,7 +2562,7 @@ describe("account shell and appearance", () => {
         await second.page.context().addCookies([auth]);
         await ready(page, `/c/${source.id}`);
         await browserExpect(link(external)).toHaveAttribute("target", "_blank");
-        await ready(page, "/settings");
+        await ready(page, "/settings/account");
         if (js)
           await page.waitForFunction(
             () => performance.getEntriesByName("app:document-ready").length > 0,
@@ -2620,7 +2611,7 @@ describe("account shell and appearance", () => {
             });
           }
         }
-        await ready(second.page, "/settings?section=device");
+        await ready(second.page, "/settings/device");
         await browserExpect(
           second.page.getByRole("switch", { name: "Open external resources in the same tab" }),
         ).not.toBeChecked();
@@ -2639,7 +2630,7 @@ describe("account shell and appearance", () => {
           "target",
           "_blank",
         );
-        await ready(page, "/settings?section=device");
+        await ready(page, "/settings/device");
         await setting().uncheck();
         await save();
         await saved();
@@ -2677,64 +2668,232 @@ describe("account shell and appearance", () => {
       }
     }, 60000);
   }
-  it("retains failed and newer profile edits", async () => {
+  // Settings (slice 4): Account's card saves as it's left; each Sign-in and security change opens its
+  // dialog, Confirm it's you first after a password-only sign-in (the password, then the emailed code).
+  it("[settings] changes the full name, email and password in dialogs, confirming it's you first", async () => {
     await prisma.requestBudget.deleteMany();
-    const email = `profile-retry-${crypto.randomUUID()}@example.com`;
+    const email = `settings-${crypto.randomUUID()}@example.com`;
     const { page, close } = await freshPage();
-    let release = () => {};
+    const dialog = () => page.getByRole("dialog");
     try {
-      await browserOwnerSettings(page, email);
-      const name = page.getByLabel("Full name", { exact: true });
-      await browserExpect(
-        page.getByRole("button", { name: "Save changes", exact: true }),
-      ).toHaveCount(0);
-      await page.route("**/forms/profile-save", (route) => route.abort());
-      await name.fill("Draft retained");
-      await browserExpect(page.locator(".form-notice.error")).toContainText("edits are still here");
-      await browserExpect(name).toHaveValue("Draft retained");
-      await settingsSection(page, "Notifications");
-      await browserExpect(
-        page.getByRole("heading", { name: "Notifications", exact: true }),
-      ).toBeVisible();
-      await page.goBack();
-      await browserExpect(name).toBeVisible();
-      await browserExpect(name).toHaveValue("Draft retained");
-      await browserExpect(page.locator(".navigation-recovery")).toBeHidden();
-      await page.unroute("**/forms/profile-save");
-      await page.getByRole("button", { name: "Retry", exact: true }).click();
-      await browserExpect(page.locator(".profile-save-status.success")).toContainText("Saved");
+      await browserSignIn(page, email, "/settings");
+      await browserExpect(page).toHaveURL(`${origin}/settings/account`);
+      await browserExpect(page.locator("h1")).toHaveText("Account");
+      const display = page.getByLabel("Display name", { exact: true });
+      await display.fill("Amina H.");
+      await display.blur();
+      await browserExpect(page.locator(".set-saved")).toBeVisible();
+      expect((await prisma.user.findUniqueOrThrow({ where: { email } })).name).toBe("Amina H.");
 
-      let started = () => {};
-      const waiting = new Promise<void>((resolve) => {
-        started = resolve;
-      });
-      const held = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      await page.route("**/forms/profile-save", async (route) => {
-        started();
-        await held;
-        await route.continue();
-      });
-      await name.fill("Earlier draft");
-      await waiting;
-      await name.fill("Newer draft");
-      release();
-      await browserExpect(page.locator(".profile-save-status")).toContainText(
-        "Newer changes aren't saved yet.",
+      await page
+        .getByRole("navigation", { name: "Settings" })
+        .getByRole("link", { name: "Sign-in and security" })
+        .click();
+      await browserExpect(page.locator("h1")).toHaveText("Sign-in and security");
+      await page.locator("#nm-open").click();
+      await browserExpect(dialog().locator(".pop-title")).toHaveText("Change your full name");
+      await browserExpect(dialog().locator(".au-stepof")).toHaveText("Step 1 of 3");
+      await browserExpect(dialog().getByLabel("Password", { exact: true })).toBeFocused();
+      await dialog().getByLabel("Password", { exact: true }).fill("not the password at all");
+      await dialog().getByRole("button", { name: "Continue" }).click();
+      await browserExpect(dialog().locator("#cf-err")).toHaveText(
+        "That password doesn't match. Try again.",
       );
-      await browserExpect(name).toHaveValue("Newer draft");
-      await page.unroute("**/forms/profile-save");
-      await browserExpect(page.locator(".profile-save-status.success")).toContainText("Saved");
-      expect((await prisma.user.findUniqueOrThrow({ where: { email } })).name).toBe("Newer draft");
-      await page.getByRole("button", { name: /^Your account/ }).click();
-      await browserExpect(page.locator("#account-menu .acct-me")).toContainText("Newer draft");
-      await page.getByRole("button", { name: /^Your account/ }).click();
+      await dialog().getByLabel("Password", { exact: true }).fill(fixturePassword);
+      await dialog().getByRole("button", { name: "Continue" }).click();
+      await browserExpect(dialog().locator(".au-stepof")).toHaveText("Step 2 of 3");
+      await dialog()
+        .getByLabel("Code", { exact: true })
+        .fill(await authMail(email));
+      await dialog().getByRole("button", { name: "Confirm" }).click();
+      await browserExpect(dialog().locator(".au-stepof")).toHaveText("Step 3 of 3");
+      await dialog().getByLabel("First name", { exact: true }).fill("Amina");
+      await dialog().getByLabel("Last name", { exact: true }).fill("Hassan-Ali");
+      await dialog().getByRole("button", { name: "Save" }).click();
+      await browserExpect(dialog()).toHaveCount(0);
+      await browserExpect(
+        page.getByText("Full name changed. We've emailed you to say so."),
+      ).toBeVisible();
+      await browserExpect(page.locator(".sw-row").filter({ hasText: /^Full name/ })).toContainText(
+        "Hassan-Ali",
+      );
+
+      // Confirmed just now: the email's dialog starts at the new address.
+      const next = `settings-new-${crypto.randomUUID()}@example.com`;
+      await page.locator("#em-open").click();
+      await browserExpect(dialog().locator(".au-stepof")).toHaveText("Step 1 of 2");
+      await dialog().getByLabel("New email", { exact: true }).fill(next);
+      await dialog().getByRole("button", { name: "Send a code" }).click();
+      await browserExpect(dialog().locator(".au-stepof")).toHaveText("Step 2 of 2");
+      await browserExpect(dialog()).toContainText(next);
+      await dialog()
+        .getByLabel("Code", { exact: true })
+        .fill(await authMail(next));
+      await dialog().getByRole("button", { name: "Change email" }).click();
+      await browserExpect(
+        page.getByText("Email changed. We've told your old address too."),
+      ).toBeVisible();
+      expect((await prisma.user.findUniqueOrThrow({ where: { email: next } })).familyName).toBe(
+        "Hassan-Ali",
+      );
+
+      await page.locator("#pw-open").click();
+      await browserExpect(dialog().locator(".pop-title")).toHaveText("Change your password");
+      await dialog()
+        .getByLabel("New password", { exact: true })
+        .fill("a brand new password, long enough");
+      await dialog().getByRole("button", { name: "Change password" }).click();
+      await browserExpect(
+        page.getByText("Password changed. We've emailed you to say so."),
+      ).toBeVisible();
+      await browserExpect(page.locator(".sw-row").filter({ hasText: /^Password/ })).toContainText(
+        "Changed ",
+      );
+
+      for (const width of [1440, 768, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const [name, path] of [
+          ["security", "/settings/security?change=name"],
+          ["account", "/settings/account"],
+          ["leave", "/settings/leave"],
+        ]) {
+          await ready(page, path);
+          expect(
+            await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+          ).toBe(true);
+          await page.screenshot({
+            path: join(process.env.BROWSER_ARTIFACT_DIR ?? "/tmp", `settings-${name}-${width}.png`),
+            fullPage: true,
+          });
+        }
+      }
     } finally {
-      release();
+      await close();
+    }
+  }, 60000);
+
+  it("[settings] changes the full name without JavaScript, the dialog drawn open", async () => {
+    await prisma.requestBudget.deleteMany();
+    const email = `settings-nojs-${crypto.randomUUID()}@example.com`;
+    const { page, close } = await freshPage(false);
+    try {
+      await browserSignIn(page, email, "/settings/security", { authenticator: true });
+      await page.locator("#nm-open").click();
+      const dialog = page.getByRole("dialog");
+      await browserExpect(dialog.locator(".pop-title")).toHaveText("Change your full name");
+      await dialog.getByLabel("First name", { exact: true }).fill("Juma");
+      await dialog.getByLabel("Last name", { exact: true }).fill("Otieno");
+      await dialog.getByRole("button", { name: "Save" }).click();
+      await browserExpect(page).toHaveURL(`${origin}/settings/security?notice=name-changed`);
+      expect((await prisma.user.findUniqueOrThrow({ where: { email } })).givenName).toBe("Juma");
+    } finally {
       await close();
     }
   }, 30000);
+
+  it("[settings] adds and tries a passkey, turns the authenticator off with it and on again", async () => {
+    await prisma.requestBudget.deleteMany();
+    const email = `settings-pk-${crypto.randomUUID()}@example.com`;
+    const { page, close } = await freshPage();
+    const dialog = () => page.getByRole("dialog");
+    try {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("WebAuthn.enable");
+      await cdp.send("WebAuthn.addVirtualAuthenticator", {
+        options: {
+          protocol: "ctap2",
+          transport: "internal",
+          hasResidentKey: true,
+          hasUserVerification: true,
+          isUserVerified: true,
+          automaticPresenceSimulation: true,
+        },
+      });
+      await browserSignIn(page, email, "/settings/security", { authenticator: true });
+      await page.locator("#pk-add").click();
+      await browserExpect(dialog().locator(".au-stepof")).toHaveText("Step 1 of 2");
+      await dialog().getByRole("button", { name: "Continue" }).click();
+      await browserExpect(dialog().locator(".au-stepof")).toHaveText("Step 2 of 2");
+      await browserExpect(dialog()).toContainText("Your passkey is saved as");
+      await dialog().getByRole("button", { name: "Try it" }).click();
+      await browserExpect(dialog()).toContainText("It works.");
+      await dialog().getByRole("link", { name: "Done" }).click();
+      await browserExpect(page.getByText("Passkey added")).toBeVisible();
+      await browserExpect(page.locator(".row-sub li")).toHaveCount(1);
+      await browserExpect(page.locator(".row-sub li")).toContainText("Last used");
+
+      await page.locator("#totp-off").click();
+      await browserExpect(dialog()).toContainText("Turn off your authenticator app?");
+      await dialog().getByRole("button", { name: "Use passkey" }).click();
+      await browserExpect(page.getByText("Authenticator off")).toBeVisible();
+
+      await page.locator("#totp-on").click();
+      await browserExpect(dialog().locator(".pop-title")).toHaveText(
+        "Set up your authenticator app",
+      );
+      await browserExpect(dialog().locator("svg.acct-qr")).toBeVisible();
+      await dialog().getByRole("link", { name: "Use a setup key instead" }).click();
+      const key = (await dialog().locator(".sec-key code").innerText()).replace(/\s/g, "");
+      await dialog().getByLabel("Code from the app", { exact: true }).fill(totpCode(key));
+      await dialog().getByRole("button", { name: "Turn on" }).click();
+      await browserExpect(page.getByText("Authenticator app on.", { exact: false })).toBeVisible();
+      const person = await prisma.user.findUniqueOrThrow({ where: { email } });
+      expect(
+        await prisma.auditLog.count({
+          where: {
+            actorUserId: person.id,
+            action: {
+              in: [
+                "security.passkey_added",
+                "security.authenticator_off",
+                "security.authenticator_on",
+              ],
+            },
+          },
+        }),
+      ).toBe(3);
+    } finally {
+      await close();
+    }
+  }, 60000);
+
+  it("[settings] leaves Ntumie once no hub needs handing over", async () => {
+    await prisma.requestBudget.deleteMany();
+    const email = `settings-leave-${crypto.randomUUID()}@example.com`;
+    const { page, close } = await freshPage();
+    try {
+      await browserSignIn(page, email, "/settings/account", { authenticator: true });
+      const person = await prisma.user.findUniqueOrThrow({ where: { email } });
+      const hub = await prisma.withAuthority(() => ensurePersonalHub(prisma, person.id));
+      const helper = await signIn(app.getHttpServer(), {
+        email: `helper-${crypto.randomUUID()}@example.com`,
+        name: "Helper Person",
+      });
+      await prisma.hubMember.create({
+        data: { hubId: hub.id, userId: helper.id, role: "manager" },
+      });
+      await page.getByRole("link", { name: "Leave", exact: true }).click();
+      await browserExpect(page.locator("h1")).toHaveText("Leave Ntumie");
+      await browserExpect(page.getByRole("button", { name: "Leave Ntumie" })).toBeDisabled();
+      await browserExpect(
+        page.getByText("First hand over or delete the hubs you own."),
+      ).toBeVisible();
+
+      await prisma.hubMember.deleteMany({ where: { hubId: hub.id } });
+      await page.reload();
+      await page.getByRole("link", { name: "Leave Ntumie" }).click();
+      const dialog = page.getByRole("dialog");
+      await browserExpect(dialog).toContainText("Your account is deleted, with your collections.");
+      await dialog.getByRole("button", { name: "Leave Ntumie" }).click();
+      await browserExpect(page).toHaveURL(`${origin}/left`);
+      await browserExpect(page.locator("h1")).toHaveText("You've left Ntumie");
+      expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
+      await page.goto(`${origin}/settings/account`);
+      await browserExpect(page).toHaveURL(/\/sign-in/);
+    } finally {
+      await close();
+    }
+  }, 60000);
 
   it("keeps the owner's name off the hub's public page, with and without JavaScript", async () => {
     for (const js of [true, false]) {
@@ -2752,10 +2911,12 @@ describe("account shell and appearance", () => {
         await prisma.collection.create({
           data: { hubId: hub.id, title: "A published shelf", visibility: "public" },
         });
-        await page.getByLabel("Full name", { exact: true }).fill("Named Owner");
-        if (!js) await page.getByRole("button", { name: "Save changes", exact: true }).click();
-        else
-          await browserExpect(page.locator(".profile-save-status.success")).toContainText("Saved");
+        await page.getByLabel("Display name", { exact: true }).fill("Named Owner");
+        if (!js) await page.getByRole("button", { name: "Save", exact: true }).click();
+        else {
+          await page.getByLabel("Display name", { exact: true }).blur();
+          await browserExpect(page.locator(".set-saved")).toBeVisible();
+        }
         // The hub's name is its own, in Manage › Hub › Profile.
         await ready(page, "/manage/hub");
         await page.getByLabel("Name", { exact: true }).fill("Independent Hub");
@@ -2821,11 +2982,11 @@ describe("account shell and appearance", () => {
       const { page, close } = await freshPage(js);
       try {
         await browserOwnerSettings(page, email);
-        await browserExpect(page.locator("h1")).toHaveText("Settings");
+        await browserExpect(page.locator("h1")).toHaveText("Account");
         // Signed in, the logo goes to Your home.
         await browserExpect(page.locator(".bar .mark")).toHaveAttribute("href", "/home");
-        await browserExpect(page).toHaveTitle("Settings · Ntumie");
-        await browserExpect(page).toHaveURL(`${origin}/settings`);
+        await browserExpect(page).toHaveTitle("Account · Ntumie");
+        await browserExpect(page).toHaveURL(`${origin}/settings/account`);
         await browserExpect(page.locator("header .theme-picker")).toHaveCount(0);
         const wordmarkColor = await page
           .locator(".bar .mark")
@@ -2845,9 +3006,9 @@ describe("account shell and appearance", () => {
               .evaluate((image) => (image as HTMLImageElement).naturalWidth),
           )
           .toBe(64);
-        await page.getByLabel("Full name", { exact: true }).fill("Mina Reader");
-        if (!js) await page.getByRole("button", { name: "Save changes", exact: true }).click();
-        await browserExpect(page.locator(".profile-save-status.success")).toContainText("Saved");
+        await page.getByLabel("Display name", { exact: true }).fill("Mina Reader");
+        await page.getByLabel("Display name", { exact: true }).blur();
+        await browserExpect(page.locator(".set-saved")).toBeVisible();
         // The hub's description and handle are its own, in Manage › Hub › Profile.
         await ready(page, "/manage/hub");
         const description = page.getByLabel(/^Description/);
@@ -2906,15 +3067,11 @@ describe("account shell and appearance", () => {
           .getByRole("navigation", { name: "Account navigation" })
           .getByRole("link", { name: "Your account", exact: true })
           .click();
-        await browserExpect(page.locator("h1")).toHaveText("Settings");
-        await browserExpect(
-          page.getByRole("navigation", { name: "Settings sections" }),
-        ).toBeVisible();
-        await browserExpect(
-          page
-            .locator("fieldset")
-            .filter({ has: page.locator("legend", { hasText: /^Profile$/ }) }),
-        ).toContainText(email);
+        await browserExpect(page.locator("h1")).toHaveText("Account");
+        await browserExpect(page.getByRole("navigation", { name: "Settings" })).toBeVisible();
+        await browserExpect(page.getByLabel("Display name", { exact: true })).toHaveValue(
+          "Mina Reader",
+        );
         expect(originalAvatar).toBe(`${publicApiOrigin}/api/v1/users/${account.id}/avatar`);
         await browserExpect(page.locator(".me-btn .avatar")).toHaveAttribute(
           "src",
@@ -2942,8 +3099,8 @@ describe("account shell and appearance", () => {
             .getByRole("link", { name: "Manage", exact: true }),
         ).toHaveCount(0);
         await page.getByRole("link", { name: "Your account", exact: true }).click();
-        await browserExpect(page.locator("h1")).toHaveText("Settings");
-        await browserExpect(page).toHaveTitle("Settings · Ntumie");
+        await browserExpect(page.locator("h1")).toHaveText("Account");
+        await browserExpect(page).toHaveTitle("Account · Ntumie");
         await page.getByRole("link", { name: "On this device", exact: true }).click();
         const appearance = page.getByRole("group", { name: "Appearance", exact: true });
         await browserExpect(appearance).toBeVisible();
@@ -2993,7 +3150,7 @@ describe("account shell and appearance", () => {
         } else await page.getByRole("button", { name: /^Your account/ }).click();
         await ready(page, "/home");
         await browserExpect(page.locator("header .theme-picker")).toHaveCount(0);
-        await ready(page, "/settings?section=device");
+        await ready(page, "/settings/device");
         for (const next of ["system", "light", "dark", "system", "light"]) {
           await appearance
             .getByRole("button", {
@@ -3005,7 +3162,7 @@ describe("account shell and appearance", () => {
             await browserExpect(appearance.getByRole("status")).toHaveText("Appearance saved.");
           else
             await browserExpect(page).toHaveURL(
-              `${origin}/settings?section=device&notice=appearance-saved`,
+              `${origin}/settings/device?notice=appearance-saved`,
             );
           await browserExpect(page.locator("html")).toHaveAttribute("data-theme", next);
         }
@@ -3146,11 +3303,11 @@ describe("account shell and appearance", () => {
         try {
           await context.addCookies([savedCookie]);
           const page = await context.newPage();
-          await ready(page, "/settings");
-          await browserExpect(page.getByLabel("Timezone", { exact: true })).toHaveValue("");
-          await page.getByLabel("Timezone", { exact: true }).focus();
-          await page.getByLabel("Timezone", { exact: true }).selectOption("Africa/Dar_es_Salaam");
-          if (!js) await page.getByRole("button", { name: "Save changes", exact: true }).click();
+          await ready(page, "/settings/account");
+          const automatic = page.getByRole("switch", { name: /^Set time zone automatically/ });
+          await browserExpect(automatic).toBeChecked();
+          await automatic.uncheck();
+          await page.getByLabel("Find a city", { exact: true }).fill("Africa/Dar_es_Salaam");
           await browserExpect
             .poll(
               async () =>
@@ -3189,12 +3346,11 @@ describe("account shell and appearance", () => {
           } finally {
             await closeSecond();
           }
-          await ready(page, "/settings");
-          await browserExpect(page.getByLabel("Timezone", { exact: true })).toHaveValue(
+          await ready(page, "/settings/account");
+          await browserExpect(page.getByLabel("Find a city", { exact: true })).toHaveValue(
             "Africa/Dar_es_Salaam",
           );
-          await page.getByLabel("Timezone", { exact: true }).selectOption("");
-          if (!js) await page.getByRole("button", { name: "Save changes", exact: true }).click();
+          await page.getByRole("switch", { name: /^Set time zone automatically/ }).check();
           await browserExpect
             .poll(
               async () =>
@@ -3263,7 +3419,7 @@ describe("account shell and appearance", () => {
         await browserSignIn(
           page,
           `reader-theme-${crypto.randomUUID()}@example.com`,
-          "/settings?section=device",
+          "/settings/device",
         );
         await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "dark");
         await browserExpect(
@@ -5466,21 +5622,18 @@ it("edits a hubless person's username and details without creating a hub", async
       const person = await prisma.user.findUniqueOrThrow({ where: { email } });
       expect(await prisma.hub.count({ where: { ownerUserId: person.id } })).toBe(0);
       await browserExpect(page.getByLabel("Handle", { exact: true })).toHaveCount(0);
-      await settingsSection(page, "Notifications");
-      await browserExpect(
-        page.getByRole("heading", { name: "Notifications", exact: true }),
-      ).toBeVisible();
       await browserExpect(page.getByRole("link", { name: "Hub", exact: true })).toHaveCount(0);
-      await settingsSection(page, "Profile");
       const username = `rowan-${crypto.randomUUID().replaceAll("-", "").slice(0, 14)}`;
-      await page.getByLabel("Full name", { exact: true }).fill("Rowan Reader");
-      await browserExpect(page.getByLabel("Username", { exact: true })).toHaveAttribute(
-        "maxlength",
-        js ? "255" : "20",
-      );
+      await page.getByLabel("Display name", { exact: true }).fill("Rowan Reader");
+      await page.getByLabel("Display name", { exact: true }).blur();
+      await browserExpect(page.locator(".set-saved")).toBeVisible();
       await page.getByLabel("Username", { exact: true }).fill(username.toUpperCase());
-      if (!js) await page.getByRole("button", { name: "Save changes", exact: true }).click();
-      await browserExpect(page.locator(".profile-save-status.success")).toContainText("Saved");
+      await page.getByLabel("Username", { exact: true }).blur();
+      await browserExpect
+        .poll(
+          async () => (await prisma.user.findUniqueOrThrow({ where: { id: person.id } })).username,
+        )
+        .toBe(username);
       await page.screenshot({ path: `/tmp/people-settings-hubless-${js}.png`, fullPage: true });
       // There is no profile page; the saved username stays in Settings.
       expect((await page.goto(`${origin}/${username}`))?.status()).toBe(404);
@@ -6094,8 +6247,8 @@ it("edits the hub's profile: Shuffle, the Upload door, name, description and han
       // Settings has no hub section any more.
       await ready(page, "/settings");
       await browserExpect(
-        page.getByRole("navigation", { name: "Settings sections" }).getByRole("link"),
-      ).toHaveText(["Profile", "Notifications", "On this device", "Security"]);
+        page.getByRole("navigation", { name: "Settings" }).getByRole("link"),
+      ).toHaveText(["Account", "Sign-in and security", "Notifications", "On this device"]);
     } finally {
       await close();
     }
@@ -8072,102 +8225,6 @@ it("preserves private sharing destinations, returns Manage access to its collect
   }
 }, 120000);
 
-it("offers checked shorter usernames without replacing a draft until chosen", async () => {
-  const { page, close } = await freshPage();
-  let release = () => {};
-  try {
-    const email = `short-name-${crypto.randomUUID()}@example.com`;
-    await browserSignIn(page, email, "/settings");
-    await browserExpect(page.locator("h1")).toHaveText("Settings");
-    const before = await prisma.user.findUniqueOrThrow({ where: { email } });
-    const input = page.getByLabel("Username", { exact: true });
-    await browserExpect(input).toHaveAttribute("maxlength", "255");
-    const long = "somethingverylongwhatwillyoudoaboutthat";
-    await input.fill(long);
-    const choice = page.getByRole("button", { name: /^Use / });
-    await browserExpect(choice).toHaveText(/^Use somethingverylo-[a-z0-9]{4}$/);
-    const first = (await choice.innerText()).slice(4);
-    await browserExpect(input).toHaveValue(long);
-    await browserExpect(page.locator("#username-status")).toContainText("3–20");
-    expect((await prisma.user.findUniqueOrThrow({ where: { email } })).username).toBe(
-      before.username,
-    );
-    await page.setViewportSize({ width: 390, height: 844 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
-    await page.screenshot({
-      path: "/tmp/username-suggestion-mobile.png",
-      fullPage: true,
-      animations: "disabled",
-    });
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.screenshot({
-      path: "/tmp/username-suggestion-desktop.png",
-      fullPage: true,
-      animations: "disabled",
-    });
-
-    // Checking is not reserving: a competing claim must still block acceptance.
-    await prisma.user.create({
-      data: {
-        name: "Competing claim",
-        email: `claim-${crypto.randomUUID()}@example.com`,
-        username: first.replaceAll("-", ""),
-      },
-    });
-    await choice.click();
-    await browserExpect(page.locator("#username-status")).toContainText("already in use");
-    expect((await prisma.user.findUniqueOrThrow({ where: { email } })).username).toBe(
-      before.username,
-    );
-    await input.fill(long);
-    await browserExpect(choice).toHaveText(/^Use somethingverylo-[a-z0-9]{4}$/);
-    await browserExpect(choice).not.toHaveText(`Use ${first}`);
-    const suggested = (await choice.innerText()).slice(4);
-    expect(suggested.length).toBeLessThanOrEqual(20);
-    await choice.click();
-    await browserExpect(input).toBeFocused();
-    await browserExpect(page.locator(".profile-save-status.success")).toContainText("Saved");
-    expect((await prisma.user.findUniqueOrThrow({ where: { email } })).username).toBe(suggested);
-
-    let started = () => {};
-    const checking = new Promise<void>((resolve) => {
-      started = resolve;
-    });
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const stale = "anotherverylongusernametocheck";
-    const route = `**/api/v1/profile/username-availability?username=${stale}`;
-    await page.route(route, async (request) => {
-      started();
-      await held;
-      await request.fulfill({
-        headers: apiResponseHeaders(),
-        json: { data: { username: stale, status: "invalid", suggestion: "stale-name-a7k2" } },
-      });
-    });
-    await input.fill(stale);
-    await checking;
-    await input.fill("share");
-    await browserExpect(page.locator("#username-status")).toContainText("reserved");
-    release();
-    await browserExpect(choice).toHaveCount(0);
-    await browserExpect(input).toHaveValue("share");
-    await page.unroute(route);
-    await page.route("**/api/v1/profile/username-availability?*", (request) => request.abort());
-    await input.fill(long);
-    await browserExpect(page.locator("#username-status")).toContainText("couldn't");
-    await browserExpect(input).toHaveValue(long);
-    await browserExpect(choice).toHaveCount(0);
-    expect((await prisma.user.findUniqueOrThrow({ where: { email } })).username).toBe(suggested);
-  } finally {
-    release();
-    await close();
-  }
-}, 30000);
-
 it("tracks copies and opens of a new link-only collection link and its reset links", async () => {
   await prisma.requestBudget.deleteMany();
   const email = `issued-copy-${crypto.randomUUID()}@example.com`;
@@ -9777,9 +9834,8 @@ it("shows public Gravatar pictures and links Settings to Help with native fallba
           ).toBe(true);
         }
       await browserSignIn(page, email, "/settings");
-      const help = page.getByRole("link", { name: "How do I update my profile picture?" });
+      const help = page.getByRole("link", { name: "How to change your picture" });
       await browserExpect(help).toHaveAttribute("href", "/help/profile-picture");
-      await browserExpect(page.locator("main .avatar")).toHaveCount(0);
       await loaded(".me-btn .avatar", 1);
       if (js)
         for (const width of [390, 768, 1280, 1440]) {
@@ -9832,7 +9888,6 @@ it("shows public Gravatar pictures and links Settings to Help with native fallba
       gravatarImages.delete(email);
       await ready(page, "/settings");
       await loaded(".me-btn .avatar", 64);
-      await browserExpect(page.locator("main .avatar")).toHaveCount(0);
       await browserExpect(help).toBeVisible();
       await page.setViewportSize({ width: 390, height: 900 });
       await page.screenshot({
@@ -9994,7 +10049,7 @@ describe("signing in and creating an account", () => {
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       await browserExpect(page.locator("h1")).toHaveText("Choose how to sign in");
       await page.getByRole("button", { name: "Use a passkey", exact: true }).click();
-      await browserExpect(page).toHaveURL(`${origin}/settings`);
+      await browserExpect(page).toHaveURL(`${origin}/settings/account`);
       await expectSignIns(prisma, person.id, ["up", "passkey"]);
     } finally {
       await close();
@@ -10068,7 +10123,7 @@ describe("signing in and creating an account", () => {
         );
         await page.getByLabel("Code from your authenticator app").fill(totpCode(totpSecret ?? ""));
         await page.getByRole("button", { name: "Sign in", exact: true }).click();
-        await browserExpect(page).toHaveURL(`${origin}/settings`);
+        await browserExpect(page).toHaveURL(`${origin}/settings/account`);
         const person = await prisma.user.findUniqueOrThrow({ where: { email } });
         await expectSignIns(prisma, person.id, ["up"]);
         const session = await prisma.userSession.findFirstOrThrow({
@@ -10929,7 +10984,8 @@ it("caches only immutable build assets and keeps profile reads request-scoped", 
         await ready(page, path);
         await page.waitForLoadState("load");
         expect(apiTimings.filter((entry) => entry.path === "/api/v1/profile")).toHaveLength(1);
-        if (path === "/settings") await browserExpect(page.locator("main")).toContainText(email);
+        if (path === "/settings")
+          await browserExpect(page.locator("main")).toContainText("Member since");
       }
     }
     expect([...assets.keys()].some((path) => path.endsWith(".js"))).toBe(true);
@@ -11031,68 +11087,6 @@ it("streams usable collection links while discussion is pending or fails", async
     await close();
   }
 }, 30000);
-
-it("loads Settings sections on demand and preserves failed drafts", async () => {
-  const { page, close } = await freshPage();
-  try {
-    const email = `section-drafts-${crypto.randomUUID()}@example.com`;
-    await browserSignIn(page, email, "/settings");
-    const person = await prisma.user.findUniqueOrThrow({ where: { email } });
-    await ready(page, "/settings");
-    const before = await page.evaluate(() => performance.timeOrigin);
-    await browserExpect(page.getByLabel("Username", { exact: true })).toBeVisible();
-    await browserExpect(page.locator('form[action="/forms/theme"]')).toHaveCount(0);
-    await browserExpect(page.locator("#time-zone option")).toHaveCount(1);
-    await page.getByLabel("Full name", { exact: true }).fill("A new display name");
-    await browserExpect
-      .poll(async () => (await prisma.user.findUniqueOrThrow({ where: { id: person.id } })).name)
-      .toBe("A new display name");
-    await page.route("**/forms/profile-save", (route) =>
-      route.fulfill({
-        status: 503,
-        contentType: "application/json",
-        body: JSON.stringify({ ok: false, code: "unavailable" }),
-      }),
-    );
-    await page.getByLabel("Full name", { exact: true }).fill("Keep this failed draft");
-    await browserExpect(page.locator(".form-notice.error")).toContainText("couldn't confirm");
-    await settingsSection(page, "On this device");
-    await browserExpect(page.locator('form[action="/forms/theme"]')).toBeVisible();
-    await browserExpect(page.locator("#display-name")).toHaveValue("Keep this failed draft");
-    await page.goBack();
-    await browserExpect(page.locator("#display-name")).toHaveValue("Keep this failed draft");
-    await settingsSection(page, "Profile");
-    await browserExpect(page.getByLabel("Full name", { exact: true })).toHaveValue(
-      "Keep this failed draft",
-    );
-    await browserExpect(page.locator(".form-notice.error")).toContainText("couldn't confirm");
-    await page.unroute("**/forms/profile-save");
-    await page.getByRole("button", { name: "Retry", exact: true }).click();
-    await browserExpect
-      .poll(async () => (await prisma.user.findUniqueOrThrow({ where: { id: person.id } })).name)
-      .toBe("Keep this failed draft");
-    await page.getByLabel("Timezone", { exact: true }).focus();
-    await page.getByLabel("Timezone", { exact: true }).selectOption("Africa/Dar_es_Salaam");
-    await browserExpect
-      .poll(
-        async () => (await prisma.user.findUniqueOrThrow({ where: { id: person.id } })).timeZone,
-      )
-      .toBe("Africa/Dar_es_Salaam");
-    expect(await page.evaluate(() => performance.timeOrigin)).toBe(before);
-    for (const width of [390, 1280]) {
-      await page.setViewportSize({ width, height: 900 });
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-        true,
-      );
-      await page.screenshot({
-        path: join(process.env.BROWSER_ARTIFACT_DIR ?? directory, `settings-sections-${width}.png`),
-        fullPage: true,
-      });
-    }
-  } finally {
-    await close();
-  }
-}, 60000);
 
 it("preloads only the next route's code on link intent and reuses it on navigation", async () => {
   const { page, close } = await freshPage();

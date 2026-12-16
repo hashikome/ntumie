@@ -2,9 +2,7 @@ import { Body, Controller, Header, HttpCode, Post, Req, Res } from "@nestjs/comm
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import type { Request, Response } from "express";
 import { appError } from "src/common/errors/app-exception";
-import { verifiedWebReadSource } from "src/common/middleware/web-read-source";
 import { apiOk } from "src/common/utils/response.util";
-import { readSecret } from "src/config/secret";
 import { PrismaService } from "src/database/prisma.service";
 import {
   clearSessionCookie,
@@ -16,7 +14,7 @@ import {
   signInCookie,
   signInFlow,
 } from "src/sessions/sessions";
-import type { Names, Visitor } from "./client";
+import type { Names } from "./client";
 import {
   CodeDto,
   EmailDto,
@@ -36,24 +34,7 @@ import {
   SignInService,
   sealFlow,
 } from "./sign-in.service";
-
-/** The visitor the web's server saw (its signed form source), for auth's per-visitor limits. */
-function visitorOf(request: Request): Visitor {
-  const ip =
-    verifiedWebReadSource(
-      request.get("x-web-form-source"),
-      readSecret("WEB_SOURCE_SECRET"),
-      Date.now(),
-      "form",
-    ) ??
-    request.ip ??
-    request.socket.remoteAddress ??
-    "unknown";
-  return {
-    ip,
-    agent: (request.get("x-visitor-agent") ?? request.get("user-agent") ?? "").slice(0, 512),
-  };
-}
+import { visitorOf } from "./visitor";
 
 /**
  * Signing in, creating an account and resetting a password, each step one POST from the web's

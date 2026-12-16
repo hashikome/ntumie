@@ -106,8 +106,8 @@ export async function benchmarkNavigation(input: {
     `/h/${hubId}`,
     `/c/${sourceId}`,
     "/capture",
-    "/settings",
-    "/settings?section=device",
+    "/settings/account",
+    "/settings/device",
   ]) {
     await resetBudget();
     await warming.goto(origin + path);
@@ -269,10 +269,10 @@ export async function benchmarkNavigation(input: {
         await result(
           "capture-to-settings",
           before,
-          await contentReady(page, "/settings", "#username"),
+          await contentReady(page, "/settings/account", "#username"),
         );
 
-        await open("/settings?section=device");
+        await open("/settings/device");
         await start();
         before = await page.evaluate(() => performance.timeOrigin);
         // Light is the default, so the timed change is to Dark.

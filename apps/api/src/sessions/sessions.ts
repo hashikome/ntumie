@@ -11,6 +11,10 @@ import type { Prisma } from "../generated/prisma/client";
  */
 
 export const SESSION_MS = 7 * 86_400_000;
+/** How long a proof lets the person change their sign-in: auth's own window for a flow. */
+export const CHANGES_MS = 10 * 60_000;
+/** The seal purpose of a session's change flow. */
+export const CHANGE_FLOW = "session-change-flow";
 const RENEW_AFTER_MS = 86_400_000;
 
 /** How the person proved themselves when the session began. */
@@ -92,9 +96,12 @@ export async function startSession(
     method: SessionMethod;
     authSession: string;
     refreshToken: string;
+    /** Auth's finished flow, kept for changes when the sign-in proved two things. */
+    flow: string;
   },
   now = new Date(),
 ) {
+  const proved = input.method !== "password";
   const token = randomBytes(32).toString("base64url");
   const session = await db.userSession.create({
     data: {
@@ -105,6 +112,14 @@ export async function startSession(
       refreshToken: seal("session-refresh", input.refreshToken),
       // A passkey or the authenticator proved the person just now; a password or a new account didn't.
       verifiedAt: input.method === "passkey" || input.method === "authenticator" ? now : null,
+      // A passkey, the authenticator or a new account's set-up may change the sign-in for 10
+      // minutes; a password alone never.
+      ...(proved
+        ? {
+            changeFlow: seal(CHANGE_FLOW, input.flow),
+            changesUntil: new Date(now.getTime() + CHANGES_MS),
+          }
+        : {}),
       expiresAt: new Date(now.getTime() + SESSION_MS),
     },
   });

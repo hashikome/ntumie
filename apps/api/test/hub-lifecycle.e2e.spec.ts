@@ -602,7 +602,7 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
     const operate = await serviceAdmin(server(), prisma);
     for (const [stop, back] of [
       ["account.suspend", ["account.reactivate"]],
-      ["account.delete", ["account.cancel_deletion", "account.reactivate"]],
+      ["account.deactivate", ["account.reactivate"]],
     ] as const) {
       await prisma.requestBudget.deleteMany();
       const amina = await person("amina");

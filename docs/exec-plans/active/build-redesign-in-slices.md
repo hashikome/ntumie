@@ -481,6 +481,29 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
       address, sign-in for an account; the role is given once the invited address is in. The old
       hub and transfer resume pages are removed. Collection invitations keep `/c/invite`.
     - The held better-auth drop also drops `verifications`.
+  - [x] (2026-12-17) Step 5: Settings (verify green: API 470, web 69; browser 132 pass, 2 skipped, and the one failure fixed and rerun alone);
+    Paul approved its decisions (Decision Log, 17 December 2026):
+    - API: `apps/api/src/signin/sign-in-settings.{controller,service}.ts` under `/api/v1/me/sign-in`
+      (view, confirm start and its steps, name, email and its code, passkeys, password,
+      authenticator) and `/api/v1/me/leave`; the change flow lives on the session (migration
+      `20261217120000_settings_changes`: `change_flow`, `changes_until`, passkey names,
+      `password_changed_at`; self-deactivated accounts made active). A sign-in with a passkey or the
+      authenticator, or a confirmation, opens changes for 10 minutes and sets `verified_at`; every
+      credential change ends the other sessions; each change is audited (`security.*`,
+      `account.left`).
+    - Leave: hubs with managers or editors are handed over first; then `deleteAccountData`, then
+      `account/leave` (or `people/remove`). Operator Delete account deletes at once; pending deletion,
+      Cancel deletion and the prune are removed. Dropping `self_deactivated` and
+      `deletion_scheduled_for`, and deleting the accounts still waiting, is held in
+      `ref/held-account-deletions/` for Paul's go.
+    - Web: `/settings/{account,security,notifications,device,leave}` and `/left`; each change a
+      server-drawn dialog (`?change=`), upgraded to a modal; `lib/settings-forms.ts` handles the forms.
+      Removed: `profile-editor.tsx`, the settings field and time zone components and the `(editor)`
+      route.
+    - Prototype amended: Confirm with the password is two screens (AMENDMENTS.md).
+    - Tests: `test/sign-in-settings.e2e.spec.ts` (9) and four `[settings]` browser journeys; the old
+      Settings journeys moved to the new pages, the username-suggestion and section-drafts journeys
+      removed with the controls.
   Sign-in service changes (relayed by auth, 14 December 2026; auth branch product-emails, contract
   workspace 0d8cf6c, unreleased): `invitations` takes optional `team`, `as`, `inviter` (wording only)
   and answers with `sub`; new `invitations/revoke {email}` (the link then answers expired); every
@@ -696,6 +719,18 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   and the user columns only it reads) are dropped in one separate migration held for Paul's go at
   release, as the empty-hubs one ("Yes, held migration").
   Date/Author: 2026-12-16 / Paul.
+- Decision (Paul, 17 December 2026, approving slice 4 step 5): (1) Confirm it's you with the password
+  is two screens, the password and then the emailed code, as auth answers (the prototype amended);
+  (2) leaving is blocked only by owned hubs with managers or editors, and a hub run alone goes with
+  the account; (3) the operator's Delete account deletes at once, here and at auth, with pending
+  deletion, Cancel deletion and the prune removed; (4) dropping `self_deactivated` and
+  `deletion_scheduled_for` and deleting the accounts still waiting is held in
+  `ref/held-account-deletions/` for his go, and self-deactivated accounts become active; (5) Download
+  your data is a fake door, and Notifications and On this device move under the side list unchanged.
+  Also accepted: Shuffle is a fake door; the time zone finder is a datalist of every zone; Replace
+  authenticator offers only Contact support; other sessions end on every credential change;
+  `qrcode.react` 4.2.0.
+
 ## Outcomes & Retrospective
 
 None yet.

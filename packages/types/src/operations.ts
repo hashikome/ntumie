@@ -12,7 +12,6 @@ export const operationActions = [
   "account.suspend",
   "account.deactivate",
   "account.delete",
-  "account.cancel_deletion",
   "account.reactivate",
   "sessions.revoke",
   "collection.hold",
@@ -95,7 +94,6 @@ export interface OperatorAccount {
   hub: { id: string; handle: string; name: string } | null;
   createdAt: string;
   state: "active" | "inactive" | "suspended";
-  deletionScheduledFor: string | null;
   availableActions: AccountOperationAction[];
   version: number;
   sessions: number;

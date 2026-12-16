@@ -331,12 +331,8 @@ export function safeReturn(value: unknown): string {
     parsed.pathname === "/invitations/accept/continue"
   )
     return parsed.pathname;
-  if (parsed.pathname === "/settings") {
-    const section = parsed.searchParams.get("section");
-    return section === "notifications" || section === "device"
-      ? `/settings?section=${section}`
-      : "/settings";
-  }
+  if (/^\/settings(?:\/(?:account|security|notifications|device|leave))?$/.test(parsed.pathname))
+    return parsed.pathname;
   // Manage › Access (the hub, or one collection) and Manage › Comments with its filters.
   if (/^\/manage\/access(?:\/[a-f0-9-]{36})?$/.test(parsed.pathname)) return parsed.pathname;
   if (parsed.pathname === "/manage/comments") {

@@ -479,7 +479,11 @@ export class SignInFake {
     flow.finished = Date.now();
     if (flow.purpose === "confirm") {
       flow.next = "confirmed";
-      return this.answer(handle, flow);
+      return this.answer(
+        handle,
+        flow,
+        flow.credentialId ? { credentialId: flow.credentialId } : {},
+      );
     }
     const authorize = flow.authorize;
     if (!authorize) throw new Error("A sign-in finished without an authorize request");
@@ -811,7 +815,9 @@ export class SignInFake {
     },
     "account/leave": (body) => {
       const flow = this.fresh(body.flow);
-      this.accounts.delete(this.mustAccount(flow.sub).sub);
+      const account = this.mustAccount(flow.sub);
+      this.accounts.delete(account.sub);
+      this.send(account.email, "changed", "left");
       return {};
     },
     "people/remove": (body) => {

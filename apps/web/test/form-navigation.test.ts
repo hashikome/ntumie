@@ -91,7 +91,7 @@ describe("interactive navigation boundary", () => {
   });
   it("leaves API, download and provider destinations out of the client router", () => {
     const origin = "https://ntumie.link";
-    expect(isAppUrl(new URL("/settings?section=device", origin), origin)).toBe(true);
+    expect(isAppUrl(new URL("/settings/device", origin), origin)).toBe(true);
     for (const path of [
       "/api/v1/export",
       "/forms/code-send",
