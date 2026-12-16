@@ -6,7 +6,7 @@ import { App } from "supertest/types";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
-import { signInWithCode } from "./fixtures/sign-in";
+import { signIn, withSession } from "./fixtures/sign-in";
 import { setVisibility } from "./fixtures/visibility";
 
 describe("collaborators and single-item reads", () => {
@@ -25,7 +25,7 @@ describe("collaborators and single-item reads", () => {
   const grant = (email: string, role?: string) =>
     api()
       .post(`${path()}/shares`)
-      .auth(owner.token, { type: "bearer" })
+      .set(withSession(owner.token))
       .send({ emails: [email], ...(role ? { role } : {}) });
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -35,14 +35,10 @@ describe("collaborators and single-item reads", () => {
     db = app.get(PrismaService);
     const login = async (name: string) => {
       const email = `item-${name}-${crypto.randomUUID()}@example.com`;
-      const response = await signInWithCode(
-        app.getHttpServer(),
-        { email, name },
-        { plan: "premium" },
-      );
+      const response = await signIn(app.getHttpServer(), { email, name }, { plan: "premium" });
       return {
-        token: response.headers["set-auth-token"] as string,
-        id: response.body.user.id as string,
+        token: response.token as string,
+        id: response.id as string,
         email,
       };
     };
@@ -53,7 +49,7 @@ describe("collaborators and single-item reads", () => {
       (
         await api()
           .post("/api/v1/collections")
-          .auth(owner.token, { type: "bearer" })
+          .set(withSession(owner.token))
           .send({ visibility: "private", title })
           .expect(201)
       ).body.data.id as string;
@@ -76,7 +72,7 @@ describe("collaborators and single-item reads", () => {
     reference = (
       await api()
         .post(`${path()}/resources/collection`)
-        .auth(owner.token, { type: "bearer" })
+        .set(withSession(owner.token))
         .send({ linkedCollectionId: target, position: 22 })
         .expect(201)
     ).body.data.id;
@@ -95,43 +91,39 @@ describe("collaborators and single-item reads", () => {
     expect((await grant(contributor.email, "contributor").expect(201)).body.data.added).toEqual([
       contributor.email,
     ]);
-    const shares = (
-      await api().get(`${path()}/shares`).auth(owner.token, { type: "bearer" }).expect(200)
-    ).body.data.people;
+    const shares = (await api().get(`${path()}/shares`).set(withSession(owner.token)).expect(200))
+      .body.data.people;
     expect(shares.map((s: { role: string }) => s.role).sort()).toEqual(["contributor", "viewer"]);
     expect(
       await db.hub.count({ where: { ownerUserId: { in: [viewer.id, contributor.id] } } }),
     ).toBe(0);
-    await read().auth(viewer.token, { type: "bearer" }).expect(200);
+    await read().set(withSession(viewer.token)).expect(200);
     await api()
       .patch(`${path()}/resources/${item}`)
-      .auth(viewer.token, { type: "bearer" })
+      .set(withSession(viewer.token))
       .send({ version: 1, tags: ["denied"] })
       .expect(403);
     await api()
       .patch(`${path()}/resources/${item}`)
-      .auth(contributor.token, { type: "bearer" })
+      .set(withSession(contributor.token))
       .send({ version: 1, tags: ["allowed"] })
       .expect(200);
     for (const visibility of ["public", "link"])
       await api()
         .patch(path())
-        .auth(contributor.token, { type: "bearer" })
+        .set(withSession(contributor.token))
         .send({ visibility, version: 1 })
         .expect(403);
-    await api()
-      .post(`${path()}/link/reset`)
-      .auth(contributor.token, { type: "bearer" })
-      .expect(403);
+    await api().post(`${path()}/link/reset`).set(withSession(contributor.token)).expect(403);
     await api()
       .post(`${path()}/shares`)
-      .auth(contributor.token, { type: "bearer" })
+      .set(withSession(contributor.token))
       .send({ emails: [viewer.email], role: "contributor" })
       .expect(403);
-    await api().delete(path()).auth(contributor.token, { type: "bearer" }).expect(403);
+    await api().delete(path()).set(withSession(contributor.token)).expect(403);
     await api()
       .get(`/api/v1/collections/${target}`)
-      .auth(contributor.token, { type: "bearer" })
+      .set(withSession(contributor.token))
       .expect(404);
     const effect = await db.auditLog.findFirstOrThrow({
       where: { collectionId: source, action: "share.granted", targetUserId: contributor.id },
@@ -141,26 +133,22 @@ describe("collaborators and single-item reads", () => {
   });
 
   it("reads beyond pagination and hides foreign, missing and inaccessible items", async () => {
-    const first = (
-      await api().get(`${path()}/resources`).auth(owner.token, { type: "bearer" }).expect(200)
-    ).body.data;
+    const first = (await api().get(`${path()}/resources`).set(withSession(owner.token)).expect(200))
+      .body.data;
     expect(first.map((r: { id: string }) => r.id)).not.toContain(item);
-    const data = (await read().auth(owner.token, { type: "bearer" }).expect(200)).body.data;
+    const data = (await read().set(withSession(owner.token)).expect(200)).body.data;
     expect(data.title).toBe("Section 21");
     expect(data.addedBy.userId).toBe(owner.id);
     await read().expect(404);
-    await read(crypto.randomUUID()).auth(owner.token, { type: "bearer" }).expect(404);
-    await read("bad-id").auth(owner.token, { type: "bearer" }).expect(400);
+    await read(crypto.randomUUID()).set(withSession(owner.token)).expect(404);
+    await read("bad-id").set(withSession(owner.token)).expect(400);
     await api()
       .get(`/api/v1/collections/${target}/resources/${item}`)
-      .auth(owner.token, { type: "bearer" })
+      .set(withSession(owner.token))
       .expect(404);
     await db.operatorGrant.create({ data: { userId: viewer.id, authority: "test" } });
-    await api()
-      .delete(`${path()}/shares/${viewer.id}`)
-      .auth(owner.token, { type: "bearer" })
-      .expect(200);
-    await read().auth(viewer.token, { type: "bearer" }).expect(404);
+    await api().delete(`${path()}/shares/${viewer.id}`).set(withSession(owner.token)).expect(200);
+    await read().set(withSession(viewer.token)).expect(404);
   });
 
   it("rechecks link reset, the read setting, holds and target access independently", async () => {
@@ -172,12 +160,12 @@ describe("collaborators and single-item reads", () => {
     expect(hidden.linkedCollectionId).toBeNull();
     expect(hidden.linkedCollection).toBeNull();
     expect(
-      (await read(reference).auth(owner.token, { type: "bearer" }).expect(200)).body.data
-        .linkedCollection.id,
+      (await read(reference).set(withSession(owner.token)).expect(200)).body.data.linkedCollection
+        .id,
     ).toBe(target);
     const reset = await api()
       .post(`${path()}/link/reset`)
-      .auth(owner.token, { type: "bearer" })
+      .set(withSession(owner.token))
       .expect(201);
     await read().query({ k: token }).expect(404);
     await read().query({ k: reset.body.data.linkKey }).expect(200);
@@ -187,8 +175,8 @@ describe("collaborators and single-item reads", () => {
       data: { collectionId: source, actorUserId: viewer.id, reason: "spam" },
     });
     await read().expect(404);
-    await read().auth(contributor.token, { type: "bearer" }).expect(404);
-    await read().auth(owner.token, { type: "bearer" }).expect(200);
+    await read().set(withSession(contributor.token)).expect(404);
+    await read().set(withSession(owner.token)).expect(200);
     await db.collectionHold.delete({ where: { collectionId: source } });
     await db.resource.delete({ where: { id: item } });
     await read().expect(404);

@@ -1,5 +1,5 @@
 import { render, Text } from "@react-email/components";
-import { EmailLayout, type RenderedEmail } from "./code-email.js";
+import { EmailLayout, type RenderedEmail } from "./layout.js";
 
 const text = { fontSize: "16px", lineHeight: "24px", margin: "16px 0 0" };
 const small = { fontSize: "14px", lineHeight: "21px", margin: "12px 0 0", color: "#4b5578" };

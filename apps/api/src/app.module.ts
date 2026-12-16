@@ -21,6 +21,7 @@ import { SharingModule } from "./modules/sharing/sharing.module";
 import { SupportModule } from "./modules/support/support.module";
 import { UsersModule } from "./modules/users/users.module";
 import { OfficialAccountStartup } from "./operations/official-account";
+import { SignInModule } from "./signin/sign-in.module";
 
 @Module({
   providers: [
@@ -31,6 +32,7 @@ import { OfficialAccountStartup } from "./operations/official-account";
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     PrismaModule,
+    SignInModule,
     AvatarsModule,
     HubsModule,
     UsersModule,

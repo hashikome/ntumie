@@ -13,7 +13,7 @@ import { PrismaService } from "../src/database/prisma.service";
 import { emailConfig } from "../src/email/config";
 import { emailKey, unseal } from "../src/email/outbox";
 import { serviceAdmin } from "./fixtures/operator";
-import { signInHubOwner, signInWithCode } from "./fixtures/sign-in";
+import { signIn, signInHubOwner, withSession } from "./fixtures/sign-in";
 import { setVisibility } from "./fixtures/visibility";
 
 // Manage access adds people by email: an address with an account is added at once, any other
@@ -39,23 +39,22 @@ describe("Collection invitations (e2e)", () => {
 
   type Person = { email: string; id: string; token: string };
   const address = (name: string) => `${name}-${randomUUID()}@example.com`;
-  const signIn = async (email: string, hub = false): Promise<Person> => {
-    const login = await (hub ? signInHubOwner : signInWithCode)(
+  const login = async (email: string, hub = false): Promise<Person> => {
+    const login = await (hub ? signInHubOwner : signIn)(
       app.getHttpServer(),
       { email },
       { plan: "premium" },
     );
-    return { email, id: login.body.user.id as string, token: login.headers["set-auth-token"] };
+    return { email, id: login.id as string, token: login.token };
   };
-  const account = (name: string, hub = false) => signIn(address(name), hub);
+  const account = (name: string, hub = false) => login(address(name), hub);
   const as = (token: string) => ({
-    get: (path: string) => request(app.getHttpServer()).get(path).auth(token, { type: "bearer" }),
+    get: (path: string) => request(app.getHttpServer()).get(path).set(withSession(token)),
     post: (path: string, body: object = {}) =>
-      request(app.getHttpServer()).post(path).auth(token, { type: "bearer" }).send(body),
+      request(app.getHttpServer()).post(path).set(withSession(token)).send(body),
     patch: (path: string, body: object = {}) =>
-      request(app.getHttpServer()).patch(path).auth(token, { type: "bearer" }).send(body),
-    delete: (path: string) =>
-      request(app.getHttpServer()).delete(path).auth(token, { type: "bearer" }),
+      request(app.getHttpServer()).patch(path).set(withSession(token)).send(body),
+    delete: (path: string) => request(app.getHttpServer()).delete(path).set(withSession(token)),
   });
   const create = async (token: string, visibility: Visibility = "private") =>
     (
@@ -119,7 +118,7 @@ describe("Collection invitations (e2e)", () => {
     const token = await tokenFor(sent.id);
     await operate("account.suspend", manager.id);
 
-    const invited = await signIn(theirs);
+    const invited = await login(theirs);
     await accept(invited.token, token).expect(404);
     await as(invited.token).get(`/api/v1/collections/${id}`).expect(404);
     expect((await mail(`collection-invitation:${sent.id}`)).map((row) => row.state)).toEqual([
@@ -127,7 +126,7 @@ describe("Collection invitations (e2e)", () => {
     ]);
     for (const email of [resent, changed, owners]) {
       const kept = await tokenFor((await invitationOf(id, email)).id);
-      await accept((await signIn(email)).token, kept).expect(201);
+      await accept((await login(email)).token, kept).expect(201);
     }
   });
 
@@ -208,7 +207,7 @@ describe("Collection invitations (e2e)", () => {
       .expect(401);
     expect(await prisma.collectionInvitation.count({ where: { id: invitation.id } })).toBe(1);
     // The invited address signs up and accepts: the invitation becomes a share and is gone.
-    const person = await signIn(invitee);
+    const person = await login(invitee);
     const accepted = await accept(person.token, token).expect(201);
     expect(accepted.body.data).toEqual({ collectionId: id });
     const access = await list(owner.token, id);
@@ -235,7 +234,7 @@ describe("Collection invitations (e2e)", () => {
     });
     // An expired invitation is no longer listed, and its token answers not found.
     expect((await list(owner.token, id)).invitations).toEqual([]);
-    const person = await signIn(invitee);
+    const person = await login(invitee);
     expect((await accept(person.token, token).expect(404)).body.error.code).toBe("not_found");
     expect(await prisma.collectionShare.count({ where: { collectionId: id } })).toBe(0);
   });
@@ -317,7 +316,7 @@ describe("Collection invitations (e2e)", () => {
     ]);
     const newToken = await tokenFor(first.id);
     expect(newToken).not.toBe(oldToken);
-    const person = await signIn(invitee);
+    const person = await login(invitee);
     expect((await accept(person.token, oldToken).expect(404)).body.error.code).toBe("not_found");
     await accept(person.token, newToken).expect(201);
     expect((await list(owner.token, id)).people.map((p) => p.role)).toEqual(["contributor"]);
@@ -381,7 +380,7 @@ describe("Collection invitations (e2e)", () => {
       .delete(`/api/v1/collections/${id}/invitations/${invitation.id}`)
       .expect(200);
     expect((await list(owner.token, id)).invitations).toEqual([]);
-    const person = await signIn(invitee);
+    const person = await login(invitee);
     expect((await accept(person.token, token).expect(404)).body.error.code).toBe("not_found");
     const actions = (
       await prisma.auditLog.findMany({ where: { collectionId: id }, select: { action: true } })
@@ -398,7 +397,7 @@ describe("Collection invitations (e2e)", () => {
     const id = await create(owner.token);
     await share(owner.token, id, { emails: [invitee] }).expect(201);
     const token = await tokenFor((await invitationOf(id, invitee)).id);
-    const person = await signIn(invitee);
+    const person = await login(invitee);
     const answers = await Promise.all(Array.from({ length: 4 }, () => accept(person.token, token)));
     for (const answer of answers) expect([200, 201, 404]).toContain(answer.status);
     expect(answers.some((answer) => answer.status < 300)).toBe(true);
@@ -433,7 +432,7 @@ describe("Collection invitations (e2e)", () => {
     expect(unseal(pending?.payload as string, emailConfig().secret).text).toContain(
       "invited you to add to a collection",
     );
-    const person = await signIn(changed);
+    const person = await login(changed);
     await accept(person.token, oldToken).expect(404);
     await accept(person.token, newToken).expect((response) => expect(response.status).toBe(201));
     expect(
@@ -511,7 +510,7 @@ describe("Collection invitations (e2e)", () => {
     await prisma.collectionHold.create({
       data: { collectionId: id, reason: "legal", actorUserId: owner.id },
     });
-    const person = await signIn(invitee);
+    const person = await login(invitee);
     const held = await accept(person.token, token).expect(403);
     expect(held.body.error.code).toBe("collection_held");
     expect(await prisma.collectionShare.count({ where: { collectionId: id } })).toBe(0);

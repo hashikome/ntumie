@@ -69,6 +69,7 @@ model User {
   signInPasskeys            SignInPasskey[]
   saves                     CollectionSave[]
   sessions                  Session[]
+  userSessions              UserSession[]
   twoFactor                 TwoFactor?
   passkeys                  Passkey[]
   accounts                  Account[]
@@ -332,6 +333,29 @@ model Resource {
   @@map("resources")
 }
 
+// Ntumie's own session after a sign-in through auth: the cookie carries a random token, kept here
+// only as its hash. It lasts 7 days, renewed with use. `verifiedAt` is when a passkey or the
+// authenticator last proved the person (operator writes need it within 5 minutes); `authSession` is
+// auth's signed session, ended with this one; `refreshToken` is sealed, for Confirm it's you.
+model UserSession {
+  id           String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash") @db.VarChar(64)
+  // passkey, password, authenticator or new-account. Checked in SQL.
+  method       String    @db.VarChar(16)
+  authSession  String    @map("auth_session") @db.VarChar(512)
+  refreshToken String    @map("refresh_token")
+  verifiedAt   DateTime? @map("verified_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([userId])
+  @@map("user_sessions")
+}
+
+// better-auth's tables below (Session, Account, Verification, TwoFactor, Passkey) are read by
+// nothing; they are dropped by a migration held for the owner's go at release.
 model Session {
   authenticationMethod String?   @map("authentication_method") @db.VarChar(16)
   verifiedAt           DateTime? @map("verified_at") @db.Timestamptz(6)

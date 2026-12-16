@@ -16,16 +16,6 @@ const messages: Record<string, string> = {
   "import-large": "This file is too large. Use a file up to 10 MB.",
   "import-limited":
     "Finish one of your three open drafts, or wait for your daily lookup allowance to renew.",
-  "registration-expired":
-    "This account creation step expired. Start again to verify your identity.",
-  "registration-invalid":
-    "Enter a hub name of up to 255 characters, or leave Start with a hub unchecked.",
-  "security-saved": "Your security settings have been updated.",
-  "security-reconfirm": "Sign in again before changing your security settings.",
-  "google-linked": "Google is connected to your account.",
-  "google-email-mismatch":
-    "Your Google email must match your account email. Continue with email to sign in.",
-  "google-failed": "Google sign-in could not be completed. Try again or continue with email.",
   "collection-started": "Collection started. Name it, and say what it's for.",
   "collection-deleted": "Collection deleted.",
   "hub-limit": "You've started today's hubs. Try again tomorrow.",
@@ -49,19 +39,11 @@ const messages: Record<string, string> = {
   "hub-invalid": "Enter a name for your hub, up to 60 characters, and a description of up to 500.",
   "handle-unavailable": "That hub handle is already in use. Choose another.",
   "handle-invalid": "Choose a different hub handle using lowercase letters, numbers and hyphens.",
-  "invitation-accepted":
-    "Enter the emailed code to finish accepting the invitation and activate your role.",
-  "wrong-account": "Sign out before accepting an invitation for another account.",
-  declined: "You declined the invitation. No account or role was created.",
-  sent: "We requested an email with your code. Check your inbox and spam folder.",
-  resent: "We sent a new code. Check your inbox and spam folder.",
-  invalid: "Check your details. The code may be incorrect or expired.",
-  expired: "This email verification expired. Request a new code.",
+  invalid: "Check your details. The link may be incorrect or expired.",
   limited: "Too many attempts. Wait before trying again.",
   unavailable:
     "We couldn't confirm the result. Reload to check the current state before trying again.",
   "signout-failed": "We couldn't confirm sign-out. Try again.",
-  "no-match": "No matching account was found.",
   done: "The action is complete.",
   "access-invited": "Invitation sent.",
   "access-changed": "Access changed.",

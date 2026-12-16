@@ -33,23 +33,20 @@ it("allows only the configured credentialed browser and keeps cookie CSRF checks
     await request(app)
       .post("/api/v1/proof")
       .set("Origin", origin)
-      .set("Cookie", "better-auth.session_token=fixture")
+      .set("Cookie", "session=fixture")
       .expect(403);
   }
   await preflight()
     .set("Origin", webOrigin)
     .set("Access-Control-Request-Headers", "x-web-form-source")
     .expect(403);
-  await request(app)
-    .post("/api/v1/proof")
-    .set("Cookie", "better-auth.session_token=fixture")
-    .expect(403);
+  await request(app).post("/api/v1/proof").set("Cookie", "session=fixture").expect(403);
   const read = await request(app).get("/api/v1/proof").set("Origin", webOrigin).expect(200);
   expect(read.headers["access-control-expose-headers"]).toContain("retry-after");
   await request(app)
     .post("/api/v1/proof")
     .set("Origin", webOrigin)
-    .set("Cookie", "better-auth.session_token=fixture")
+    .set("Cookie", "session=fixture")
     .expect(200);
   await request(app).post("/api/v1/proof").set("Authorization", "Bearer fixture").expect(200);
   expect(calls).toBe(3);

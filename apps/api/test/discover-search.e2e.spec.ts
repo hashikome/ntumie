@@ -8,7 +8,7 @@ import { App } from "supertest/types";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
-import { signInHubOwner } from "./fixtures/sign-in";
+import { signInHubOwner, withSession } from "./fixtures/sign-in";
 
 // Discover search finds only what the public can read, ranks by how well the
 // content matches (title before description, then tags), tolerates typos and
@@ -43,13 +43,13 @@ describe("Discover search (e2e)", () => {
       },
       { plan: "premium" },
     );
-    const token = login.headers["set-auth-token"] as string;
-    const userId = login.body.user.id as string;
+    const token = login.token as string;
+    const userId = login.id as string;
     const create = async (title: string, description?: string, isPublic = true) =>
       (
         await request(app.getHttpServer())
           .post("/api/v1/collections")
-          .auth(token, { type: "bearer" })
+          .set(withSession(token))
           .send({ title, description, visibility: isPublic ? "public" : "private" })
           .expect(201)
       ).body.data.id as string;
@@ -159,7 +159,7 @@ describe("Discover search (e2e)", () => {
       const call = request(app.getHttpServer()).get(
         `/api/v1/hubs/${hubId}/search?${new URLSearchParams({ q })}`,
       );
-      return token ? call.auth(token, { type: "bearer" }) : call;
+      return token ? call.set(withSession(token)) : call;
     };
     const hubOf = async (userId: string) =>
       (await prisma.hub.findFirstOrThrow({ where: { ownerUserId: userId } })).id;
@@ -246,7 +246,7 @@ describe("Discover search (e2e)", () => {
       const email = (await prisma.user.findUniqueOrThrow({ where: { id: shared.userId } })).email;
       await request(app.getHttpServer())
         .post(`/api/v1/collections/${hidden}/shares`)
-        .auth(me.token, { type: "bearer" })
+        .set(withSession(me.token))
         .send({ emails: [email], role: "viewer" })
         .expect((response) => expect(response.status).toBeLessThan(300));
       const stranger = await owner("Stranger");

@@ -8,7 +8,7 @@ import type { App } from "supertest/types";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
-import { signInHubOwner, signInWithCode } from "./fixtures/sign-in";
+import { signIn, signInHubOwner, withSession } from "./fixtures/sign-in";
 import { setVisibility } from "./fixtures/visibility";
 
 // Three read settings (slice 2): public (anyone can find and read it), link (anyone with its link,
@@ -23,15 +23,11 @@ describe("read settings (e2e)", () => {
   const server = () => app.getHttpServer();
   const person = async (name: string, hub = false): Promise<Person> => {
     const email = `${name}-${randomUUID()}@example.com`;
-    const r = await (hub ? signInHubOwner : signInWithCode)(
-      server(),
-      { email, name },
-      { plan: "premium" },
-    );
-    return { id: r.body.user.id, email, token: r.headers["set-auth-token"] as string };
+    const r = await (hub ? signInHubOwner : signIn)(server(), { email, name }, { plan: "premium" });
+    return { id: r.id, email, token: r.token as string };
   };
   const as = (r: request.Test, who?: Person, key?: string) => {
-    if (who) r.auth(who.token, { type: "bearer" });
+    if (who) r.set(withSession(who.token));
     if (key) r.set("x-link-key", key);
     return r;
   };

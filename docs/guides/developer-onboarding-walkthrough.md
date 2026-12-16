@@ -328,13 +328,12 @@ Read:
    [people-and-hubs.md](../design-docs/people-and-hubs.md) for usernames (plain text, no person page) and optional hubs.
 2. [transactional-email.md](../design-docs/transactional-email.md) and
    [auth-delivery-integration.md](../design-docs/auth-delivery-integration.md)
-   for encrypted delivery, proof/session transactions and local/live acceptance.
-   Read [passwordless-security.md](../design-docs/passwordless-security.md) for
-   passkeys, Google sign-in and confirmed account creation, optional TOTP, protected recovery and the
-   precise OAuth callback configuration. Production can explicitly disable Google
-   until that callback is accepted; email and passkeys remain available.
-   Inspect [code-email.tsx](../../packages/email/src/code-email.tsx), the shared
-   base for code messages.
+   for encrypted delivery and local/live acceptance.
+   Read [identity-sso.md](../design-docs/identity-sso.md) for sign-in: the shared sign-in
+   service owns passwords, passkeys, the authenticator and their emails; the API drives its steps
+   (`apps/api/src/signin/`), links the person by their proved address and keeps Ntumie's own
+   sessions (`apps/api/src/sessions/`). Inspect [layout.tsx](../../packages/email/src/layout.tsx),
+   the shared layout of Ntumie's own emails.
 3. [web-product-experience.md](../design-docs/web-product-experience.md),
    [web-interface-system.md](../design-docs/web-interface-system.md) and
    [DESIGN.md](../../DESIGN.md) for journeys, interaction and theme values.

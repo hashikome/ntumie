@@ -7,7 +7,7 @@ import { App } from "supertest/types";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
-import { signInWithCode } from "./fixtures/sign-in";
+import { signIn, withSession } from "./fixtures/sign-in";
 import { setVisibility } from "./fixtures/visibility";
 
 // Collects binary bodies (pdf/docx/zip) that supertest would otherwise drop.
@@ -29,13 +29,13 @@ describe("Export (e2e)", () => {
   const sfx = Date.now().toString(36);
 
   const signUp = async (email: string, name: string) => {
-    const res = await signInWithCode(app.getHttpServer(), { email, name }, { plan: "premium" });
-    return res.headers["set-auth-token"];
+    const res = await signIn(app.getHttpServer(), { email, name }, { plan: "premium" });
+    return res.token;
   };
   const createCollection = async (title: string) => {
     const res = await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .set("Authorization", `Bearer ${bearer}`)
+      .set(withSession(bearer))
       .send({ title, visibility: "private" })
       .expect(201);
     return (res.body as { data: { id: string } }).data.id;
@@ -43,12 +43,12 @@ describe("Export (e2e)", () => {
   const addLink = (collectionId: string, url: string, position: number) =>
     request(app.getHttpServer())
       .post(`/api/v1/collections/${collectionId}/resources/external`)
-      .set("Authorization", `Bearer ${bearer}`)
+      .set(withSession(bearer))
       .send({ url, position });
   const exportAs = (body: Record<string, unknown>, token = bearer) =>
     request(app.getHttpServer())
       .post("/api/v1/exports")
-      .set("Authorization", `Bearer ${token}`)
+      .set(withSession(token))
       .send(body)
       .buffer(true)
       .parse(binaryParser);
@@ -67,7 +67,7 @@ describe("Export (e2e)", () => {
     await addLink(section, `https://fixture-links.dev/sec-${sfx}`, 0).expect(201);
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${guide}/resources/collection`)
-      .set("Authorization", `Bearer ${bearer}`)
+      .set(withSession(bearer))
       .send({ linkedCollectionId: section, position: 1 })
       .expect(201);
   });
@@ -153,7 +153,7 @@ describe("Export (e2e)", () => {
     const heading = (id: string, title: string, first: { id: string; version: number }) =>
       request(app.getHttpServer())
         .post(`/api/v1/collections/${id}/resources/heading`)
-        .auth(bearer, { type: "bearer" })
+        .set(withSession(bearer))
         .send({
           title,
           description: "Context for this section.",
@@ -164,7 +164,7 @@ describe("Export (e2e)", () => {
     const reference = (source: string, target: string, position: number) =>
       request(app.getHttpServer())
         .post(`/api/v1/collections/${source}/resources/collection`)
-        .auth(bearer, { type: "bearer" })
+        .set(withSession(bearer))
         .send({ linkedCollectionId: target, position })
         .expect(201);
     const firstA = await addLink(a, "https://fixture-links.dev/start", 0).expect(201);
@@ -210,7 +210,7 @@ describe("Export (e2e)", () => {
     await addLink(target, "https://fixture-links.dev/private-secret", 0).expect(201);
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${source}/resources/collection`)
-      .auth(bearer, { type: "bearer" })
+      .set(withSession(bearer))
       .send({ linkedCollectionId: target, position: 0 })
       .expect(201);
     await setVisibility(app.getHttpServer(), bearer, source, "public");
@@ -236,12 +236,12 @@ describe("Export (e2e)", () => {
     }
     const impact = await request(app.getHttpServer())
       .get(`/api/v1/collections/${target}/impact`)
-      .auth(bearer, { type: "bearer" })
+      .set(withSession(bearer))
       .expect(200);
     await request(app.getHttpServer())
       .delete(`/api/v1/collections/${target}`)
       .send({ impactToken: impact.body.data.token })
-      .auth(bearer, { type: "bearer" })
+      .set(withSession(bearer))
       .expect(200);
     const deleted = (
       await exportAs({ format: "markdown", collectionIds: [source], expand: true }).expect(201)
@@ -262,7 +262,7 @@ describe("Export (e2e)", () => {
     await prisma.resource.update({ where: { id: link.id }, data: { note: "Why it's here" } });
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${c}/resources/heading`)
-      .auth(bearer, { type: "bearer" })
+      .set(withSession(bearer))
       .send({ title: "Planned later" })
       .expect(201);
     const md = (
@@ -276,7 +276,7 @@ describe("Export (e2e)", () => {
     const outer = await createCollection(`outer-${sfx}`);
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${outer}/resources/collection`)
-      .auth(bearer, { type: "bearer" })
+      .set(withSession(bearer))
       .send({ linkedCollectionId: c, position: 0 })
       .expect(201);
     const expanded = (

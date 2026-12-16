@@ -2958,41 +2958,6 @@ main .ops-filters select {
   margin-top: 0.5rem;
 }
 
-/* Email verification (sign in, first link, resume, confirm, invitation):
-   short paragraphs with clear space between them; the address is bold text. */
-.verify > h1 {
-  margin-bottom: 0.75rem;
-}
-.verify-reason {
-  margin: 0 0 0.75rem;
-  font-size: 1.0625rem;
-}
-.verify .action-form {
-  gap: 0.5rem;
-  margin-block: 0;
-}
-.verify-detail {
-  margin: 0;
-  color: var(--color-muted);
-}
-.verify .action-form > label {
-  margin-top: 0.5rem;
-}
-.verify-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 1rem;
-}
-.verify-footer {
-  display: grid;
-  gap: 0.75rem;
-  justify-items: start;
-  margin-top: 1.5rem;
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--color-border);
-}
-
 /* Collection history: one line per change, newest first; time on the right. */
 
 .notification-settings {
@@ -3198,97 +3163,9 @@ main .ops-filters select {
 
 /* Make the complete highlighted row part of the disclosure's pointer target. */
 
-.account-lifecycle .back-link {
-  display: inline-block;
-  margin-bottom: 0.75rem;
-}
-
-.security-section {
-  margin-block: 2rem;
-  padding-block-start: 1.5rem;
-  border-block-start: 1px solid var(--color-divider);
-}
-.security-section h2 {
-  margin-block-end: 0.75rem;
-}
-.security-section p,
-.security-passkey p {
-  margin-block: 0.75rem;
-}
-.security-methods {
-  list-style: none;
-  padding: 0;
-}
-.security-methods > li {
-  padding-block: 1rem;
-  border-block-end: 1px solid var(--color-divider);
-}
-.security-secret {
-  overflow-wrap: anywhere;
-}
-.security-recovery ul {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem 1rem;
-  padding-inline-start: 1.5rem;
-}
-.security-passkey > button {
-  margin-block: 0.75rem;
-}
-
-.security-section .action-form {
-  margin-block: 0.75rem;
-}
-.security-section .action-form > p {
-  margin: 0;
-}
-.security-section input[type="checkbox"] {
-  margin-inline-end: 0.5rem;
-}
-
-.security-methods > li > span {
-  overflow-wrap: anywhere;
-}
-
-/* Authentication: one stable, email-first column across entry and proof steps. */
-.auth-stage {
-  width: min(100%, 25rem);
-  margin-inline: auto;
-  padding-block: 1.5rem 3rem;
-}
-/* Start a collection is wider: its form carries a preview and two choices. */
-.auth-stage:has(.start-collection, .start-steps) {
-  width: min(100%, 32.5rem);
-}
-.auth-stage > .auth-column > h1 {
-  margin: 0;
-  font-size: 1.75rem;
-}
-.auth-lead {
-  margin: 0.5rem 0 1.5rem;
-  color: var(--color-muted);
-  line-height: 1.6;
-}
-.auth-lead strong {
-  color: var(--color-ink);
-}
 .field {
   display: grid;
   gap: 0.375rem;
-}
-.auth-form {
-  display: grid;
-  gap: 0.5rem;
-}
-.auth-form > .field + .field,
-.auth-form > .field + fieldset,
-.auth-form > fieldset + .auth-submit,
-.auth-form > .field + .auth-submit {
-  margin-top: 1rem;
-}
-.auth-form > label {
-  font-weight: 600;
-  font-size: 0.9375rem;
 }
 .field > label,
 .visibility-choice > legend {
@@ -3305,83 +3182,9 @@ main .ops-filters select {
   font-size: var(--text-meta);
   font-weight: 600;
 }
-.button.auth-submit {
-  width: 100%;
-  min-height: 2.75rem;
-  justify-content: center;
-  margin-top: 0.5rem;
-}
-.auth-foot {
-  margin: 1.5rem 0 0;
-  text-align: center;
-  color: var(--color-muted);
-  font-size: 0.9375rem;
-}
-.auth-foot + .auth-foot {
-  margin-top: 0.5rem;
-}
-.auth-google {
-  width: 100%;
-  min-height: 2.75rem;
-  justify-content: center;
-  gap: 0.5rem;
-}
-.google-mark {
-  display: inline-grid;
-  place-items: center;
-  width: 1.25rem;
-  height: 1.25rem;
-  border: 1.5px solid currentColor;
-  border-radius: 50%;
-  font-size: 0.6875rem;
-  font-weight: 700;
-}
 
-/* Start a collection: where you are, and the collection that waits. */
-.start-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-  margin: 0 0 1.5rem;
-  padding: 0;
-  list-style: none;
-  counter-reset: step;
-  color: var(--color-muted);
-  font-size: 0.875rem;
-}
-.start-steps > li {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  counter-increment: step;
-}
-.start-steps > li::before {
-  content: counter(step);
-  display: inline-grid;
-  place-items: center;
-  width: 1.25rem;
-  height: 1.25rem;
-  border: 1.5px solid var(--color-border);
-  border-radius: 50%;
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-.start-steps > li.is-current {
-  color: var(--color-ink);
-  font-weight: 700;
-}
-.start-steps > li.is-current::before {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
-  color: var(--color-on-primary);
-}
-.start-steps > li.is-done::before {
-  content: "✓";
-  border-color: var(--color-divider);
-}
-.draft-summary,
-.link-preview,
-.identity-card {
+/* A link's preview: its title and site under the address. */
+.link-preview {
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -3389,56 +3192,18 @@ main .ops-filters select {
   border-radius: var(--radius-control);
   background: var(--color-surface);
 }
-.draft-summary {
-  margin-bottom: 1.5rem;
-}
-.draft-summary > span,
-.link-preview > span:last-child,
-.identity-card > span:last-child {
+.link-preview > span:last-child {
   display: grid;
   flex: 1;
   min-width: 0;
 }
-.draft-summary b,
-.link-preview b,
-.identity-card b {
+.link-preview b {
   overflow-wrap: anywhere;
   font-size: 0.9375rem;
 }
-.draft-summary span span,
-.link-preview span span,
-.identity-card span span {
+.link-preview span span {
   color: var(--color-muted);
   font-size: 0.8125rem;
-}
-.draft-summary > a {
-  font-size: 0.875rem;
-}
-.identity-mark {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 0.375rem;
-  background: var(--color-canvas);
-  font-weight: 700;
-  font-size: 0.8125rem;
-}
-.identity-mark {
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: 50%;
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-  font-size: 1rem;
-}
-.identity-card {
-  margin-bottom: 1.25rem;
-}
-.identity-card .identity-confirmed {
-  color: var(--color-success);
-  font-weight: 600;
 }
 .visibility-choice {
   display: grid;
@@ -3476,132 +3241,6 @@ main .ops-filters select {
 .choice-card small {
   color: var(--color-muted);
   font-size: 0.875rem;
-}
-
-/* The code: one real input under six boxes that show its digits. */
-.code-input {
-  position: relative;
-}
-/* Transparent, not opacity: 0: password managers skip fields they read as
-   invisible, and authenticator codes come from them. */
-.code-input.is-enhanced > input#code {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  width: 100%;
-  height: 100%;
-  border-color: transparent;
-  outline: none;
-  background: transparent;
-  box-shadow: none;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-  caret-color: transparent;
-}
-.code-input.is-enhanced > input::selection {
-  background: transparent;
-}
-.code-input.is-enhanced > input:-webkit-autofill {
-  transition: background-color 86400s;
-}
-.code-boxes {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 0.5rem;
-}
-.code-boxes > span {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 1;
-  max-height: 3.75rem;
-  border: 1.5px solid var(--color-border);
-  border-radius: var(--radius-field);
-  background: var(--color-canvas);
-  font-size: 1.375rem;
-  font-weight: 700;
-}
-.code-boxes > span.is-current {
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px var(--color-primary-soft);
-}
-.code-input.is-invalid .code-boxes > span {
-  border-color: var(--color-danger);
-}
-.code-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.5rem 1rem;
-  margin-top: 0.75rem;
-}
-.code-row .text-button {
-  min-height: 2.75rem;
-  font-weight: 600;
-  color: var(--color-ink);
-}
-.code-row .text-button:disabled {
-  color: var(--color-muted);
-}
-.code-row > a,
-.code-row .action-form {
-  margin: 0;
-}
-.auth-stage h1 {
-  font-size: 2rem;
-  line-height: 1.2;
-  letter-spacing: -0.025em;
-}
-.auth-stage .verify-reason {
-  font-size: 1rem;
-  line-height: 1.6;
-  margin-bottom: 2rem;
-}
-.auth-stage strong {
-  overflow-wrap: anywhere;
-}
-.auth-stage .action-form {
-  gap: 0.75rem;
-}
-.auth-stage .action-form > .button,
-.auth-stage .verify-actions > .button,
-.auth-stage .security-passkey > .button {
-  width: 100%;
-  min-height: 2.75rem;
-}
-.auth-stage .verify-actions {
-  width: 100%;
-}
-.auth-stage .verify-detail {
-  font-size: 0.875rem;
-}
-.auth-stage .verify-footer {
-  margin-top: 2rem;
-  padding-top: 0;
-  border-top: 0;
-}
-.auth-stage .verify-footer p {
-  margin: 0;
-  color: var(--color-muted);
-  font-size: 0.9375rem;
-}
-.auth-entry .action-form > .primary {
-  margin-top: 0.5rem;
-}
-.auth-divider {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  margin-block: 1.5rem;
-  color: var(--color-muted);
-  font-size: 0.875rem;
-}
-.auth-divider::before,
-.auth-divider::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--color-border);
 }
 
 /* Reviewed imports: source content leads; state and correction stay adjacent. */
@@ -4063,11 +3702,6 @@ main .import-page .import-start input[type="file"]::file-selector-button:hover {
 .collection-card-title {
   text-wrap: pretty;
 }
-.auth-column .security-passkey > .button {
-  width: 100%;
-  min-height: 2.75rem;
-  justify-content: center;
-}
 
 /* The free private allowance, used up: Private can't be chosen, and the
    deliberate ways on sit just below. */
@@ -4086,18 +3720,6 @@ main .import-page .import-start input[type="file"]::file-selector-button:hover {
     top: auto;
     bottom: 1rem;
   }
-}
-
-/* Sign in: the passkey way in sits quietly under Google. */
-.auth-passkey {
-  display: flex;
-  justify-content: center;
-  margin-top: 0.75rem;
-}
-.auth-passkey .text-button {
-  min-height: 2.75rem;
-  font-weight: 600;
-  color: var(--color-ink);
 }
 
 /* Discover search results: matched words and the nothing-found state. */
@@ -6969,7 +6591,8 @@ main.shell:has(> .au) {
   border-radius: var(--radius-panel);
   background: var(--sheet);
 }
-.au.au-newhub .au-col {
+.au.au-newhub .au-col,
+.au.au-start .au-col {
   width: min(100%, 34rem);
 }
 .au-step,
@@ -7089,7 +6712,115 @@ main .au .field input {
   border: 1px solid var(--color-divider);
   background: var(--sheet);
 }
+/* Sign in and create an account: small print, help behind a rule, the code field, Change. */
+.au-small {
+  margin: 0.75rem 0 0;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+.au-small + .au-small {
+  margin-top: 0.5rem;
+}
+.au-small a,
+.au-help a,
+.au-change {
+  color: var(--color-link);
+  font-weight: 600;
+  text-decoration: none;
+}
+.au-small a:hover,
+.au-help a:hover,
+.au-change:hover {
+  text-decoration: underline;
+}
+.au-rule,
+.au-help {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-divider);
+}
+.au-help summary {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.25rem;
+  color: var(--color-ink);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.au-help summary::-webkit-details-marker {
+  display: none;
+}
+.au-help summary::before {
+  content: "›";
+  display: inline-block;
+  width: 0.75rem;
+  font-size: 1.25rem;
+  line-height: 1;
+  transition: rotate 180ms ease;
+}
+.au-help[open] summary::before {
+  rotate: 90deg;
+}
+.au-help p {
+  margin: 0.25rem 0 0;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+}
+.au-mute {
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
+.au-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 2.25rem;
+  font-size: var(--text-meta);
+}
+.au-tools .linkish {
+  text-decoration: none;
+}
+.au-sent {
+  margin: 0;
+  color: var(--color-success);
+  font-size: var(--text-meta);
+}
+.au-sent:empty {
+  display: none;
+}
+main .au-code-in {
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.3em;
+}
+.au-col > .au-wide + .au-wide {
+  margin-top: 0.25rem;
+}
+.au .acct-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+.au .acct-pair > div {
+  display: grid;
+  gap: 0.375rem;
+  align-content: start;
+}
+@media (prefers-reduced-motion: reduce) {
+  .au-help summary::before {
+    transition: none;
+  }
+}
 @media (max-width: 47.99rem) {
+  .au .acct-pair {
+    grid-template-columns: 1fr;
+  }
   .au {
     padding-bottom: 6rem;
   }

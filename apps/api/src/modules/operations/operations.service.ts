@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { Injectable } from "@nestjs/common";
+import { sessionToken } from "@ntumie/config/cookies";
 import {
   type AuditLogEntry,
   auditKindOf,
@@ -16,7 +17,6 @@ import {
 } from "@ntumie/types";
 import { isUUID } from "class-validator";
 import { recheckSession } from "src/common/authority.interceptor";
-import { revokeAccountAccess } from "../../auth/revoke-account";
 import {
   auditPage,
   auditResult,
@@ -36,6 +36,7 @@ import { authorityContext } from "../../database/authority-context";
 import { PrismaService } from "../../database/prisma.service";
 import { Prisma } from "../../generated/prisma/client";
 import { availableAccountActions } from "../../operations/account-actions";
+import { revokeAccountAccess } from "../../sessions/revoke-account";
 import { visibilities } from "../collections/dto/visibility";
 import { heldFromMember, hubCollectionsFor, openCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
@@ -89,9 +90,7 @@ export class OperationsService {
       const grant = await this.prisma.operatorGrant.findUnique({ where: { userId: actor.userId } });
       const admin = await this.prisma.adminGrant.findUnique({ where: { userId: actor.userId } });
       const authorized = capability === "admin" ? !!admin : !!admin || !!grant;
-      const cookie = /(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=/.test(
-        req.headers.cookie ?? "",
-      );
+      const cookie = sessionToken(req.headers.cookie) !== null;
       const error =
         !authorized || !cookie || req.headers.authorization
           ? appError("forbidden")
@@ -156,7 +155,7 @@ export class OperationsService {
     },
     operatorGrant: { select: { userId: true } },
     adminGrant: { select: { userId: true } },
-    _count: { select: { sessions: { where: { expiresAt: { gt: new Date() } } } } },
+    _count: { select: { userSessions: { where: { expiresAt: { gt: new Date() } } } } },
   } as const;
   async accounts(
     where: Prisma.UserWhereInput,
@@ -168,7 +167,7 @@ export class OperationsService {
       where,
       select: {
         ...this.accountSelect,
-        _count: { select: { sessions: { where: { expiresAt: { gt: at } } } } },
+        _count: { select: { userSessions: { where: { expiresAt: { gt: at } } } } },
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take,
@@ -186,7 +185,7 @@ export class OperationsService {
         state: u.accountState as OperatorAccount["state"],
         deletionScheduledFor: u.deletionScheduledFor?.toISOString() ?? null,
         version: u.operationsVersion,
-        sessions: u._count.sessions,
+        sessions: u._count.userSessions,
         operator: !!u.operatorGrant,
         admin: !!u.adminGrant,
       };
@@ -241,7 +240,7 @@ export class OperationsService {
             updatedAt: true,
             suspensionReason: true,
             suspendedAt: true,
-            sessions: {
+            userSessions: {
               where: { expiresAt: { gt: at } },
               orderBy: [{ createdAt: "desc" }, { id: "desc" }],
               take: 100,
@@ -262,7 +261,7 @@ export class OperationsService {
         suspensionReason: details.suspensionReason,
         suspendedAt: details.suspendedAt?.toISOString() ?? null,
         sessionsAsOf: at.toISOString(),
-        activeSessions: details.sessions.map((s) => ({
+        activeSessions: details.userSessions.map((s) => ({
           id: s.id,
           createdAt: s.createdAt.toISOString(),
           expiresAt: s.expiresAt.toISOString(),
@@ -488,7 +487,7 @@ export class OperationsService {
           if (targetId === req.user.userId) throw appError("forbidden");
         }
         if (action === "sessions.revoke")
-          await this.prisma.session.deleteMany({ where: { userId: targetId } });
+          await this.prisma.userSession.deleteMany({ where: { userId: targetId } });
         if (
           ["suspended", "inactive", "pending_deletion"].includes(state) &&
           beforeState !== state

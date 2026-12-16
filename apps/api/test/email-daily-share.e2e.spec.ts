@@ -3,12 +3,12 @@ import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { SUPPORT_DAILY_RESERVE } from "../src/email/daily-share";
 import { EmailDelivery } from "../src/email/delivery";
-import { enqueueEmail, enqueueRenderedEmail } from "../src/email/outbox";
+import { enqueueRenderedEmail } from "../src/email/outbox";
 import { CaptureProvider, type EmailProvider } from "../src/email/provider";
 import { PrismaClient } from "../src/generated/prisma/client";
 
-// Products share one provider allowance: mail other than codes stops at the daily share and waits
-// for the next UTC day, while sign-in codes are never held.
+// Products share one provider allowance: counted mail stops at the daily share and waits for the
+// next UTC day, while uncounted mail (support messages) is never held.
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
@@ -29,16 +29,16 @@ const notice = () =>
       expiresAt: new Date(Date.now() + 86400_000 * 3),
     }),
   );
-const code = () =>
+const uncounted = () =>
   prisma.$transaction((tx) =>
-    enqueueEmail(tx, {
+    enqueueRenderedEmail(tx, {
       secret,
       suppressionSecret,
-      supportUrl: "https://fixture-links.dev/support",
-      to: `code-${randomUUID()}@example.com`,
-      code: "12345678",
-      kind: "sign-in",
+      to: `support-${randomUUID()}@example.com`,
       identifier: randomUUID(),
+      rendered: { subject: "A support message", html: "<p>Help</p>", text: "Help" },
+      counted: false,
+      expiresAt: new Date(Date.now() + 300_000),
     }),
   );
 
@@ -70,10 +70,10 @@ describe("the daily share of mail", () => {
     expect(capture.messages.size).toBe(2);
   });
 
-  it("never holds or counts sign-in codes", async () => {
+  it("never holds or counts uncounted mail", async () => {
     await notice().then((row) => delivery.deliver(row.id));
     await notice().then((row) => delivery.deliver(row.id));
-    const row = await code();
+    const row = await uncounted();
     expect(row.counted).toBe(false);
     await delivery.deliver(row.id);
     expect((await prisma.emailOutbox.findUniqueOrThrow({ where: { id: row.id } })).state).toBe(

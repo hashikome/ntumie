@@ -9,7 +9,7 @@ import type {
 } from "@ntumie/types";
 import { maxShareEmails, maxShareMessageLength } from "@ntumie/types";
 import { serverCookie } from "./cookies";
-import { formPost, readFlow, redirectResponse, sealFlow } from "./form-server";
+import { formPost, readSealed, redirectResponse, sealFlow } from "./form-server";
 import { formReply, safeReturn } from "./http";
 import { inviteOutcome } from "./invite-outcome";
 import { notePremiumInterest, premiumNotice } from "./premium-door";
@@ -174,7 +174,7 @@ type InviteKind = keyof typeof invites;
 const inviteCookie = (kind: InviteKind, value: string, maxAge = inviteLife) =>
   serverCookie(invites[kind].cookie, value, maxAge);
 const readInvite = async (kind: InviteKind) =>
-  (await readFlow(invites[kind].cookie, inviteLife * 1000)) as { token?: unknown } | null;
+  (await readSealed(invites[kind].cookie, inviteLife * 1000)) as { token?: unknown } | null;
 
 const sealInvite = (token: string, returnTo: string) => {
   const flow = { token, email: "", returnTo, issued: Date.now() };
@@ -219,22 +219,23 @@ export const hasCollectionInvite = async () =>
 // A token whose kind the API couldn't say just now waits here, for the same page's Try again.
 const openCookie = "invitation_open_flow";
 export async function waitingOpenInvite() {
-  const flow = (await readFlow(openCookie, inviteLife * 1000)) as { token?: unknown } | null;
+  const flow = (await readSealed(openCookie, inviteLife * 1000)) as { token?: unknown } | null;
   return typeof flow?.token === "string" ? inviteToken(flow.token) : null;
 }
 
 /**
- * `/invitations/accept` serves invitations into a hub, transfers of a hub and the service's own
- * invitations: a token the API knows as a hub's (an invitation or a transfer) goes its way, one it
- * doesn't know goes to `service`, and one it couldn't check is kept to try again.
+ * `/invitations/accept` serves invitations into a hub and transfers of a hub: a token the API knows
+ * goes its way, one it doesn't is refused, and one it couldn't check is kept to try again.
  */
-export async function openInvitation(request: Request, token: string, service: () => Response) {
+export async function openInvitation(request: Request, token: string) {
   const known = await formPost<HubTokenCheck>(request, "/api/v1/hubs/invitations/check", { token });
   if (!known.ok && inviteOutcome(known) !== "refused")
     return redirectResponse("/invitations/accept/continue?notice=invite-retry", [
       serverCookie(openCookie, sealInvite(token, invites.hub.waiting), inviteLife),
     ]);
-  const response = known.ok ? await accept(known.data.kind, request, token) : service();
+  const response = known.ok
+    ? await accept(known.data.kind, request, token)
+    : redirectResponse(invites.hub.refused());
   response.headers.append("Set-Cookie", serverCookie(openCookie, "", 0));
   return response;
 }

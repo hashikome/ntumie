@@ -1,36 +1,24 @@
 "use client";
-import { useEffect, useState } from "react";
-import { NativeForm } from "./native-form";
 
-// A new code is available once the server's resend gap has passed: "Resend in
-// 0:42", then "Send a new code". The server renders the remaining wait; the
-// countdown keeps it current. Without JavaScript, reloading after the wait
-// enables the button.
-export function ResendCode({ remaining }: { remaining: number }) {
-  const [left, setLeft] = useState(remaining);
+import { useEffect, useState } from "react";
+import { AppForm } from "./app-form";
+
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+/** Send another code, after the wait auth sets, counting down in place (not the code's expiry). */
+export function ResendCode({ retryAt }: { retryAt: number }) {
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const deadline = Date.now() + remaining * 1000;
-    setLeft(remaining);
-    if (remaining <= 0) return;
-    const timer = window.setInterval(() => {
-      const next = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-      setLeft(next);
-      if (!next) window.clearInterval(timer);
-    }, 250);
-    return () => window.clearInterval(timer);
-  }, [remaining]);
-  const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const left = Math.max(0, Math.ceil((retryAt - now) / 1000));
+  if (left > 0) return <span className="au-mute">Send another code in {clock(left)}</span>;
   return (
-    <NativeForm action="/forms/code-resend" className="resend-form">
-      <button type="submit" className="text-button" disabled={left > 0}>
-        {left > 0 ? (
-          <>
-            Resend in <span aria-live="off">{clock}</span>
-          </>
-        ) : (
-          "Send a new code"
-        )}
+    <AppForm action="/forms/sign-up-resend" method="post">
+      <button className="linkish" type="submit">
+        Send another code
       </button>
-    </NativeForm>
+    </AppForm>
   );
 }

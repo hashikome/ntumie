@@ -1,23 +1,13 @@
 import "server-only";
-import { webServerConfig } from "@ntumie/config/web-server";
 import { headers } from "next/headers";
 import { cache } from "react";
-import { type ApiPath, authCookies, type Result, sessionCookie } from "./http";
-import { serverGet, serverSend } from "./server-transport";
+import { type ApiPath, type Result, sessionCookie } from "./http";
+import { serverGet } from "./server-transport";
 
 export async function serverRead<T>(path: ApiPath, linkKey?: string) {
   const incoming = await headers();
   const outgoing = new Headers({ Accept: "application/json" });
-  const cookie = (
-    [
-      "/api/v1/auth/google-connection",
-      "/api/v1/auth/account/recovery",
-      "/api/v1/auth/email-registration",
-      "/api/v1/auth/pending-factors",
-    ].includes(path)
-      ? authCookies
-      : sessionCookie
-  )(incoming.get("cookie") ?? "");
+  const cookie = sessionCookie(incoming.get("cookie") ?? "");
   if (cookie) outgoing.set("cookie", cookie);
   if (linkKey) outgoing.set("x-link-key", linkKey);
   return serverGet<T>(path, { headers: outgoing, timeout: 8000 }, incoming);
@@ -28,20 +18,4 @@ export async function serverRead<T>(path: ApiPath, linkKey?: string) {
 const sharedRead = cache((path: ApiPath, linkKey?: string) => serverRead<unknown>(path, linkKey));
 export function readShared<T>(path: ApiPath, linkKey?: string) {
   return sharedRead(path, linkKey) as Promise<Result<T>>;
-}
-
-// A POST preview keeps the emailed token out of request URLs. It is read-only
-// and uses the same signed source attribution as ordinary server reads.
-export async function invitationPreview<T>(token: string) {
-  const incoming = await headers(),
-    config = webServerConfig();
-  const outgoing = new Headers({ "Content-Type": "application/json", Origin: config.publicOrigin });
-  const cookie = sessionCookie(incoming.get("cookie") ?? "");
-  if (cookie) outgoing.set("cookie", cookie);
-  return serverSend<T>(
-    "/api/v1/auth/invitations/preview",
-    { token },
-    { headers: outgoing, raw: true },
-    incoming,
-  );
 }

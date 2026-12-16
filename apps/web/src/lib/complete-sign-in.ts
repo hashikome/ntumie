@@ -1,6 +1,6 @@
 import "server-only";
 import { readDraft, saveDraft } from "./capture-server";
-import { flowCookie, formPost, invitationCookie, redirectResponse } from "./form-server";
+import { flowCookie, formPost, redirectResponse } from "./form-server";
 import { authCookies } from "./http";
 import {
   accountFingerprint,
@@ -18,8 +18,8 @@ export async function completeSignIn(
   const verified = result.setCookies?.length
     ? result.setCookies.map((cookie) => cookie.split(";")[0]).join("; ")
     : authCookies(request.headers.get("cookie") ?? "");
-  // Confirmed: run the action that asked for it, with the new session.
-  if (flow.purpose === "confirm" || flow.purpose === "resume") {
+  // Signed in again: run the action that asked for it, with the new session.
+  if (flow.purpose === "resume") {
     const pending = await readPendingAction();
     const done = [...(result.setCookies ?? []), flowCookie("", 0), lastAccountCookie(flow.email)];
     // Keep shared recovery data until replay returns, including if this request
@@ -57,7 +57,7 @@ export async function completeSignIn(
     );
   }
   const captureId = draftId(flow.returnTo);
-  if (!flow.invitationToken && captureId) {
+  if (captureId) {
     const draft = await readDraft(captureId);
     if (draft) {
       const headers = new Headers(request.headers);
@@ -73,6 +73,5 @@ export async function completeSignIn(
     ...(result.setCookies ?? []),
     flowCookie("", 0),
     lastAccountCookie(flow.email),
-    ...(flow.invitationToken ? [invitationCookie("", 0)] : []),
   ]);
 }

@@ -1,14 +1,12 @@
+import { sessionToken } from "@ntumie/config/cookies";
 import type { NextFunction, Request, Response } from "express";
 import type { RequestWithId } from "./request-id";
 
-// Cookie authority requires an explicit browser origin, even if a bearer is
-// also present. Cookie-free API/extension clients keep their bearer contract.
+// A write carrying the session cookie requires the web's own origin.
 export function browserBoundary(origin: string) {
   return (req: Request, res: Response, next: NextFunction) => {
     res.setHeader("Cache-Control", "private, no-store, max-age=0");
-    const session = /(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=/.test(
-      req.headers.cookie ?? "",
-    );
+    const session = sessionToken(req.headers.cookie) !== null;
     if (
       !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
       session &&

@@ -7,7 +7,7 @@ import express from "express";
 import Redis from "ioredis";
 import request from "supertest";
 import { EmailDelivery, startEmailQueue } from "../src/email/delivery";
-import { deliveryKey, enqueueEmail } from "../src/email/outbox";
+import { deliveryKey, enqueueRenderedEmail } from "../src/email/outbox";
 import { CaptureProvider, DeliveryError, ResendProvider } from "../src/email/provider";
 import { resendWebhook } from "../src/email/webhook";
 import { PrismaClient } from "../src/generated/prisma/client";
@@ -21,14 +21,15 @@ const capture = new CaptureProvider();
 const delivery = new EmailDelivery(prisma, capture, secret, 20);
 async function message(to = `worker-${randomUUID()}@example.com`, authSecret = secret) {
   return prisma.$transaction((tx) =>
-    enqueueEmail(tx, {
+    enqueueRenderedEmail(tx, {
       secret: authSecret,
       suppressionSecret,
-      supportUrl: "https://fixture-links.dev/support",
       to,
-      code: "12345678",
-      kind: "sign-in",
       identifier: randomUUID(),
+      // An uncounted message that never waits, as a support message.
+      rendered: { subject: "Message", html: "<p>12345678</p>", text: "12345678" },
+      counted: false,
+      expiresAt: new Date(Date.now() + 300_000),
     }),
   );
 }

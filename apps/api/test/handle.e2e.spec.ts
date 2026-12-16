@@ -6,7 +6,7 @@ import { App } from "supertest/types";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
-import { signInHubOwner } from "./fixtures/sign-in";
+import { signInHubOwner, withSession } from "./fixtures/sign-in";
 
 // Locks hub-handle rules: a reserved word is never issued at sign-up (the
 // auto-generated handle) and never accepted on rename.
@@ -29,24 +29,21 @@ describe("Hub handles (e2e)", () => {
   const hubOf = (userId: string) =>
     app.get(PrismaService).hub.findFirstOrThrow({ where: { ownerUserId: userId } });
   const patchHub = (token: string, hubId: string, body: object) =>
-    request(app.getHttpServer())
-      .patch(`/api/v1/hubs/${hubId}`)
-      .auth(token, { type: "bearer" })
-      .send(body);
+    request(app.getHttpServer()).patch(`/api/v1/hubs/${hubId}`).set(withSession(token)).send(body);
   const availability = (token: string, hubId: string, handle: string) =>
     request(app.getHttpServer())
       .get(`/api/v1/hubs/${hubId}/handle-availability`)
       .query({ handle })
-      .auth(token, { type: "bearer" });
+      .set(withSession(token));
 
   it("enforces a 30-day cooldown and permanently retires every previous spelling", async () => {
     const login = await signInHubOwner(app.getHttpServer(), {
       email: `claim-${crypto.randomUUID()}@example.com`,
     });
-    const token = login.headers["set-auth-token"];
+    const token = login.token;
     const handle = `claimed-${crypto.randomUUID().slice(0, 8)}`;
     const prisma = app.get(PrismaService);
-    const original = await hubOf(login.body.user.id);
+    const original = await hubOf(login.id);
     const patch = (body: object) => patchHub(token, original.id, body);
     const saved = await patch({ handle }).expect(200);
     expect(saved.body.data.id).toBe(original.id);
@@ -89,7 +86,7 @@ describe("Hub handles (e2e)", () => {
     // A hub with no public collection still opens.
     const hub = await request(app.getHttpServer())
       .get(`/api/v1/hubs/${original.id}`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .expect(200);
     expect(hub.body.data.hub).toMatchObject({
       id: original.id,
@@ -132,19 +129,17 @@ describe("Hub handles (e2e)", () => {
       "handle_change_cooldown",
     );
     await patch({ name: "A new display name" }).expect(200);
-    await prisma.user.delete({ where: { id: login.body.user.id } });
+    await prisma.user.delete({ where: { id: login.id } });
     const other = await signInHubOwner(app.getHttpServer(), {
       email: `claim-other-${crypto.randomUUID()}@example.com`,
     });
-    const otherHub = await hubOf(other.body.user.id);
-    const check = await availability(other.headers["set-auth-token"], otherHub.id, handle).expect(
-      200,
-    );
+    const otherHub = await hubOf(other.id);
+    const check = await availability(other.token, otherHub.id, handle).expect(200);
     expect(check.body.data.status).toBe("retired");
-    await patchHub(other.headers["set-auth-token"], otherHub.id, { handle }).expect(400);
+    await patchHub(other.token, otherHub.id, { handle }).expect(400);
     await expect(
       Promise.resolve(
-        prisma.hub.updateMany({ where: { ownerUserId: other.body.user.id }, data: { handle } }),
+        prisma.hub.updateMany({ where: { ownerUserId: other.id }, data: { handle } }),
       ),
     ).rejects.toThrow();
   });
@@ -154,7 +149,7 @@ describe("Hub handles (e2e)", () => {
     for (const name of [undefined, "李", "ab"]) {
       const email = `private-mailbox-${crypto.randomUUID()}@example.com`;
       const signUp = await signInHubOwner(app.getHttpServer(), { email, name });
-      const { handle } = await hubOf(signUp.body.user.id);
+      const { handle } = await hubOf(signUp.id);
       expect(handle).toMatch(/^[a-z]+-[a-z]+-[a-f0-9]{4}$/);
       expect(handle).not.toContain("private-mailbox");
       handles.push(handle);
@@ -163,15 +158,15 @@ describe("Hub handles (e2e)", () => {
   });
 
   it("never auto-issues a reserved handle at sign-up", async () => {
-    // "Explore" slugifies to the reserved handle "explore".
+    // "Sign In" (first and last name) slugifies to the reserved handle "sign-in".
     const signUp = await signInHubOwner(app.getHttpServer(), {
-      email: `explore_${sfx}@example.com`,
-      name: "Explore",
+      email: `reserved_${sfx}@example.com`,
+      name: "Sign In",
     });
-    const { handle } = await hubOf(signUp.body.user.id);
+    const { handle } = await hubOf(signUp.id);
 
-    expect(handle).not.toBe("explore");
-    expect(handle.startsWith("explore")).toBe(true);
+    expect(handle).not.toBe("sign-in");
+    expect(handle.startsWith("sign-in")).toBe(true);
   });
 
   it("rejects renaming to a reserved handle", async () => {
@@ -179,8 +174,8 @@ describe("Hub handles (e2e)", () => {
       email: `hname_${sfx}@example.com`,
       name: `hname ${sfx}`,
     });
-    const hub = await hubOf(signUp.body.user.id);
-    await patchHub(signUp.headers["set-auth-token"], hub.id, { handle: "api" }).expect(400);
+    const hub = await hubOf(signUp.id);
+    await patchHub(signUp.token, hub.id, { handle: "api" }).expect(400);
   });
 
   it("checks availability for the hub's owner without exposing account details", async () => {
@@ -188,18 +183,18 @@ describe("Hub handles (e2e)", () => {
       email: `availability_${sfx}@example.com`,
       name: `availability ${sfx}`,
     });
-    const bearer = signUp.headers["set-auth-token"];
-    const hub = await hubOf(signUp.body.user.id);
+    const bearer = signUp.token;
+    const hub = await hubOf(signUp.id);
     const endpoint = `/api/v1/hubs/${hub.id}/handle-availability`;
     await request(app.getHttpServer()).get(`${endpoint}?handle=example`).expect(401);
     // Someone else's hub is not theirs to ask about.
     const stranger = await signInHubOwner(app.getHttpServer(), {
       email: `availability-other-${crypto.randomUUID()}@example.com`,
     });
-    await availability(stranger.headers["set-auth-token"], hub.id, "example").expect(403);
+    await availability(stranger.token, hub.id, "example").expect(403);
     for (const [handle, status] of [
       [hub.handle, "current"],
-      [(await hubOf(stranger.body.user.id)).handle, "taken"],
+      [(await hubOf(stranger.id)).handle, "taken"],
       [`free-${sfx}`, "available"],
       ["api", "reserved"],
       ["ab", "invalid"],
@@ -208,7 +203,7 @@ describe("Hub handles (e2e)", () => {
       const response = await request(app.getHttpServer())
         .get(endpoint)
         .query({ handle })
-        .auth(bearer, { type: "bearer" })
+        .set(withSession(bearer))
         .expect(200);
       expect(response.body).toEqual({ data: { handle, status } });
       expect(response.headers["cache-control"]).toContain("no-store");
@@ -217,7 +212,7 @@ describe("Hub handles (e2e)", () => {
       await request(app.getHttpServer())
         .get(endpoint)
         .query(query)
-        .auth(bearer, { type: "bearer" })
+        .set(withSession(bearer))
         .expect(400);
     }
   });
@@ -230,8 +225,8 @@ describe("Hub handles (e2e)", () => {
         name: `Claim ${n} ${sfx}`,
       });
       owners.push({
-        token: response.headers["set-auth-token"],
-        hubId: (await hubOf(response.body.user.id)).id,
+        token: response.token,
+        hubId: (await hubOf(response.id)).id,
       });
     }
     const handle = `claimed-${sfx}`;
@@ -255,14 +250,14 @@ describe("Hub handles (e2e)", () => {
       email: `hub-metadata-${crypto.randomUUID()}@example.com`,
     });
     const prisma = app.get(PrismaService);
-    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.body.user.id } });
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.id } });
     for (const title of ["first", "second", "private", "held"]) {
       const item = await prisma.collection.create({
         data: { hubId: hub.id, title, visibility: title === "private" ? "private" : "public" },
       });
       if (title === "held")
         await prisma.collectionHold.create({
-          data: { collectionId: item.id, actorUserId: signed.body.user.id, reason: "spam" },
+          data: { collectionId: item.id, actorUserId: signed.id, reason: "spam" },
         });
     }
     for (const path of [`/api/v1/hubs/${hub.id}`, `/api/v1/hubs/by-handle/${hub.handle}`]) {
@@ -285,8 +280,8 @@ describe("Hub handles (e2e)", () => {
   it("keeps hub names independent of owner identity and resolves the same hub by ID and handle", async () => {
     const email = `hub-identity-${crypto.randomUUID()}@example.com`;
     const signed = await signInHubOwner(app.getHttpServer(), { email, name: "First Owner" });
-    const token = signed.headers["set-auth-token"];
-    const { id } = await hubOf(signed.body.user.id);
+    const token = signed.token;
+    const { id } = await hubOf(signed.id);
     const handle = `independent-${crypto.randomUUID().slice(0, 8)}`;
     await patchHub(token, id, {
       name: "Field Notes",
@@ -295,12 +290,12 @@ describe("Hub handles (e2e)", () => {
     }).expect(200);
     await request(app.getHttpServer())
       .patch("/api/v1/profile")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ displayName: "Owner Full Name" })
       .expect(200);
     const collection = await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({
         title: "Useful references",
         description: "A focused reading list",
@@ -309,7 +304,7 @@ describe("Hub handles (e2e)", () => {
       .expect(201);
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${collection.body.data.id}/resources/external`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ url: "https://fixture-links.dev/hub-tags", position: 0, tags: ["reading"] })
       .expect(201);
     for (const path of [`/api/v1/hubs/${id}`, `/api/v1/hubs/by-handle/${handle}`]) {
@@ -334,14 +329,14 @@ describe("Hub handles (e2e)", () => {
     }
     await request(app.getHttpServer())
       .patch("/api/v1/profile")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ displayName: "Changed Owner" })
       .expect(200);
     await patchHub(token, id, { name: "   " }).expect(400);
     await patchHub(token, id, { description: "x".repeat(501) }).expect(400);
     const prisma = app.get(PrismaService);
     await prisma.user.update({
-      where: { id: signed.body.user.id },
+      where: { id: signed.id },
       data: { email: `changed-${crypto.randomUUID()}@example.com` },
     });
     expect((await prisma.hub.findUniqueOrThrow({ where: { id } })).name).toBe("Field Notes");
@@ -350,8 +345,8 @@ describe("Hub handles (e2e)", () => {
       name: "Next Owner",
     });
     // The hub becomes the next owner's only hub.
-    await prisma.hub.deleteMany({ where: { ownerUserId: second.body.user.id } });
-    await prisma.hub.update({ where: { id }, data: { ownerUserId: second.body.user.id } });
+    await prisma.hub.deleteMany({ where: { ownerUserId: second.id } });
+    await prisma.hub.update({ where: { id }, data: { ownerUserId: second.id } });
     const stable = await request(app.getHttpServer()).get(`/api/v1/hubs/${id}`).expect(200);
     expect(stable.body.data.hub).toMatchObject({
       id,
@@ -366,7 +361,7 @@ describe("Hub handles (e2e)", () => {
       discover.body.data.find((item: { id: string }) => item.id === collection.body.data.id).hub,
     ).toEqual({ id, handle, name: "Field Notes" }); // the owner's name is only on the hub page
     await patchHub(token, id, { description: "Former owner cannot change this" }).expect(403);
-    const cleared = await patchHub(second.headers["set-auth-token"], id, {
+    const cleared = await patchHub(second.token, id, {
       description: "   ",
     }).expect(200);
     expect(cleared.body.data.description).toBeNull();
@@ -377,12 +372,12 @@ describe("Hub handles (e2e)", () => {
       email: `attribution-${crypto.randomUUID()}@example.com`,
       name: "Owner Attribution",
     });
-    const token = signed.headers["set-auth-token"];
-    const userId = signed.body.user.id;
+    const token = signed.token;
+    const userId = signed.id;
     const { id: hubId, handle } = await hubOf(userId);
     const created = await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ title: "Attribution references", visibility: "public" })
       .expect(201);
     await patchHub(token, hubId, { name: "Independent Hub" }).expect(200);

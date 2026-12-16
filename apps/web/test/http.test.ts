@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { webServerConfig } from "@ntumie/config/web-server";
 import {
+  authCookies,
   permalink,
   postJson,
   readJson,
@@ -87,8 +88,12 @@ describe("web HTTP boundary", () => {
     }
   });
   it("only forwards session cookies and keeps shared links explicit", () => {
-    expect(sessionCookie("other=secret; better-auth.session_token=proof; tracking=secret")).toBe(
-      "better-auth.session_token=proof",
+    expect(sessionCookie("other=secret; session=proof; signin=flow; tracking=secret")).toBe(
+      "session=proof",
+    );
+    expect(sessionCookie("__Host-session=proof; session=")).toBe("__Host-session=proof");
+    expect(authCookies("a=1; __Host-signin=flow; session=proof; sessions=x")).toBe(
+      "__Host-signin=flow; session=proof",
     );
     expect(permalink("id")).toBe("/c/id");
     expect(permalink("id", "a&b")).toBe("/c/id?k=a%26b");
@@ -269,27 +274,25 @@ it("defaults local origins to allocated host ports and retains explicit containe
   expect(production.apiOrigin).toBe("http://api:4000");
 });
 
-it("forwards proof cancellation on failed code issuance without forwarding session cookies", async () => {
+it("forwards only a sign-in's end on a failed step, never a session", async () => {
   const original = globalThis.fetch;
-  const clear = "better-auth.google_connection=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0";
-  const clearRegistration =
-    "better-auth.email_registration=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0";
+  const ended = "signin=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0";
   globalThis.fetch = (async () =>
     Response.json(
-      { error: { code: "too_many_requests" } },
+      { error: { code: "sign_in_too_many" } },
       {
         status: 429,
         headers: [
           ["Retry-After", "30"],
-          ["Set-Cookie", clear],
-          ["Set-Cookie", clearRegistration],
-          ["Set-Cookie", "better-auth.session_token=must-not-forward; Path=/"],
+          ["Set-Cookie", ended],
+          ["Set-Cookie", "session=must-not-forward; Path=/"],
+          ["Set-Cookie", "signin=must-not-forward; Path=/"],
         ],
       },
     )) as unknown as typeof fetch;
   try {
     const response = await postJson(
-      "http://fixture.test/api/v1/auth/code/send",
+      "http://fixture.test/api/v1/auth/password",
       {},
       { headers: new Headers(), raw: true },
     );
@@ -297,7 +300,7 @@ it("forwards proof cancellation on failed code issuance without forwarding sessi
       ok: false,
       status: 429,
       retryAfter: 30,
-      setCookies: [clear, clearRegistration],
+      setCookies: [ended],
     });
   } finally {
     globalThis.fetch = original;

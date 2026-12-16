@@ -1,0 +1,66 @@
+import {
+  IsEmail,
+  IsObject,
+  IsOptional,
+  IsString,
+  Length,
+  Matches,
+  MaxLength,
+} from "class-validator";
+
+export class EmailDto {
+  @IsEmail()
+  @MaxLength(254)
+  email: string;
+}
+
+export class PasswordDto {
+  @IsString()
+  @Length(1, 1024)
+  password: string;
+}
+
+export class CodeDto {
+  @IsString()
+  @Matches(/^\s*\d{6}\s*$/)
+  code: string;
+}
+
+export class PasskeyDto {
+  @IsObject()
+  credential: Record<string, unknown>;
+
+  /** A new passkey's name, as the device describes itself ("Chrome on macOS"). */
+  @IsOptional()
+  @IsString()
+  @Length(1, 100)
+  name?: string;
+}
+
+export class NamesDto {
+  @IsString()
+  @Length(1, 200)
+  givenName: string;
+
+  @IsString()
+  @Length(1, 200)
+  familyName: string;
+}
+
+export class SetupPasswordDto extends NamesDto {
+  @IsString()
+  @Length(1, 1024)
+  password: string;
+}
+
+export class ResetCheckDto {
+  @IsString()
+  @Length(1, 4096)
+  token: string;
+}
+
+export class ResetCompleteDto extends ResetCheckDto {
+  @IsString()
+  @Length(1, 1024)
+  password: string;
+}

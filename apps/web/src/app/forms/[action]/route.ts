@@ -4,22 +4,17 @@ import type {
   CaptureLink,
   CreateCommentRequest,
   CreatedShareEntry,
-  InvitationAcceptance,
   OperationCommand,
   Profile,
-  SendSignInCodeRequest,
   UpdateCommentRequest,
   UpdateProfileRequest,
-  VerifySignInCodeRequest,
 } from "@ntumie/types";
 import {
-  accountActions,
   interestFeatures,
   linkHostProblem,
   maxNoteLength,
   operationActions,
   operationReasons,
-  signInCodePurposes,
 } from "@ntumie/types";
 import {
   accessAddForm,
@@ -38,24 +33,11 @@ import { auditContinuation, auditQuery } from "../../../lib/audit-query";
 import type { CaptureDraft } from "../../../lib/capture-draft";
 import { draftCookie, draftRoom, readDraft, saveDraft } from "../../../lib/capture-server";
 import { clearCommentDraft, keepCommentDraft } from "../../../lib/comment-draft";
-import { completeSignIn } from "../../../lib/complete-sign-in";
 import { serverCookie } from "../../../lib/cookies";
 import { resourceSameTabCookie } from "../../../lib/device-preferences";
 import { collectionEditForm, collectionExportForm } from "../../../lib/edit-forms";
 import { formNavigationResponse } from "../../../lib/form-navigation";
-import {
-  accountFlowCookie,
-  flowCookie,
-  formData,
-  formPost,
-  invitationCookie,
-  readAccountFlow,
-  readFlow,
-  readInvitationFlow,
-  redirectResponse,
-  sealFlow,
-  sealInvitationFlow,
-} from "../../../lib/form-server";
+import { formData, formPost, redirectResponse } from "../../../lib/form-server";
 import {
   type ApiPath,
   safeDocumentReturn,
@@ -78,25 +60,15 @@ import {
   type PendingAction,
   pendingActionCookie,
   readLastAccount,
-  readPendingAction,
 } from "../../../lib/pending-action";
 import { visibilityFrom } from "../../../lib/read-settings";
-import { securityForm } from "../../../lib/security-forms";
 import { serverRead } from "../../../lib/server-api";
 import { readOwnProfile, readSession } from "../../../lib/session";
-import { resendTiming } from "../../../lib/sign-in-flow";
+import { signInForm } from "../../../lib/sign-in-forms";
 import { looksLikeEmail, maxSupportMessage, supportSentCookie } from "../../../lib/support";
 import { appearanceCookie } from "../../../lib/theme";
 import { calendarDate, dayBoundary, validZone } from "../../../lib/time";
-import {
-  captureUrl,
-  isDraftPath,
-  isUuid,
-  parseTags,
-  publicHref,
-  withScheme,
-} from "../../../lib/validation";
-import type { VerificationPurpose } from "../../../lib/verification";
+import { captureUrl, isUuid, parseTags, publicHref, withScheme } from "../../../lib/validation";
 
 export async function POST(request: Request, context: { params: Promise<{ action: string }> }) {
   const { action } = await context.params;
@@ -114,8 +86,8 @@ async function handlePost(request: Request, { params }: { params: Promise<{ acti
   }
   const importResponse = await importForm(action, request, form);
   if (importResponse) return importResponse;
-  const securityResponse = await securityForm(action, request, form);
-  if (securityResponse) return securityResponse;
+  const signInResponse = await signInForm(action, request, form);
+  if (signInResponse) return signInResponse;
   const handler = formHandlers[action] ?? (action.startsWith("comment-") ? commentForm : undefined);
   return handler ? handler(request, form, action) : new Response("Not found", { status: 404 });
 }
@@ -141,11 +113,12 @@ function opsReturn(value: string | null, fallback: string) {
   return `${path}${query.size ? `?${query}` : ""}`;
 }
 
-// Bind a sensitive action before offering any completed authentication method.
+// A sensitive action waits while the person signs in again: a passkey or the authenticator proves
+// them, and the action then continues, for the same person only.
 async function confirmFirst(action: PendingAction) {
   const session = await readSession();
   if (!session) return resumeAfterSignIn(action);
-  return redirectResponse("/confirm", [
+  return redirectResponse(`/sign-in?returnTo=${encodeURIComponent(action.target)}`, [
     await pendingActionCookie({ ...action, owner: accountFingerprint(session.email) }),
   ]);
 }
@@ -188,73 +161,6 @@ function optionalJson(value: string | null): unknown {
   } catch {
     return value;
   }
-}
-
-async function accountRecoverForm(
-  request: Request,
-  form: URLSearchParams,
-  _action: string,
-): Promise<Response> {
-  const result = await formPost<{ action: "reactivate" | "cancel_deletion" }>(
-    request,
-    "/api/v1/auth/account/recovery/confirm",
-    { confirm: form.get("confirm") === "yes" },
-    true,
-  );
-  return redirectResponse(
-    result.ok
-      ? `/account?done=${result.data.action}`
-      : `/account?notice=${result.status === 404 ? "expired" : "unavailable"}`,
-    result.setCookies ?? [],
-  );
-}
-
-async function accountCodeForm(
-  request: Request,
-  form: URLSearchParams,
-  action: string,
-): Promise<Response> {
-  const flow = action === "account-confirm" ? await readAccountFlow() : null;
-  if (
-    action === "account-confirm" &&
-    (!flow || form.get("accountFlowId") !== flow.id || form.get("accountAction") !== flow.action)
-  )
-    return redirectResponse("/account?notice=expired");
-  const selected =
-    flow?.action ?? accountActions.find((value) => value === form.get("accountAction"));
-  if (!selected || (action === "account-confirm" && !flow))
-    return redirectResponse("/account?notice=expired");
-  const email = flow?.email ?? form.get("email")?.trim().toLowerCase() ?? "";
-  const result = await formPost(
-    request,
-    action === "account-send" ? "/api/v1/auth/account/send" : "/api/v1/auth/account/confirm",
-    {
-      action: selected,
-      email,
-      ...(action === "account-confirm"
-        ? { code: (form.get("code") ?? "").replace(/[\s-]/g, "") }
-        : {}),
-    },
-    true,
-  );
-  if (!result.ok)
-    return redirectResponse(
-      `/account?action=${selected}${flow ? "&step=verify" : ""}&notice=${result.code === "hub_has_people" ? "hub-has-people" : noticeFor(result, { 401: "signin-required", 400: "invalid" })}`,
-    );
-  if (action === "account-send")
-    return redirectResponse(`/account?action=${selected}&step=verify`, [
-      accountFlowCookie(selected, email),
-    ]);
-  const expiredSessions = sessionCookie(request.headers.get("cookie") ?? "")
-    .split(";")
-    .filter(Boolean)
-    .map((cookie) => serverCookie(cookie.trim().split("=")[0], "", 0));
-  return redirectResponse(`/account?done=${selected}`, [
-    serverCookie("account_flow", "", 0),
-    lastAccountCookie(null),
-    await pendingActionCookie(null),
-    ...expiredSessions,
-  ]);
 }
 
 async function shareForm(
@@ -703,220 +609,11 @@ async function profileSaveForm(request: Request, form: URLSearchParams): Promise
 }
 
 // `/invitations/accept`: an invitation into a hub, or a hub's transfer, is accepted at once (signed
-// out, after sign-in); the service's own is reviewed first. Try again sends no token: it waits in its
-// cookie.
+// out, after sign-in). Try again sends no token: it waits in its cookie.
 async function invitationOpenForm(request: Request, form: URLSearchParams): Promise<Response> {
   const token = form.has("token") ? inviteToken(form.get("token")) : await waitingOpenInvite();
   if (!token) return redirectResponse("/invitations/accept?notice=invalid");
-  return openInvitation(request, token, () =>
-    redirectResponse("/invitations/review", [
-      invitationCookie(sealInvitationFlow({ token, issued: Date.now() })),
-    ]),
-  );
-}
-
-async function invitationSignOutForm(request: Request, _form: URLSearchParams): Promise<Response> {
-  const result = await formPost(request, "/api/v1/auth/sign-out", {}, true);
-  return redirectResponse(
-    `/invitations/review${result.ok ? "" : "?notice=signout-failed"}`,
-    result.ok ? result.setCookies : [],
-  );
-}
-
-async function invitationResumeForm(request: Request, _form: URLSearchParams): Promise<Response> {
-  const flow = await readInvitationFlow();
-  if (!flow) return redirectResponse("/invitations/accept");
-  const result = await formPost<InvitationAcceptance>(
-    request,
-    "/api/v1/auth/invitations/resend",
-    { token: flow.token },
-    true,
-  );
-  if (!result.ok)
-    return redirectResponse(
-      `/invitations/review?notice=${noticeFor(result)}`,
-      result.setCookies ?? [],
-    );
-  return redirectResponse("/sign-in/code?notice=sent", [
-    ...(result.setCookies ?? []),
-    flowCookie(
-      sealFlow({
-        email: result.data.email,
-        returnTo: "/manage",
-        invitationToken: flow.token,
-        issued: Date.now(),
-      }),
-    ),
-  ]);
-}
-
-async function invitationRespondForm(
-  request: Request,
-  form: URLSearchParams,
-  _action: string,
-): Promise<Response> {
-  const flow = await readInvitationFlow();
-  if (!flow) return redirectResponse("/invitations/accept?notice=expired");
-  if (!["accept", "decline"].includes(form.get("action") ?? ""))
-    return redirectResponse("/invitations/review?notice=invalid");
-  const result = await formPost<InvitationAcceptance>(
-    request,
-    "/api/v1/auth/invitations/accept",
-    {
-      token: flow.token,
-      action: form.get("action"),
-      operationId: form.get("operationId"),
-      version: Number(form.get("version")),
-      ...(form.has("name") ? { name: form.get("name") } : {}),
-    },
-    true,
-  );
-  if (!result.ok)
-    return redirectResponse(
-      `/invitations/review?notice=${result.code === "invitation_session_mismatch" ? "wrong-account" : noticeFor(result, { 400: "invalid", 409: "conflict" })}`,
-      result.setCookies ?? [],
-    );
-  if (result.data.state === "declined")
-    return redirectResponse("/invitations/review?notice=declined");
-  return redirectResponse("/sign-in/code?notice=invitation-accepted", [
-    ...(result.setCookies ?? []),
-    flowCookie(
-      sealFlow({
-        email: result.data.email,
-        returnTo: "/manage",
-        invitationToken: flow.token,
-        issued: Date.now(),
-      }),
-    ),
-  ]);
-}
-
-async function confirmCancelForm(
-  _request: Request,
-  _form: URLSearchParams,
-  _action: string,
-): Promise<Response> {
-  // Drop the waiting action and go back to where it was started.
-  const pending = await readPendingAction();
-  return redirectResponse(pending?.target ?? "/manage", [
-    await pendingActionCookie(null),
-    flowCookie("", 0),
-  ]);
-}
-
-async function confirmSendForm(request: Request, _form: URLSearchParams): Promise<Response> {
-  // A signed-in person confirms it's them: the code goes to their own email.
-  const [session, pending] = await Promise.all([readSession(), readPendingAction()]);
-  if (!session) return redirectResponse("/sign-in?notice=signin");
-  if (!pending) return redirectResponse("/manage?notice=expired");
-  const result = await formPost(
-    request,
-    "/api/v1/auth/code/send",
-    { email: session.email, purpose: "confirm" } satisfies SendSignInCodeRequest,
-    true,
-  );
-  const flow = {
-    email: session.email,
-    returnTo: pending.target,
-    purpose: "confirm" as const,
-    ...resendTiming(null, result, webServerConfig().codeResendSeconds),
-  };
-  return redirectResponse(
-    `/sign-in/code?notice=${result.ok ? "sent" : noticeFor(result)}${!result.ok && result.retryAfter ? `&wait=${Math.min(result.retryAfter, 600)}` : ""}`,
-    [flowCookie(sealFlow(flow)), ...(result.setCookies ?? [])],
-  );
-}
-
-async function codeIssueForm(
-  request: Request,
-  form: URLSearchParams,
-  action: string,
-): Promise<Response> {
-  const stored = await readFlow();
-  const previous =
-    action === "code-resend" ||
-    (stored &&
-      !stored.invitationToken &&
-      !stored.googleConnection &&
-      stored.email === form.get("email")?.trim().toLowerCase() &&
-      stored.returnTo === safeReturn(form.get("returnTo")))
-      ? stored
-      : null;
-  const email = previous?.email ?? form.get("email")?.trim().toLowerCase();
-  const returnTo = previous?.returnTo ?? safeReturn(form.get("returnTo"));
-  if (!email || email.length > 254 || !/^\S+@\S+\.\S+$/.test(email))
-    return redirectResponse("/sign-in?notice=invalid");
-  // The purpose comes from the situation, not the form: a waiting first link,
-  // an interrupted action, or plain sign-in (worded by where it leads).
-  const purpose: VerificationPurpose =
-    previous?.purpose ??
-    (previous?.invitationToken
-      ? "invitation"
-      : isDraftPath(returnTo)
-        ? "first-link"
-        : (await readPendingAction())?.target === returnTo
-          ? "resume"
-          : form.get("purpose") === "continue"
-            ? "continue"
-            : "sign-in");
-  const result = await formPost(
-    request,
-    previous?.invitationToken ? "/api/v1/auth/invitations/resend" : "/api/v1/auth/code/send",
-    previous?.invitationToken
-      ? { token: previous.invitationToken }
-      : ({
-          email,
-          ...(previous?.googleConnection ? { googleConnection: true } : {}),
-          purpose: signInCodePurposes.find((value) => value === purpose),
-        } satisfies SendSignInCodeRequest),
-    true,
-  );
-  // Cooldowns do not change the flow's actual issuance or extend its lifetime.
-  const flow = {
-    email,
-    returnTo,
-    purpose,
-    intent: previous?.intent,
-    ...(previous?.googleConnection ? { googleConnection: true } : {}),
-    ...resendTiming(previous, result, webServerConfig().codeResendSeconds),
-    ...(previous?.invitationToken ? { invitationToken: previous.invitationToken } : {}),
-  };
-  return redirectResponse(
-    `/sign-in/code?notice=${result.ok ? (previous ? "resent" : "sent") : noticeFor(result)}${!result.ok && result.retryAfter ? `&wait=${Math.min(result.retryAfter, 600)}` : ""}`,
-    [flowCookie(sealFlow(flow), isDraftPath(returnTo) ? 1800 : 600), ...(result.setCookies ?? [])],
-  );
-}
-
-async function codeVerifyForm(request: Request, form: URLSearchParams): Promise<Response> {
-  const flow = await readFlow();
-  if (!flow) return redirectResponse("/sign-in?notice=expired");
-  // Pasted codes often carry spaces, dashes or invisible characters; only
-  // digits count.
-  const code = (form.get("code") ?? "").replace(/\D/g, "");
-  if (!/^\d{6}$/.test(code)) return redirectResponse("/sign-in/code?notice=code-invalid");
-  const result = await formPost(
-    request,
-    flow.invitationToken ? "/api/v1/auth/invitations/verify" : "/api/v1/auth/code/verify",
-    flow.invitationToken
-      ? { token: flow.invitationToken, code }
-      : ({
-          email: flow.email,
-          code,
-          createAccount: flow.purpose === "first-link",
-        } satisfies VerifySignInCodeRequest),
-    true,
-  );
-  if (!result.ok)
-    return redirectResponse(
-      `/sign-in/code?notice=${result.status === 429 ? "limited" : result.status >= 500 || !result.status ? "unavailable" : "code-invalid"}${result.retryAfter ? `&wait=${Math.min(result.retryAfter, 600)}` : ""}`,
-    );
-  if ((result.data as { registrationRequired?: boolean })?.registrationRequired)
-    return redirectResponse("/sign-up/confirm?method=email", result.setCookies ?? []);
-  if ((result.data as { accountRecovery?: boolean })?.accountRecovery)
-    return redirectResponse("/account", result.setCookies ?? []);
-  if ((result.data as { twoFactorRedirect?: boolean })?.twoFactorRedirect)
-    return redirectResponse("/sign-in/factor", result.setCookies ?? []);
-  return completeSignIn(request, flow, result);
+  return openInvitation(request, token);
 }
 
 async function signOutForm(request: Request, _form: URLSearchParams): Promise<Response> {
@@ -1075,9 +772,6 @@ async function operationForm(
 // One handler per form action. Comment actions share one handler by prefix.
 type FormHandler = (request: Request, form: URLSearchParams, action: string) => Promise<Response>;
 const formHandlers: Record<string, FormHandler> = {
-  "account-recover": accountRecoverForm,
-  "account-send": accountCodeForm,
-  "account-confirm": accountCodeForm,
   "share-create": shareForm,
   "share-open": shareForm,
   "collection-save": collectionSaveForm,
@@ -1094,14 +788,6 @@ const formHandlers: Record<string, FormHandler> = {
   theme: themeForm,
   "profile-save": profileSaveForm,
   "invitation-open": invitationOpenForm,
-  "invitation-sign-out": invitationSignOutForm,
-  "invitation-resume": invitationResumeForm,
-  "invitation-respond": invitationRespondForm,
-  "confirm-cancel": confirmCancelForm,
-  "confirm-send": confirmSendForm,
-  "code-send": codeIssueForm,
-  "code-resend": codeIssueForm,
-  "code-verify": codeVerifyForm,
   "sign-out": signOutForm,
   "manage-search": manageSearchForm,
   "invitation-create": operatorInvitationForm,

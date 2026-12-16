@@ -1,7 +1,7 @@
-import { revokeAccountAccess } from "../auth/revoke-account";
 import { readSecret } from "../config/secret";
 import { authorityContext } from "../database/authority-context";
 import type { PrismaService } from "../database/prisma.service";
+import { revokeAccountAccess } from "../sessions/revoke-account";
 
 export async function pruneDeletedAccounts(prisma: PrismaService, at = new Date()) {
   const candidates = await prisma.user.findMany({

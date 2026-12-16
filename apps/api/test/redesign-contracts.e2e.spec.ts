@@ -9,7 +9,7 @@ import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
 import { emailConfig } from "../src/email/config";
 import { emailKey, unseal } from "../src/email/outbox";
-import { signInWithCode } from "./fixtures/sign-in";
+import { signIn, withSession } from "./fixtures/sign-in";
 import { setVisibility } from "./fixtures/visibility";
 
 // Contracts added for the cobalt redesign (M2): link notes, section-tied
@@ -19,13 +19,12 @@ describe("cobalt redesign contracts", () => {
   type Person = { id: string; email: string; token: string };
   let owner: Person, reader: Person;
   const server = () => app.getHttpServer();
-  const auth = (r: request.Test, who?: Person) =>
-    who ? r.set("Authorization", `Bearer ${who.token}`) : r;
+  const auth = (r: request.Test, who?: Person) => (who ? r.set(withSession(who.token)) : r);
   const link = () => `https://fixture-links.dev/${randomUUID()}`;
   const person = async (name: string): Promise<Person> => {
     const email = `${name}-${randomUUID()}@example.com`;
-    const r = await signInWithCode(server(), { email, name }, { plan: "premium" });
-    return { id: r.body.user.id, email, token: r.headers["set-auth-token"] as string };
+    const r = await signIn(server(), { email, name }, { plan: "premium" });
+    return { id: r.id, email, token: r.token as string };
   };
   const capture = (who: Person, body: Record<string, unknown>) =>
     auth(request(server()).post("/api/v1/capture"), who).send({

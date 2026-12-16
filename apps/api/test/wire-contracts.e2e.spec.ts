@@ -18,7 +18,7 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { HealthService } from "../src/modules/health/health.service";
-import { signInHubOwner } from "./fixtures/sign-in";
+import { signInHubOwner, withSession } from "./fixtures/sign-in";
 import { setVisibility } from "./fixtures/visibility";
 
 type Shape<T> = { [K in keyof Required<T>]: (value: unknown) => boolean };
@@ -255,7 +255,7 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
         { email, name: label },
         { plan: "premium" },
       );
-      return { token: res.headers["set-auth-token"] as string, email };
+      return { token: res.token as string, email };
     }
     owner = (await signup("contract-owner")).token;
     const second = await signup("contract-reader");
@@ -264,23 +264,23 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
     linkReader = (await signup("contract-link")).token;
     const profile = await request(app.getHttpServer())
       .get("/api/v1/profile")
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .expect(200);
     shape(profile.body.data, profileShape);
     ownerProfile = profile.body.data;
     const session = await request(app.getHttpServer())
       .get("/api/v1/session")
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .expect(200);
     const hub = await request(app.getHttpServer())
       .get(`/api/v1/hubs/${session.body.data.currentHubId}/profile`)
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .expect(200);
     shape(hub.body.data, hubProfileShape);
     ownerHub = hub.body.data;
     const created = await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .send({ title: "Contract", visibility: "public" })
       .expect(201);
     cid = created.body.data.id;
@@ -327,7 +327,7 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
     );
     const resource = await request(server)
       .post(`/api/v1/collections/${cid}/resources/external`)
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .send({ url: "https://fixture-links.dev/contract", position: 0 })
       .expect(201);
     shape(resource.body.data, resourceShape);
@@ -338,12 +338,12 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
     shape(resources.body.meta, cursorShape);
     const child = await request(server)
       .post("/api/v1/collections")
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .send({ visibility: "private", title: "Child" })
       .expect(201);
     await request(server)
       .post(`/api/v1/collections/${cid}/resources/collection`)
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .send({ linkedCollectionId: child.body.data.id, position: 1 })
       .expect(201);
     const withReference = await request(server)
@@ -358,7 +358,7 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
     const server = app.getHttpServer();
     await request(server)
       .post(`/api/v1/collections/${cid}/shares`)
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .send({ emails: [readerEmail], role: "viewer" })
       .expect(201);
     const link = await setVisibility(server, owner, cid, "link");
@@ -366,20 +366,20 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
     shape(link.body.data, collectionShape);
     await request(server)
       .get(`/api/v1/collections/${cid}?k=${key}`)
-      .set("Authorization", `Bearer ${linkReader}`)
+      .set(withSession(linkReader))
       .expect(200);
     // An address with no account is invited, not added.
     const inviteeEmail = `wire-invitee-${crypto.randomUUID()}@example.com`;
     const invited = await request(server)
       .post(`/api/v1/collections/${cid}/shares`)
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .send({ emails: [inviteeEmail] })
       .expect(201);
     expect(invited.body.data).toEqual({ collectionId: cid, added: [], invited: [inviteeEmail] });
     // Opening the link adds no one: only the person added is listed, with their email.
     const shares = await request(server)
       .get(`/api/v1/collections/${cid}/shares`)
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .expect(200);
     expect(Object.keys(shares.body.data).sort()).toEqual(["hubPeople", "invitations", "people"]);
     for (const share of shares.body.data.people) shape(share, shareShape);
@@ -390,33 +390,25 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
     ]);
     const shared = await request(server)
       .get("/api/v1/me/shared")
-      .set("Authorization", `Bearer ${reader}`)
+      .set(withSession(reader))
       .expect(200);
     shape(shared.body.data[0], sharedShape);
     expect(
-      (
-        await request(server)
-          .get("/api/v1/me/shared")
-          .set("Authorization", `Bearer ${linkReader}`)
-          .expect(200)
-      ).body.data,
+      (await request(server).get("/api/v1/me/shared").set(withSession(linkReader)).expect(200)).body
+        .data,
     ).toEqual([]);
     await request(server)
       .post(`/api/v1/collections/${cid}/save`)
-      .set("Authorization", `Bearer ${reader}`)
+      .set(withSession(reader))
       .expect(201);
     await request(server)
       .post(`/api/v1/collections/${cid}/save`)
-      .set("Authorization", `Bearer ${linkReader}`)
+      .set(withSession(linkReader))
       .set("x-link-key", key)
       .expect(201);
     const savedBy = async (token: string) =>
-      (
-        await request(server)
-          .get("/api/v1/me/saved")
-          .set("Authorization", `Bearer ${token}`)
-          .expect(200)
-      ).body.data as Array<Record<string, unknown>>;
+      (await request(server).get("/api/v1/me/saved").set(withSession(token)).expect(200)).body
+        .data as Array<Record<string, unknown>>;
     for (const token of [reader, linkReader]) {
       const [saved] = await savedBy(token);
       shape(saved, savedShape);
@@ -430,7 +422,7 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
     expect((await savedBy(reader))[0].available).toBe(true);
     const audit = await request(server)
       .get("/api/v1/manage/audit")
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .expect(200);
     for (const entry of audit.body.data) shape(entry, auditShape);
     shape(audit.body.meta, cursorShape);
@@ -452,7 +444,7 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
     }
     const stale = await request(server)
       .patch(`/api/v1/collections/${cid}`)
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .send({ version: 1, title: "stale" })
       .expect(409);
     expect(stale.body.error.code).toBe("version_conflict");
@@ -462,7 +454,7 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
     const server = app.getHttpServer();
     const invalid = await request(server)
       .post("/api/v1/collections")
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .send({ title: "", [secret]: secret })
       .expect(400);
     expect(invalid.body.error.code).toBe("validation_failed");
@@ -473,7 +465,7 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
     expect(invalid.body.error.details.issues).toContainEqual({ field: "$", rule: "unknown_field" });
     const nested = await request(server)
       .patch(`/api/v1/collections/${cid}/resources/reorder`)
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .send({ items: [{ resourceId: secret, position: -1, version: 0 }] })
       .expect(400);
     expect(nested.body.error.details.issues).toContainEqual({

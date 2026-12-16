@@ -16,7 +16,7 @@ import { ImportsController } from "../src/modules/imports/imports.controller";
 import { IMPORT_LOOKUPS_PER_DAY, ImportsService } from "../src/modules/imports/imports.service";
 import { LinkMetadataLookup } from "../src/modules/resources/link-metadata-lookup";
 import { ResourcesService } from "../src/modules/resources/resources.service";
-import { signInWithCode } from "./fixtures/sign-in";
+import { signIn, withSession } from "./fixtures/sign-in";
 
 let app: INestApplication, db: PrismaService, token: string, userId: string, collectionId: string;
 const url = () => `https://fixture-links.dev/import-${randomUUID()}`;
@@ -25,7 +25,7 @@ function bookmarkFile(groups: Array<[string, string[]]>) {
   return `<DL>${groups.map(([name, urls]) => `<DT><H3>${name}</H3><DL>${urls.map((url) => `<DT><A HREF="${url}">Link</A>`).join("")}</DL>`).join("")}</DL>`;
 }
 async function person(hub = true) {
-  const result = await signInWithCode(
+  const result = await signIn(
     app.getHttpServer(),
     {
       email: `import-${randomUUID()}@example.com`,
@@ -33,8 +33,8 @@ async function person(hub = true) {
     },
     { plan: "premium" },
   );
-  const token = result.headers["set-auth-token"] as string;
-  const id = result.body.user.id as string;
+  const token = result.token as string;
+  const id = result.id as string;
   if (hub) await db.$transaction((tx) => ensurePersonalHub(tx, id));
   return { token, id };
 }
@@ -42,7 +42,7 @@ async function draft(addresses: string[], actor = token) {
   const created = (
     await api()
       .post("/api/v1/imports")
-      .auth(actor, { type: "bearer" })
+      .set(withSession(actor))
       .field("sourceKind", "text")
       .attach("file", Buffer.from(addresses.join("\n")), "links.txt")
       .expect(201)
@@ -50,18 +50,17 @@ async function draft(addresses: string[], actor = token) {
   return (
     await api()
       .patch(`/api/v1/imports/${created.id}/destination`)
-      .auth(actor, { type: "bearer" })
+      .set(withSession(actor))
       .send({ version: created.version, collectionTitle: "My links" })
       .expect(200)
   ).body.data;
 }
 async function read(id: string) {
-  return (await api().get(`/api/v1/imports/${id}`).auth(token, { type: "bearer" }).expect(200)).body
-    .data;
+  return (await api().get(`/api/v1/imports/${id}`).set(withSession(token)).expect(200)).body.data;
 }
 async function rows(id: string) {
-  return (await api().get(`/api/v1/imports/${id}/rows`).auth(token, { type: "bearer" }).expect(200))
-    .body.data;
+  return (await api().get(`/api/v1/imports/${id}/rows`).set(withSession(token)).expect(200)).body
+    .data;
 }
 async function resolve(addresses: string[], success = true) {
   const lookup = new LinkMetadataLookup(db, async () =>
@@ -73,7 +72,7 @@ async function resolve(addresses: string[], success = true) {
 function commit(d: { id: string; version: number }) {
   return api()
     .post(`/api/v1/imports/${d.id}/commit`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: d.version });
 }
 beforeAll(async () => {
@@ -94,7 +93,7 @@ beforeEach(async () => {
   collectionId = (
     await api()
       .post("/api/v1/collections")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ visibility: "private", title: "Destination" })
       .expect(201)
   ).body.data.id;
@@ -121,7 +120,7 @@ describe("reviewed imports", () => {
     const fixed = url();
     const changed = await api()
       .patch(`/api/v1/imports/${d.id}/rows/${invalid.id}`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ version: result.body.data.draft.version, address: fixed, tags: ["CSS", "css"] })
       .expect(200);
     await resolve([fixed]);
@@ -130,25 +129,24 @@ describe("reviewed imports", () => {
     const latest = await read(d.id);
     const dropped = await api()
       .post(`/api/v1/imports/${d.id}/drop-failed`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ version: latest.version })
       .expect(201);
     expect(dropped.body.data.closed).toBe(true);
     expect((await commit(latest).expect(201)).body.data.importedCount).toBe(0);
     expect(
-      (await api().get("/api/v1/imports").auth(token, { type: "bearer" }).expect(200)).body.data[0]
-        .closed,
+      (await api().get("/api/v1/imports").set(withSession(token)).expect(200)).body.data[0].closed,
     ).toBe(true);
   });
   it("requires an uploaded file and rejects database-incompatible text before creating a draft", async () => {
     await api()
       .post("/api/v1/imports")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ sourceKind: "paste", urls: url() })
       .expect(400);
     await api()
       .post("/api/v1/imports")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ sourceKind: "text" })
       .expect(400);
     for (const [kind, content] of [
@@ -158,7 +156,7 @@ describe("reviewed imports", () => {
     ])
       await api()
         .post("/api/v1/imports")
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .field("sourceKind", kind)
         .attach("file", Buffer.from(content), `links.${kind}`)
         .expect(400);
@@ -183,7 +181,7 @@ describe("reviewed imports", () => {
     expect(result.importedCount).toBe(2);
     const saved = await api()
       .get(`/api/v1/collections/${result.destinations[0].collectionId}/resources`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .expect(200);
     expect(
       saved.body.data.map((r: { title: string | null; url: string }) => ({
@@ -200,7 +198,7 @@ describe("reviewed imports", () => {
     const d = (
       await api()
         .post("/api/v1/imports")
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .field("sourceKind", "bookmarks")
         .attach("file", Buffer.from(html), "bookmarks.html")
         .expect(201)
@@ -217,7 +215,7 @@ describe("reviewed imports", () => {
     const edited = (
       await api()
         .patch(`/api/v1/imports/${d.id}/rows/${failed.id}`)
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({ version: result.draft.version, address: c })
         .expect(200)
     ).body.data;
@@ -242,7 +240,7 @@ describe("reviewed imports", () => {
     let draft = (
       await api()
         .post("/api/v1/imports")
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .field("sourceKind", "bookmarks")
         .attach("file", Buffer.from(html), "bookmarks.html")
         .expect(201)
@@ -259,7 +257,7 @@ describe("reviewed imports", () => {
       draft = (
         await api()
           .patch(`/api/v1/imports/${draft.id}/rows/${row.id}`)
-          .auth(token, { type: "bearer" })
+          .set(withSession(token))
           .send({ version: draft.version, address: fixed })
           .expect(200)
       ).body.data;
@@ -288,7 +286,7 @@ describe("reviewed imports", () => {
     let d = (
       await api()
         .post("/api/v1/imports")
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .field("sourceKind", "csv")
         .attach(
           "file",
@@ -301,12 +299,12 @@ describe("reviewed imports", () => {
     ).body.data;
     await api()
       .patch(`/api/v1/imports/${d.id}`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ version: d.version, structure: "single" })
       .expect(404);
     await api()
       .patch(`/api/v1/imports/${d.id}/folders/${d.folders[1].id}`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ version: d.version, mode: "collection" })
       .expect(404);
     await resolve([a, c]);
@@ -323,7 +321,7 @@ describe("reviewed imports", () => {
     d = (
       await api()
         .patch(`/api/v1/imports/${d.id}/rows/${row.id}`)
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({ version: d.version, address: b })
         .expect(200)
     ).body.data;
@@ -348,7 +346,7 @@ describe("reviewed imports", () => {
     const resources = (
       await api()
         .get(`/api/v1/collections/${target.id}/resources`)
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .expect(200)
     ).body.data;
     expect(resources[1].tags).toEqual(["css", "tools"]);
@@ -369,10 +367,10 @@ describe("reviewed imports", () => {
     expect(second.destinations[0].collectionId).toBe(first.destinations[0].collectionId);
     await api()
       .delete(`/api/v1/imports/${d.id}`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ version: second.draft.version })
       .expect(200);
-    await api().get(`/api/v1/imports/${d.id}`).auth(token, { type: "bearer" }).expect(404);
+    await api().get(`/api/v1/imports/${d.id}`).set(withSession(token)).expect(404);
     expect(
       await db.resource.count({ where: { collectionId: first.destinations[0].collectionId } }),
     ).toBe(101);
@@ -382,7 +380,7 @@ describe("reviewed imports", () => {
     // A hub is never empty (ADR-0079): it comes with the import's first committed collection.
     await api()
       .post("/api/v1/imports")
-      .auth(other.token, { type: "bearer" })
+      .set(withSession(other.token))
       .field("sourceKind", "text")
       .attach("file", Buffer.from(url()), "links.txt")
       .expect(201);
@@ -392,15 +390,15 @@ describe("reviewed imports", () => {
     });
     const d = await draft([url()]);
     const [row] = await rows(d.id);
-    await api().get(`/api/v1/imports/${d.id}`).auth(other.token, { type: "bearer" }).expect(404);
+    await api().get(`/api/v1/imports/${d.id}`).set(withSession(other.token)).expect(404);
     await api()
       .patch(`/api/v1/imports/${d.id}/rows/${row.id}`)
-      .auth(other.token, { type: "bearer" })
+      .set(withSession(other.token))
       .send({ version: d.version, address: url() })
       .expect(404);
     await api()
       .post(`/api/v1/imports/${d.id}/commit`)
-      .auth(other.token, { type: "bearer" })
+      .set(withSession(other.token))
       .send({ version: d.version })
       .expect(404);
   });
@@ -415,7 +413,7 @@ describe("reviewed imports", () => {
     const next = await draft([url()]);
     await api()
       .patch(`/api/v1/imports/${next.id}/rows/${(await rows(next.id))[0].id}`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ version: next.version, collectionTitle: "Changed" })
       .expect(200);
     await commit(next).expect(409);
@@ -453,7 +451,7 @@ describe("reviewed imports", () => {
     ).toBe(IMPORT_ROWS + 1);
     await api()
       .post("/api/v1/imports")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .field("sourceKind", "text")
       .attach("file", Buffer.from([...addresses, url()].join("\n")), "too-many.txt")
       .expect(400);
@@ -465,13 +463,13 @@ describe("reviewed imports", () => {
     await draft([url()]);
     await api()
       .post("/api/v1/imports")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .field("sourceKind", "text")
       .attach("file", Buffer.from(url()), "links.txt")
       .expect(429);
     const page = await api()
       .get(`/api/v1/imports/${first.id}/rows?limit=2`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .expect(200);
     expect(page.body.data).toHaveLength(2);
     expect(
@@ -479,12 +477,12 @@ describe("reviewed imports", () => {
         await api()
           .get(`/api/v1/imports/${first.id}/rows`)
           .query({ cursor: page.body.meta.nextCursor })
-          .auth(token, { type: "bearer" })
+          .set(withSession(token))
           .expect(200)
       ).body.data,
     ).toHaveLength(1);
     await db.importDraft.update({ where: { id: first.id }, data: { expiresAt: new Date(0) } });
-    await api().get(`/api/v1/imports/${first.id}`).auth(token, { type: "bearer" }).expect(404);
+    await api().get(`/api/v1/imports/${first.id}`).set(withSession(token)).expect(404);
     await expireImportDrafts(db);
     expect(await db.importRow.count({ where: { draftId: first.id } })).toBe(0);
     await db.requestBudget.update({
@@ -493,14 +491,14 @@ describe("reviewed imports", () => {
     });
     await api()
       .post("/api/v1/imports")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .field("sourceKind", "text")
       .attach("file", Buffer.from(url()), "links.txt")
       .expect(429);
     expect(await db.importDraft.count({ where: { userId } })).toBe(2);
     await api()
       .post("/api/v1/imports")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .field("sourceKind", "csv")
       .attach("file", Buffer.alloc(10 * 1024 * 1024 + 1), "big.csv")
       .expect(413);
@@ -513,7 +511,7 @@ describe("reviewed imports", () => {
     d = (
       await api()
         .post(`/api/v1/imports/${d.id}/revalidate`)
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({ version: d.version })
         .expect(201)
     ).body.data;
@@ -552,7 +550,7 @@ describe("reviewed imports", () => {
       method: "POST",
       path: "/api/v1/imports",
       headers: {
-        authorization: `Bearer ${token}`,
+        ...withSession(token),
         "content-type": `multipart/form-data; boundary=${boundary}`,
       },
     });
@@ -573,7 +571,7 @@ describe("reviewed imports", () => {
         const [row] = await tx.$queryRaw<
           Array<{ acquired: boolean }>
         >`SELECT pg_try_advisory_xact_lock(74201931) AS acquired`;
-        if (row.acquired) await tx.session.deleteMany({ where: { userId } });
+        if (row.acquired) await tx.userSession.deleteMany({ where: { userId } });
         return row.acquired;
       });
       expect(acquired).toBe(true);
@@ -594,7 +592,7 @@ it("derives top-level collections and lets one row change placement without rena
   const d = (
     await api()
       .post("/api/v1/imports")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .field("sourceKind", "bookmarks")
       .attach("file", Buffer.from(html), "bookmarks.html")
       .expect(201)
@@ -608,7 +606,7 @@ it("derives top-level collections and lets one row change placement without rena
   const edit = async (rowId: string, placement: Record<string, string>, expected = 200) =>
     api()
       .patch(`/api/v1/imports/${d.id}/rows/${rowId}`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ version: (await read(d.id)).version, ...placement })
       .expect(expected);
   await edit(list[0].id, { collectionTitle: "Reading", sectionTitle: "Later" });
@@ -652,11 +650,11 @@ it("derives top-level collections and lets one row change placement without rena
   const other = await person();
   await api()
     .get(`/api/v1/imports/${d.id}/rows/${list[2].id}`)
-    .auth(other.token, { type: "bearer" })
+    .set(withSession(other.token))
     .expect(404);
   await api()
     .get(`/api/v1/imports/${d.id}/rows/${randomUUID()}`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .expect(404);
 });
 
@@ -664,7 +662,7 @@ it("keeps prescribed CSV placement immutable through the row editor", async () =
   const d = (
     await api()
       .post("/api/v1/imports")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .field("sourceKind", "csv")
       .attach("file", Buffer.from(`collection,section,url,tags\nLibrary,,${url()},\n`), "links.csv")
       .expect(201)
@@ -672,12 +670,12 @@ it("keeps prescribed CSV placement immutable through the row editor", async () =
   const [row] = await rows(d.id);
   await api()
     .patch(`/api/v1/imports/${d.id}/rows/${row.id}`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: d.version, collectionTitle: "Changed" })
     .expect(400);
   await api()
     .patch(`/api/v1/imports/${d.id}/rows/${row.id}`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: d.version, collectionTitle: "Library", sectionTitle: "", tags: ["reference"] })
     .expect(200);
   expect((await rows(d.id))[0]).toMatchObject({
@@ -692,7 +690,7 @@ it("accepts unchanged CSV placement after the saved collection was renamed", asy
   const d = (
     await api()
       .post("/api/v1/imports")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .field("sourceKind", "csv")
       .attach(
         "file",
@@ -714,7 +712,7 @@ it("accepts unchanged CSV placement after the saved collection was renamed", asy
   expect(row.collectionTitle).toBe("Renamed library");
   await api()
     .patch(`/api/v1/imports/${d.id}/rows/${row.id}`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({
       version: (await read(d.id)).version,
       collectionTitle: row.collectionTitle,
@@ -734,17 +732,17 @@ it("revalidates selected failed rows with owner and revision checks", async () =
   const other = await person();
   await api()
     .post(endpoint)
-    .auth(other.token, { type: "bearer" })
+    .set(withSession(other.token))
     .send({ version: d.version, rowIds: [row.id], action: "revalidate" })
     .expect(404);
   await api()
     .post(`/api/v1/imports/${d.id}/selection`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: d.version, rowIds: [randomUUID()], action: "revalidate" })
     .expect(404);
   await api()
     .post(endpoint)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: d.version, rowIds: [row.id], action: "revalidate" })
     .expect(201);
   expect((await read(d.id)).counts).toMatchObject({ looking_up: 1, failed: 1 });
@@ -757,19 +755,19 @@ it("revalidates selected failed rows with owner and revision checks", async () =
   );
   await api()
     .post(endpoint)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: d.version, rowIds: [row.id], action: "revalidate" })
     .expect(409);
   await resolve([a]);
   await api()
     .post(endpoint)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: (await read(d.id)).version, rowIds: [row.id], action: "revalidate" })
     .expect(409);
   await commit(await read(d.id)).expect(201);
   await api()
     .post(endpoint)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: (await read(d.id)).version, rowIds: [row.id], action: "revalidate" })
     .expect(409);
 });
@@ -784,7 +782,7 @@ it("turns browser branches into named collections and preserves reference order 
   let d = (
     await api()
       .post("/api/v1/imports")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .field("sourceKind", "bookmarks")
       .attach("file", Buffer.from(html), "bookmarks.html")
       .expect(201)
@@ -822,7 +820,7 @@ it("turns browser branches into named collections and preserves reference order 
   d = (
     await api()
       .patch(`/api/v1/imports/${d.id}/rows/${repair.id}`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ version: d.version, address: a })
       .expect(200)
   ).body.data;
@@ -846,18 +844,18 @@ it("turns browser branches into named collections and preserves reference order 
   const other = await person();
   await api()
     .patch(`/api/v1/imports/${d.id}/destination`)
-    .auth(other.token, { type: "bearer" })
+    .set(withSession(other.token))
     .send({ version: d.version, collectionTitle: "Library" })
     .expect(404);
   await api()
     .patch(`/api/v1/imports/${d.id}/destination`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: d.version - 1, collectionTitle: "Library" })
     .expect(409);
   d = (
     await api()
       .patch(`/api/v1/imports/${d.id}/destination`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ version: d.version, collectionTitle: "Library" })
       .expect(200)
   ).body.data;
@@ -887,7 +885,7 @@ it("rechecks a deleted destination and repairs placement without moving saved ro
   d = (
     await api()
       .patch(`/api/v1/imports/${d.id}/rows/${list[1].id}`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ version: (await read(d.id)).version, collectionTitle: "Recovered" })
       .expect(200)
   ).body.data;
@@ -903,7 +901,7 @@ it("imports through a single-reference folder chain without creating empty inter
   const d = (
     await api()
       .post("/api/v1/imports")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .field("sourceKind", "bookmarks")
       .attach("file", Buffer.from(html), "bookmarks.html")
       .expect(201)
@@ -935,19 +933,19 @@ it("removes only selected pending rows and rejects foreign or invalid selections
   ]) {
     await api()
       .post(endpoint)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ version: d.version, rowIds: ids, action: "remove" })
       .expect(400);
   }
   await api()
     .post(endpoint)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: d.version, rowIds: [list[0].id, outside.id], action: "remove" })
     .expect(404);
   expect((await rows(d.id)).every((r) => r.status !== "skipped")).toBe(true);
   const response = await api()
     .post(endpoint)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: d.version, rowIds: [list[0].id, list[2].id], action: "remove" })
     .expect(201);
   expect(response.body.data.rows.map((r: { status: string }) => r.status)).toEqual([
@@ -958,7 +956,7 @@ it("removes only selected pending rows and rejects foreign or invalid selections
   expect((await rows(d.id))[1].status).not.toBe("skipped");
   await api()
     .post(endpoint)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: d.version, rowIds: [list[1].id], action: "remove" })
     .expect(409);
 });
@@ -971,7 +969,7 @@ it("queues collection ready links across pages, preserves publication choices an
   const d = (
     await api()
       .post("/api/v1/imports")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .field("sourceKind", "csv")
       .attach(
         "file",
@@ -1002,7 +1000,7 @@ it("queues collection ready links across pages, preserves publication choices an
   const linkOnly = (
     await api()
       .patch(endpoint)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ version: d.version, visibility: "link" })
       .expect(200)
   ).body.data;
@@ -1012,7 +1010,7 @@ it("queues collection ready links across pages, preserves publication choices an
   const queued = (
     await api()
       .post(`${endpoint}/commit`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ version: linkOnly.version })
       .expect(201)
   ).body.data;
@@ -1020,25 +1018,25 @@ it("queues collection ready links across pages, preserves publication choices an
   expect(await db.resource.count({ where: { url: { in: addresses } } })).toBe(0);
   await api()
     .post(`${endpoint}/commit`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: linkOnly.version })
     .expect(201);
   await api()
     .patch(endpoint)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: queued.version, visibility: "public" })
     .expect(409);
   const scoped = (
     await api()
       .get(`/api/v1/imports/${d.id}/rows?collectionId=${one.id}&limit=100`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .expect(200)
   ).body;
   expect(scoped.data).toHaveLength(100);
   expect(scoped.data.every((r) => r.collectionKey === one.id)).toBe(true);
   await api()
     .patch(`/api/v1/imports/${d.id}/rows/${scoped.data[0].id}`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: queued.version, tags: ["changed"] })
     .expect(409);
   const service = app.get(ImportsService);
@@ -1065,13 +1063,13 @@ it("queues collection ready links across pages, preserves publication choices an
   ).toMatchObject({ visibility: "link", linkNonce: expect.any(String) });
   await api()
     .get(`/api/v1/imports/${d.id}/collections/${randomUUID()}`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .expect(404);
   const stranger = await person();
-  await api().get(endpoint).auth(stranger.token, { type: "bearer" }).expect(404);
+  await api().get(endpoint).set(withSession(stranger.token)).expect(404);
   await api()
     .post(`/api/v1/imports/${d.id}/collections/${two.id}/commit`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: done.version })
     .expect(201);
   await service.runJobBatch();
@@ -1085,7 +1083,7 @@ it("queues collection ready links across pages, preserves publication choices an
   const later = await read(d.id);
   await api()
     .post(`${endpoint}/commit`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: later.version })
     .expect(201);
   await service.runJobBatch();
@@ -1102,7 +1100,7 @@ it("assigns a collection only to selected unfiled links and reuses that destinat
   const d = (
     await api()
       .post("/api/v1/imports")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .field("sourceKind", "text")
       .attach("file", Buffer.from([url(), url(), url()].join("\n")), "links.txt")
       .expect(201)
@@ -1112,7 +1110,7 @@ it("assigns a collection only to selected unfiled links and reuses that destinat
   for (const collectionTitle of [undefined, "", "   ", "bad\0name"]) {
     await api()
       .post(endpoint)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({
         version: d.version,
         rowIds: [list[0].id],
@@ -1124,7 +1122,7 @@ it("assigns a collection only to selected unfiled links and reuses that destinat
   const changed = (
     await api()
       .post(endpoint)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({
         version: d.version,
         rowIds: [list[0].id, list[1].id],
@@ -1139,7 +1137,7 @@ it("assigns a collection only to selected unfiled links and reuses that destinat
   expect(after[0].folderId).toBe(after[1].folderId);
   await api()
     .post(endpoint)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({
       version: changed.version,
       rowIds: [list[0].id, list[2].id],
@@ -1150,7 +1148,7 @@ it("assigns a collection only to selected unfiled links and reuses that destinat
   expect((await read(d.id)).unassignedCount).toBe(1);
   await api()
     .post(endpoint)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({
       version: changed.version,
       rowIds: [list[2].id],
@@ -1165,7 +1163,7 @@ it("assigns a collection only to selected unfiled links and reuses that destinat
 it("makes a hubless person's first hub with the import's first committed collection, and keeps a draft with its hub", async () => {
   const other = await person(false);
   const address = url();
-  const as = (r: request.Test) => r.auth(other.token, { type: "bearer" });
+  const as = (r: request.Test) => r.set(withSession(other.token));
   const created = (
     await as(api().post("/api/v1/imports"))
       .field("sourceKind", "text")
@@ -1229,7 +1227,7 @@ it("rolls back a failed job batch and retries without losing the publishing choi
   const endpoint = `/api/v1/imports/${d.id}/collections/${folder.id}`;
   await api()
     .post(`${endpoint}/commit`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: d.version, visibility: "private" })
     .expect(201);
   const service = app.get(ImportsService);
@@ -1252,7 +1250,7 @@ it("rolls back a failed job batch and retries without losing the publishing choi
   });
   await api()
     .post(`${endpoint}/commit`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: failed.version })
     .expect(201);
   await service.runJobBatch();
@@ -1260,7 +1258,7 @@ it("rolls back a failed job batch and retries without losing the publishing choi
   expect(completed.collections[0]).toMatchObject({ jobState: "completed", visibility: "private" });
   await api()
     .delete(endpoint)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: completed.version })
     .expect(200);
   expect((await read(d.id)).collections).toHaveLength(0);
@@ -1273,7 +1271,7 @@ it("closes a collection job with duplicate URLs and releases the open-draft slot
   await resolve([address]);
   await api()
     .post(`/api/v1/imports/${d.id}/collections/${d.collections[0].id}/commit`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: d.version })
     .expect(201);
   expect(await app.get(ImportsService).runJobBatch()).toBe(true);
@@ -1291,7 +1289,7 @@ it("keeps unfiled links reviewable when naming a discarded destination", async (
   const d = (
     await api()
       .post("/api/v1/imports")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .field("sourceKind", "bookmarks")
       .attach(
         "file",
@@ -1305,14 +1303,14 @@ it("keeps unfiled links reviewable when naming a discarded destination", async (
   const discarded = d.collections.find((c) => c.title === "Reading");
   await api()
     .delete(`/api/v1/imports/${d.id}/collections/${discarded.id}`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: d.version })
     .expect(200);
   const current = await read(d.id);
   const assigned = (
     await api()
       .patch(`/api/v1/imports/${d.id}/destination`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ version: current.version, collectionTitle: "Reading" })
       .expect(200)
   ).body.data;
@@ -1325,7 +1323,7 @@ it("keeps unfiled links reviewable when naming a discarded destination", async (
   await resolve([unfiled]);
   await api()
     .post(`/api/v1/imports/${d.id}/collections/${assigned.collections[0].id}/commit`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ version: assigned.version })
     .expect(201);
   expect(await app.get(ImportsService).runJobBatch()).toBe(true);
@@ -1343,7 +1341,7 @@ for (const discardParent of [false, true]) {
     let d = (
       await api()
         .post("/api/v1/imports")
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .field("sourceKind", "bookmarks")
         .attach("file", Buffer.from(html), "bookmarks.html")
         .expect(201)
@@ -1353,7 +1351,7 @@ for (const discardParent of [false, true]) {
     for (const id of discardParent ? [root.id, library.id] : [root.id]) {
       await api()
         .delete(`/api/v1/imports/${d.id}/collections/${id}`)
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({ version: d.version })
         .expect(200);
       d = await read(d.id);
@@ -1367,7 +1365,7 @@ for (const discardParent of [false, true]) {
       const branch = d.collections.find((c) => c.title === title);
       await api()
         .post(`/api/v1/imports/${d.id}/collections/${branch.id}/commit`)
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({ version: d.version })
         .expect(201);
       expect(await app.get(ImportsService).runJobBatch()).toBe(true);
@@ -1412,7 +1410,7 @@ it("repairs 100 early sections ahead of 4,900 saved links in one bounded collect
   const d = (
     await api()
       .post("/api/v1/imports")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .field("sourceKind", "csv")
       .attach(
         "file",
@@ -1494,7 +1492,7 @@ it("keeps new flat rows before new sections from folders sharing a destination",
   const d = (
     await api()
       .post("/api/v1/imports")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .field("sourceKind", "csv")
       .attach(
         "file",

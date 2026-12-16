@@ -15,6 +15,8 @@ export const auditActionLabels = {
   "security.sign_in.passkey": "Signed in with a passkey",
   "security.sign_in.totp": "Signed in with the authenticator",
   "security.sign_in.recovery": "Signed in with a recovery code",
+  "security.sign_in.password": "Signed in with the password",
+  "security.sign_up": "Created the account",
   "email-change.start": "Asked to change the email",
   "email-change.confirm-current": "Confirmed the current email",
   "email-change.confirm-new": "Confirmed the new email",

@@ -7,7 +7,7 @@ import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
 import { ensureOfficialAccount } from "../src/operations/official-account";
 import { officialGuides, officialIds } from "../src/operations/official-guides";
-import { signInHubOwner } from "./fixtures/sign-in";
+import { signInHubOwner, withSession } from "./fixtures/sign-in";
 
 describe("the ntumie. account on deploy", () => {
   let app: INestApplication, prisma: PrismaService;
@@ -103,12 +103,9 @@ describe("the ntumie. account on deploy", () => {
       email: `someone-${crypto.randomUUID()}@example.com`,
       name: "Someone",
     });
-    const token = r.headers["set-auth-token"] as string;
+    const token = r.token as string;
     const { currentHubId } = (
-      await request(app.getHttpServer())
-        .get("/api/v1/session")
-        .set("Authorization", `Bearer ${token}`)
-        .expect(200)
+      await request(app.getHttpServer()).get("/api/v1/session").set(withSession(token)).expect(200)
     ).body.data;
     for (const [path, value] of [
       ["profile/username-availability?username=ntumie", "ntumie"],
@@ -117,7 +114,7 @@ describe("the ntumie. account on deploy", () => {
     ]) {
       const res = await request(app.getHttpServer())
         .get(`/api/v1/${path}`)
-        .set("Authorization", `Bearer ${token}`)
+        .set(withSession(token))
         .expect(200);
       expect(res.body.data.status, value).toBe("reserved");
     }

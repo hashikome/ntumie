@@ -7,7 +7,7 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
-import { signInHubOwner, signInWithCode } from "./fixtures/sign-in";
+import { signIn, signInHubOwner, withSession } from "./fixtures/sign-in";
 
 // Manage across the hub: Access (everyone with access to the hub's collections, by
 // person, and its link-only collections), Comments (every discussion on its collections) and the
@@ -18,17 +18,13 @@ describe("Manage across the hub: Access, Comments and the Audit log (e2e)", () =
   const server = () => app.getHttpServer();
   const person = async (name: string, hub = false): Promise<Person> => {
     const email = `${name}-${randomUUID()}@example.com`;
-    const r = await (hub ? signInHubOwner : signInWithCode)(
-      server(),
-      { email, name },
-      { plan: "premium" },
-    );
-    return { id: r.body.user.id, email, token: r.headers["set-auth-token"] as string };
+    const r = await (hub ? signInHubOwner : signIn)(server(), { email, name }, { plan: "premium" });
+    return { id: r.id, email, token: r.token as string };
   };
   const get = (who: Person, path: string) =>
-    request(server()).get(path).set("Authorization", `Bearer ${who.token}`);
+    request(server()).get(path).set(withSession(who.token));
   const post = (who: Person, path: string, body: object = {}) =>
-    request(server()).post(path).set("Authorization", `Bearer ${who.token}`).send(body);
+    request(server()).post(path).set(withSession(who.token)).send(body);
   const hubOf = (owner: Person) =>
     prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
   const member = (hubId: string, who: Person, role: "manager" | "editor") =>
@@ -331,15 +327,13 @@ describe("Manage across the hub: Access, Comments and the Audit log (e2e)", () =
 
     // The team reads its own events, never a hub's private titles, even by search.
     // The team's authority works through its browser session, not a bearer token.
-    const signedIn = await signInWithCode(server(), {
+    const signedIn = await signIn(server(), {
       email: `operator-${randomUUID()}@example.com`,
       name: "operator",
     });
     const operator = {
-      id: signedIn.body.user.id as string,
-      cookie: (signedIn.headers["set-cookie"] as unknown as string[])
-        .map((c) => c.split(";")[0])
-        .join("; "),
+      id: signedIn.id as string,
+      cookie: `session=${signedIn.token}`,
     };
     await prisma.operatorGrant.create({ data: { userId: operator.id, authority: "test" } });
     const teamLog = async (query: string) =>

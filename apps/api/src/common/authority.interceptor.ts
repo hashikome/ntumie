@@ -28,7 +28,7 @@ const AUTHORITY_MODE = "authorityMode";
 /** The session this request authenticated with, if it is still valid now. */
 export function recheckSession(prisma: PrismaService, actor: AuthUser) {
   if (!actor.sessionId) return Promise.resolve(null);
-  return prisma.session.findFirst({
+  return prisma.userSession.findFirst({
     where: {
       id: actor.sessionId,
       userId: actor.userId,

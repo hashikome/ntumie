@@ -1,14 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
-import {
-  type RenderedEmail,
-  renderEmailChangeConfirmation,
-  renderNewEmailVerification,
-  renderVerificationCode,
-} from "@ntumie/email";
-import type { VerificationPurpose } from "@ntumie/types";
+import type { RenderedEmail } from "@ntumie/email";
 import type { Prisma } from "../generated/prisma/client";
 
-export type EmailKind = "sign-in" | "current-email" | "new-email";
 export interface DeliveryPayload extends RenderedEmail {
   to: string;
   /** Overrides the support inbox as Reply-To: a support message answers the person who wrote. */
@@ -32,41 +25,6 @@ export function unseal(value: string, secret: string): DeliveryPayload {
   cipher.setAuthTag(bytes.subarray(12, 28));
   return JSON.parse(Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]).toString());
 }
-export async function enqueueEmail(
-  tx: Prisma.TransactionClient,
-  input: {
-    secret: string;
-    suppressionSecret: string;
-    supportUrl: string;
-    to: string;
-    code: string;
-    kind: EmailKind;
-    purpose?: VerificationPurpose;
-    identifier: string;
-    newEmail?: string;
-  },
-) {
-  const base = {
-    locale: "en" as const,
-    code: input.code,
-    supportUrl: input.supportUrl,
-    recipient: input.to,
-    expiresInMinutes: 5,
-  };
-  const rendered =
-    input.kind === "sign-in"
-      ? await renderVerificationCode({ ...base, purpose: input.purpose ?? "sign-in" })
-      : input.kind === "current-email"
-        ? await renderEmailChangeConfirmation({ ...base, newEmail: input.newEmail ?? "" })
-        : await renderNewEmailVerification(base);
-  return enqueueRenderedEmail(tx, {
-    ...input,
-    counted: false,
-    rendered,
-    expiresAt: new Date(Date.now() + 300_000),
-  });
-}
-
 /** Cancel the emails with these identifiers still waiting to go; returns how many there were. */
 export async function cancelQueuedEmails(
   tx: Prisma.TransactionClient,

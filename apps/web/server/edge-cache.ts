@@ -12,7 +12,7 @@ import type { EdgeCacheScope } from "./edge-cache-scope";
 // bypass its cache whenever a request carries one of EDGE_BYPASS_COOKIES (see
 // docs/runbooks/edge-cache.md), because those cookies change what the shell renders.
 export const PUBLIC_EDGE_POLICY = "public, max-age=0, s-maxage=60, stale-while-revalidate=60";
-export const EDGE_BYPASS_COOKIES = ["better-auth", "appearance", "resource_same_tab"] as const;
+export const EDGE_BYPASS_COOKIES = ["session", "appearance", "resource_same_tab"] as const;
 
 // Cloudflare's own bot/load-balancing cookies never affect rendering.
 const edgeCookie = /^(?:__cf_bm|cf_clearance|_cfuvid|__cflb|__cfruid|__cfseq-[\w-]+)$/;

@@ -5,6 +5,8 @@ import { maskVerificationOverrides } from "./verification-env";
 
 const api = resolve(import.meta.dir, "../apps/api");
 const mode = process.argv[2];
+// `e2e <file>...` runs only those suites, after the migrations: for working on a few.
+const only = process.argv.slice(3).map((file) => `./${file.replace(/^(\.\/)?(apps\/api\/)?/, "")}`);
 function tests(directory: string): string[] {
   return readdirSync(resolve(api, directory), { withFileTypes: true })
     .flatMap((entry) => {
@@ -41,7 +43,7 @@ const status = await withTestDatabase(
     env.DATABASE_URL = url;
     env.REDIS_URL = process.env.TEST_REDIS_URL ?? "redis://127.0.0.1:6383";
     let result = await run(["bunx", "prisma", "migrate", "deploy"]);
-    if (result === 0)
+    if (result === 0 && !only.length)
       result = await run([
         "bun",
         "test",
@@ -49,7 +51,7 @@ const status = await withTestDatabase(
         "../../tooling/collection-id-migration.test.ts",
       ]);
     if (result === 0)
-      for (const file of tests("test")) {
+      for (const file of only.length ? only : tests("test")) {
         await sql`DELETE FROM request_budgets`;
         // Integration journeys boot Nest and make many database-backed requests.
         // Keep explicit per-test timing assertions/overrides; avoid the unit default.

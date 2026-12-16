@@ -11,7 +11,7 @@ import { emailConfig } from "../src/email/config";
 import { emailKey, unseal } from "../src/email/outbox";
 import { currentHub, hubsOf } from "../src/modules/hubs/current-hub";
 import { serviceAdmin } from "./fixtures/operator";
-import { signInHubOwner, signInWithCode } from "./fixtures/sign-in";
+import { signIn, signInHubOwner, withSession } from "./fixtures/sign-in";
 
 // A hub's people (ADR-0079): its owner, managers and editors, joined by an emailed invitation that
 // the invited address's own session accepts. The owner runs everything; managers run the hub with
@@ -26,17 +26,16 @@ describe("Hub people and roles (e2e)", () => {
     name: string,
     { hub = true, plan = "premium" as "free" | "premium", email = address(name) } = {},
   ): Promise<Person> => {
-    const r = await (hub ? signInHubOwner : signInWithCode)(server(), { email, name }, { plan });
-    return { id: r.body.user.id, email, token: r.headers["set-auth-token"] as string };
+    const r = await (hub ? signInHubOwner : signIn)(server(), { email, name }, { plan });
+    return { id: r.id, email, token: r.token as string };
   };
   const as = (who: Person) => ({
-    get: (path: string) => request(server()).get(path).set("Authorization", `Bearer ${who.token}`),
+    get: (path: string) => request(server()).get(path).set(withSession(who.token)),
     post: (path: string, body: object = {}) =>
-      request(server()).post(path).set("Authorization", `Bearer ${who.token}`).send(body),
+      request(server()).post(path).set(withSession(who.token)).send(body),
     patch: (path: string, body: object = {}) =>
-      request(server()).patch(path).set("Authorization", `Bearer ${who.token}`).send(body),
-    delete: (path: string) =>
-      request(server()).delete(path).set("Authorization", `Bearer ${who.token}`),
+      request(server()).patch(path).set(withSession(who.token)).send(body),
+    delete: (path: string) => request(server()).delete(path).set(withSession(who.token)),
   });
   const hubOf = (owner: Person) =>
     prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
@@ -338,7 +337,7 @@ describe("Hub people and roles (e2e)", () => {
     const upload = (who: Person) =>
       request(server())
         .post("/api/v1/imports")
-        .set("Authorization", `Bearer ${who.token}`)
+        .set(withSession(who.token))
         .field("sourceKind", "text")
         .attach("file", Buffer.from("https://fixture-links.dev/import"), "links.txt");
     await upload(editor).expect(403);

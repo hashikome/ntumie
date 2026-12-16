@@ -1,37 +1,38 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from "@nestjs/common";
-import { fromNodeHeaders } from "better-auth/node";
-import { Request } from "express";
-import { auth } from "src/auth/auth";
+import { sessionToken } from "@ntumie/config/cookies";
+import { Request, Response } from "express";
 import { AuthUser } from "src/common/interfaces/auth-user.interface";
 import { markVerifiedReadViewer } from "src/common/verified-viewer";
+import { PrismaService } from "src/database/prisma.service";
+import { readSession, sessionCookie } from "src/sessions/sessions";
 
-export async function resolveSessionUser(request: Request): Promise<AuthUser | null> {
-  const session = await auth.api.getSession({
-    headers: fromNodeHeaders(request.headers),
-  });
-
-  if (!session) {
-    return null;
-  }
-
-  const user = { userId: session.user.id, sessionId: session.session.id };
-  // `auth.api.getSession` is the delivery-auth wrapper: it requires accountState
-  // from the freshly read user row and returns null unless active (no cookie cache). Only that
-  // fresh proof may be reused, and only by reads (see common/verified-viewer.ts).
+/** The person a request's session cookie names, renewing the cookie when the session was renewed. */
+export async function resolveSessionUser(
+  prisma: PrismaService,
+  request: Request,
+  response?: Response,
+): Promise<AuthUser | null> {
+  const token = sessionToken(request.headers.cookie);
+  if (!token) return null;
+  const session = await readSession(prisma, token);
+  if (!session) return null;
+  if (session.renewed) response?.append("Set-Cookie", sessionCookie(token));
+  const user = { userId: session.userId, sessionId: session.sessionId };
+  // readSession read the user row's account state just now. Only that fresh proof may be reused,
+  // and only by reads (see common/verified-viewer.ts).
   if (request.method === "GET" || request.method === "HEAD") markVerifiedReadViewer(user);
   return user;
 }
 
 @Injectable()
 export class AuthGuard implements CanActivate {
+  constructor(private readonly prisma: PrismaService) {}
+
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest<Request & { user?: AuthUser }>();
-
-    const user = await resolveSessionUser(request);
-    if (!user) {
-      throw new UnauthorizedException();
-    }
-
+    const http = context.switchToHttp();
+    const request = http.getRequest<Request & { user?: AuthUser }>();
+    const user = await resolveSessionUser(this.prisma, request, http.getResponse<Response>());
+    if (!user) throw new UnauthorizedException();
     request.user = user;
     return true;
   }

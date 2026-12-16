@@ -5,7 +5,7 @@ import request from "supertest";
 import { App } from "supertest/types";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
-import { signInWithCode } from "./fixtures/sign-in";
+import { signIn, withSession } from "./fixtures/sign-in";
 
 // Account identity exists independently of an optional publishing hub.
 describe("Identity & profile (e2e)", () => {
@@ -13,17 +13,13 @@ describe("Identity & profile (e2e)", () => {
   const sfx = Date.now().toString(36);
 
   const signUp = async (name: string, email: string) => {
-    const res = await signInWithCode(app.getHttpServer(), { email, name });
-    return res.headers["set-auth-token"];
+    const res = await signIn(app.getHttpServer(), { email, name });
+    return res.token;
   };
 
   const profile = async (bearer: string) =>
-    (
-      await request(app.getHttpServer())
-        .get("/api/v1/profile")
-        .set("Authorization", `Bearer ${bearer}`)
-        .expect(200)
-    ).body as {
+    (await request(app.getHttpServer()).get("/api/v1/profile").set(withSession(bearer)).expect(200))
+      .body as {
       data: {
         id: string;
         displayName: string;
@@ -34,7 +30,7 @@ describe("Identity & profile (e2e)", () => {
   const hubless = async (bearer: string) => {
     const session = await request(app.getHttpServer())
       .get("/api/v1/session")
-      .set("Authorization", `Bearer ${bearer}`)
+      .set(withSession(bearer))
       .expect(200);
     expect(session.body.data).toMatchObject({ currentHubId: null, hubs: [] });
   };
@@ -73,7 +69,7 @@ describe("Identity & profile (e2e)", () => {
 
     await request(app.getHttpServer())
       .patch("/api/v1/profile")
-      .set("Authorization", `Bearer ${bearer}`)
+      .set(withSession(bearer))
       .send({ username: newHandle })
       .expect(200);
 
@@ -83,7 +79,7 @@ describe("Identity & profile (e2e)", () => {
 
     await request(app.getHttpServer())
       .patch("/api/v1/profile")
-      .set("Authorization", `Bearer ${bearer}`)
+      .set(withSession(bearer))
       .send({ username: "api" })
       .expect(400);
   });
@@ -101,14 +97,14 @@ describe("Identity & profile (e2e)", () => {
     ]) {
       const response = await request(app.getHttpServer())
         .patch("/api/v1/profile")
-        .set("Authorization", `Bearer ${bearer}`)
+        .set(withSession(bearer))
         .send({ ...fields, displayName: "Must not change" })
         .expect(400);
       expect(response.body.error.code).toBe("validation_failed");
     }
     await request(app.getHttpServer())
       .put("/api/v1/profile")
-      .set("Authorization", `Bearer ${bearer}`)
+      .set(withSession(bearer))
       .send({
         id: crypto.randomUUID(),
         email: `replacement-${sfx}@example.com`,
@@ -118,16 +114,14 @@ describe("Identity & profile (e2e)", () => {
     expect(await profile(bearer)).toEqual(before);
     const edited = await request(app.getHttpServer())
       .patch("/api/v1/profile")
-      .set("Authorization", `Bearer ${bearer}`)
+      .set(withSession(bearer))
       .send({ displayName: "Updated name" })
       .expect(200);
     expect(edited.body.data.displayName).toBe("Updated name");
     expect(edited.body.data.id).toBe(before.data.id);
     expect(edited.body.data.email).toBe(email);
-    const again = await signInWithCode(app.getHttpServer(), { email });
-    expect((await profile(again.headers["set-auth-token"])).data).toEqual(
-      (await profile(bearer)).data,
-    );
+    const again = await signIn(app.getHttpServer(), { email });
+    expect((await profile(again.token)).data).toEqual((await profile(bearer)).data);
   });
 
   it("keeps account deletion unavailable and preserves the account and its hub", async () => {
@@ -135,39 +129,8 @@ describe("Identity & profile (e2e)", () => {
     const before = await profile(bearer);
     await request(app.getHttpServer())
       .delete("/api/v1/profile")
-      .set("Authorization", `Bearer ${bearer}`)
-      .expect(404);
-    await request(app.getHttpServer())
-      .post("/api/v1/auth/delete-user")
-      .set("Authorization", `Bearer ${bearer}`)
-      .send({ password: "Password123!" })
+      .set(withSession(bearer))
       .expect(404);
     expect(await profile(bearer)).toEqual(before);
-  });
-
-  it("keeps password signup, login, enrollment, change and reset unavailable", async () => {
-    const email = `no-password-${sfx}@example.com`;
-    const bearer = await signUp("Code owner", email);
-    for (const path of [
-      "sign-up/email",
-      "sign-in/email",
-      "set-password",
-      "change-password",
-      "request-password-reset",
-      "reset-password",
-      "forget-password",
-    ]) {
-      await request(app.getHttpServer())
-        .post(`/api/v1/auth/${path}`)
-        .set("Authorization", `Bearer ${bearer}`)
-        .send({
-          email,
-          password: "UnusedPassword123!",
-          newPassword: "UnusedPassword123!",
-          currentPassword: "UnusedPassword123!",
-        })
-        .expect(404);
-    }
-    await profile(bearer);
   });
 });

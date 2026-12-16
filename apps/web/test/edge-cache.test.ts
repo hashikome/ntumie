@@ -68,8 +68,8 @@ describe("edge cache eligibility", () => {
       true,
     );
     for (const cookie of [
-      "better-auth.session_token=x",
-      "__Secure-better-auth.session_token=x",
+      "session=x",
+      "__Host-session=x",
       "appearance=dark",
       "resource_same_tab=on",
       "sign_in_flow=x",
@@ -141,9 +141,7 @@ describe("edge cache response policy", () => {
         response.end("0:{}");
       }),
     ).toBe(privatePolicy);
-    expect(await served("/about", html, { cookie: "better-auth.session_token=x" })).toBe(
-      privatePolicy,
-    );
+    expect(await served("/about", html, { cookie: "__Host-session=x" })).toBe(privatePolicy);
     expect(await served("/settings", html)).toBe(privatePolicy);
   });
   it("keeps a render private once any API call failed or wrote", async () => {

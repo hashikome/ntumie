@@ -7,13 +7,13 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
-import { signInWithCode } from "./fixtures/sign-in";
+import { signIn, withSession } from "./fixtures/sign-in";
 
 describe("notification center", () => {
   let app: INestApplication, prisma: PrismaService;
   let user: { id: string; email: string; token: string };
   const as = (method: "get" | "post", path: string, token = user.token) =>
-    request(app.getHttpServer())[method](path).auth(token, { type: "bearer" });
+    request(app.getHttpServer())[method](path).set(withSession(token));
   const unread = async () =>
     (await as("get", "/api/v1/session").expect(200)).body.data.unreadNotifications as number;
   const list = async () =>
@@ -37,8 +37,8 @@ describe("notification center", () => {
     await app.init();
     prisma = app.get(PrismaService);
     const email = `notify-${randomUUID()}@example.com`;
-    const signed = await signInWithCode(app.getHttpServer(), { email });
-    user = { id: signed.body.user.id, email, token: signed.headers["set-auth-token"] as string };
+    const signed = await signIn(app.getHttpServer(), { email });
+    user = { id: signed.id, email, token: signed.token as string };
   });
   afterAll(async () => {
     await app.close();

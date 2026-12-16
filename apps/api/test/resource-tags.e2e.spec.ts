@@ -7,7 +7,7 @@ import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
 import { itemTags } from "../src/modules/resources/item-tags";
-import { signInWithCode } from "./fixtures/sign-in";
+import { signIn, withSession } from "./fixtures/sign-in";
 import { setVisibility } from "./fixtures/visibility";
 
 describe("collection resource tag summary", () => {
@@ -25,7 +25,7 @@ describe("collection resource tag summary", () => {
   });
 
   it("accepts bounded Unicode tags whose lowercase form expands at the truncation boundary", async () => {
-    const login = await signInWithCode(
+    const login = await signIn(
       app.getHttpServer(),
       {
         email: `unicode-tags-${crypto.randomUUID()}@example.com`,
@@ -33,29 +33,29 @@ describe("collection resource tag summary", () => {
       },
       { plan: "premium" },
     );
-    const token = login.headers["set-auth-token"] as string;
+    const token = login.token as string;
     const created = await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ visibility: "private", title: "Unicode tags" })
       .expect(201);
     const input = `İ${"a".repeat(77)} b`;
     expect(input.length).toBe(80);
     const item = await request(app.getHttpServer())
       .post(`/api/v1/collections/${created.body.data.id}/resources/external`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ url: "https://fixture-links.dev/unicode-tags", position: 0, tags: [input] })
       .expect(201);
     expect(item.body.data.tags).toEqual([`i\u0307${"a".repeat(77)}`]);
     const collection = await request(app.getHttpServer())
       .get(`/api/v1/collections/${created.body.data.id}`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .expect(200);
     expect(collection.body.data.tags).toEqual(item.body.data.tags);
   });
 
   it("ranks stored tags by item usage across all pages, breaks ties by name and isolates collections", async () => {
-    const login = await signInWithCode(
+    const login = await signIn(
       app.getHttpServer(),
       {
         email: `resource-tags-${crypto.randomUUID()}@example.com`,
@@ -63,11 +63,11 @@ describe("collection resource tag summary", () => {
       },
       { plan: "premium" },
     );
-    const token = login.headers["set-auth-token"] as string;
+    const token = login.token as string;
     const create = async (title: string) => {
       const response = await request(app.getHttpServer())
         .post("/api/v1/collections")
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({ title, visibility: "private" })
         .expect(201);
       return response.body.data.id as string;
@@ -76,12 +76,12 @@ describe("collection resource tag summary", () => {
       other = await create("other-tags");
     await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ title: "Authored", tags: ["forbidden"] })
       .expect(400);
     await request(app.getHttpServer())
       .patch(`/api/v1/collections/${id}`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ version: 1, tags: ["forbidden"] })
       .expect(400);
 
@@ -111,10 +111,10 @@ describe("collection resource tag summary", () => {
     for (const { tags, ...data } of fixtureItems)
       await prisma.resource.create({ data: { ...data, tags: await itemTags(prisma, tags) } });
     const read = () =>
-      request(app.getHttpServer()).get(`/api/v1/collections/${id}`).auth(token, { type: "bearer" });
+      request(app.getHttpServer()).get(`/api/v1/collections/${id}`).set(withSession(token));
     const page = await request(app.getHttpServer())
       .get(`/api/v1/collections/${id}/resources?limit=20`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .expect(200);
     expect(page.body.data).toHaveLength(20);
     expect(page.body.data.flatMap((resource: { tags: string[] }) => resource.tags)).not.toContain(
@@ -150,7 +150,7 @@ describe("collection resource tag summary", () => {
     });
     await request(app.getHttpServer())
       .patch(`/api/v1/collections/${id}/resources/${last.id}`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ version: Number(last.version), tags: ["edited"] })
       .expect(200);
     expect((await read().expect(200)).body.data.tags).toEqual([
@@ -161,19 +161,19 @@ describe("collection resource tag summary", () => {
     ]);
     await request(app.getHttpServer())
       .delete(`/api/v1/collections/${id}/resources/${last.id}`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .expect(200);
     expect((await read().expect(200)).body.data.tags).toEqual(["shared", "alpha", "reference-tag"]);
     const empty = await create("empty-tags");
     const emptyView = await request(app.getHttpServer())
       .get(`/api/v1/collections/${empty}`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .expect(200);
     expect(emptyView.body.data.tags).toEqual([]);
   });
 
   it("keeps the stored relation correct through concurrency, rollback and cascades", async () => {
-    const login = await signInWithCode(
+    const login = await signIn(
       app.getHttpServer(),
       {
         email: `tag-sync-${crypto.randomUUID()}@example.com`,
@@ -183,7 +183,7 @@ describe("collection resource tag summary", () => {
     );
     const created = await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .auth(login.headers["set-auth-token"], { type: "bearer" })
+      .set(withSession(login.token))
       .send({ visibility: "private", title: "Sync" })
       .expect(201);
     const id = created.body.data.id as string;

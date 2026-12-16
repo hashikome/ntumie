@@ -5,7 +5,7 @@ import request from "supertest";
 import { App } from "supertest/types";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
-import { signInWithCode } from "./fixtures/sign-in";
+import { signIn, withSession } from "./fixtures/sign-in";
 
 // Regression tests for route shadowing: a catch-all GET ':owner/:slug' under
 // the collection routes used to swallow GET ':id/resources' and
@@ -33,7 +33,7 @@ describe("Collection routes (e2e)", () => {
 
     const server = app.getHttpServer();
 
-    const signUp = await signInWithCode(
+    const signUp = await signIn(
       server,
       {
         email: `${username}@example.com`,
@@ -41,12 +41,12 @@ describe("Collection routes (e2e)", () => {
       },
       { plan: "premium" },
     );
-    bearer = signUp.headers["set-auth-token"];
+    bearer = signUp.token;
     expect(bearer).toBeTruthy();
 
     const collection = await request(server)
       .post("/api/v1/collections")
-      .set("Authorization", `Bearer ${bearer}`)
+      .set(withSession(bearer))
       .send({ title: "E2E Collection", visibility: "public" })
       .expect(201);
     const created = (collection.body as { data: { id: string; hubId: string } }).data;
@@ -55,7 +55,7 @@ describe("Collection routes (e2e)", () => {
 
     await request(server)
       .post(`/api/v1/collections/${collectionId}/resources/external`)
-      .set("Authorization", `Bearer ${bearer}`)
+      .set(withSession(bearer))
       .send({ url: `https://fixture-links.dev/e2e-${sfx}`, position: 0 })
       .expect(201);
   });
@@ -99,7 +99,7 @@ describe("Collection routes (e2e)", () => {
     const current = (res.body as { data: { version: number } }).data.version;
     await request(app.getHttpServer())
       .patch(`/api/v1/collections/${collectionId}`)
-      .set("Authorization", `Bearer ${bearer}`)
+      .set(withSession(bearer))
       .send({ version: current, title: `Renamed ${sfx}` })
       .expect(200);
 
@@ -112,7 +112,7 @@ describe("Collection routes (e2e)", () => {
 
   it("allows duplicate titles and rejects retired slug input", async () => {
     const create = () =>
-      request(app.getHttpServer()).post("/api/v1/collections").auth(bearer, { type: "bearer" });
+      request(app.getHttpServer()).post("/api/v1/collections").set(withSession(bearer));
     const a = (await create().send({ title: "Same title" }).expect(201)).body.data;
     const b = (await create().send({ title: "Same title" }).expect(201)).body.data;
     expect(a.id).not.toBe(b.id);
@@ -120,7 +120,7 @@ describe("Collection routes (e2e)", () => {
     await create().send({ title: "Same title", slug: "retired" }).expect(400);
     await request(app.getHttpServer())
       .patch(`/api/v1/collections/${a.id}`)
-      .auth(bearer, { type: "bearer" })
+      .set(withSession(bearer))
       .send({ version: a.version, slug: "retired" })
       .expect(400);
   });
@@ -128,7 +128,7 @@ describe("Collection routes (e2e)", () => {
   it("hides a private collection id from anonymous readers with 404", async () => {
     const priv = await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .set("Authorization", `Bearer ${bearer}`)
+      .set(withSession(bearer))
       .send({ visibility: "private", title: "Private" })
       .expect(201);
     const privId = (priv.body as { data: { id: string } }).data.id;
@@ -136,14 +136,14 @@ describe("Collection routes (e2e)", () => {
     await request(app.getHttpServer()).get(`/api/v1/collections/${privId}`).expect(404);
     await request(app.getHttpServer())
       .get(`/api/v1/collections/${privId}`)
-      .set("Authorization", `Bearer ${bearer}`)
+      .set(withSession(bearer))
       .expect(200);
   });
 
   it("resolves a hub page by handle (backs /@handle URLs)", async () => {
     const hub = await request(app.getHttpServer())
       .get(`/api/v1/hubs/${hubId}/profile`)
-      .set("Authorization", `Bearer ${bearer}`)
+      .set(withSession(bearer))
       .expect(200);
     const handle = (hub.body as { data: { handle: string } }).data.handle;
 

@@ -5,7 +5,7 @@ import request from "supertest";
 import { App } from "supertest/types";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
-import { signInWithCode } from "./fixtures/sign-in";
+import { signIn, withSession } from "./fixtures/sign-in";
 
 // Resources keep their own URLs and expose normalized names from tag relations.
 describe("Resource + tag fields (e2e)", () => {
@@ -18,7 +18,7 @@ describe("Resource + tag fields (e2e)", () => {
     app = moduleFixture.createNestApplication<INestApplication<App>>({ bodyParser: false });
     configureApp(app);
     await app.init();
-    const signUp = await signInWithCode(
+    const signUp = await signIn(
       app.getHttpServer(),
       {
         email: `rf_${sfx}@example.com`,
@@ -26,7 +26,7 @@ describe("Resource + tag fields (e2e)", () => {
       },
       { plan: "premium" },
     );
-    bearer = signUp.headers["set-auth-token"];
+    bearer = signUp.token;
   });
 
   afterAll(async () => {
@@ -37,7 +37,7 @@ describe("Resource + tag fields (e2e)", () => {
     // Empty collections start without tags.
     const collection = await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .set("Authorization", `Bearer ${bearer}`)
+      .set(withSession(bearer))
       .send({ visibility: "private", title: "RF" })
       .expect(201);
     const cid = (collection.body as { data: { id: string; tags: string[] } }).data.id;
@@ -46,7 +46,7 @@ describe("Resource + tag fields (e2e)", () => {
     // A resource carries its own url and its own normalized tags.
     const resource = await request(app.getHttpServer())
       .post(`/api/v1/collections/${cid}/resources/external`)
-      .set("Authorization", `Bearer ${bearer}`)
+      .set(withSession(bearer))
       .send({
         url: `https://fixture-links.dev/rf-${sfx}`,
         position: 0,
@@ -60,7 +60,7 @@ describe("Resource + tag fields (e2e)", () => {
     // The same url cannot be added twice to one collection.
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${cid}/resources/external`)
-      .set("Authorization", `Bearer ${bearer}`)
+      .set(withSession(bearer))
       .send({ url: `https://fixture-links.dev/rf-${sfx}`, position: 1 })
       .expect(409);
   });

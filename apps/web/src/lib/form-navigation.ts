@@ -9,7 +9,7 @@ const pageOnlyActions = new Set([
   "interest",
   "feedback",
 ]);
-const layoutCookie = /^(?:__Secure-)?(?:better-auth\.session_token|appearance|resource_same_tab)=/;
+const layoutCookie = /^(?:__Host-)?(?:session|appearance|resource_same_tab)=/;
 
 // Keep the server's original status/cookies for native clients. Interactive
 // clients receive the destination without fetch following it (or losing cookies).

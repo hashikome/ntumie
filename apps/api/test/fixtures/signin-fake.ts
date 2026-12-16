@@ -238,8 +238,11 @@ export class SignInFake {
         this.mail.filter((m) => m.to === url.searchParams.get("to")),
       );
     if (request.method === "POST" && url.pathname === "/_fake/accounts") {
+      // The same address again is the same account, with the password given now.
       const body = (await request.json()) as Parameters<SignInFake["addAccount"]>[0];
-      const account = this.addAccount(body);
+      const known = this.account(body.email);
+      if (known && body.password !== undefined) known.password = body.password;
+      const account = known ?? this.addAccount(body);
       return json(200, { sub: account.sub, totpSecret: account.totpSecret });
     }
     if (request.method === "GET" && url.pathname === "/.well-known/openid-configuration")

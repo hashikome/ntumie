@@ -6,7 +6,7 @@ import { App } from "supertest/types";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
-import { signInWithCode } from "./fixtures/sign-in";
+import { signIn, withSession } from "./fixtures/sign-in";
 import { setVisibility } from "./fixtures/visibility";
 
 describe("Independent collection resources (e2e)", () => {
@@ -14,7 +14,7 @@ describe("Independent collection resources (e2e)", () => {
   const sfx = Date.now().toString(36);
 
   const signUp = async (label: string) => {
-    const res = await signInWithCode(
+    const res = await signIn(
       app.getHttpServer(),
       {
         email: `${label}_${sfx}@example.com`,
@@ -22,13 +22,13 @@ describe("Independent collection resources (e2e)", () => {
       },
       { plan: "premium" },
     );
-    return res.headers["set-auth-token"] as string;
+    return res.token as string;
   };
 
   const createCollection = async (bearer: string, title: string) => {
     const res = await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .set("Authorization", `Bearer ${bearer}`)
+      .set(withSession(bearer))
       .send({ title, visibility: "private" })
       .expect(201);
     return (res.body as { data: { id: string } }).data.id;
@@ -48,7 +48,7 @@ describe("Independent collection resources (e2e)", () => {
   const link = (token: string, source: string, target: string, position = 0) =>
     request(app.getHttpServer())
       .post(`/api/v1/collections/${source}/resources/collection`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ linkedCollectionId: target, position });
 
   it("allows reuse and cycles, and deleting a source never deletes destinations", async () => {
@@ -62,20 +62,20 @@ describe("Independent collection resources (e2e)", () => {
     await link(alice, a, b, 1).expect(409);
     const impact = await request(app.getHttpServer())
       .get(`/api/v1/collections/${a}/impact`)
-      .auth(alice, { type: "bearer" })
+      .set(withSession(alice))
       .expect(200);
     await request(app.getHttpServer())
       .delete(`/api/v1/collections/${a}`)
       .send({ impactToken: impact.body.data.token })
-      .auth(alice, { type: "bearer" })
+      .set(withSession(alice))
       .expect(200);
     await request(app.getHttpServer())
       .get(`/api/v1/collections/${b}`)
-      .auth(alice, { type: "bearer" })
+      .set(withSession(alice))
       .expect(200);
     const refs = await request(app.getHttpServer())
       .get(`/api/v1/collections/${b}/resources`)
-      .auth(alice, { type: "bearer" })
+      .set(withSession(alice))
       .expect(200);
     expect(refs.body.data).toEqual([]);
   });
@@ -90,7 +90,7 @@ describe("Independent collection resources (e2e)", () => {
     await link(alice, a, b).expect(404);
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${b}/shares`)
-      .auth(bob, { type: "bearer" })
+      .set(withSession(bob))
       .send({ emails: [`reference-owner_${sfx}@example.com`], role: "contributor" })
       .expect(201);
     await link(alice, a, b).expect(404);
@@ -100,7 +100,7 @@ describe("Independent collection resources (e2e)", () => {
     });
     const rows = await request(app.getHttpServer())
       .get(`/api/v1/collections/${a}/resources`)
-      .auth(alice, { type: "bearer" })
+      .set(withSession(alice))
       .expect(200);
     expect(rows.body.data[0].linkedCollection).toBeNull();
     expect(rows.body.data[0].linkedCollectionId).toBeNull();
@@ -114,27 +114,27 @@ describe("Independent collection resources (e2e)", () => {
     const reference = await link(alice, a, b).expect(201);
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${a}/shares`)
-      .auth(alice, { type: "bearer" })
+      .set(withSession(alice))
       .send({ emails: [`isolated-editor_${sfx}@example.com`], role: "contributor" })
       .expect(201);
     const shares = await request(app.getHttpServer())
       .get(`/api/v1/collections/${a}/resources`)
-      .auth(bob, { type: "bearer" })
+      .set(withSession(bob))
       .expect(200);
     expect(shares.body.data[0].linkedCollection).toBeNull();
     expect(JSON.stringify(shares.body)).not.toContain("private-target");
     await request(app.getHttpServer())
       .get(`/api/v1/collections/${b}`)
-      .auth(bob, { type: "bearer" })
+      .set(withSession(bob))
       .expect(404);
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${b}/resources/external`)
-      .auth(bob, { type: "bearer" })
+      .set(withSession(bob))
       .send({ url: "https://fixture-links.dev/forbidden", position: 0 })
       .expect(403);
     await request(app.getHttpServer())
       .patch(`/api/v1/collections/${a}/resources/reorder`)
-      .auth(bob, { type: "bearer" })
+      .set(withSession(bob))
       .send({ items: [{ resourceId: reference.body.data.id, position: 0, version: 1 }] })
       .expect(200);
     await setVisibility(app.getHttpServer(), alice, a, "public");
@@ -152,18 +152,18 @@ describe("Independent collection resources (e2e)", () => {
     const target = await createCollection(owner, `leak-target-${sfx}`);
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${source}/resources/collection`)
-      .auth(owner, { type: "bearer" })
+      .set(withSession(owner))
       .send({ linkedCollectionId: target, position: 0 })
       .expect(201);
     // Titles of links and references are resolved, never inputs.
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${source}/resources/collection`)
-      .auth(owner, { type: "bearer" })
+      .set(withSession(owner))
       .send({ linkedCollectionId: target, position: 1, titleOverride: "Typed" })
       .expect(400);
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${source}/resources/external`)
-      .auth(owner, { type: "bearer" })
+      .set(withSession(owner))
       .send({ url: "https://fixture-links.dev/typed", position: 1, titleOverride: "Typed" })
       .expect(400);
     // Rows saved by the removed nesting feature copied the target's title; a
@@ -174,11 +174,11 @@ describe("Independent collection resources (e2e)", () => {
     });
     const current = await request(app.getHttpServer())
       .get(`/api/v1/collections/${source}`)
-      .auth(owner, { type: "bearer" })
+      .set(withSession(owner))
       .expect(200);
     await request(app.getHttpServer())
       .patch(`/api/v1/collections/${source}`)
-      .auth(owner, { type: "bearer" })
+      .set(withSession(owner))
       .send({ visibility: "public", version: current.body.data.version })
       .expect(200);
     const anonymous = await request(app.getHttpServer())
@@ -194,7 +194,7 @@ describe("Independent collection resources (e2e)", () => {
     expect(JSON.stringify(anonymous.body)).not.toContain(target);
     const ownView = await request(app.getHttpServer())
       .get(`/api/v1/collections/${source}/resources`)
-      .auth(owner, { type: "bearer" })
+      .set(withSession(owner))
       .expect(200);
     expect(ownView.body.data[0]).toMatchObject({ linkedCollectionId: target });
     expect(ownView.body.data[0].title).toBe(ownView.body.data[0].linkedCollection.title);
@@ -207,17 +207,17 @@ describe("Independent collection resources (e2e)", () => {
     const route = `/api/v1/collections/${id}/resources/heading`;
     const first = await request(app.getHttpServer())
       .post(`/api/v1/collections/${id}/resources/external`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ url: "https://fixture-links.dev/section-start", position: 0 })
       .expect(201);
     await request(app.getHttpServer())
       .post(route)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ title: "   ", position: 0 })
       .expect(400);
     const heading = await request(app.getHttpServer())
       .post(route)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({
         title: "Getting started",
         firstItemId: first.body.data.id,
@@ -231,13 +231,13 @@ describe("Independent collection resources (e2e)", () => {
     });
     await request(app.getHttpServer())
       .patch(`/api/v1/collections/${id}/resources/${heading.body.data.id}`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ titleOverride: "Next steps", version: 1 })
       .expect(400);
     // A heading's text is fixed once added; only tags and position change.
     await request(app.getHttpServer())
       .patch(`/api/v1/collections/${id}/resources/${heading.body.data.id}`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ tags: ["intro"], version: 1 })
       .expect(200);
   });

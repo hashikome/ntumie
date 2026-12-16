@@ -6,7 +6,7 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
-import { signInWithCode } from "./fixtures/sign-in";
+import { signIn, withSession } from "./fixtures/sign-in";
 import { setVisibility } from "./fixtures/visibility";
 
 describe("editing a collection in place: details, sections and membership", () => {
@@ -14,22 +14,22 @@ describe("editing a collection in place: details, sections and membership", () =
   const api = () => request(app.getHttpServer());
   async function person() {
     const email = `sections-${randomUUID()}@example.com`;
-    const signed = await signInWithCode(
+    const signed = await signIn(
       app.getHttpServer(),
       { email, name: "Section reader" },
       { plan: "premium" },
     );
     return {
       email,
-      token: signed.headers["set-auth-token"] as string,
-      id: signed.body.user.id as string,
+      token: signed.token as string,
+      id: signed.id as string,
     };
   }
   async function collection(token: string) {
     return (
       await api()
         .post("/api/v1/collections")
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({ title: "A sectioned guide", visibility: "public" })
         .expect(201)
     ).body.data;
@@ -38,7 +38,7 @@ describe("editing a collection in place: details, sections and membership", () =
     return (
       await api()
         .post(`/api/v1/collections/${id}/resources/external`)
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({ url: `https://fixture-links.dev/section-${randomUUID()}`, position })
         .expect(201)
     ).body.data;
@@ -69,7 +69,7 @@ describe("editing a collection in place: details, sections and membership", () =
     ] as const)
       await api()
         .post(`/api/v1/collections/${c.id}/shares`)
-        .auth(owner.token, { type: "bearer" })
+        .set(withSession(owner.token))
         .send({ emails: [actor.email], role })
         .expect(201);
     const body = {
@@ -81,7 +81,7 @@ describe("editing a collection in place: details, sections and membership", () =
     const create = (token: string, value: object) =>
       api()
         .post(`/api/v1/collections/${c.id}/resources/heading`)
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send(value);
     await create(viewer.token, body).expect(403);
     const section = (await create(contributor.token, body).expect(201)).body.data;
@@ -98,7 +98,7 @@ describe("editing a collection in place: details, sections and membership", () =
     const patch = (token: string, id: string, value: object) =>
       api()
         .patch(`/api/v1/collections/${c.id}/resources/${id}`)
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send(value);
     await patch(viewer.token, section.id, { version: 1, description: "No" }).expect(403);
     for (const description of ["x".repeat(501), null, 42])
@@ -140,7 +140,7 @@ describe("editing a collection in place: details, sections and membership", () =
       c = await collection(owner.token);
     const base = `/api/v1/collections/${c.id}/resources`;
     const create = (value: object) =>
-      api().post(`${base}/heading`).auth(owner.token, { type: "bearer" }).send(value);
+      api().post(`${base}/heading`).set(withSession(owner.token)).send(value);
     const snapshot = async () =>
       (
         await db.resource.findMany({ where: { collectionId: c.id }, orderBy: { position: "asc" } })
@@ -165,13 +165,13 @@ describe("editing a collection in place: details, sections and membership", () =
     ).body.data;
     expect(await snapshot()).toEqual([empty.id, first.id, before.id, last.id]);
     // Removing a section's only link leaves the section, empty.
-    await api().delete(`${base}/${first.id}`).auth(owner.token, { type: "bearer" }).expect(200);
+    await api().delete(`${base}/${first.id}`).set(withSession(owner.token)).expect(200);
     expect(await snapshot()).toEqual([empty.id, before.id, last.id]);
     // Deleting a section keeps its links; they join the section above.
     const kept = await link(c.id, owner.token, 10);
     const moved = await db.resource.findUniqueOrThrow({ where: { id: kept.id } });
     expect(moved.position).toBe(10);
-    await api().delete(`${base}/${last.id}`).auth(owner.token, { type: "bearer" }).expect(200);
+    await api().delete(`${base}/${last.id}`).set(withSession(owner.token)).expect(200);
     expect(await snapshot()).toEqual([empty.id, before.id, kept.id]);
     // Moving and reordering may leave a section empty.
     const reordered = await db.resource.findMany({
@@ -180,7 +180,7 @@ describe("editing a collection in place: details, sections and membership", () =
     });
     await api()
       .patch(`${base}/reorder`)
-      .auth(owner.token, { type: "bearer" })
+      .set(withSession(owner.token))
       .send({
         items: [kept.id, empty.id, before.id].map((id, position) => ({
           resourceId: id,
@@ -203,11 +203,11 @@ describe("editing a collection in place: details, sections and membership", () =
     ] as const)
       await api()
         .post(`/api/v1/collections/${c.id}/shares`)
-        .auth(owner.token, { type: "bearer" })
+        .set(withSession(owner.token))
         .send({ emails: [actor.email], role })
         .expect(201);
     const patch = (token: string, value: object) =>
-      api().patch(`/api/v1/collections/${c.id}`).auth(token, { type: "bearer" }).send(value);
+      api().patch(`/api/v1/collections/${c.id}`).set(withSession(token)).send(value);
     await patch(viewer.token, { version: c.version, title: "Viewer's" }).expect(403);
     const edited = await patch(contributor.token, {
       version: c.version,
@@ -241,7 +241,7 @@ describe("editing a collection in place: details, sections and membership", () =
       (
         await api()
           .post(`${base}/heading`)
-          .auth(owner.token, { type: "bearer" })
+          .set(withSession(owner.token))
           .send({ title })
           .expect(201)
       ).body.data;
@@ -254,19 +254,19 @@ describe("editing a collection in place: details, sections and membership", () =
     // Counts are of what readers see: one section, one link.
     const read = await api()
       .get(`/api/v1/collections/${c.id}`)
-      .auth(owner.token, { type: "bearer" })
+      .set(withSession(owner.token))
       .expect(200);
     expect([read.body.data.sectionCount, read.body.data.resourceCount]).toEqual([1, 1]);
     // Listings count the same way: headings are never links.
     const listed = await api()
       .get(`/api/v1/hubs/${c.hubId}/collections`)
-      .auth(owner.token, { type: "bearer" })
+      .set(withSession(owner.token))
       .expect(200);
     const row = listed.body.data.find((item: { id: string }) => item.id === c.id);
     expect([row.sectionCount, row.resourceCount]).toEqual([1, 1]);
     const destinations = await api()
       .get("/api/v1/capture/destinations")
-      .auth(owner.token, { type: "bearer" })
+      .set(withSession(owner.token))
       .query({ here: c.id })
       .expect(200);
     const here = destinations.body.data.find((row: { id: string }) => row.id === c.id);
@@ -304,7 +304,7 @@ describe("editing a collection in place: details, sections and membership", () =
     const section = (
       await api()
         .post(`/api/v1/collections/${c.id}/resources/heading`)
-        .auth(owner.token, { type: "bearer" })
+        .set(withSession(owner.token))
         .send({
           title: "Context",
           description: "Always available",
@@ -347,7 +347,7 @@ describe("editing a collection in place: details, sections and membership", () =
     const reorder = () =>
       api()
         .patch(`/api/v1/collections/${c.id}/resources/reorder`)
-        .auth(owner.token, { type: "bearer" })
+        .set(withSession(owner.token))
         .send(body);
     await reorder().expect(200);
     const rows = await db.resource.findMany({
@@ -373,7 +373,7 @@ describe("editing a collection in place: details, sections and membership", () =
     const heading = (title: string, firstItemId: string, firstItemVersion: number) =>
       api()
         .post(`${base}/heading`)
-        .auth(owner.token, { type: "bearer" })
+        .set(withSession(owner.token))
         .send({ title, firstItemId, firstItemVersion })
         .expect(201);
     const first = (await heading("First", one.id, 1)).body.data;
@@ -384,13 +384,13 @@ describe("editing a collection in place: details, sections and membership", () =
     ] as const)
       await api()
         .post(`/api/v1/collections/${c.id}/shares`)
-        .auth(owner.token, { type: "bearer" })
+        .set(withSession(owner.token))
         .send({ emails: [actor.email], role })
         .expect(201);
     const rows = () =>
       db.resource.findMany({ where: { collectionId: c.id }, orderBy: { position: "asc" } });
     const move = (token: string, id: string, body: object) =>
-      api().patch(`${base}/${id}/move`).auth(token, { type: "bearer" }).send(body);
+      api().patch(`${base}/${id}/move`).set(withSession(token)).send(body);
     await move(viewer.token, first.id, { version: 1, direction: "down" }).expect(403);
     await move(contributor.token, first.id, { version: 1, direction: "down" }).expect(200);
     expect((await rows()).map((row) => row.id)).toEqual([

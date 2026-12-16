@@ -6,7 +6,7 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
-import { signInWithCode } from "./fixtures/sign-in";
+import { signIn, withSession } from "./fixtures/sign-in";
 
 describe("activity and attribution", () => {
   let app: INestApplication, prisma: PrismaService;
@@ -23,8 +23,8 @@ describe("activity and attribution", () => {
     prisma = app.get(PrismaService);
     const login = async (label: string, name: string) => {
       const email = `${label}-${randomUUID()}@example.com`;
-      const res = await signInWithCode(app.getHttpServer(), { email, name }, { plan: "premium" });
-      return { token: res.headers["set-auth-token"] as string, email, id: res.body.user.id };
+      const res = await signIn(app.getHttpServer(), { email, name }, { plan: "premium" });
+      return { token: res.token as string, email, id: res.id };
     };
     const o = await login("activity-owner", "Owner Person");
     const e = await login("activity-editor", "Editor Person");
@@ -46,7 +46,7 @@ describe("activity and attribution", () => {
   it("records content changes and derives addedBy from them; keepers come from roles", async () => {
     const created = await api()
       .post("/api/v1/collections")
-      .auth(owner, { type: "bearer" })
+      .set(withSession(owner))
       .send({ visibility: "private", title: "Guide" })
       .expect(201);
     const id = created.body.data.id as string;
@@ -56,39 +56,39 @@ describe("activity and attribution", () => {
     ])
       await api()
         .post(`/api/v1/collections/${id}/shares`)
-        .auth(owner, { type: "bearer" })
+        .set(withSession(owner))
         .send({ emails: [email], role })
         .expect(201);
 
     // The editor adds a link and a section; the owner renames the collection.
     const link = await api()
       .post(`/api/v1/collections/${id}/resources/external`)
-      .auth(editor, { type: "bearer" })
+      .set(withSession(editor))
       .send({ url: `https://fixture-links.dev/act-${randomUUID()}`, position: 0 })
       .expect(201);
     // People appear by @handle only; names are never sent (only the hub page has one).
     expect(link.body.data.addedBy).toEqual({ userId: editorId, username: editorHandle });
     const section = await api()
       .post(`/api/v1/collections/${id}/resources/heading`)
-      .auth(editor, { type: "bearer" })
+      .set(withSession(editor))
       .send({
         title: "Basics",
         firstItemId: link.body.data.id,
         firstItemVersion: link.body.data.version,
       })
       .expect(201);
-    const current = await api().get(`/api/v1/collections/${id}`).auth(owner, { type: "bearer" });
+    const current = await api().get(`/api/v1/collections/${id}`).set(withSession(owner));
     await api()
       .patch(`/api/v1/collections/${id}`)
-      .auth(owner, { type: "bearer" })
+      .set(withSession(owner))
       .send({ title: "Guide, renamed", version: current.body.data.version })
       .expect(200);
 
     // A no-op save (same title) records nothing.
-    const again = await api().get(`/api/v1/collections/${id}`).auth(owner, { type: "bearer" });
+    const again = await api().get(`/api/v1/collections/${id}`).set(withSession(owner));
     await api()
       .patch(`/api/v1/collections/${id}`)
-      .auth(owner, { type: "bearer" })
+      .set(withSession(owner))
       .send({ title: "Guide, renamed", version: again.body.data.version })
       .expect(200);
 
@@ -106,7 +106,7 @@ describe("activity and attribution", () => {
     ]);
 
     // Keepers: everyone who can edit it, by role (the hub's owner, then its contributors).
-    const view = await api().get(`/api/v1/collections/${id}`).auth(reader, { type: "bearer" });
+    const view = await api().get(`/api/v1/collections/${id}`).set(withSession(reader));
     expect(
       view.body.data.keepers.map((p: { username: string; role: string }) => [p.username, p.role]),
     ).toEqual([
@@ -118,14 +118,14 @@ describe("activity and attribution", () => {
     // Readers see items' adders.
     const items = await api()
       .get(`/api/v1/collections/${id}/resources`)
-      .auth(reader, { type: "bearer" })
+      .set(withSession(reader))
       .expect(200);
     expect(items.body.data[0].addedBy.username).toBeString();
 
     // Removing an item records who removed it.
     await api()
       .delete(`/api/v1/collections/${id}/resources/${section.body.data.id}`)
-      .auth(editor, { type: "bearer" })
+      .set(withSession(editor))
       .expect(200);
     const removed = await prisma.auditLog.findFirstOrThrow({
       where: { collectionId: id, action: "item.removed" },
@@ -136,26 +136,26 @@ describe("activity and attribution", () => {
   it("writes nothing when the change fails", async () => {
     const created = await api()
       .post("/api/v1/collections")
-      .auth(owner, { type: "bearer" })
+      .set(withSession(owner))
       .send({ visibility: "private", title: "Fails" })
       .expect(201);
     const id = created.body.data.id as string;
     const url = `https://fixture-links.dev/act-dup-${randomUUID()}`;
     await api()
       .post(`/api/v1/collections/${id}/resources/external`)
-      .auth(owner, { type: "bearer" })
+      .set(withSession(owner))
       .send({ url, position: 0 })
       .expect(201);
     const before = await prisma.auditLog.count({ where: { collectionId: id } });
     await api()
       .post(`/api/v1/collections/${id}/resources/external`)
-      .auth(owner, { type: "bearer" })
+      .set(withSession(owner))
       .send({ url, position: 1 })
       .expect((res) => expect(res.status).toBeGreaterThanOrEqual(400));
     expect(await prisma.auditLog.count({ where: { collectionId: id } })).toBe(before);
   });
   it("counts only people added in People; opening a link never adds anyone", async () => {
-    const account = await signInWithCode(
+    const account = await signIn(
       app.getHttpServer(),
       {
         email: `access-owner-${randomUUID()}@example.com`,
@@ -163,12 +163,12 @@ describe("activity and attribution", () => {
       },
       { plan: "premium" },
     );
-    const token = account.headers["set-auth-token"];
+    const token = account.token;
     const ids: string[] = [];
     for (let i = 0; i < 2; i++) {
       const created = await api()
         .post("/api/v1/collections")
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({ visibility: i === 0 ? "link" : "private", title: "Private access fixture" })
         .expect(201);
       ids.push(created.body.data.id);
@@ -179,7 +179,7 @@ describe("activity and attribution", () => {
     ]) {
       await api()
         .post(`/api/v1/collections/${id}/shares`)
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({ emails: [email], role: "viewer" })
         .expect(201);
     }
@@ -187,17 +187,17 @@ describe("activity and attribution", () => {
     expect(await shares()).toBe(2);
     const owned = await api()
       .get(`/api/v1/collections/${ids[0]}`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .expect(200);
     for (const visitor of [reader, stranger]) {
       await api()
         .get(`/api/v1/collections/${ids[0]}`)
-        .auth(visitor, { type: "bearer" })
+        .set(withSession(visitor))
         .set("x-link-key", owned.body.data.linkKey)
         .expect(200);
     }
     expect(await shares()).toBe(2);
     // Without the key the stranger is a stranger again.
-    await api().get(`/api/v1/collections/${ids[0]}`).auth(stranger, { type: "bearer" }).expect(404);
+    await api().get(`/api/v1/collections/${ids[0]}`).set(withSession(stranger)).expect(404);
   });
 });

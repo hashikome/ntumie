@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import type { OperationAction } from "@ntumie/types";
@@ -7,14 +7,11 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { RequestBudgetMaintenance } from "../src/common/request-budget-maintenance";
-import { readSecret } from "../src/config/secret";
 import { PrismaService } from "../src/database/prisma.service";
-import { emailConfig } from "../src/email/config";
-import { emailKey, unseal } from "../src/email/outbox";
 import { ensurePersonalHub } from "../src/modules/hubs/hub-onboarding";
 import { pruneDeletedAccounts } from "../src/operations/account-deletion";
 import { changeOperatorGrant } from "./fixtures/operator";
-import { setPlan, signInWithCode } from "./fixtures/sign-in";
+import { setPlan, signIn } from "./fixtures/sign-in";
 
 describe("service operator authority (HTTP)", () => {
   let app: INestApplication, prisma: PrismaService;
@@ -24,14 +21,17 @@ describe("service operator authority (HTTP)", () => {
   const server = () => app.getHttpServer();
   async function login(name: string): Promise<Actor> {
     const email = `ops-${name}-${randomUUID()}@example.com`;
-    const response = await signInWithCode(server(), { email, name }, { plan: "premium" });
+    // The authenticator as the second step: operator writes need a recently proved session.
+    const response = await signIn(
+      server(),
+      { email, name },
+      { plan: "premium", authenticator: true },
+    );
     return {
-      id: response.body.user.id,
+      id: response.id,
       email,
-      token: response.headers["set-auth-token"],
-      cookie: (response.headers["set-cookie"] as unknown as string[])
-        .map((c: string) => c.split(";")[0])
-        .join("; "),
+      token: response.token,
+      cookie: `session=${response.token}`,
     };
   }
   const as = (method: "get" | "post" | "patch" | "delete", path: string, actor = operator) =>
@@ -128,7 +128,7 @@ describe("service operator authority (HTTP)", () => {
     await as("get", "/api/v1/manage/collections", actor).expect(403);
   });
 
-  it("commits managed audit denials before returning bearer and cursor errors", async () => {
+  it("commits managed audit denials before returning cursor errors", async () => {
     for (const role of ["operator", "admin"]) {
       const actor = await login(`audit-denial-${role}`);
       if (role === "operator")
@@ -141,20 +141,11 @@ describe("service operator authority (HTTP)", () => {
           orderBy: [{ createdAt: "asc" }, { id: "asc" }],
           select: { action: true, outcome: true },
         });
-      await request(server())
-        .get("/api/v1/manage/audit")
-        .auth(actor.token, { type: "bearer" })
-        .expect(403);
-      expect(await evidence()).toEqual([{ action: "access.denied", outcome: "denied" }]);
       const invalid = await as("get", "/api/v1/manage/audit?cursor=invalid", actor).expect(400);
       expect(invalid.body.error.code).toBe("invalid_cursor");
-      expect(await evidence()).toEqual([
-        { action: "access.denied", outcome: "denied" },
-        { action: "action.denied", outcome: "denied" },
-      ]);
+      expect(await evidence()).toEqual([{ action: "action.denied", outcome: "denied" }]);
       await as("get", "/api/v1/manage/audit", actor).expect(200);
       expect(await evidence()).toEqual([
-        { action: "access.denied", outcome: "denied" },
         { action: "action.denied", outcome: "denied" },
         { action: "audit.read", outcome: "success" },
       ]);
@@ -196,7 +187,7 @@ describe("service operator authority (HTTP)", () => {
       { reason: "owner_request" },
       ordinaryOperator,
     ).expect(201);
-    expect(await prisma.session.count({ where: { userId: target.id } })).toBe(0);
+    expect(await prisma.userSession.count({ where: { userId: target.id } })).toBe(0);
     await as("get", "/api/v1/session", target).expect(401);
     const inactive = await as("get", `/api/v1/operations/accounts/${target.id}`).expect(200);
     expect(inactive.body.data.state).toBe("inactive");
@@ -204,7 +195,7 @@ describe("service operator authority (HTTP)", () => {
     expect(inactive.body.data.availableActions).not.toContain("sessions.revoke");
     await command("account.reactivate", target.id, inactive.body.data.version).expect(201);
     await as("get", "/api/v1/session", target).expect(401);
-    expect(await prisma.session.count({ where: { userId: target.id } })).toBe(0);
+    expect(await prisma.userSession.count({ where: { userId: target.id } })).toBe(0);
   });
 
   it("schedules admin deletion once, protects pending state and cancels into inactive", async () => {
@@ -349,10 +340,6 @@ describe("service operator authority (HTTP)", () => {
       "get",
       `/api/v1/manage/collections?q=${hidden.id}&cursor=${first.body.meta.nextCursor}`,
     ).expect(400);
-    await request(server())
-      .get("/api/v1/manage/collections")
-      .auth(operator.token, { type: "bearer" })
-      .expect(403);
   });
 
   it("sets a free owner's collection to Only people with access past a hold, its reason audited", async () => {
@@ -414,22 +401,22 @@ describe("service operator authority (HTTP)", () => {
     const target = await login("profile");
     const now = new Date();
     const secret = `session-secret-${randomUUID()}`;
-    await prisma.session.createMany({
+    const row = (label: string) => ({
+      userId: target.id,
+      tokenHash: createHash("sha256").update(`${secret}-${label}`).digest("hex"),
+      method: "password",
+      authSession: `${secret}-auth-${label}`,
+      refreshToken: `${secret}-refresh-${label}`,
+    });
+    await prisma.userSession.createMany({
       data: Array.from({ length: 101 }, (_, index) => ({
-        userId: target.id,
-        token: `${secret}-${index}`,
+        ...row(String(index)),
         expiresAt: new Date(now.getTime() + 3600000),
         createdAt: new Date(now.getTime() + index),
-        ipAddress: "192.0.2.42",
-        userAgent: "Excluded client metadata",
       })),
     });
-    const expired = await prisma.session.create({
-      data: {
-        userId: target.id,
-        token: `${secret}-expired`,
-        expiresAt: new Date(now.getTime() - 1000),
-      },
+    const expired = await prisma.userSession.create({
+      data: { ...row("expired"), expiresAt: new Date(now.getTime() - 1000) },
     });
     const response = await as("get", `/api/v1/operations/accounts/${target.id}`).expect(200);
     const profile = response.body.data;
@@ -462,7 +449,8 @@ describe("service operator authority (HTTP)", () => {
       "Excluded client metadata",
       "ipAddress",
       "userAgent",
-      "password",
+      "refreshToken",
+      "authSession",
       "accessToken",
     ])
       expect(JSON.stringify(profile)).not.toContain(excluded);
@@ -471,10 +459,6 @@ describe("service operator authority (HTTP)", () => {
       own.body.data.activeSessions.filter((s: { current: boolean }) => s.current),
     ).toHaveLength(1);
     await as("get", `/api/v1/operations/accounts/${target.id}`, target).expect(403);
-    await request(server())
-      .get(`/api/v1/operations/accounts/${target.id}`)
-      .auth(operator.token, { type: "bearer" })
-      .expect(403);
     await command("account.suspend", target.id, 1).expect(201);
     const suspended = (await as("get", `/api/v1/operations/accounts/${target.id}`).expect(200)).body
       .data;
@@ -492,12 +476,8 @@ describe("service operator authority (HTTP)", () => {
     expect(audit?.outcome).toBe("success");
   });
 
-  it("requires an explicit live grant, cookie authority, exact Origin and recent code verification", async () => {
+  it("requires an explicit live grant, cookie authority, exact Origin and a recently proved session", async () => {
     await as("get", "/api/v1/operations/accounts", owner).expect(403);
-    await request(server())
-      .get("/api/v1/operations/accounts")
-      .set("Authorization", `Bearer ${operator.token}`)
-      .expect(403);
     // Operator commands carry cookie authority only with the exact Origin.
     await request(server())
       .post("/api/v1/operations/commands")
@@ -523,18 +503,20 @@ describe("service operator authority (HTTP)", () => {
     const storedOwner = await prisma.user.findUniqueOrThrow({ where: { id: owner.id } });
     expect(byId.body.data[0].username).toBe(storedOwner.username);
     expect(byId.body.data[0].sessions).toBe(
-      await prisma.session.count({ where: { userId: owner.id, expiresAt: { gt: new Date() } } }),
+      await prisma.userSession.count({
+        where: { userId: owner.id, expiresAt: { gt: new Date() } },
+      }),
     );
     expect(
       (await as("get", `/api/v1/operations/accounts?q=${randomUUID()}`).expect(200)).body.data,
     ).toEqual([]);
-    await prisma.session.updateMany({
+    await prisma.userSession.updateMany({
       where: { userId: operator.id },
       data: { verifiedAt: new Date(Date.now() - 360000) },
     });
     const stale = await command("sessions.revoke", reader.id, 1).expect(403);
     expect(stale.body.error.code).toBe("recent_auth_required");
-    await prisma.session.updateMany({
+    await prisma.userSession.updateMany({
       where: { userId: operator.id },
       data: { verifiedAt: new Date() },
     });
@@ -619,10 +601,7 @@ describe("service operator authority (HTTP)", () => {
     await command("account.suspend", target.id, account.body.data.version).expect(201);
     expect(await prisma.operatorGrant.findUnique({ where: { userId: target.id } })).toBeNull();
     await as("get", "/api/v1/profile", target).expect(401);
-    const raw = await as("get", "/api/v1/auth/get-session", target).expect(200);
-    expect(raw.body).toBeNull();
     await request(server()).get(`/api/v1/collections/${c.body.data.id}`).expect(404);
-    await as("post", "/api/v1/auth/code/send", target).send({ email: target.email }).expect(200);
     await command("account.reactivate", target.id, account.body.data.version + 1).expect(201);
     await as("get", "/api/v1/profile", target).expect(401);
     expect(await prisma.operatorGrant.findUnique({ where: { userId: target.id } })).toBeNull();
@@ -954,77 +933,17 @@ describe("service operator authority (HTTP)", () => {
       true,
     );
   });
-  async function codeFor(email: string) {
-    const row = await prisma.emailOutbox.findFirstOrThrow({
-      where: {
-        recipientKey: emailKey(emailConfig().suppressionSecret, "recipient", email),
-        state: "pending",
-      },
-      orderBy: { createdAt: "desc" },
-    });
-    const code = unseal(
-      row.payload ?? "",
-      readSecret("BETTER_AUTH_SECRET") ?? "dev-better-auth-secret",
-    ).text.match(/^\d{6}$/m)?.[0];
-    if (!code) throw new Error("Expected captured standalone code");
-    return code;
-  }
-  it("revokes pending code proofs and composes suspension with a retained collection hold", async () => {
+  it("composes suspension with a retained collection hold", async () => {
     const target = await login("proof-revocation");
     const c = await as("post", "/api/v1/collections", target)
       .send({ title: "Held through reactivation", visibility: "public" })
       .expect(201);
     await command("collection.hold", c.body.data.id, 0).expect(201);
-    await request(server())
-      .post("/api/v1/auth/code/send")
-      .send({ email: target.email })
-      .expect(200);
-    const code = await codeFor(target.email);
     await command("account.suspend", target.id, 1).expect(201);
     await command("account.reactivate", target.id, 2).expect(201);
-    await request(server())
-      .post("/api/v1/auth/code/verify")
-      .send({ email: target.email, code })
-      .expect(400);
     await request(server()).get(`/api/v1/collections/${c.body.data.id}`).expect(404);
     await command("collection.release", c.body.data.id, 1).expect(201);
     await request(server()).get(`/api/v1/collections/${c.body.data.id}`).expect(200);
-  });
-  it("rejects email changes without mutating service authority or invitations", async () => {
-    const target = await login("handover"),
-      newEmail = `next-${randomUUID()}@example.com`;
-    await changeOperatorGrant(prisma, {
-      userId: target.id,
-      grant: true,
-      authority: "test-deployment",
-      version: 1,
-    });
-    await prisma.adminGrant.create({ data: { userId: target.id, invitationId: randomUUID() } });
-    const pending = await as("post", "/api/v1/operations/operator-invitations", target)
-      .send({ email: `handover-invite-${randomUUID()}@example.com`, operationId: randomUUID() })
-      .expect(201);
-    await as("post", "/api/v1/auth/email-change/start", target).send({ newEmail }).expect(404);
-    await as("post", "/api/v1/auth/email-change/confirm-current", target)
-      .send({ code: "12345678" })
-      .expect(404);
-    await as("post", "/api/v1/auth/email-change/confirm-new", target)
-      .send({ code: "12345678" })
-      .expect(404);
-    expect(await prisma.operatorGrant.findUnique({ where: { userId: target.id } })).not.toBeNull();
-    expect(await prisma.adminGrant.findUnique({ where: { userId: target.id } })).not.toBeNull();
-    expect(
-      (await prisma.serviceInvitation.findUniqueOrThrow({ where: { id: pending.body.data.id } }))
-        .state,
-    ).toBe("pending");
-    expect(await prisma.session.count({ where: { userId: target.id } })).toBe(1);
-    expect(
-      await prisma.auditLog.count({
-        where: { targetUserId: target.id, action: "account.handover" },
-      }),
-    ).toBe(0);
-    expect((await prisma.user.findUniqueOrThrow({ where: { id: target.id } })).email).toBe(
-      target.email,
-    );
   });
   it("serializes competing operator actions without propagating holds through references", async () => {
     const a = await login("race-a"),

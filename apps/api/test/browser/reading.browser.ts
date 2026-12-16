@@ -14,7 +14,6 @@ import {
   type Page,
 } from "@playwright/test";
 import request from "supertest";
-import { googleConnectionCookie, stageGoogleConnection } from "../../src/auth/google-connection";
 import { requestBudgetKey } from "../../src/common/middleware/request-budget";
 import type { PrismaService } from "../../src/database/prisma.service";
 import { emailConfig } from "../../src/email/config";
@@ -24,7 +23,8 @@ import { ensurePersonalHub } from "../../src/modules/hubs/hub-onboarding";
 import { importJobService } from "../../src/modules/imports/import-jobs";
 import { itemTags } from "../../src/modules/resources/item-tags";
 import { expectSignIns } from "../fixtures/authentication-audit";
-import { signInHubOwner, signInWithCode } from "../fixtures/sign-in";
+import { signIn, signInHubOwner, withSession } from "../fixtures/sign-in";
+import { startSignInFake, totpCode } from "../fixtures/signin-fake";
 import { diagnosticContext, withBrowserDiagnostics } from "./browser-diagnostic-test";
 import { benchmarkNavigation } from "./navigation-performance";
 import { type ApiTiming, measureProduction, routeShape } from "./production-performance";
@@ -88,7 +88,7 @@ let targetId: string;
 let linkToken: string;
 const longTitle = `A reader's reference library ${"LongTitle".repeat(15)}`;
 let failCapture = false;
-let googleMethodsDisabled = false;
+let signInFake: Awaited<ReturnType<typeof startSignInFake>>;
 let discoverMode: "normal" | "empty" | "failure" = "normal";
 let captureReferer: string | null = null;
 let capture: ReturnType<typeof Bun.serve>;
@@ -98,7 +98,7 @@ let delayedDocument: { path: string; started: () => void; released: Promise<void
 async function create(title: string, visibility: Visibility = "private") {
   const result = await request(app.getHttpServer())
     .post("/api/v1/collections")
-    .auth(owner, { type: "bearer" })
+    .set(withSession(owner))
     .send({
       title,
       visibility,
@@ -111,11 +111,11 @@ async function create(title: string, visibility: Visibility = "private") {
 async function setVisibility(id: string, visibility: Visibility, token = owner) {
   const current = await request(app.getHttpServer())
     .get(`/api/v1/collections/${id}`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .expect(200);
   const saved = await request(app.getHttpServer())
     .patch(`/api/v1/collections/${id}`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ visibility, version: current.body.data.version })
     .expect(200);
   return saved.body.data as { id: string; visibility: Visibility; linkKey: string | null };
@@ -127,15 +127,6 @@ async function freshPage(js = true, timezoneId?: string) {
   page.setDefaultTimeout(5000);
   page.setDefaultNavigationTimeout(10000);
   return { page, close };
-}
-// The harness sets a 2 s resend gap. Without JavaScript the button only
-// enables on a fresh render after the gap, so wait it out and reload.
-async function waitForResend(page: Page) {
-  await page.waitForTimeout(2100);
-  await page.reload();
-  await browserExpect(
-    page.getByRole("button", { name: "Send a new code", exact: true }),
-  ).toBeEnabled();
 }
 async function ready(page: Page, path = "/discover?tab=newest") {
   const response = await page.goto(origin + path, { waitUntil: "domcontentloaded" });
@@ -238,9 +229,21 @@ beforeAll(async () => {
   }
   process.env.BETTER_AUTH_URL = publicApiOrigin;
   process.env.WEB_ORIGIN = origin;
-  // Synthetic identity-only credentials: the browser intercepts Google navigation.
-  process.env.GOOGLE_CLIENT_ID = "browser-fixture-client";
-  process.env.GOOGLE_CLIENT_SECRET = "browser-fixture-secret";
+  // The stand-in for auth's sign-in service, registered with this run's callback (the fixture's
+  // own stand-in is made before the origins exist).
+  signInFake = await startSignInFake({
+    key: "browser-signin-key-at-least-32-characters",
+    clientId: "browser-client",
+    clientSecret: "browser-client-secret",
+    redirectUri: `${publicApiOrigin}/api/v1/auth/callback`,
+  });
+  Object.assign(process.env, {
+    SIGNIN_URL: signInFake.url,
+    SIGNIN_ISSUER: signInFake.url,
+    SIGNIN_KEY: "browser-signin-key-at-least-32-characters",
+    SIGNIN_CLIENT_ID: "browser-client",
+    SIGNIN_CLIENT_SECRET: "browser-client-secret",
+  });
   const { AppModule } = await import("../../src/app.module.js");
   const { configureApp } = await import("../../src/app.setup.js");
   const { PrismaService: Prisma } = await import("../../src/database/prisma.service.js");
@@ -282,10 +285,6 @@ beforeAll(async () => {
         });
         return;
       }
-      if (req.url === "/api/v1/auth/methods" && googleMethodsDisabled) {
-        res.status(200).json({ data: { google: false, passkey: true } });
-        return;
-      }
       if (req.url === "/api/v1/capture" && failCapture) {
         res.status(503).json({ error: { code: "service_unavailable" } });
         return;
@@ -322,13 +321,10 @@ beforeAll(async () => {
     { email: "reader-owner@example.com", name: "Reader" },
     { plan: "premium" },
   );
-  owner = signed.headers["set-auth-token"];
-  cookie =
-    (signed.headers["set-cookie"] as unknown as string[])
-      .map((value) => value.split(";")[0])
-      .find((value) => value.startsWith("better-auth.session_token=")) ?? "";
+  owner = signed.token;
+  cookie = `session=${signed.token}`;
   expect(cookie).not.toBe("");
-  const ownHub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.body.user.id } });
+  const ownHub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.id } });
   hubId = ownHub.id;
   handle = ownHub.handle;
   await prisma.hub.update({
@@ -343,21 +339,18 @@ beforeAll(async () => {
     { email: "empty-reader@example.com", name: "Other reader" },
     { plan: "premium" },
   );
-  const otherToken = other.headers["set-auth-token"];
-  otherCookie =
-    (other.headers["set-cookie"] as unknown as string[])
-      .map((value) => value.split(";")[0])
-      .find((value) => value.startsWith("better-auth.session_token=")) ?? "";
+  const otherToken = other.token;
+  otherCookie = `session=${other.token}`;
   await request(app.getHttpServer())
     .patch(
-      `/api/v1/hubs/${(await prisma.hub.findFirstOrThrow({ where: { ownerUserId: other.body.user.id } })).id}`,
+      `/api/v1/hubs/${(await prisma.hub.findFirstOrThrow({ where: { ownerUserId: other.id } })).id}`,
     )
-    .auth(otherToken, { type: "bearer" })
+    .set(withSession(otherToken))
     .send({ handle: emptyHandle })
     .expect(200);
   await request(app.getHttpServer())
     .post("/api/v1/collections")
-    .auth(otherToken, { type: "bearer" })
+    .set(withSession(otherToken))
     .send({ title: "Other private collection", visibility: "private" })
     .expect(201);
   for (let i = 0; i < 23; i++)
@@ -368,19 +361,19 @@ beforeAll(async () => {
   targetId = await create("A useful collection", "public");
   await request(app.getHttpServer())
     .post(`/api/v1/collections/${sourceId}/resources/collection`)
-    .auth(owner, { type: "bearer" })
+    .set(withSession(owner))
     .send({ linkedCollectionId: targetId, position: 0 })
     .expect(201);
   const resources = await request(app.getHttpServer())
     .get(`/api/v1/collections/${sourceId}/resources`)
-    .auth(owner, { type: "bearer" })
+    .set(withSession(owner))
     .expect(200);
   const referenceResource = resources.body.data.find(
     (item: { linkedCollectionId: string }) => item.linkedCollectionId === targetId,
   );
   await request(app.getHttpServer())
     .patch(`/api/v1/collections/${sourceId}/resources/${referenceResource.id}`)
-    .auth(owner, { type: "bearer" })
+    .set(withSession(owner))
     .send({ tags: ["reference-tag"], version: referenceResource.version })
     .expect(200);
   capture = Bun.serve({
@@ -408,7 +401,7 @@ beforeAll(async () => {
   for (let position = 2; position < 22; position++) {
     const added = await request(app.getHttpServer())
       .post(`/api/v1/collections/${sourceId}/resources/external`)
-      .auth(owner, { type: "bearer" })
+      .set(withSession(owner))
       .send({
         url: `https://fixture-links.dev/reference/${position}`,
         position,
@@ -467,6 +460,7 @@ afterAll(async () => {
   await ingress?.stop(true);
   await directApi?.stop(true);
   await capture?.stop(true);
+  signInFake?.stop();
   // The fixture owns this listener. Native-form fetches can leave pooled HTTP
   // connections after the web child stops; close them before Nest awaits shutdown.
   app?.getHttpServer().closeAllConnections();
@@ -561,12 +555,12 @@ describe("explore to resource: production browser journey", () => {
       });
       await request(app.getHttpServer())
         .patch(`/api/v1/collections/${id}/resources/${resource.id}`)
-        .auth(owner, { type: "bearer" })
+        .set(withSession(owner))
         .send({ version: 1, tags: Array.from({ length: 8 }, (_, i) => `topic-${i}`) })
         .expect(200);
       await request(app.getHttpServer())
         .post(`/api/v1/collections/${id}/comments`)
-        .auth(owner, { type: "bearer" })
+        .set(withSession(owner))
         .send({ body: "A readable discussion beside the references." })
         .expect(201);
       for (const js of [true, false]) {
@@ -739,60 +733,58 @@ describe("explore to resource: production browser journey", () => {
     }
   }, 60000);
 
-  it("keeps the wordmark and header at every width, the footer on public pages, and hides an unavailable Google provider", async () => {
-    googleMethodsDisabled = true;
-    try {
-      for (const js of [true, false]) {
-        const { page, close } = await freshPage(js);
-        try {
-          for (const width of [320, 390, 768, 1280, 1440]) {
-            await page.emulateMedia({ reducedMotion: "reduce" });
-            await page.setViewportSize({ width, height: 900 });
-            for (const path of ["/", "/about", "/sign-in"]) {
-              await ready(page, path);
-              if (path === "/about") {
-                await browserExpect(page.locator("h1")).toHaveText(
-                  "A guide is more than a pile of links.",
-                );
-              }
-              // The public pages have the one-line footer; sign-in has none.
-              await browserExpect(page.getByRole("contentinfo")).toHaveCount(
-                path === "/sign-in" ? 0 : 1,
+  it("keeps the wordmark and header at every width, the footer on public pages, and no site header on sign-in", async () => {
+    for (const js of [true, false]) {
+      const { page, close } = await freshPage(js);
+      try {
+        for (const width of [320, 390, 768, 1280, 1440]) {
+          await page.emulateMedia({ reducedMotion: "reduce" });
+          await page.setViewportSize({ width, height: 900 });
+          for (const path of ["/", "/about", "/sign-in"]) {
+            await ready(page, path);
+            if (path === "/about") {
+              await browserExpect(page.locator("h1")).toHaveText(
+                "A guide is more than a pile of links.",
               );
-              await browserExpect(page.locator("header .theme-picker")).toHaveCount(0);
+            }
+            // The public pages have the one-line footer; sign-in has none.
+            await browserExpect(page.getByRole("contentinfo")).toHaveCount(
+              path === "/sign-in" ? 0 : 1,
+            );
+            await browserExpect(page.locator("header .theme-picker")).toHaveCount(0);
+            if (path === "/sign-in") {
+              // The sign-in card stands alone: no site header, the wordmark faint at its foot.
+              await browserExpect(page.locator(".bar")).toBeHidden();
+              await browserExpect(page.locator(".au-mark")).toHaveText("ntumie.");
+            } else {
               const wordmark = page.locator(".wordmark");
               expect(
                 await wordmark.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize)),
               ).toBe(24);
-              await browserExpect(
-                page.getByRole("button", { name: "Continue with Google" }),
-              ).toHaveCount(0);
-              expect(
-                await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
-              ).toBe(false);
-              const output = process.env.FOOTER_REVIEW_DIR;
-              if (output && js) {
-                await mkdir(output, { recursive: true });
-                const name = path === "/" ? "home" : path.slice(1);
-                await page.screenshot({
-                  path: join(output, `${name}-${width}.png`),
-                  fullPage: true,
-                });
-                await page.emulateMedia({ colorScheme: "dark" });
-                await page.screenshot({
-                  path: join(output, `${name}-dark-${width}.png`),
-                  fullPage: true,
-                });
-                await page.emulateMedia({ colorScheme: "light" });
-              }
+            }
+            expect(
+              await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+            ).toBe(false);
+            const output = process.env.FOOTER_REVIEW_DIR;
+            if (output && js) {
+              await mkdir(output, { recursive: true });
+              const name = path === "/" ? "home" : path.slice(1);
+              await page.screenshot({
+                path: join(output, `${name}-${width}.png`),
+                fullPage: true,
+              });
+              await page.emulateMedia({ colorScheme: "dark" });
+              await page.screenshot({
+                path: join(output, `${name}-dark-${width}.png`),
+                fullPage: true,
+              });
+              await page.emulateMedia({ colorScheme: "light" });
             }
           }
-        } finally {
-          await close();
         }
+      } finally {
+        await close();
       }
-    } finally {
-      googleMethodsDisabled = false;
     }
   }, 60000);
 
@@ -940,20 +932,22 @@ describe("explore to resource: production browser journey", () => {
       const email = "interrupted-sign-in@example.com";
       await page.getByLabel("Email", { exact: true }).fill(email);
       let attempts = 0;
-      await page.route("**/forms/email-start", async (route) => {
+      await page.route("**/forms/sign-in-email", async (route) => {
         attempts++;
         await route.abort("failed");
       });
-      await page.locator('form[action="/forms/email-start"]').evaluate((form: HTMLFormElement) => {
-        form.requestSubmit();
-        form.requestSubmit();
-      });
+      await page
+        .locator('form[action="/forms/sign-in-email"]')
+        .evaluate((form: HTMLFormElement) => {
+          form.requestSubmit();
+          form.requestSubmit();
+        });
       await browserExpect(
         page.getByRole("alert").filter({ hasText: "couldn’t confirm" }),
       ).toBeVisible();
       await browserExpect(page.getByLabel("Email", { exact: true })).toHaveValue(email);
       await browserExpect(
-        page.getByRole("button", { name: "Continue with email", exact: true }),
+        page.getByRole("button", { name: "Continue", exact: true }),
       ).toBeEnabled();
       expect(attempts).toBe(1);
       expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentId);
@@ -965,13 +959,11 @@ describe("explore to resource: production browser journey", () => {
   it("changes appearance immediately and saves forms without replacing the document", async () => {
     const { page, close } = await freshPage();
     try {
-      const signed = await signInWithCode(app.getHttpServer(), {
+      const signed = await signIn(app.getHttpServer(), {
         email: `appearance-${crypto.randomUUID()}@example.com`,
         name: "Appearance reader",
       });
-      const sessionCookie = (signed.headers["set-cookie"] as unknown as string[])
-        .map((entry) => entry.split(";")[0])
-        .find((entry) => entry.startsWith("better-auth.session_token="));
+      const sessionCookie = `session=${signed.token}`;
       if (!sessionCookie) throw new Error("Expected browser session cookie");
       const [name, ...value] = sessionCookie.split("=");
       await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
@@ -1329,11 +1321,11 @@ describe("explore to resource: production browser journey", () => {
     async function renameTitle(title: string) {
       const current = await request(app.getHttpServer())
         .get(`/api/v1/collections/${sourceId}`)
-        .auth(owner, { type: "bearer" })
+        .set(withSession(owner))
         .expect(200);
       await request(app.getHttpServer())
         .patch(`/api/v1/collections/${sourceId}`)
-        .auth(owner, { type: "bearer" })
+        .set(withSession(owner))
         .send({ title, version: current.body.data.version })
         .expect(200);
     }
@@ -1341,7 +1333,7 @@ describe("explore to resource: production browser journey", () => {
       await ready(page, `/c/${sourceId}`);
       await request(app.getHttpServer())
         .patch(`/api/v1/hubs/${hubId}`)
-        .auth(owner, { type: "bearer" })
+        .set(withSession(owner))
         .send({ handle: renamed })
         .expect(200);
       await renameTitle("Renamed reading guide");
@@ -1444,7 +1436,7 @@ describe("explore to resource: production browser journey", () => {
       const previousToken = linkToken;
       const reset = await request(app.getHttpServer())
         .post(`/api/v1/collections/${sourceId}/link/reset`)
-        .auth(owner, { type: "bearer" })
+        .set(withSession(owner))
         .expect(201);
       linkToken = reset.body.data.linkKey;
       await ready(page, `/c/${sourceId}?k=${previousToken}`);
@@ -1729,12 +1721,12 @@ describe("explore to resource: production browser journey", () => {
     try {
       const first = await request(app.getHttpServer())
         .post(`/api/v1/collections/${guideId}/resources/collection`)
-        .auth(owner, { type: "bearer" })
+        .set(withSession(owner))
         .send({ linkedCollectionId: privateId, position: 0 })
         .expect(201);
       await request(app.getHttpServer())
         .post(`/api/v1/collections/${guideId}/resources/heading`)
-        .auth(owner, { type: "bearer" })
+        .set(withSession(owner))
         .send({
           title: "Getting started",
           firstItemId: first.body.data.id,
@@ -1762,7 +1754,7 @@ describe("explore to resource: production browser journey", () => {
     } finally {
       await request(app.getHttpServer())
         .delete(`/api/v1/collections/${guideId}`)
-        .auth(owner, { type: "bearer" })
+        .set(withSession(owner))
         .expect(200);
       await close();
     }
@@ -1788,10 +1780,7 @@ describe("explore to resource: production browser journey", () => {
             });
           await feedback.getByRole("link", { name: "Sign in", exact: true }).click();
           await browserExpect(
-            page.locator('form[action="/forms/email-start"] input[name="returnTo"]'),
-          ).toHaveValue(path);
-          await browserExpect(
-            page.locator('form[action="/forms/google-start"] input[name="returnTo"]'),
+            page.locator('form[action="/forms/sign-in-email"] input[name="returnTo"]'),
           ).toHaveValue(path);
         }
         const [name, ...value] = otherCookie.split("=");
@@ -1863,7 +1852,7 @@ describe("explore to resource: production browser journey", () => {
       const previousToken = linkToken;
       const reset = await request(app.getHttpServer())
         .post(`/api/v1/collections/${sourceId}/link/reset`)
-        .auth(owner, { type: "bearer" })
+        .set(withSession(owner))
         .expect(201);
       linkToken = reset.body.data.linkKey;
       await page.reload();
@@ -1884,46 +1873,12 @@ describe("explore to resource: production browser journey", () => {
   it("[critical] issues a real browser cookie and prevents cross-user/expired-session restoration", async () => {
     const { page, close } = await freshPage();
     try {
-      await ready(page);
-      const email = "reader-owner@example.com";
-      expect(
-        await page.evaluate(
-          async (value) =>
-            (
-              await fetch(`${document.documentElement.dataset.apiOrigin}/api/v1/auth/code/send`, {
-                credentials: "include",
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ email: value }),
-              })
-            ).status,
-          email,
-        ),
-      ).toBe(200);
-      const row = await prisma.emailOutbox.findFirstOrThrow({
-        where: {
-          recipientKey: emailKey(emailConfig().suppressionSecret, "recipient", email),
-          state: "pending",
-        },
-        orderBy: { createdAt: "desc" },
-      });
-      const code = unseal(row.payload ?? "", process.env.BETTER_AUTH_SECRET ?? "").text.match(
-        /^\d{6}$/m,
-      )?.[0];
-      expect(
-        await page.evaluate(
-          async (body) =>
-            (
-              await fetch(`${document.documentElement.dataset.apiOrigin}/api/v1/auth/code/verify`, {
-                credentials: "include",
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(body),
-              })
-            ).status,
-          { email, code },
-        ),
-      ).toBe(200);
+      const started = new Date();
+      await browserSignIn(page, "reader-owner@example.com", `/c/${privateId}`);
+      // The session is an HttpOnly cookie the page's scripts never see.
+      const session = (await page.context().cookies(origin)).find((c) => c.name === "session");
+      expect(session?.httpOnly).toBe(true);
+      expect(await page.evaluate(() => document.cookie)).not.toContain("session=");
       await ready(page, `/c/${privateId}`);
       await browserExpect(page.locator("h1")).toHaveText("Private title should never leak");
       const other = await freshPage();
@@ -1937,7 +1892,11 @@ describe("explore to resource: production browser journey", () => {
       }
       await ready(page, `/c/${privateId}`);
       await browserExpect(page.locator("h1")).toHaveText("Private title should never leak");
-      await prisma.session.updateMany({ data: { expiresAt: new Date(0) } });
+      // Only this browser's session ends; the suite's own fixture sessions keep working.
+      await prisma.userSession.updateMany({
+        where: { createdAt: { gte: started } },
+        data: { expiresAt: new Date(0) },
+      });
       await page
         .getByRole("navigation", { name: "Main navigation" })
         .getByRole("link", { name: "Discover", exact: true })
@@ -1971,19 +1930,15 @@ describe("explore to resource: production browser journey", () => {
     }
   }, 15000);
 
-  it("rejects unsafe cookie requests independent of body type, origin absence and bearer headers", async () => {
+  it("rejects unsafe cookie requests independent of body type and origin absence", async () => {
     const signed = await signInHubOwner(app.getHttpServer(), { email: "csrf-reader@example.com" });
-    const token = signed.headers["set-auth-token"];
-    const session = (signed.headers["set-cookie"] as unknown as string[])
-      .map((value) => value.split(";")[0])
-      .join("; ");
+    const session = `session=${signed.token}`;
     for (const sentOrigin of [undefined, "null", "https://untrusted.example"]) {
       for (const type of ["application/json", "multipart/form-data; boundary=fixture"]) {
         const req = request(app.getHttpServer())
           .post("/api/v1/imports")
           .set("Cookie", session)
-          .set("Content-Type", type)
-          .auth(token, { type: "bearer" });
+          .set("Content-Type", type);
         if (sentOrigin) req.set("Origin", sentOrigin);
         await req.send(type === "application/json" ? "{}" : "--fixture--").expect(403);
       }
@@ -1993,11 +1948,8 @@ describe("explore to resource: production browser journey", () => {
       if (sentOrigin) req.set("Origin", sentOrigin);
       await req.expect(403);
     }
-    // Trusted cookie and cookie-free bearer reach the API authority, not middleware rejection.
-    await request(app.getHttpServer())
-      .get("/api/v1/profile")
-      .auth(token, { type: "bearer" })
-      .expect(200);
+    // A read with the cookie, and a write with it from the web's origin, reach the API's authority.
+    await request(app.getHttpServer()).get("/api/v1/profile").set("Cookie", session).expect(200);
     await request(app.getHttpServer())
       .patch("/api/v1/profile")
       .set("Cookie", session)
@@ -2007,11 +1959,6 @@ describe("explore to resource: production browser journey", () => {
   }, 15000);
 });
 
-// Sign-in wording differs by step: an account may skip the code with a
-// passkey ("Email me a code instead"), and the code step signs in.
-const sendCode = /^(Send code|Email me a code instead)$/;
-const verifyCode = /^(Verify and continue|Sign in)$/;
-const usePasskey = /^(Sign in with a passkey|Use passkey|Use a passkey)$/;
 // The three "Who can read it?" choices as the web labels them.
 const readLabels: Record<Visibility, string> = {
   public: "Public",
@@ -2020,35 +1967,82 @@ const readLabels: Record<Visibility, string> = {
 };
 /** A choice card's accessible name starts with its label, then its line. */
 const readChoice = (visibility: Visibility) => new RegExp(`^${readLabels[visibility]}`);
-// Start a collection, step 1, signed out: name, first link, who can see it.
+// The password every account at the stand-in for auth signs in with (fixtures/sign-in.ts's own).
+const fixturePassword = "a fixture password, long enough";
+/** Makes (or keeps) the person's account at auth with the fixture password; its authenticator's secret. */
+async function authAccount(
+  email: string,
+  extra: { givenName?: string; familyName?: string; totp?: boolean } = {},
+) {
+  const added = await fetch(`${process.env.SIGNIN_URL}/_fake/accounts`, {
+    method: "POST",
+    body: JSON.stringify({ email, password: fixturePassword, ...extra }),
+  });
+  if (!added.ok) throw new Error(`The stand-in refused the account: ${added.status}`);
+  return ((await added.json()) as { totpSecret: string | null }).totpSecret;
+}
+/** The latest email auth sent the address: a sign-up code, or a reset link's token. */
+async function authMail(email: string, kind: "code" | "reset" = "code") {
+  const response = await fetch(
+    `${process.env.SIGNIN_URL}/_fake/mail?to=${encodeURIComponent(email.toLowerCase())}`,
+  );
+  const sent = (await response.json()) as { kind: string; value: string }[];
+  const found = sent.findLast((mail) => mail.kind === kind);
+  if (!found) throw new Error(`No ${kind} email to ${email}`);
+  return found.value;
+}
+// Start a collection, step 1, signed out: the first link, what it's about, who can read it.
 async function startDraft(
   page: Page,
   url: string,
   { title, visibility = "public" }: { title?: string; visibility?: Visibility } = {},
 ) {
   await ready(page, "/start");
-  if (title) await page.getByLabel("What is it about?").fill(title);
   await page.getByLabel("First link", { exact: true }).fill(url);
-  await page.getByLabel(readChoice(visibility)).check();
+  if (title) await page.getByLabel(/^What is it about\?/).fill(title);
+  if (visibility !== "public") {
+    const pill = page.locator("#st-aud");
+    if (await pill.count()) {
+      await pill.click();
+      await page.getByLabel(readChoice(visibility)).check();
+      await page.getByRole("button", { name: "Done", exact: true }).click();
+    } else await page.getByLabel(readChoice(visibility)).check();
+  }
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await browserExpect(page.locator("h1")).toHaveText("Where should we send your code?");
+  await browserExpect(page.locator("h1")).toHaveText("Your email");
 }
-async function capturedCode(email: string, expectedSubject?: string) {
-  const row = await prisma.emailOutbox.findFirstOrThrow({
-    where: {
-      recipientKey: emailKey(emailConfig().suppressionSecret, "recipient", email),
-      state: "pending",
-    },
-    orderBy: { createdAt: "desc" },
-  });
-  const payload = unseal(
-    row.payload ?? "",
-    process.env.BETTER_AUTH_SECRET ?? "dev-better-auth-secret",
-  );
-  if (expectedSubject) expect(payload.subject).toBe(expectedSubject);
-  const code = payload.text.match(/^\d{6}$/m)?.[0];
-  if (!code) throw new Error("Missing captured browser code");
-  return code;
+/**
+ * The sign-up code step: the code auth emailed, typed in. An address with an account goes on to
+ * choose how to sign in; a new one to Create your account.
+ */
+async function enterSignUpCode(page: Page, email: string) {
+  await browserExpect(page.locator("h1")).toHaveText("Check your email");
+  expect(page.url()).not.toContain(encodeURIComponent(email));
+  await page.getByLabel("Code from the email", { exact: true }).fill(await authMail(email));
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+}
+/** Create your account with both names and a password, after the code. */
+async function createWithPassword(page: Page, givenName = "New", familyName = "Reader") {
+  await browserExpect(page.locator("h1")).toHaveText("Create your account");
+  const usePassword = page.getByRole("link", { name: "Use a password instead", exact: true });
+  if (await usePassword.count()) await usePassword.click();
+  await page.getByLabel("First name", { exact: true }).fill(givenName);
+  await page.getByLabel("Last name", { exact: true }).fill(familyName);
+  await page.getByLabel("Choose a password", { exact: true }).fill(fixturePassword);
+  await page.getByRole("button", { name: "Create account", exact: true }).click();
+}
+/** From Choose how to sign in: the password, then the authenticator's code when there is one. */
+async function signInWithPassword(page: Page, totpSecret: string | null = null) {
+  await browserExpect(page.locator("h1")).toHaveText("Choose how to sign in");
+  await page.getByRole("link", { name: "Use your password", exact: true }).click();
+  await browserExpect(page.locator("h1")).toHaveText("Enter your password");
+  await page.getByLabel("Password", { exact: true }).fill(fixturePassword);
+  await page.getByRole("button", { name: /^Sign in/ }).click();
+  if (totpSecret) {
+    await browserExpect(page.locator("h1")).toHaveText("Confirm it's you");
+    await page.getByLabel("Code from your authenticator app").fill(totpCode(totpSecret));
+    await page.getByRole("button", { name: /^(Sign in|Create collection)$/ }).click();
+  }
 }
 async function settingsSection(
   page: Page,
@@ -2066,33 +2060,25 @@ async function browserOwnerSettings(page: Page, email: string) {
   await ready(page, "/settings");
 }
 
-async function browserSignIn(page: Page, email: string, returnTo = "/manage") {
-  const creating = !(await prisma.user.findUnique({ where: { email } }));
-  await ready(
-    page,
-    `/${creating ? "sign-up" : "sign-in"}?returnTo=${encodeURIComponent(returnTo)}`,
-  );
+/**
+ * Signs in through the cards: email, Choose how to sign in, the password (the account at auth is
+ * made first, so a new person is made on their first sign-in), and the authenticator's code with
+ * `authenticator`, which counts as a recent sign-in for operator writes.
+ */
+async function browserSignIn(
+  page: Page,
+  email: string,
+  returnTo = "/manage",
+  { authenticator = false }: { authenticator?: boolean } = {},
+) {
+  const totpSecret = await authAccount(email, { totp: authenticator });
+  await prisma.requestBudget.deleteMany();
+  await ready(page, `/sign-in?returnTo=${encodeURIComponent(returnTo)}`);
   await page.getByLabel("Email", { exact: true }).fill(email);
-  // Continue with email sends the code straight away (no passkey step).
-  const sent = page.waitForResponse((response) => response.url().endsWith("/forms/email-start"));
-  await page.getByRole("button", { name: "Continue with email", exact: true }).click();
-  const response = await sent;
-  const interactive = response.request().headers()["x-form-navigation"] === "1";
-  expect(response.status()).toBe(interactive ? 200 : 303);
-  const destination = interactive ? (await response.json()).redirect : response.headers().location;
-  expect(new URL(destination, origin).origin).toBe(origin);
-  await browserExpect(page.locator("h1")).toHaveText("Check your email");
-  expect(page.url()).not.toContain(email);
-  await browserExpect(page.getByLabel("Six-digit code")).toBeVisible();
-  await page.getByLabel("Six-digit code").fill(await capturedCode(email));
-  await page.getByRole("button", { name: verifyCode }).click();
-  if (creating) {
-    await page.getByRole("button", { name: "Create account", exact: true }).click();
-    await browserExpect(page).not.toHaveURL(/\/sign-up\/confirm(?:\?|$)/);
-  } else {
-    // Existing accounts may continue to MFA or account recovery before the destination.
-    await browserExpect(page).not.toHaveURL(/\/sign-in\/code(?:\?|$)/);
-  }
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  expect(page.url()).not.toContain(encodeURIComponent(email));
+  await signInWithPassword(page, totpSecret);
+  await browserExpect(page).not.toHaveURL(/\/sign-(in|up)(?:[/?]|$)/);
 }
 // Share is one popup: its button, then the apps, the link and the blue Copy.
 async function openShare(page: Page, within: Locator, name: string | RegExp = /^Share/) {
@@ -2126,19 +2112,20 @@ async function chooseReadSetting(popup: Locator, js: boolean, setting: Visibilit
 // The service's staff, without a hub of their own unless a test gives them one.
 async function operatorFixture(name: string, { hub = false } = {}) {
   const email = `${name}-${crypto.randomUUID()}@example.com`;
-  const signed = await (hub ? signInHubOwner : signInWithCode)(
+  // Operator writes need a recent sign-in, which the authenticator proves.
+  const signed = await (hub ? signInHubOwner : signIn)(
     app.getHttpServer(),
     { email, name },
-    { plan: "premium" },
+    { plan: "premium", authenticator: true },
   );
   const { changeOperatorGrant } = await import("../fixtures/operator.js");
   await changeOperatorGrant(prisma, {
-    userId: signed.body.user.id,
+    userId: signed.id,
     grant: true,
     authority: "browser-fixture",
     version: 1,
   });
-  return { email, id: signed.body.user.id, token: signed.headers["set-auth-token"] as string };
+  return { email, id: signed.id, token: signed.token as string };
 }
 async function chooseAction(page: Page, action: string, scope = page.locator("body")) {
   const direct = scope.locator(`.account-actions a[href*="action=${action}"]`);
@@ -2277,7 +2264,7 @@ describe("management: production browser journey", () => {
       });
       const collection = await request(app.getHttpServer())
         .post("/api/v1/collections")
-        .auth(target.headers["set-auth-token"], { type: "bearer" })
+        .set(withSession(target.token))
         .send({
           title: "Moderation browser fixture",
           visibility: "public",
@@ -2310,17 +2297,15 @@ describe("management: production browser journey", () => {
           page.getByText("The action is complete.", { exact: true }),
         ).toBeVisible();
         expect(
-          (await prisma.user.findUniqueOrThrow({ where: { id: target.body.user.id } }))
-            .accountState,
+          (await prisma.user.findUniqueOrThrow({ where: { id: target.id } })).accountState,
         ).toBe("suspended");
         await submitOperation(page, "Reactivate account", "review_completed");
         await browserExpect(page.getByRole("link", { name: "Suspend", exact: true })).toBeVisible();
         expect(
-          (await prisma.user.findUniqueOrThrow({ where: { id: target.body.user.id } }))
-            .accountState,
+          (await prisma.user.findUniqueOrThrow({ where: { id: target.id } })).accountState,
         ).toBe("active");
-        await signInWithCode(app.getHttpServer(), { email: targetEmail });
-        await ready(page, `/manage/accounts/${target.body.user.id}`);
+        await signIn(app.getHttpServer(), { email: targetEmail });
+        await ready(page, `/manage/accounts/${target.id}`);
         await submitOperation(page, "End all sessions", "account_compromise");
         await browserExpect(
           page.getByText("The action is complete.", { exact: true }),
@@ -2375,93 +2360,61 @@ describe("management: production browser journey", () => {
     }
   }, 60000);
 
-  it("recovers invalid codes, resends, safe return paths and stale operator authentication", async () => {
+  it("refuses a wrong password, keeps return paths on the site, and asks a stale operator to sign in again", async () => {
     const op = await operatorFixture("browser-recovery"),
       { page, close } = await freshPage();
     try {
+      const totpSecret = await authAccount(op.email);
       await ready(page, "/sign-in?returnTo=https://untrusted.example/");
       await page.getByLabel("Email", { exact: true }).fill(op.email);
-      await page.getByRole("button", { name: "Continue with email", exact: true }).click();
-      await browserExpect(page.locator("h1")).toHaveText("Check your email");
-      await page.getByLabel("Six-digit code").fill("000000");
-      await page.getByRole("button", { name: verifyCode }).click();
-      await browserExpect(page.locator(".field-error")).toContainText("That code does not match");
-      await waitForResend(page);
-      await page.getByRole("button", { name: "Send a new code", exact: true }).click();
-      await browserExpect(page.locator(".toast")).toContainText("sent a new code");
-      await page.getByLabel("Six-digit code").fill("000001");
-      await page.getByRole("button", { name: verifyCode }).click();
-      await browserExpect(page.locator(".field-error")).toContainText("That code does not match");
-      // Typed as a person does, straight after a rejected code, with no reload:
-      // it must replace the old digits, and the boxes must show what is sent.
-      const fresh = await capturedCode(op.email);
-      await page.getByLabel("Six-digit code").click();
-      await page.keyboard.press("End");
-      await page.keyboard.type(fresh);
-      await browserExpect(page.locator(".code-boxes")).toHaveText(fresh);
-      await page.getByRole("button", { name: verifyCode }).click();
-      await browserExpect(page.locator("h1")).toHaveText("Good links belong together.");
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await page.getByRole("link", { name: "Use your password", exact: true }).click();
+      await page.getByLabel("Password", { exact: true }).fill("not the password at all");
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await browserExpect(page.locator("#au-pw-err")).toHaveText(
+        "That email and password don't match. Try again, or reset your password.",
+      );
+      await browserExpect(page.getByLabel("Password", { exact: true })).toHaveAttribute(
+        "aria-invalid",
+        "true",
+      );
+      await page.getByLabel("Password", { exact: true }).fill(fixturePassword);
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await browserExpect(page.locator("h1")).toHaveText("Confirm it's you");
+      await page.getByLabel("Code from your authenticator app").fill("000000");
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await browserExpect(page.locator("#au-code-err")).toContainText(
+        "Codes change every 30 seconds",
+      );
+      await page.getByLabel("Code from your authenticator app").fill(totpCode(totpSecret ?? ""));
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await browserExpect(page).not.toHaveURL(/\/sign-in/);
       expect(new URL(page.url()).origin).toBe(origin);
-      // A sensitive action with a stale verification asks the signed-in
-      // operator to confirm it's them, then finishes the action by itself.
+      // A sensitive action with a stale sign-in asks the operator to sign in again, then
+      // finishes the action by itself.
       const member = await signInHubOwner(app.getHttpServer(), {
         email: `stale-target-${crypto.randomUUID()}@example.com`,
         name: "Stale target",
       });
-      const memberId = member.body.user.id;
-      await ready(page, `/manage/accounts/${memberId}`);
-      await prisma.session.updateMany({
+      await ready(page, `/manage/accounts/${member.id}`);
+      await prisma.userSession.updateMany({
         where: { userId: op.id },
         data: { verifiedAt: new Date(0) },
       });
       await submitOperation(page, "End all sessions", "owner_request");
-      await browserExpect(page.locator("h1")).toHaveText("Confirm it's you");
-      await browserExpect(page.locator("main")).toContainText("sign this account out everywhere");
-      await browserExpect(page.getByLabel("Email", { exact: true })).toHaveCount(0);
-      await page.screenshot({ path: "/tmp/verify-confirm.png" });
-      // Cancel sends nothing and returns to where the action was started.
-      const mailsBefore = await prisma.emailOutbox.count();
-      await page.getByRole("button", { name: "Cancel", exact: true }).click();
-      await browserExpect(page.locator("h1")).toHaveText("Stale target");
-      expect(await prisma.emailOutbox.count()).toBe(mailsBefore);
-      await submitOperation(page, "End all sessions", "owner_request");
-      await browserExpect(page.locator("h1")).toHaveText("Confirm it's you");
-      const pendingGoogle = await stageGoogleConnection(
-        prisma,
-        process.env.BETTER_AUTH_SECRET ?? "",
-        { email: op.email, subject: crypto.randomUUID() },
+      await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
+      await browserExpect(page.locator(".au-lead")).toHaveText(
+        "Sign in again to sign this account out everywhere. It continues once you're in.",
       );
-      await page.context().addCookies([
-        {
-          name: googleConnectionCookie(publicApiOrigin),
-          value: pendingGoogle ?? "",
-          url: origin,
-          httpOnly: true,
-          sameSite: "Lax",
-        },
-      ]);
-      await page.getByRole("button", { name: sendCode }).click();
-      await browserExpect(page.getByLabel("Six-digit code")).toBeVisible();
-      expect(
-        (await page.context().cookies(origin)).some((cookie) =>
-          cookie.name.includes("google_connection"),
-        ),
-      ).toBe(false);
-      // Having chosen to send it, the code screen offers a new code, not a cancel.
-      await browserExpect(page.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
-      await browserExpect(page.locator(".resend-form")).toContainText(/Resend in|Send a new code/);
-      await page.screenshot({ path: "/tmp/verify-code.png" });
-      await browserExpect(page.locator("h1")).toHaveText("Confirm it's you");
-      // A pasted code with a space ("336 865") is accepted.
-      const confirmCode = await capturedCode(op.email, "Confirm it's you · Ntumie");
-      await page
-        .getByLabel("Six-digit code")
-        .fill(`${confirmCode.slice(0, 3)} ${confirmCode.slice(3)}`);
-      await page.getByRole("button", { name: "Confirm and continue" }).click();
+      await page.getByLabel("Email", { exact: true }).fill(op.email);
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await signInWithPassword(page, totpSecret);
       await browserExpect(page.locator("h1")).toHaveText("Stale target");
       await browserExpect(page.getByText("The action is complete.", { exact: true })).toBeVisible();
       expect(
-        await prisma.session.count({ where: { userId: memberId, expiresAt: { gt: new Date() } } }),
+        await prisma.userSession.count({
+          where: { userId: member.id, expiresAt: { gt: new Date() } },
+        }),
       ).toBe(0);
       await ready(page, `/manage/accounts/${op.id}`);
       await browserExpect(page.locator("h1")).toHaveText("browser-recovery");
@@ -2511,7 +2464,7 @@ it("keeps native form budgets source-bound and rejects forged form origins", asy
       });req.on('error',()=>process.exit(1));req.end(body);
     `,
         JSON.stringify({
-          url: `${webOrigin}/forms/${profile ? "profile-save" : "code-send"}`,
+          url: `${webOrigin}/forms/${profile ? "profile-save" : "sign-in-email"}`,
           cookie: profile?.cookie,
           source,
           origin: claimedOrigin,
@@ -2535,22 +2488,19 @@ it("keeps native form budgets source-bound and rejects forged form origins", asy
   }
   const blocked = await send("127.0.0.2");
   expect(blocked.status).toBe(303);
-  expect(blocked.location).toContain("notice=limited");
+  expect(blocked.location).toContain("error=too-many");
   const allowed = await send("127.0.0.3");
   expect(allowed.status).toBe(303);
-  expect(allowed.location).toContain("notice=sent");
+  expect(allowed.location).toContain("/sign-in/how");
   expect((await send("127.0.0.3", "https://untrusted.example")).status).toBe(403);
   const signed = await signInHubOwner(app.getHttpServer(), {
     email: `profile-source-${crypto.randomUUID()}@example.com`,
     name: "Before",
   });
   const profile = {
-    cookie: (signed.headers["set-cookie"] as unknown as string[])
-      .map((c) => c.split(";")[0])
-      .join("; "),
+    cookie: `session=${signed.token}`,
     displayName: "After",
-    username: (await prisma.user.findUniqueOrThrow({ where: { id: signed.body.user.id } }))
-      .username,
+    username: (await prisma.user.findUniqueOrThrow({ where: { id: signed.id } })).username,
   };
   await prisma.requestBudget.create({
     data: {
@@ -2561,173 +2511,9 @@ it("keeps native form budgets source-bound and rejects forged form origins", asy
   });
   expect((await send("127.0.0.2", origin, profile)).location).toContain("notice=limited");
   expect((await send("127.0.0.3", origin, profile)).location).toContain("notice=profile-saved");
-  expect((await prisma.user.findUniqueOrThrow({ where: { id: signed.body.user.id } })).name).toBe(
-    "After",
-  );
+  expect((await prisma.user.findUniqueOrThrow({ where: { id: signed.id } })).name).toBe("After");
   expect((await send("127.0.0.3", "https://untrusted.example", profile)).status).toBe(403);
 }, 15000);
-
-describe("email invitation onboarding", () => {
-  async function emailedLink(email: string) {
-    const invite = await prisma.serviceInvitation.findFirstOrThrow({
-      where: { email, state: "pending" },
-    });
-    const mail = await prisma.emailOutbox.findUniqueOrThrow({
-      where: { id: invite.deliveryId as string },
-    });
-    const text = unseal(mail.payload as string, emailConfig().secret).text;
-    const token = text.match(/#token=([A-Za-z0-9_-]{43})/)?.[1];
-    if (!token) throw new Error("Missing captured invitation token");
-    return `${origin}/invitations/accept#token=${token}`;
-  }
-  async function openEmail(page: Page, email: string, js: boolean) {
-    const url = await emailedLink(email);
-    const leaked: string[] = [];
-    const track = (req: { url(): string }) => {
-      if (req.url().includes("token=")) leaked.push(req.url());
-    };
-    page.on("request", track);
-    await page.goto(url);
-    if (!js) {
-      await page.getByLabel("Invitation link", { exact: true }).fill(url);
-      await page.getByRole("button", { name: "Review invitation", exact: true }).click();
-    }
-    await browserExpect(page.locator("h1")).toHaveText(
-      /Become the service admin|Become a service operator/,
-    );
-    page.off("request", track);
-    expect(leaked).toEqual([]);
-    expect(page.url()).not.toContain("token=");
-  }
-  async function consent(page: Page) {
-    await page.getByRole("button", { name: "Accept invitation", exact: true }).click();
-  }
-  async function verifyInvitationCode(page: Page, email: string) {
-    await browserExpect(page.locator("h1")).toHaveText("Check your email");
-    await browserExpect(page.getByLabel("Six-digit code")).toBeVisible();
-    await page.getByLabel("Six-digit code").fill(await capturedCode(email));
-    await page.getByRole("button", { name: "Verify and activate" }).click();
-    await browserExpect(page.locator("h1")).toHaveText("Accounts");
-  }
-  it("[critical] starts from email, creates accounts only on acceptance, and requires fresh OTP for matching sessions with or without JavaScript", async () => {
-    const { prepareAdminInvitation } = await import("../../src/operations/invitations.js");
-    for (const js of [true, false]) {
-      await prisma.requestBudget.deleteMany();
-      const adminEmail = `mail-admin-${crypto.randomUUID()}@example.com`;
-      const operatorEmail = `mail-operator-${crypto.randomUUID()}@example.com`;
-      await prepareAdminInvitation(prisma, adminEmail, !js, "browser-recovery");
-      const adminBrowser = await freshPage(js),
-        recipient = await freshPage(js);
-      const page = adminBrowser.page;
-      try {
-        expect(await prisma.user.findUnique({ where: { email: adminEmail } })).toBeNull();
-        await openEmail(page, adminEmail, js);
-        expect(await prisma.user.findUnique({ where: { email: adminEmail } })).toBeNull();
-        await page.getByLabel("Your name", { exact: true }).fill("Browser admin");
-        for (const width of [320, 768, 1280]) {
-          await page.setViewportSize({ width, height: 900 });
-          expect(
-            await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-          ).toBe(true);
-        }
-        await page.screenshot({ path: `/tmp/w3-email-invitation-${js}.png`, fullPage: true });
-        const abandonedEmail = `abandoned-invitation-${crypto.randomUUID()}@example.com`;
-        await signInWithCode(app.getHttpServer(), { email: abandonedEmail });
-        const pendingGoogle = await stageGoogleConnection(
-          prisma,
-          process.env.BETTER_AUTH_SECRET ?? "",
-          { email: abandonedEmail, subject: crypto.randomUUID() },
-        );
-        await page.context().addCookies([
-          {
-            name: googleConnectionCookie(publicApiOrigin),
-            value: pendingGoogle ?? "",
-            url: origin,
-            httpOnly: true,
-            sameSite: "Lax",
-          },
-        ]);
-        await consent(page);
-        await browserExpect(page.locator("h1")).toHaveText("Check your email");
-        expect(
-          (await page.context().cookies(origin)).some((cookie) =>
-            cookie.name.includes("google_connection"),
-          ),
-        ).toBe(false);
-        const account = await prisma.user.findUniqueOrThrow({ where: { email: adminEmail } });
-        expect(account.name).toBe("Browser admin");
-        expect(account.emailVerified).toBe(false);
-        expect(await prisma.session.count({ where: { userId: account.id } })).toBe(0);
-        await verifyInvitationCode(page, adminEmail);
-        await page.getByRole("link", { name: "Team", exact: true }).click();
-        await browserExpect(page.locator("h1")).toHaveText("Team");
-        await browserExpect(page.getByLabel("Operator's email")).toHaveCount(0);
-        await browserExpect(page.locator(".ops-table")).toContainText(adminEmail);
-        if (js) await page.screenshot({ path: "/tmp/manage-team-desktop.png" });
-        await page.getByRole("link", { name: "Invitations", exact: true }).click();
-        await browserExpect(page.locator("h1")).toHaveText("Invitations");
-        for (const width of [320, 390, 768, 1280]) {
-          await page.setViewportSize({ width, height: 900 });
-          expect(
-            await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-          ).toBe(true);
-        }
-        if (js) await page.screenshot({ path: "/tmp/manage-invitations-desktop.png" });
-        await page.getByLabel("Operator's email").fill(operatorEmail);
-        await page.getByRole("button", { name: "Invite operator" }).click();
-        await browserExpect(page.locator(".toast")).toContainText("complete");
-        expect(await prisma.user.findUnique({ where: { email: operatorEmail } })).toBeNull();
-        // An authenticated account sees a mismatch instead of changing identity.
-        await openEmail(page, operatorEmail, js);
-        await browserExpect(
-          page.getByRole("button", { name: "Sign out and continue" }),
-        ).toBeVisible();
-        await browserExpect(
-          page.getByRole("button", { name: "Accept invitation", exact: true }),
-        ).toHaveCount(0);
-        await openEmail(recipient.page, operatorEmail, js);
-        await recipient.page.getByLabel("Your name", { exact: true }).fill("Invited operator");
-        await consent(recipient.page);
-        await verifyInvitationCode(recipient.page, operatorEmail);
-        await browserExpect(
-          recipient.page.getByRole("link", { name: "Team", exact: true }),
-        ).toHaveCount(0);
-        await browserExpect(
-          recipient.page.getByRole("link", { name: "Invitations", exact: true }),
-        ).toHaveCount(0);
-        const target = await prisma.user.findUniqueOrThrow({ where: { email: operatorEmail } });
-        await ready(page, `/manage/accounts/${target.id}`);
-        await page.getByRole("button", { name: "Remove operator access", exact: true }).click();
-        await browserExpect(page.locator(".toast")).toContainText("complete");
-        // Reinvite the same now-existing account. Its matching session accepts
-        // with fresh email proof; its existing name is retained.
-        await ready(page, "/manage/invitations");
-        await page.getByLabel("Operator's email").fill(operatorEmail);
-        await page.getByRole("button", { name: "Invite operator" }).click();
-        await browserExpect(page.locator(".toast")).toContainText("complete");
-        await openEmail(recipient.page, operatorEmail, js);
-        await browserExpect(recipient.page.getByLabel("Your name", { exact: true })).toHaveCount(0);
-        await prisma.session.updateMany({
-          where: { userId: target.id },
-          data: { verifiedAt: new Date(0) },
-        });
-        const mails = await prisma.emailOutbox.count();
-        await consent(recipient.page);
-        await browserExpect(recipient.page.locator("h1")).toHaveText("Check your email");
-        expect(await prisma.emailOutbox.count()).toBe(mails + 1);
-        expect(await prisma.operatorGrant.findUnique({ where: { userId: target.id } })).toBeNull();
-        await verifyInvitationCode(recipient.page, operatorEmail);
-        expect((await prisma.user.findUniqueOrThrow({ where: { id: target.id } })).name).toBe(
-          "Invited operator",
-        );
-      } finally {
-        await adminBrowser.close();
-        await recipient.close();
-        await prisma.adminGrant.deleteMany();
-      }
-    }
-  }, 90000);
-});
 
 describe("account shell and appearance", () => {
   for (const js of [true, false]) {
@@ -2735,14 +2521,11 @@ describe("account shell and appearance", () => {
       const signed = await signInHubOwner(app.getHttpServer(), {
         email: `resource-tabs-${crypto.randomUUID()}@example.com`,
       });
-      const sessionCookie =
-        (signed.headers["set-cookie"] as unknown as string[])
-          .map((value) => value.split(";")[0])
-          .find((value) => value.startsWith("better-auth.session_token=")) ?? "";
+      const sessionCookie = `session=${signed.token}`;
       const [name, ...value] = sessionCookie.split("=");
       const auth = { name, value: value.join("="), url: origin };
       const hub = await prisma.hub.findFirstOrThrow({
-        where: { ownerUserId: signed.body.user.id },
+        where: { ownerUserId: signed.id },
       });
       const target = await prisma.collection.create({
         data: { hubId: hub.id, title: "Local target" },
@@ -3313,16 +3096,13 @@ describe("account shell and appearance", () => {
       email: `timezone-${crypto.randomUUID()}@example.com`,
       name: "Timezone reader",
     });
-    const timezoneToken = signed.headers["set-auth-token"];
-    const timezoneCookie =
-      (signed.headers["set-cookie"] as unknown as string[])
-        .map((value) => value.split(";")[0])
-        .find((value) => value.startsWith("better-auth.session_token=")) ?? "";
+    const timezoneToken = signed.token;
+    const timezoneCookie = `session=${signed.token}`;
     expect(timezoneCookie).not.toBe("");
     const profile = (
       await request(app.getHttpServer())
         .get("/api/v1/profile")
-        .auth(timezoneToken, { type: "bearer" })
+        .set(withSession(timezoneToken))
         .expect(200)
     ).body.data;
     // Items show the day they were added (board), so a late UTC time lands on
@@ -3353,7 +3133,7 @@ describe("account shell and appearance", () => {
       for (const js of [true]) {
         await request(app.getHttpServer())
           .patch("/api/v1/profile")
-          .auth(timezoneToken, { type: "bearer" })
+          .set(withSession(timezoneToken))
           .send({ timeZone: null })
           .expect(200);
         const context = await browser.newContext({
@@ -3425,7 +3205,7 @@ describe("account shell and appearance", () => {
           // A guest still follows the device even if the account prefers elsewhere.
           await request(app.getHttpServer())
             .patch("/api/v1/profile")
-            .auth(timezoneToken, { type: "bearer" })
+            .set(withSession(timezoneToken))
             .send({ timeZone: "Asia/Tokyo" })
             .expect(200);
           await context.clearCookies();
@@ -3438,7 +3218,7 @@ describe("account shell and appearance", () => {
     } finally {
       await request(app.getHttpServer())
         .patch("/api/v1/profile")
-        .auth(timezoneToken, { type: "bearer" })
+        .set(withSession(timezoneToken))
         .send({ timeZone: profile.timeZone })
         .expect(200);
     }
@@ -3518,58 +3298,51 @@ it("[critical] saves a first link-only link through email, preserves retries, th
         .getByRole("link", { name: "Start a collection", exact: true })
         .click();
       await browserExpect(page).toHaveURL(`${origin}/start`);
+      await browserExpect(page.locator(".au-stepof")).toHaveText("Step 1 of 3");
       await page.getByLabel("First link", { exact: true }).fill(url);
-      await browserExpect(page.getByLabel(readChoice("public"))).toBeChecked();
-      await page.getByLabel(readChoice("link")).check();
+      if (js) {
+        await page.locator("#st-aud").click();
+        await page.getByLabel(readChoice("link")).check();
+        await page.getByRole("button", { name: "Done", exact: true }).click();
+      } else {
+        await browserExpect(page.getByLabel(readChoice("public"))).toBeChecked();
+        await page.getByLabel(readChoice("link")).check();
+      }
       await page.getByRole("button", { name: "Continue", exact: true }).click();
-      await browserExpect(page.locator("h1")).toHaveText("Where should we send your code?");
-      await browserExpect(page.locator(".draft-summary")).toContainText(
-        "1 link · Anyone with the link",
-      );
+      await browserExpect(page.locator("h1")).toHaveText("Your email");
+      await browserExpect(page.locator(".au-stepof")).toHaveText("Step 2 of 3");
+      await browserExpect(page.locator(".au-draft")).toContainText("1 link · Anyone with the link");
       expect(page.url()).not.toContain("fixture-links.dev");
-      await browserExpect(
-        page.getByRole("button", { name: "Continue with Google", exact: true }),
-      ).toHaveCount(0);
-      await browserExpect(page.getByRole("button", { name: usePasskey })).toHaveCount(0);
       // The waiting collection stays editable from its summary.
-      await page.locator(".draft-summary a").click();
+      await page.locator(".au-draft a").click();
       await browserExpect(page.getByLabel("First link", { exact: true })).toHaveValue(url);
-      await browserExpect(page.getByLabel(readChoice("link"))).toBeChecked();
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       await page.getByLabel("Email", { exact: true }).fill(email);
-      await page.getByRole("button", { name: sendCode }).click();
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
       await browserExpect(page.locator("h1")).toHaveText("Check your email");
-      await browserExpect(page.locator('.start-steps [aria-current="step"]')).toHaveText("Confirm");
-      await capturedCode(email, "Verify your email to save your first link · Ntumie");
+      await browserExpect(page.locator(".au-stepof")).toHaveText("Step 3 of 3");
+      await browserExpect(page.locator(".au-draft")).toBeVisible();
       expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
-      await page.getByLabel("Six-digit code").fill("000000");
-      await page.getByRole("button", { name: "Create collection", exact: true }).click();
-      await browserExpect(page.locator(".field-error")).toContainText("That code does not match");
-      await browserExpect(page.locator(".draft-summary")).toBeVisible();
-      await waitForResend(page);
-      await page.getByRole("button", { name: "Send a new code", exact: true }).click();
-      await browserExpect(page.locator(".toast")).toContainText("sent a new code");
-      const proof = await capturedCode(email, "Verify your email to save your first link · Ntumie");
-      expect(proof).toMatch(/^\d{6}$/);
-      await page
-        .getByLabel("Six-digit code")
-        .fill(`${proof.slice(0, 3)}${js ? "-" : " "}${proof.slice(3)}`);
+      await page.getByLabel("Code from the email", { exact: true }).fill("000000");
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await browserExpect(page.locator("#au-code-err")).toContainText("That code does not match");
+      await browserExpect(page.locator(".au-draft")).toBeVisible();
+      await enterSignUpCode(page, email);
+      await browserExpect(page.locator(".au-draft")).toBeVisible();
       failCapture = js;
-      await page.getByRole("button", { name: "Create collection", exact: true }).click();
+      await createWithPassword(page, "First", "Saver");
       if (js) {
         await browserExpect(page.locator(".form-notice")).toContainText(
           "couldn't confirm the save",
         );
         await browserExpect(page.getByLabel("First link", { exact: true })).toHaveValue(url);
-        await browserExpect(page.getByRole("button", { name: /^Your account/ })).toBeVisible();
         const verified = await prisma.user.findUniqueOrThrow({
           where: { email },
           include: { ownedHubs: true },
         });
         expect(verified.ownedHubs).toHaveLength(0);
         failCapture = false;
-        await page.reload();
-        await page.getByRole("button", { name: "Create collection", exact: true }).click();
+        await page.getByRole("button", { name: "Continue", exact: true }).click();
       }
       await browserExpect(page.locator("h1")).toHaveText(/^Saved links, \d{1,2} [A-Z][a-z]{2,3}$/);
       await browserExpect(page.locator(".toast")).toContainText("Collection started");
@@ -3619,19 +3392,19 @@ it("[critical] saves a first link-only link through email, preserves retries, th
       await page.getByLabel("Link", { exact: true }).fill("https://fixture-links.dev/second");
       if (js) {
         await page.waitForTimeout(2100);
-        await prisma.session.updateMany({
+        await prisma.userSession.updateMany({
           where: { userId: account.id },
           data: { expiresAt: new Date(0) },
         });
       }
       await page.getByRole("button", { name: "Save", exact: true }).click();
       if (js) {
-        await browserExpect(page.locator("h1")).toHaveText("Verify your email to save this link");
+        // The session ended: sign in again and the waiting link is saved.
+        await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
+        await browserExpect(page.locator(".au-lead")).toHaveText("Sign in to save your link.");
         await page.getByLabel("Email", { exact: true }).fill(email);
-        await page.getByRole("button", { name: sendCode }).click();
-        await browserExpect(page.getByLabel("Six-digit code")).toBeVisible();
-        await page.getByLabel("Six-digit code").fill(await capturedCode(email));
-        await page.getByRole("button", { name: "Verify and save" }).click();
+        await page.getByRole("button", { name: "Continue", exact: true }).click();
+        await signInWithPassword(page);
       }
       await browserExpect(page.locator(".doc-reader .res")).toHaveCount(2);
       for (const width of [320, 390, 768, 1280]) {
@@ -3681,10 +3454,14 @@ it("[critical] saves a first link-only link through email, preserves retries, th
         // Returning signed out, Start creates another collection once confirmed.
         await startDraft(page, "https://fixture-links.dev/returning", { title: "Returning reads" });
         await page.getByLabel("Email", { exact: true }).fill(email);
-        await page.getByRole("button", { name: sendCode }).click();
-        await browserExpect(page.getByLabel("Six-digit code")).toBeVisible();
-        await page.getByLabel("Six-digit code").fill(await capturedCode(email));
-        await page.getByRole("button", { name: "Create collection", exact: true }).click();
+        await page.getByRole("button", { name: "Continue", exact: true }).click();
+        // Every address proves itself first; one with an account then signs in.
+        await enterSignUpCode(page, email);
+        await browserExpect(page).toHaveURL(/\/sign-in\/how\?notice=known/);
+        await browserExpect(page.locator(".au-sent")).toHaveText(
+          "You already have an account. Sign in to continue.",
+        );
+        await signInWithPassword(page);
         await browserExpect(page.locator("h1")).toHaveText("Returning reads");
         await browserExpect(page.locator(".toast")).toContainText("Collection started");
         expect(await prisma.collection.count({ where: { hubId: account.currentHub.id } })).toBe(3);
@@ -3700,13 +3477,13 @@ it("saves a link from the header into a section, and starts a collection in plac
   await prisma.requestBudget.deleteMany();
   const email = `save-dialog-${crypto.randomUUID()}@example.com`;
   const signed = await signInHubOwner(app.getHttpServer(), { email });
-  const token = signed.headers["set-auth-token"];
+  const token = signed.token;
   const api = () => request(app.getHttpServer());
   const create = async (title: string) =>
     (
       await api()
         .post("/api/v1/collections")
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({ title, visibility: "public" })
         .expect(201)
     ).body.data.id as string;
@@ -3717,14 +3494,14 @@ it("saves a link from the header into a section, and starts a collection in plac
     const item = (
       await api()
         .post(`/api/v1/collections/${id}/resources/external`)
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({ url, position })
         .expect(201)
     ).body.data;
     return (
       await api()
         .post(`/api/v1/collections/${id}/resources/heading`)
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({ title, firstItemId: item.id, firstItemVersion: item.version })
         .expect(201)
     ).body.data.id as string;
@@ -3850,12 +3627,7 @@ it("saves a link from the header into a section, and starts a collection in plac
   // goes with the collection it was listed for.
   const plain = await freshPage(false);
   try {
-    for (const raw of signed.headers["set-cookie"] as unknown as string[]) {
-      const [cookie, ...value] = raw.split(";")[0].split("=");
-      await plain.page
-        .context()
-        .addCookies([{ name: cookie, value: value.join("="), url: origin }]);
-    }
+    await plain.page.context().addCookies([{ name: "session", value: signed.token, url: origin }]);
     await ready(plain.page, `/capture?collection=${id}`);
     await browserExpect(plain.page.locator("h1")).toHaveText("Save a link");
     await plain.page.getByLabel("Link", { exact: true }).fill("https://fixture-links.dev/three");
@@ -3889,14 +3661,14 @@ it("saves a link through its collection, section and audience steps, with its er
       { email: `save-steps-${js}-${crypto.randomUUID()}@example.com`, name: "Step saver" },
       { plan: "premium" },
     );
-    const token = signed.headers["set-auth-token"] as string;
-    const userId = signed.body.user.id as string;
+    const token = signed.token as string;
+    const userId = signed.id as string;
     const api = () => request(app.getHttpServer());
     const make = async (title: string, as = token) =>
       (
         await api()
           .post("/api/v1/collections")
-          .auth(as, { type: "bearer" })
+          .set(withSession(as))
           .send({ title, visibility: "public" })
           .expect(201)
       ).body.data.id as string;
@@ -3904,7 +3676,7 @@ it("saves a link through its collection, section and audience steps, with its er
       (
         await api()
           .post(`/api/v1/collections/${collection}/resources/external`)
-          .auth(token, { type: "bearer" })
+          .set(withSession(token))
           .send({ url, position })
           .expect(201)
       ).body.data as { id: string; version: number };
@@ -3912,7 +3684,7 @@ it("saves a link through its collection, section and audience steps, with its er
       const item = await addLink(collection, url, at);
       await api()
         .post(`/api/v1/collections/${collection}/resources/heading`)
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({ title, firstItemId: item.id, firstItemVersion: item.version })
         .expect(201);
     };
@@ -3926,7 +3698,7 @@ it("saves a link through its collection, section and audience steps, with its er
       email: `save-steps-sharer-${crypto.randomUUID()}@example.com`,
       name: "Allotment owner",
     });
-    const allotment = await make("Shared allotment", sharer.headers["set-auth-token"] as string);
+    const allotment = await make("Shared allotment", sharer.token as string);
     await prisma.collectionShare.create({
       data: { collectionId: allotment, userId, role: "contributor" },
     });
@@ -3937,10 +3709,7 @@ it("saves a link through its collection, section and audience steps, with its er
       });
     const { page, close } = await freshPage(js);
     try {
-      for (const raw of signed.headers["set-cookie"] as unknown as string[]) {
-        const [name, ...value] = raw.split(";")[0].split("=");
-        await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
-      }
+      await page.context().addCookies([{ name: "session", value: signed.token, url: origin }]);
       const panel = page.locator(".sv-form");
       const link = page.getByLabel("Link", { exact: true });
       const save = page.getByRole("button", { name: "Save", exact: true });
@@ -4336,11 +4105,11 @@ it("shows collection descriptions and hub attribution without repeated separator
     const signed = await signInHubOwner(app.getHttpServer(), {
       email: `description-${crypto.randomUUID()}@example.com`,
     });
-    const token = signed.headers["set-auth-token"];
-    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.body.user.id } });
+    const token = signed.token;
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.id } });
     await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({
         title: "A field guide to readable interfaces",
 
@@ -4377,12 +4146,12 @@ describe("collection discussion", () => {
         email: `curator-${crypto.randomUUID()}@example.com`,
         name: "Curator",
       })
-    ).headers["set-auth-token"] as string;
+    ).token as string;
     for (const js of [true]) {
       const id = (
         await request(app.getHttpServer())
           .post("/api/v1/collections")
-          .auth(curator, { type: "bearer" })
+          .set(withSession(curator))
           .send({
             title: "Discussion guide",
 
@@ -4404,9 +4173,7 @@ describe("collection discussion", () => {
         const destination = new URL(page.url()).searchParams.get("returnTo");
         expect(destination).toBe(`/c/${id}?compose=comment#comment-composer`);
         // The sign-in screen says why it's asking.
-        await browserExpect(page.locator(".auth-lead")).toHaveText(
-          "Sign in to join the discussion.",
-        );
+        await browserExpect(page.locator(".au-lead")).toHaveText("Sign in to join the discussion.");
         const discussant = `discussant-${crypto.randomUUID()}@example.com`;
         await browserSignIn(page, discussant, destination ?? "");
         await browserExpect(page.locator("h1")).toHaveText("Discussion guide");
@@ -4435,25 +4202,18 @@ describe("collection discussion", () => {
         );
 
         // A session that ends mid-post: sign in again and the comment is posted.
-        await prisma.session.updateMany({
+        await prisma.userSession.updateMany({
           where: { user: { email: discussant } },
           data: { expiresAt: new Date(0) },
         });
         await page.getByLabel("Add to the discussion").fill(`After a break (${js})`);
         await page.getByRole("button", { name: "Post", exact: true }).click();
         await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
-        await browserExpect(page.locator(".auth-lead")).toContainText("post your comment");
+        await browserExpect(page.locator(".au-lead")).toContainText("post your comment");
+        await authAccount(discussant);
         await page.getByLabel("Email", { exact: true }).fill(discussant);
-        // Fast earlier actions can still be inside the harness's two-second
-        // resend window. Recovery must request a fresh code after that guard
-        // (Continue with email sends it).
-        await page.waitForTimeout(2100);
-        await page.getByRole("button", { name: "Continue with email", exact: true }).click();
-        await browserExpect(page, `resume code issued (JavaScript ${js})`).toHaveURL(
-          /\/sign-in\/code\?notice=(?:re)?sent/,
-        );
-        await page.getByLabel("Six-digit code").fill(await capturedCode(discussant));
-        await page.getByRole("button", { name: verifyCode }).click();
+        await page.getByRole("button", { name: "Continue", exact: true }).click();
+        await signInWithPassword(page);
         await browserExpect
           .poll(() => new URL(page.url()).pathname, {
             message: `resumed discussion (JavaScript ${js})`,
@@ -4464,7 +4224,7 @@ describe("collection discussion", () => {
         await browserExpect(discussion).toContainText(`After a break (${js})`);
 
         // A different person signing in on this browser never runs it.
-        await prisma.session.updateMany({
+        await prisma.userSession.updateMany({
           where: { user: { email: discussant } },
           data: { expiresAt: new Date(0) },
         });
@@ -4472,14 +4232,10 @@ describe("collection discussion", () => {
         await page.getByRole("button", { name: "Post", exact: true }).click();
         await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
         const stranger = `stranger-${crypto.randomUUID()}@example.com`;
+        await authAccount(stranger);
         await page.getByLabel("Email", { exact: true }).fill(stranger);
-        await page.getByRole("button", { name: "Continue with email", exact: true }).click();
-        await browserExpect(page, `new account code issued (JavaScript ${js})`).toHaveURL(
-          /\/sign-in\/code\?notice=(?:re)?sent/,
-        );
-        await page.getByLabel("Six-digit code").fill(await capturedCode(stranger));
-        await page.getByRole("button", { name: verifyCode }).click();
-        await page.getByRole("button", { name: "Create account", exact: true }).click();
+        await page.getByRole("button", { name: "Continue", exact: true }).click();
+        await signInWithPassword(page);
         await browserExpect(page.locator("h1")).toHaveText("Discussion guide");
         await browserExpect(discussion).not.toContainText(`Not theirs (${js})`);
         expect(
@@ -4506,11 +4262,11 @@ describe("collection discussion", () => {
         });
         await request(app.getHttpServer())
           .post(`/api/v1/comments/${reply.id}/accept`)
-          .auth(curator, { type: "bearer" })
+          .set(withSession(curator))
           .expect(200);
         await request(app.getHttpServer())
           .post(`/api/v1/collections/${id}/comments`)
-          .auth(curator, { type: "bearer" })
+          .set(withSession(curator))
           .send({ body: `From the contributor (${js})` })
           .expect(201);
         await page.reload();
@@ -4554,10 +4310,8 @@ describe("the reader's bar and Save", () => {
         },
         { plan: "premium" },
       );
-      const token = signed.headers["set-auth-token"] as string;
-      const session = (signed.headers["set-cookie"] as unknown as string[])
-        .map((entry) => entry.split(";")[0])
-        .find((entry) => entry.startsWith("better-auth.session_token="));
+      const token = signed.token as string;
+      const session = `session=${signed.token}`;
       if (!session) throw new Error("Expected a session cookie");
       const [name, ...value] = session.split("=");
       await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
@@ -4565,7 +4319,7 @@ describe("the reader's bar and Save", () => {
         (
           await request(app.getHttpServer())
             .post("/api/v1/collections")
-            .auth(token, { type: "bearer" })
+            .set(withSession(token))
             .send({ title, visibility })
             .expect(201)
         ).body.data.id as string;
@@ -4592,7 +4346,7 @@ describe("the reader's bar and Save", () => {
 });
 
 describe("editing in place", () => {
-  type Account = { token: string; id: string; cookies: string[] };
+  type Account = { token: string; id: string };
   let keeper: Account;
   let helper: Account;
   let reader: Account;
@@ -4608,9 +4362,8 @@ describe("editing in place", () => {
       { plan: "premium" },
     );
     return {
-      token: signed.headers["set-auth-token"] as string,
-      id: signed.body.user.id,
-      cookies: signed.headers["set-cookie"] as unknown as string[],
+      token: signed.token as string,
+      id: signed.id,
     };
   };
   beforeAll(async () => {
@@ -4619,10 +4372,7 @@ describe("editing in place", () => {
     reader = await account("Edit reader");
   });
   const signInAs = async (page: Page, who: Account) => {
-    for (const raw of who.cookies) {
-      const [name, ...value] = raw.split(";")[0].split("=");
-      await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
-    }
+    await page.context().addCookies([{ name: "session", value: who.token, url: origin }]);
   };
   const titles = new Map<string, string>();
   const lookedUp = (url: string, title: string) =>
@@ -4636,7 +4386,7 @@ describe("editing in place", () => {
     const id = (
       await api()
         .post("/api/v1/collections")
-        .auth(keeper.token, { type: "bearer" })
+        .set(withSession(keeper.token))
         .send({ title, visibility: "private" })
         .expect(201)
     ).body.data.id as string;
@@ -4645,7 +4395,7 @@ describe("editing in place", () => {
       const url = `https://fixture-links.dev/edit/${crypto.randomUUID()}`;
       const made = await api()
         .post(`/api/v1/collections/${id}/resources/external`)
-        .auth(keeper.token, { type: "bearer" })
+        .set(withSession(keeper.token))
         .send({ url, position })
         .expect(201);
       await lookedUp(url, linkTitle);
@@ -4662,7 +4412,7 @@ describe("editing in place", () => {
     return (
       await api()
         .post(`/api/v1/collections/${id}/resources/heading`)
-        .auth(keeper.token, { type: "bearer" })
+        .set(withSession(keeper.token))
         .send({
           title,
           ...(before ? { firstItemId: before.id, firstItemVersion: Number(before.version) } : {}),
@@ -5311,7 +5061,7 @@ describe("editing in place", () => {
       const current = await prisma.collection.findUniqueOrThrow({ where: { id } });
       await api()
         .patch(`/api/v1/collections/${id}`)
-        .auth(keeper.token, { type: "bearer" })
+        .set(withSession(keeper.token))
         .send({ title: "Changed elsewhere", version: Number(current.version) })
         .expect(200);
       await title.click();
@@ -5414,53 +5164,15 @@ describe("help", () => {
   }, 60000);
 });
 
-it("preserves a throttled resend journey beyond the normal resend interval", async () => {
-  for (const js of [true, false]) {
-    await prisma.requestBudget.deleteMany();
-    const { page, close } = await freshPage(js);
-    try {
-      await ready(page, "/sign-in?returnTo=%2Fhub");
-      await page
-        .getByLabel("Email", { exact: true })
-        .fill(`cooldown-${crypto.randomUUID()}@example.com`);
-      await page.getByRole("button", { name: "Continue with email", exact: true }).click();
-      await browserExpect(page.locator("h1")).toHaveText("Check your email");
-      await waitForResend(page);
-      const key = requestBudgetKey(
-        "auth",
-        "127.0.0.1",
-        process.env.BETTER_AUTH_SECRET ?? "dev-better-auth-secret",
-      );
-      await prisma.requestBudget.upsert({
-        where: { key },
-        create: { key, count: 30, expiresAt: new Date(Date.now() + 60000) },
-        update: { count: 30, expiresAt: new Date(Date.now() + 60000) },
-      });
-      await page.getByRole("button", { name: "Send a new code", exact: true }).click();
-      await browserExpect(page.locator("h1")).toHaveText("Check your email");
-      // The throttled wait shows as a countdown on the disabled resend button.
-      await browserExpect(page.locator(".resend-form button")).toBeDisabled();
-      await browserExpect(page.locator(".resend-form button")).toContainText(
-        /Resend in (0:5\d|1:0\d)/,
-      );
-      await page.reload();
-      await browserExpect(page.locator("h1")).toHaveText("Check your email");
-      await browserExpect(page.getByLabel("Six-digit code")).toBeVisible();
-    } finally {
-      await close();
-    }
-  }
-}, 30000);
-
 it("continues replies on an older question page with the link key and answer intact", async () => {
   const signed = await signInHubOwner(app.getHttpServer(), {
     email: `reply-pages-${crypto.randomUUID()}@example.com`,
     name: "Reply contributor",
   });
-  const bearer = signed.headers["set-auth-token"] as string;
+  const bearer = signed.token as string;
   const result = await request(app.getHttpServer())
     .post("/api/v1/collections")
-    .auth(bearer, { type: "bearer" })
+    .set(withSession(bearer))
     .send({ visibility: "link", title: "Reply pages" })
     .expect(201);
   const id = result.body.data.id as string;
@@ -5470,7 +5182,7 @@ it("continues replies on an older question page with the link key and answer int
   const question = await prisma.collectionComment.create({
     data: {
       collectionId: id,
-      authorUserId: signed.body.user.id,
+      authorUserId: signed.id,
       body: "Older busy question",
       createdAt: new Date(base),
     },
@@ -5478,7 +5190,7 @@ it("continues replies on an older question page with the link key and answer int
   await prisma.collectionComment.createMany({
     data: Array.from({ length: 21 }, (_, n) => ({
       collectionId: id,
-      authorUserId: signed.body.user.id,
+      authorUserId: signed.id,
       body: `New question ${n}`,
       createdAt: new Date(base + 1000 + n * 1000),
     })),
@@ -5487,7 +5199,7 @@ it("continues replies on an older question page with the link key and answer int
     data: Array.from({ length: 105 }, (_, n) => ({
       collectionId: id,
       parentId: question.id,
-      authorUserId: signed.body.user.id,
+      authorUserId: signed.id,
       body: n === 104 ? "Pinned late answer" : `Continuation reply ${n}`,
       accepted: n === 104,
       createdAt: new Date(base + n * 1000),
@@ -5526,10 +5238,10 @@ it("points a question to a section and a link, filters Answered and searches the
   await prisma.requestBudget.deleteMany();
   const email = `discuss-item-${crypto.randomUUID()}@example.com`;
   const signed = await signInHubOwner(app.getHttpServer(), { email, name: "Item talker" });
-  const token = signed.headers["set-auth-token"] as string;
+  const token = signed.token as string;
   const created = await request(app.getHttpServer())
     .post("/api/v1/capture")
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({
       operationId: crypto.randomUUID(),
       startedAt: Date.now(),
@@ -5542,7 +5254,7 @@ it("points a question to a section and a link, filters Answered and searches the
   const [link] = await prisma.resource.findMany({ where: { collectionId: id } });
   const heading = await request(app.getHttpServer())
     .post(`/api/v1/collections/${id}/resources/heading`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({
       title: "Getting started",
       firstItemId: link.id,
@@ -5670,11 +5382,11 @@ it("ships the designed Discover and hub page, with fake doors that record intere
   await prisma.requestBudget.deleteMany();
   const email = `fake-doors-${crypto.randomUUID()}@example.com`;
   const signed = await signInHubOwner(app.getHttpServer(), { email, name: "Door Keeper" });
-  const token = signed.headers["set-auth-token"] as string;
+  const token = signed.token as string;
   const tag = `door${crypto.randomUUID().slice(0, 6)}`;
   const created = await request(app.getHttpServer())
     .post("/api/v1/capture")
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({
       operationId: crypto.randomUUID(),
       startedAt: Date.now(),
@@ -5826,10 +5538,7 @@ it("edits a hubless person's username and details without creating a hub", async
 // Your home, the hub switcher and Start a hub.
 const signedPage = async (js: boolean, signed: Awaited<ReturnType<typeof signInHubOwner>>) => {
   const fresh = await freshPage(js);
-  for (const raw of signed.headers["set-cookie"] as unknown as string[]) {
-    const [name, ...value] = raw.split(";")[0].split("=");
-    await fresh.page.context().addCookies([{ name, value: value.join("="), url: origin }]);
-  }
+  await fresh.page.context().addCookies([{ name: "session", value: signed.token, url: origin }]);
   return fresh;
 };
 // Screens to compare with the prototype, written when HUB_REVIEW_DIR is set.
@@ -5866,9 +5575,9 @@ it("shows Your home with a current hub: its page, Recent, Shared with me, Saved 
     email: `home-${crypto.randomUUID()}@example.com`,
     name: "Amina Hassan",
   });
-  const token = signed.headers["set-auth-token"];
+  const token = signed.token;
   const me = await prisma.user.findUniqueOrThrow({
-    where: { id: signed.body.user.id },
+    where: { id: signed.id },
     include: { currentHub: true },
   });
   const hub = me.currentHub;
@@ -5877,7 +5586,7 @@ it("shows Your home with a current hub: its page, Recent, Shared with me, Saved 
     (
       await request(app.getHttpServer())
         .post("/api/v1/collections")
-        .auth(as, { type: "bearer" })
+        .set(withSession(as))
         .send({ title, visibility, ...(description ? { description } : {}) })
         .expect(201)
     ).body.data as { id: string };
@@ -5889,7 +5598,7 @@ it("shows Your home with a current hub: its page, Recent, Shared with me, Saved 
     email: `home-other-${crypto.randomUUID()}@example.com`,
     name: "Neema Mushi",
   });
-  const otherToken = other.headers["set-auth-token"];
+  const otherToken = other.token;
   const reading = await make(otherToken, "Allotment reading list", "link");
   const worms = await make(otherToken, "Worm farms for small spaces", "link");
   const saved = await make(otherToken, "Backend building blocks", "public");
@@ -5901,7 +5610,7 @@ it("shows Your home with a current hub: its page, Recent, Shared with me, Saved 
   });
   await request(app.getHttpServer())
     .post(`/api/v1/collections/${saved.id}/save`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .expect(201);
   for (const js of [true, false]) {
     const { page, close } = await signedPage(js, signed);
@@ -5985,7 +5694,7 @@ it("shows Your home with a current hub: its page, Recent, Shared with me, Saved 
       );
       await request(app.getHttpServer())
         .post(`/api/v1/collections/${saved.id}/save`)
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .expect(201);
 
       // Communities: a fake door that records interest.
@@ -6008,18 +5717,18 @@ it("shows Your home with a current hub: its page, Recent, Shared with me, Saved 
 }, 120000);
 
 it("shows Your home with no hub: the person's banner, what to pick up and the library", async () => {
-  const signed = await signInWithCode(app.getHttpServer(), {
+  const signed = await signIn(app.getHttpServer(), {
     email: `hubless-home-${crypto.randomUUID()}@example.com`,
     name: "Neema Mushi",
   });
-  const me = await prisma.user.findUniqueOrThrow({ where: { id: signed.body.user.id } });
+  const me = await prisma.user.findUniqueOrThrow({ where: { id: signed.id } });
   const other = await signInHubOwner(app.getHttpServer(), {
     email: `hubless-sharer-${crypto.randomUUID()}@example.com`,
   });
   const shared = (
     await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .auth(other.headers["set-auth-token"], { type: "bearer" })
+      .set(withSession(other.token))
       .send({ title: "Backend building blocks", visibility: "link" })
       .expect(201)
   ).body.data as { id: string };
@@ -6073,11 +5782,11 @@ it("switches hubs from the account menu and opens Your home on the chosen one", 
     email: `switcher-${crypto.randomUUID()}@example.com`,
     name: "Halima Said",
   });
-  const token = signed.headers["set-auth-token"];
-  const first = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.body.user.id } });
+  const token = signed.token;
+  const first = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.id } });
   await request(app.getHttpServer())
     .post("/api/v1/hubs")
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ name: "Seed swap", firstCollection: { url: "https://fixture-links.dev/seeds" } })
     .expect(201);
   for (const js of [true, false]) {
@@ -6102,9 +5811,9 @@ it("switches hubs from the account menu and opens Your home on the chosen one", 
       await browserExpect(page).toHaveURL(`${origin}/home`);
       await browserExpect(page.locator(".banner h1")).toHaveText(first.name);
       await browserExpect(page.locator("#account-menu")).toBeHidden();
-      expect(
-        (await prisma.user.findUniqueOrThrow({ where: { id: signed.body.user.id } })).currentHubId,
-      ).toBe(first.id);
+      expect((await prisma.user.findUniqueOrThrow({ where: { id: signed.id } })).currentHubId).toBe(
+        first.id,
+      );
       // And back, choosing the hub from Your home itself.
       await page.getByRole("button", { name: /^Your account/ }).click();
       await menu.locator(".acct-hub", { hasText: "Seed swap" }).click();
@@ -6124,7 +5833,7 @@ it("starts a hub in two steps and lands on its first collection", async () => {
       name: "David Otieno",
     });
     const first = await prisma.hub.findFirstOrThrow({
-      where: { ownerUserId: signed.body.user.id },
+      where: { ownerUserId: signed.id },
     });
     const { page, close } = await signedPage(js, signed);
     try {
@@ -6179,7 +5888,7 @@ it("starts a hub in two steps and lands on its first collection", async () => {
         "Seed swap started, with its first collection.",
       );
       const hub = await prisma.hub.findFirstOrThrow({
-        where: { ownerUserId: signed.body.user.id, name: "Seed swap" },
+        where: { ownerUserId: signed.id, name: "Seed swap" },
         include: { collections: true },
       });
       expect(hub.handle).toMatch(/^seed-swap(-\d+)?$/);
@@ -6189,9 +5898,9 @@ it("starts a hub in two steps and lands on its first collection", async () => {
         visibility: "link",
       });
       await browserExpect(page).toHaveURL(new RegExp(`/c/${hub.collections[0].id}`));
-      expect(
-        (await prisma.user.findUniqueOrThrow({ where: { id: signed.body.user.id } })).currentHubId,
-      ).toBe(hub.id);
+      expect((await prisma.user.findUniqueOrThrow({ where: { id: signed.id } })).currentHubId).toBe(
+        hub.id,
+      );
       // It's the current hub in the menu, and Your home opens on it.
       await page.getByRole("button", { name: /^Your account/ }).click();
       await browserExpect(page.locator('.acct-hub[aria-current="true"]')).toContainText(
@@ -6213,7 +5922,7 @@ it("shows a hub's page to the people in it with the way back, and to visitors wi
   const quiet = (
     await request(app.getHttpServer())
       .post("/api/v1/hubs")
-      .auth(signed.headers["set-auth-token"], { type: "bearer" })
+      .set(withSession(signed.token))
       .send({
         name: "Quiet corner",
         firstCollection: { url: "https://fixture-links.dev/q", visibility: "link" },
@@ -6266,7 +5975,7 @@ it("edits the hub's profile: Shuffle, the Upload door, name, description and han
       email: `hub-profile-${js}-${crypto.randomUUID()}@example.com`,
       name: "Amina Hassan",
     });
-    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.body.user.id } });
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.id } });
     const { page, close } = await signedPage(js, signed);
     try {
       await ready(page, "/manage/hub");
@@ -6399,26 +6108,26 @@ it("lists the current hub's collections in Manage, and sums the hub up in Overvi
     { email: `hub-manage-${crypto.randomUUID()}@example.com`, name: "Amina Hassan" },
     { plan: "premium" },
   );
-  const token = signed.headers["set-auth-token"];
-  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.body.user.id } });
+  const token = signed.token;
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.id } });
   const make = async (title: string, visibility: Visibility) =>
     (
       await request(app.getHttpServer())
         .post("/api/v1/collections")
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({ title, visibility })
         .expect(201)
     ).body.data as { id: string };
   const garden = await make("Starting a kitchen garden", "public");
   await request(app.getHttpServer())
     .post(`/api/v1/collections/${garden.id}/resources/external`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ url: "https://fixture-links.dev/sowing", position: 0 })
     .expect(201);
   const plot = await make("Plot plan for next spring", "private");
   await make("Seed list", "link");
   await prisma.collectionHold.create({
-    data: { collectionId: plot.id, actorUserId: signed.body.user.id, reason: "spam" },
+    data: { collectionId: plot.id, actorUserId: signed.id, reason: "spam" },
   });
   // A reader saves one and asks a question there.
   const reader = await signInHubOwner(app.getHttpServer(), {
@@ -6427,26 +6136,26 @@ it("lists the current hub's collections in Manage, and sums the hub up in Overvi
   });
   await request(app.getHttpServer())
     .post(`/api/v1/collections/${garden.id}/save`)
-    .auth(reader.headers["set-auth-token"], { type: "bearer" })
+    .set(withSession(reader.token))
     .expect(201);
   await prisma.collectionComment.create({
     data: {
       collectionId: garden.id,
-      authorUserId: reader.body.user.id,
+      authorUserId: reader.id,
       body: "Which beans grow best in pots?",
     },
   });
   // A second hub of hers, current after a switch, shows only its own.
   await request(app.getHttpServer())
     .post("/api/v1/hubs")
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({
       name: "Seed swap",
       firstCollection: { url: "https://fixture-links.dev/seed-swap", title: "Swapping seeds" },
     })
     .expect(201);
   await prisma.user.update({
-    where: { id: signed.body.user.id },
+    where: { id: signed.id },
     data: { currentHubId: hub.id },
   });
   for (const js of [true, false]) {
@@ -6529,10 +6238,10 @@ it("lists the current hub's collections in Manage, and sums the hub up in Overvi
   }
   // After a switch, Manage acts on the hub chosen.
   const second = await prisma.hub.findFirstOrThrow({
-    where: { ownerUserId: signed.body.user.id, name: "Seed swap" },
+    where: { ownerUserId: signed.id, name: "Seed swap" },
   });
   await prisma.user.update({
-    where: { id: signed.body.user.id },
+    where: { id: signed.id },
     data: { currentHubId: second.id },
   });
   const { page, close } = await signedPage(true, signed);
@@ -6592,15 +6301,15 @@ it("offers the three read settings on Start, with no cap on a premium account's 
   const { page, close } = await freshPage();
   try {
     const email = `read-settings-${crypto.randomUUID()}@example.com`;
-    const signed = await signInWithCode(app.getHttpServer(), { email }, { plan: "premium" });
-    const token = signed.headers["set-auth-token"];
+    const signed = await signIn(app.getHttpServer(), { email }, { plan: "premium" });
+    const token = signed.token;
     await prisma.requestBudget.deleteMany();
     await browserSignIn(page, email, "/home");
     // More private collections than the old free allowance: none is refused.
     for (let i = 0; i < 4; i++)
       await request(app.getHttpServer())
         .post("/api/v1/collections")
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({ title: `Private ${i}`, visibility: "private" })
         .expect(201);
     // Signed in, Start opens Save a link at New collection; who can read it is its own step.
@@ -6649,14 +6358,14 @@ it("searches Discover: hubs, best matches with marked words, tags, more results 
     name: "Searcher",
   });
   const hub = await prisma.hub.findFirstOrThrow({
-    where: { ownerUserId: signed.body.user.id },
+    where: { ownerUserId: signed.id },
   });
   await prisma.hub.update({ where: { id: hub.id }, data: { name: `The ${word} shelf` } });
   const collection = (title: string, description?: string) =>
     prisma.collection.create({
       data: {
         hubId: hub.id,
-        creatorUserId: signed.body.user.id,
+        creatorUserId: signed.id,
         title,
         description,
         visibility: "public",
@@ -6665,7 +6374,7 @@ it("searches Discover: hubs, best matches with marked words, tags, more results 
   const best = await collection(`All about ${word}`);
   // Equal matches rank by saves, so this one leads.
   await prisma.collectionSave.create({
-    data: { collectionId: best.id, userId: signed.body.user.id },
+    data: { collectionId: best.id, userId: signed.id },
   });
   const second = await collection("Feeding your soil", `Why ${word} matters.`);
   for (let i = 0; i < 21; i++) await collection(`Notes ${i} on ${word}`);
@@ -6784,8 +6493,8 @@ it("finds only the title and validates the first link before sign-in, with a loo
     // Signed out, saving a first link starts a collection.
     await ready(page, "/capture?title=Notebooks");
     await browserExpect(page).toHaveURL(`${origin}/start?title=Notebooks`);
-    await browserExpect(page.getByLabel("What is it about?")).toHaveValue("Notebooks");
-    await browserExpect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+    await browserExpect(page.getByLabel(/^What is it about\?/)).toHaveValue("Notebooks");
+    await browserExpect(page.locator(".au-small")).toContainText("You sign in on the next step.");
     const input = page.getByLabel("First link", { exact: true });
     await input.fill(url);
     await browserExpect(page.locator(".link-preview b")).toHaveText(
@@ -6826,26 +6535,26 @@ it("frames Manage by role: the owner's side list, a page outside the role, and n
     { email, name: "Manage owner" },
     { plan: "premium" },
   );
-  const token = signed.headers["set-auth-token"];
+  const token = signed.token;
   const created = await request(app.getHttpServer())
     .post("/api/v1/collections")
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({
       title: "My private managed collection",
       visibility: "private",
     })
     .expect(201);
   const colleagueEmail = `manage-colleague-${crypto.randomUUID()}@example.com`;
-  const colleague = await signInWithCode(app.getHttpServer(), {
+  const colleague = await signIn(app.getHttpServer(), {
     email: colleagueEmail,
     name: "Colleague",
   });
   await request(app.getHttpServer())
     .post(`/api/v1/collections/${created.body.data.id}/shares`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ emails: [colleagueEmail], role: "viewer" })
     .expect(201);
-  const person = await prisma.user.findUniqueOrThrow({ where: { id: colleague.body.user.id } });
+  const person = await prisma.user.findUniqueOrThrow({ where: { id: colleague.id } });
   for (const js of [true, false]) {
     const { page, close } = await freshPage(js);
     try {
@@ -6917,7 +6626,7 @@ it("frames Manage by role: the owner's side list, a page outside the role, and n
   }
   // Someone who neither runs a hub nor works for the service: Not available, and how to start one.
   for (const js of [true, false]) {
-    const hubless = await signInWithCode(app.getHttpServer(), {
+    const hubless = await signIn(app.getHttpServer(), {
       email: `manage-hubless-${crypto.randomUUID()}@example.com`,
     });
     const { page, close } = await signedPage(js, hubless);
@@ -6940,7 +6649,7 @@ it("frames Manage by role: the owner's side list, a page outside the role, and n
     }
   }
   await prisma.adminGrant.create({
-    data: { userId: signed.body.user.id, invitationId: crypto.randomUUID() },
+    data: { userId: signed.id, invitationId: crypto.randomUUID() },
   });
   const { page, close } = await freshPage(true);
   try {
@@ -6985,10 +6694,10 @@ it("sizes discussion by its own content within the reader frame", async () => {
   for (const js of [true]) {
     await prisma.requestBudget.deleteMany();
     const email = `discussion-sizing-${crypto.randomUUID()}@example.com`;
-    const signed = await signInWithCode(app.getHttpServer(), { email, name: "Reader" });
+    const signed = await signIn(app.getHttpServer(), { email, name: "Reader" });
     const made = await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .auth(signed.headers["set-auth-token"] as string, { type: "bearer" })
+      .set(withSession(signed.token as string))
       .send({
         title: "Flexible discussion",
 
@@ -7002,7 +6711,7 @@ it("sizes discussion by its own content within the reader frame", async () => {
         kind: "heading",
         titleOverride: `Reading section ${position + 1}`,
         position,
-        addedByUserId: signed.body.user.id,
+        addedByUserId: signed.id,
       })),
     });
     const { page, close } = await freshPage(js);
@@ -7023,7 +6732,7 @@ it("sizes discussion by its own content within the reader frame", async () => {
       await prisma.collectionComment.createMany({
         data: Array.from({ length: 20 }, (_, index) => ({
           collectionId: id,
-          authorUserId: signed.body.user.id,
+          authorUserId: signed.id,
           body: `Discussion note ${index + 1}: a useful question about the reading.`,
         })),
       });
@@ -7347,7 +7056,7 @@ it("filters audit calendar days in the saved timezone with native and enhanced f
   const op = await operatorFixture("timezone-audit");
   await request(app.getHttpServer())
     .patch("/api/v1/profile")
-    .auth(op.token, { type: "bearer" })
+    .set(withSession(op.token))
     .send({ timeZone: "America/New_York" })
     .expect(200);
   for (const js of [true, false]) {
@@ -7379,7 +7088,7 @@ it("shows recorded audit effects, honest legacy gaps, international dates and no
   const op = await operatorFixture("audit-effects");
   const created = await request(app.getHttpServer())
     .post("/api/v1/collections")
-    .auth(op.token, { type: "bearer" })
+    .set(withSession(op.token))
     .send({
       visibility: "private",
       title: "Audit evidence fixture",
@@ -7388,12 +7097,12 @@ it("shows recorded audit effects, honest legacy gaps, international dates and no
   const id = created.body.data.id as string;
   await setVisibility(id, "link", op.token);
   // Removing access nobody had records no change.
-  const stranger = await signInWithCode(app.getHttpServer(), {
+  const stranger = await signIn(app.getHttpServer(), {
     email: `audit-stranger-${crypto.randomUUID()}@example.com`,
   });
   await request(app.getHttpServer())
-    .delete(`/api/v1/collections/${id}/shares/${stranger.body.user.id}`)
-    .auth(op.token, { type: "bearer" })
+    .delete(`/api/v1/collections/${id}/shares/${stranger.id}`)
+    .set(withSession(op.token))
     .expect(200);
   const captured = await prisma.auditLog.findFirstOrThrow({
     where: { collectionId: id, action: "collection.visibility_changed", outcome: "success" },
@@ -7501,7 +7210,7 @@ it("uses action dialogs and owner collection operations with native fallback", a
     const actor = await operatorFixture(`collection-actions-${js}`);
     const made = await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .auth(actor.token, { type: "bearer" })
+      .set(withSession(actor.token))
       .send({
         visibility: "public",
         title: "Collection action fixture",
@@ -7511,7 +7220,7 @@ it("uses action dialogs and owner collection operations with native fallback", a
     // A hub is never empty (ADR-0079): a second collection lets this one go on its own.
     await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .auth(actor.token, { type: "bearer" })
+      .set(withSession(actor.token))
       .send({ title: "Kept" })
       .expect(201);
     const { page, close } = await freshPage(js);
@@ -7717,15 +7426,15 @@ it("shares hubs, collections and the site through one popup", async () => {
     name: "Sharing fixture",
   });
   const actor = await prisma.user.findUniqueOrThrow({
-    where: { id: signed.body.user.id },
+    where: { id: signed.id },
     include: { currentHub: true },
   });
-  const token = signed.headers["set-auth-token"];
+  const token = signed.token;
   const create = async (visibility: Visibility) =>
     (
       await request(app.getHttpServer())
         .post("/api/v1/collections")
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({
           title: visibility === "public" ? "Shareable collection" : "Restricted share fixture",
           visibility,
@@ -7819,23 +7528,20 @@ it("records authenticated copy links and successful opens across all share targe
     { plan: "premium" },
   );
   const actor = await prisma.user.findUniqueOrThrow({
-    where: { id: signed.body.user.id },
+    where: { id: signed.id },
     include: { currentHub: true },
   });
   const collection = (
     await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .auth(signed.headers["set-auth-token"], { type: "bearer" })
+      .set(withSession(signed.token))
       .send({ title: "Sharing cycle guide", visibility: "public" })
       .expect(201)
   ).body.data;
   const { page, close } = await freshPage();
   const recipient = await freshPage();
   try {
-    for (const raw of signed.headers["set-cookie"] as unknown as string[]) {
-      const [name, ...value] = raw.split(";")[0].split("=");
-      await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
-    }
+    await page.context().addCookies([{ name: "session", value: signed.token, url: origin }]);
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     for (const [kind, id, from, within, trigger] of [
       // Their own hub's Share is on Your home (its page shows them the way back instead).
@@ -7903,7 +7609,7 @@ it("records authenticated copy links and successful opens across all share targe
     const privateCollection = (
       await request(app.getHttpServer())
         .post("/api/v1/collections")
-        .auth(signed.headers["set-auth-token"], { type: "bearer" })
+        .set(withSession(signed.token))
         .send({
           title: "Private tracked collection",
 
@@ -7914,7 +7620,7 @@ it("records authenticated copy links and successful opens across all share targe
     const privateEntry = (
       await request(app.getHttpServer())
         .post("/api/v1/share")
-        .auth(signed.headers["set-auth-token"], { type: "bearer" })
+        .set(withSession(signed.token))
         .send({ kind: "collection", id: privateCollection.id })
         .expect(201)
     ).body.data;
@@ -7953,13 +7659,13 @@ it("shows sharing analytics to operators and admins and refreshes after copying 
     email: `analytics-op-${crypto.randomUUID()}@example.com`,
     name: "Analytics operator",
   });
-  const admin = await signInWithCode(app.getHttpServer(), {
+  const admin = await signIn(app.getHttpServer(), {
     email: `analytics-admin-${crypto.randomUUID()}@example.com`,
     name: "Analytics admin",
   });
-  await prisma.operatorGrant.create({ data: { userId: operator.body.user.id, authority: "test" } });
+  await prisma.operatorGrant.create({ data: { userId: operator.id, authority: "test" } });
   await prisma.adminGrant.create({
-    data: { userId: admin.body.user.id, invitationId: crypto.randomUUID() },
+    data: { userId: admin.id, invitationId: crypto.randomUUID() },
   });
   const operatorBrowser = await freshPage();
   const adminBrowser = await freshPage(false);
@@ -7970,10 +7676,7 @@ it("shows sharing analytics to operators and admins and refreshes after copying 
       [page, operator],
       [adminBrowser.page, admin],
     ] as const) {
-      for (const raw of signed.headers["set-cookie"] as unknown as string[]) {
-        const [name, ...value] = raw.split(";")[0].split("=");
-        await target.context().addCookies([{ name, value: value.join("="), url: origin }]);
-      }
+      await target.context().addCookies([{ name: "session", value: signed.token, url: origin }]);
     }
     await recipient.page.goto(`${origin}/manage/analytics`);
     await browserExpect(recipient.page).toHaveURL(/\/sign-in\?/);
@@ -8048,7 +7751,7 @@ it("shows sharing analytics to operators and admins and refreshes after copying 
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
     await page.screenshot({ path: "/tmp/manage-analytics-dark-phone.png", fullPage: true });
-    await prisma.operatorGrant.delete({ where: { userId: operator.body.user.id } });
+    await prisma.operatorGrant.delete({ where: { userId: operator.id } });
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
     await browserExpect(page.locator("h1")).toHaveText("Not available");
     await ready(page, "/manage/collections");
@@ -8071,10 +7774,10 @@ describe("reading by link", () => {
         email: `item-routes-${crypto.randomUUID()}@example.com`,
         name: "Item owner",
       });
-      const owner = signed.headers["set-auth-token"] as string;
+      const owner = signed.token as string;
       const created = await request(app.getHttpServer())
         .post("/api/v1/collections")
-        .auth(owner, { type: "bearer" })
+        .set(withSession(owner))
         .send({
           visibility: "link",
           title: "Item route guide",
@@ -8188,7 +7891,7 @@ it("lets a signed-in link reader read and save a link-only collection, but not c
   });
   const created = await request(app.getHttpServer())
     .post("/api/v1/collections")
-    .auth(author.headers["set-auth-token"], { type: "bearer" })
+    .set(withSession(author.token))
     .send({ title: "Read by link only", visibility: "link" })
     .expect(201);
   const id = created.body.data.id as string;
@@ -8198,11 +7901,11 @@ it("lets a signed-in link reader read and save a link-only collection, but not c
     email: `link-reader-${crypto.randomUUID()}@example.com`,
     name: "Link reader",
   });
-  const readerId = reader.body.user.id as string;
+  const readerId = reader.id as string;
   // The API refuses a link reader's comment: only people added can comment.
   const refused = await request(app.getHttpServer())
     .post(`/api/v1/collections/${id}/comments`)
-    .auth(reader.headers["set-auth-token"], { type: "bearer" })
+    .set(withSession(reader.token))
     .set("x-link-key", key)
     .send({ body: "May I comment?" })
     .expect(403);
@@ -8211,10 +7914,7 @@ it("lets a signed-in link reader read and save a link-only collection, but not c
     await prisma.collectionSave.deleteMany({ where: { collectionId: id, userId: readerId } });
     const { page, close } = await freshPage(js);
     try {
-      for (const raw of reader.headers["set-cookie"] as unknown as string[]) {
-        const [name, ...value] = raw.split(";")[0].split("=");
-        await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
-      }
+      await page.context().addCookies([{ name: "session", value: reader.token, url: origin }]);
       await ready(page, `/c/${id}?k=${key}`);
       await browserExpect(page.locator("h1")).toHaveText("Read by link only");
       await browserExpect(page.getByLabel("Add to the discussion")).toHaveCount(0);
@@ -8251,11 +7951,11 @@ it("preserves private sharing destinations, returns Manage access to its collect
       { plan: "premium" },
     );
     const receiverEmail = `resume-receiver-${crypto.randomUUID()}@example.com`;
-    const receiver = await signInWithCode(app.getHttpServer(), { email: receiverEmail });
+    const receiver = await signIn(app.getHttpServer(), { email: receiverEmail });
     const id = (
       await request(app.getHttpServer())
         .post("/api/v1/collections")
-        .auth(signed.headers["set-auth-token"], { type: "bearer" })
+        .set(withSession(signed.token))
         .send({ visibility: "private", title: "Resume sharing" })
         .expect(201)
     ).body.data.id as string;
@@ -8263,15 +7963,12 @@ it("preserves private sharing destinations, returns Manage access to its collect
     const { page, close } = await freshPage(js);
     const verify = async () => {
       await page.getByLabel("Email", { exact: true }).fill(email);
-      await page.getByRole("button", { name: "Continue with email", exact: true }).click();
-      await browserExpect(page.locator("h1")).toHaveText("Check your email");
-      await browserExpect(page.getByLabel("Six-digit code")).toBeVisible();
-      await page.getByLabel("Six-digit code").fill(await capturedCode(email));
-      await page.getByRole("button", { name: verifyCode }).click();
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await signInWithPassword(page);
     };
     const expire = async () => {
       await prisma.requestBudget.deleteMany();
-      await prisma.session.updateMany({
+      await prisma.userSession.updateMany({
         where: { user: { email } },
         data: { expiresAt: new Date(0) },
       });
@@ -8310,7 +8007,7 @@ it("preserves private sharing destinations, returns Manage access to its collect
       await browserExpect
         .poll(async () =>
           prisma.collectionShare.findFirst({
-            where: { collectionId: id, userId: receiver.body.user.id },
+            where: { collectionId: id, userId: receiver.id },
           }),
         )
         .toMatchObject({ role: "contributor" });
@@ -8473,14 +8170,14 @@ it("offers checked shorter usernames without replacing a draft until chosen", as
 it("tracks copies and opens of a new link-only collection link and its reset links", async () => {
   await prisma.requestBudget.deleteMany();
   const email = `issued-copy-${crypto.randomUUID()}@example.com`;
-  const signed = await signInWithCode(
+  const signed = await signIn(
     app.getHttpServer(),
     { email, name: "Link owner" },
     { plan: "premium" },
   );
   const created = await request(app.getHttpServer())
     .post("/api/v1/collections")
-    .auth(signed.headers["set-auth-token"], { type: "bearer" })
+    .set(withSession(signed.token))
     .send({ visibility: "private", title: "Issued link guide" })
     .expect(201);
   const id = created.body.data.id as string;
@@ -8530,7 +8227,7 @@ it("tracks copies and opens of a new link-only collection link and its reset lin
       const shareId = url.searchParams.get("via") as string;
       const entry = await prisma.shareEntry.findUniqueOrThrow({ where: { id: shareId } });
       expect(entry.resourceId).toBe(id);
-      expect(entry.createdByUserId).toBe(signed.body.user.id);
+      expect(entry.createdByUserId).toBe(signed.id);
       expect(entry.context).toEqual({ destination: "copy_link" });
       await copy.click();
       expect(await prisma.shareEntry.count({ where: { resourceId: id } })).toBe(i + 1);
@@ -8564,12 +8261,12 @@ it("invites, changes and removes people and sets general access in Manage access
       { email, name: "Access owner" },
       { plan: "premium" },
     );
-    const token = signed.headers["set-auth-token"] as string;
+    const token = signed.token as string;
     const title = `Access popup ${js}`;
     const id = (
       await request(app.getHttpServer())
         .post("/api/v1/collections")
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({ visibility: "private", title })
         .expect(201)
     ).body.data.id as string;
@@ -8655,10 +8352,10 @@ it("invites, changes and removes people and sets general access in Manage access
 
       // A premium private collection has no people limit: with two people added, more can come.
       const friendEmail = `access-friend-${crypto.randomUUID()}@example.com`;
-      await signInWithCode(app.getHttpServer(), { email: friendEmail, name: "Friend reader" });
+      await signIn(app.getHttpServer(), { email: friendEmail, name: "Friend reader" });
       await request(app.getHttpServer())
         .post(`/api/v1/collections/${id}/shares`)
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({
           emails: [friendEmail, `access-second-${crypto.randomUUID()}@example.com`],
           role: "viewer",
@@ -8734,19 +8431,19 @@ it("meets a free account choosing private with the Upgrade fake door, and keeps 
       { email, name: "Free owner" },
       { plan: "premium" },
     );
-    const token = signed.headers["set-auth-token"] as string;
+    const token = signed.token as string;
     const make = async (title: string, visibility: Visibility) =>
       (
         await request(app.getHttpServer())
           .post("/api/v1/collections")
-          .auth(token, { type: "bearer" })
+          .set(withSession(token))
           .send({ title, visibility })
           .expect(201)
       ).body.data.id as string;
     const open = await make(`Open garden ${js}`, "public");
     const locked = await make(`Kept private ${js}`, "private");
     // Private was made on premium; on the free plan it stays private and read-only.
-    await prisma.user.update({ where: { id: signed.body.user.id }, data: { plan: "free" } });
+    await prisma.user.update({ where: { id: signed.id }, data: { plan: "free" } });
     const visibility = async (id: string) =>
       (await prisma.collection.findUniqueOrThrow({ where: { id } })).visibility;
     const { page, close } = await freshPage(js);
@@ -8848,19 +8545,19 @@ it("lets a signed-out invitee open the invitation, make an account and land in t
     },
     { plan: "premium" },
   );
-  const token = owner.headers["set-auth-token"] as string;
+  const token = owner.token as string;
   const title = "Invited reading";
   const id = (
     await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ visibility: "private", title })
       .expect(201)
   ).body.data.id as string;
   const invitee = `invite-new-${crypto.randomUUID()}@example.com`;
   await request(app.getHttpServer())
     .post(`/api/v1/collections/${id}/shares`)
-    .auth(token, { type: "bearer" })
+    .set(withSession(token))
     .send({ emails: [invitee], role: "viewer" })
     .expect(201);
   const invitation = await prisma.collectionInvitation.findFirstOrThrow({
@@ -8903,7 +8600,7 @@ it("lets a signed-out invitee open the invitation, make an account and land in t
 
 // A hub's people: accounts by the API, an invitation's link from the outbox.
 const hubPerson = async (name: string, hub = false, plan: "free" | "premium" = "premium") =>
-  (hub ? signInHubOwner : signInWithCode)(
+  (hub ? signInHubOwner : signIn)(
     app.getHttpServer(),
     {
       email: `${name.toLowerCase().replace(/\s+/g, "-")}-${crypto.randomUUID()}@example.com`,
@@ -8931,16 +8628,16 @@ const joinHub = async (
   who: Awaited<ReturnType<typeof hubPerson>>,
   role: "manager" | "editor",
 ) => {
-  const email = who.body.user.email as string;
+  const email = who.email as string;
   await request(app.getHttpServer())
     .post(`/api/v1/hubs/${hubId}/invitations`)
-    .auth(owner.headers["set-auth-token"], { type: "bearer" })
+    .set(withSession(owner.token))
     .send({ email, role })
     .expect(201);
   const token = (await hubInviteLink(hubId, email)).split("token=")[1];
   await request(app.getHttpServer())
     .post("/api/v1/hubs/invitations/accept")
-    .auth(who.headers["set-auth-token"], { type: "bearer" })
+    .set(withSession(who.token))
     .send({ token })
     .expect(201);
 };
@@ -8949,7 +8646,7 @@ it("runs Manage › People by role: the owner invites, re-roles and removes; a m
   for (const js of [true, false]) {
     await prisma.requestBudget.deleteMany();
     const owner = await hubPerson("Amina Hassan", true);
-    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.body.user.id } });
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
     const manager = await hubPerson("Wanjiru Kamau");
     const editor = await hubPerson("Peter Otieno");
     await joinHub(owner, hub.id, manager, "manager");
@@ -8982,7 +8679,7 @@ it("runs Manage › People by role: the owner invites, re-roles and removes; a m
       await browserExpect(invite.getByRole("radio", { name: /Editor/ })).toBeChecked();
       if (js) {
         // A refusal shows in place.
-        await invite.getByLabel("Email").fill(editor.body.user.email);
+        await invite.getByLabel("Email").fill(editor.email);
         await invite.getByRole("button", { name: "Send invitation" }).click();
         await browserExpect(invite.getByRole("alert")).toHaveText("They're already in this hub.");
       }
@@ -9093,9 +8790,7 @@ it("runs Manage › People by role: the owner invites, re-roles and removes; a m
       );
       await confirm.getByRole("button", { name: "Leave" }).click();
       await page.waitForURL(`${origin}/home?notice=hub-left`);
-      expect(
-        await prisma.hubMember.count({ where: { hubId: hub.id, userId: editor.body.user.id } }),
-      ).toBe(0);
+      expect(await prisma.hubMember.count({ where: { hubId: hub.id, userId: editor.id } })).toBe(0);
     } finally {
       await close();
     }
@@ -9105,11 +8800,11 @@ it("runs Manage › People by role: the owner invites, re-roles and removes; a m
 it("lets a signed-out invitee of a hub make an account with the invited address and land in the hub", async () => {
   await prisma.requestBudget.deleteMany();
   const owner = await hubPerson("Neema Joseph", true);
-  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.body.user.id } });
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
   const invitee = `hub-invitee-${crypto.randomUUID()}@example.com`;
   await request(app.getHttpServer())
     .post(`/api/v1/hubs/${hub.id}/invitations`)
-    .auth(owner.headers["set-auth-token"], { type: "bearer" })
+    .set(withSession(owner.token))
     .send({ email: invitee, role: "editor" })
     .expect(201);
   const link = await hubInviteLink(hub.id, invitee);
@@ -9147,7 +8842,7 @@ it("lets a signed-out invitee of a hub make an account with the invited address 
 it("shows hub roles in Manage access, the discussion, the people menu and the switcher", async () => {
   await prisma.requestBudget.deleteMany();
   const owner = await hubPerson("Halima Said", true);
-  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.body.user.id } });
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
   const manager = await hubPerson("Baraka Mushi");
   const editor = await hubPerson("Zawadi Ally");
   await joinHub(owner, hub.id, manager, "manager");
@@ -9155,15 +8850,17 @@ it("shows hub roles in Manage access, the discussion, the people menu and the sw
   const id = (
     await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .auth(owner.headers["set-auth-token"], { type: "bearer" })
+      .set(withSession(owner.token))
       .send({ title: "Seed library", visibility: "private" })
       .expect(201)
   ).body.data.id as string;
   for (const who of [owner, manager, editor])
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${id}/comments`)
-      .auth(who.headers["set-auth-token"], { type: "bearer" })
-      .send({ body: `From ${who.body.user.name}` })
+      .set(withSession(who.token))
+      .send({
+        body: `From ${(await prisma.user.findUniqueOrThrow({ where: { id: who.id } })).name}`,
+      })
       .expect(201);
   for (const js of [true, false]) {
     const { page, close } = await signedPage(js, manager);
@@ -9221,20 +8918,20 @@ it("runs Manage › Access, Comments and the Audit log across the hub, with and 
   for (const js of [true, false]) {
     await prisma.requestBudget.deleteMany();
     const owner = await hubPerson("Neema Juma", true);
-    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.body.user.id } });
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
     const manager = await hubPerson("Juma Otieno");
     const editor = await hubPerson("Achieng Odhiambo");
     const reader = await hubPerson("Peter Mwangi");
     await joinHub(owner, hub.id, manager, "manager");
     await joinHub(owner, hub.id, editor, "editor");
-    const token = (who: typeof owner) => who.headers["set-auth-token"] as string;
+    const token = (who: typeof owner) => who.token as string;
     const username = async (who: typeof owner) =>
-      (await prisma.user.findUniqueOrThrow({ where: { id: who.body.user.id } })).username;
+      (await prisma.user.findUniqueOrThrow({ where: { id: who.id } })).username;
     const create = async (title: string, visibility: string) =>
       (
         await request(app.getHttpServer())
           .post("/api/v1/collections")
-          .auth(token(owner), { type: "bearer" })
+          .set(withSession(token(owner)))
           .send({ title, visibility })
           .expect(201)
       ).body.data.id as string;
@@ -9242,18 +8939,18 @@ it("runs Manage › Access, Comments and the Audit log across the hub, with and 
     const compost = await create("Compost notes", "link");
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${seeds}/shares`)
-      .auth(token(owner), { type: "bearer" })
-      .send({ emails: [reader.body.user.email], role: "viewer" })
+      .set(withSession(token(owner)))
+      .send({ emails: [reader.email], role: "viewer" })
       .expect(201);
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${seeds}/comments`)
-      .auth(token(reader), { type: "bearer" })
+      .set(withSession(token(reader)))
       .send({ body: "Which beans first?" })
       .expect(201);
     // The editor's change shows in the log of those who run the hub.
     await request(app.getHttpServer())
       .patch(`/api/v1/collections/${seeds}`)
-      .auth(token(editor), { type: "bearer" })
+      .set(withSession(token(editor)))
       .send({ description: "What to sow first", version: 1 })
       .expect(200);
 
@@ -9434,7 +9131,7 @@ it("runs Manage › Access, Comments and the Audit log across the hub, with and 
 it("marks someone inactive in People for those who run the hub, and says why a role didn't change", async () => {
   await prisma.requestBudget.deleteMany();
   const owner = await hubPerson("Amina Hassan", true);
-  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.body.user.id } });
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
   const manager = await hubPerson("Wanjiru Kamau");
   const inactive = await hubPerson("Juma Mwangi");
   const editor = await hubPerson("Peter Otieno");
@@ -9446,7 +9143,7 @@ it("marks someone inactive in People for those who run the hub, and says why a r
     data: { since: new Date(Date.now() - 8 * 86_400_000) },
   });
   await prisma.user.update({
-    where: { id: inactive.body.user.id },
+    where: { id: inactive.id },
     data: { accountState: "suspended" },
   });
   const rows = (page: Page) => page.locator("section[aria-labelledby=hp-h] .mg-row");
@@ -9474,7 +9171,7 @@ it("marks someone inactive in People for those who run the hub, and says why a r
       if (js) {
         // Removed in another tab meanwhile: the menu says so and goes back.
         const gone = await prisma.hubMember.delete({
-          where: { hubId_userId: { hubId: hub.id, userId: editor.body.user.id } },
+          where: { hubId_userId: { hubId: hub.id, userId: editor.id } },
         });
         const peter = rows(page).filter({ hasText: "Peter Otieno" });
         await peter.getByRole("combobox").selectOption("manager");
@@ -9509,7 +9206,7 @@ const newCollection = async (
   (
     await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .auth(who.headers["set-auth-token"], { type: "bearer" })
+      .set(withSession(who.token))
       .send({ title, visibility })
       .expect(201)
   ).body.data.id as string;
@@ -9518,7 +9215,7 @@ it("hides and shows a hub, deletes it and restores it, from Profile and its page
   for (const js of [true, false]) {
     await prisma.requestBudget.deleteMany();
     const owner = await hubPerson("Amina Hassan", true);
-    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.body.user.id } });
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
     await newCollection(owner, "Seed saving");
     await newCollection(owner, "Compost", "private");
     const manager = await hubPerson("Wanjiru Kamau");
@@ -9645,11 +9342,11 @@ it("moves on to another live hub once the current one is deleted, and comes back
   for (const js of [true, false]) {
     await prisma.requestBudget.deleteMany();
     const owner = await hubPerson("Amina Hassan", true);
-    const gone = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.body.user.id } });
+    const gone = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
     await newCollection(owner, "Seed saving");
     const live = await prisma.hub.create({
       data: {
-        ownerUserId: owner.body.user.id,
+        ownerUserId: owner.id,
         handle: `live-${crypto.randomUUID().slice(0, 8)}`,
         name: "Garden club",
       },
@@ -9699,10 +9396,10 @@ it("says why Show hub and Restore hub didn't work", async () => {
   await prisma.requestBudget.deleteMany();
   const owner = await hubPerson("Amina Hassan", true);
   const other = await hubPerson("Neema Joseph");
-  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.body.user.id } });
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
   await newCollection(owner, "Seed saving");
   const ownedBy = (who: typeof owner) =>
-    prisma.hub.update({ where: { id: hub.id }, data: { ownerUserId: who.body.user.id } });
+    prisma.hub.update({ where: { id: hub.id }, data: { ownerUserId: who.id } });
   const { page, close } = await signedPage(true, owner);
   try {
     for (const [verb, state] of [
@@ -9726,7 +9423,7 @@ it("says why Show hub and Restore hub didn't work", async () => {
 it("deletes a hub's last collection only with the hub, by its owner (Delete both)", async () => {
   await prisma.requestBudget.deleteMany();
   const owner = await hubPerson("Neema Joseph", true);
-  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.body.user.id } });
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
   const editor = await hubPerson("Peter Otieno");
   await joinHub(owner, hub.id, editor, "editor");
   const id = await newCollection(editor, "The only one");
@@ -9781,14 +9478,14 @@ it("transfers a hub to a manager of 7 days, who accepts from the email, with and
   for (const js of [true, false]) {
     await prisma.requestBudget.deleteMany();
     const owner = await hubPerson("Amina Hassan", true);
-    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.body.user.id } });
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
     await newCollection(owner, "Private notes", "private");
     const juma = await hubPerson("Juma Mwangi", false, "free");
     const newer = await hubPerson("Neema Otieno");
     await joinHub(owner, hub.id, juma, "manager");
     await joinHub(owner, hub.id, newer, "manager");
     await prisma.hubMember.update({
-      where: { hubId_userId: { hubId: hub.id, userId: juma.body.user.id } },
+      where: { hubId_userId: { hubId: hub.id, userId: juma.id } },
       data: { since: new Date(Date.now() - 8 * 86_400_000) },
     });
     let { page, close } = await signedPage(js, owner);
@@ -9847,7 +9544,7 @@ it("transfers a hub to a manager of 7 days, who accepts from the email, with and
         await page.waitForURL(
           `${origin}/sign-in?returnTo=${encodeURIComponent("/invitations/accept/continue")}`,
         );
-        await browserSignIn(page, juma.body.user.email, "/invitations/accept/continue");
+        await browserSignIn(page, juma.email, "/invitations/accept/continue");
         await page.waitForURL(`${origin}/invitations/accept/continue`);
         await browserExpect(page.locator("h1")).toHaveText("Own a hub");
         await page.getByRole("button", { name: "Accept ownership", exact: true }).click();
@@ -9865,55 +9562,12 @@ it("transfers a hub to a manager of 7 days, who accepts from the email, with and
       await close();
     }
     expect((await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).ownerUserId).toBe(
-      juma.body.user.id,
+      juma.id,
     );
   }
 }, 120000);
 
-it("asks a hub's owner to hand it over or delete it before leaving, in Settings", async () => {
-  await prisma.requestBudget.deleteMany();
-  const owner = await hubPerson("Amina Hassan", true);
-  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.body.user.id } });
-  await newCollection(owner, "Kept");
-  const manager = await hubPerson("Wanjiru Kamau");
-  await joinHub(owner, hub.id, manager, "manager");
-  for (const js of [true, false]) {
-    const { page, close } = await signedPage(js, owner);
-    try {
-      await ready(page, "/account");
-      const hubs = page
-        .locator(".account-field-group")
-        .filter({ has: page.getByRole("heading", { name: "Hubs you own" }) });
-      await browserExpect(hubs).toContainText(
-        "Hand each to a manager, or delete it, before you leave.",
-      );
-      await browserExpect(hubs).toContainText(hub.name);
-      await browserExpect(page.getByRole("button", { name: "Delete account" })).toBeDisabled();
-      await browserExpect(page.getByRole("button", { name: "Deactivate account" })).toBeDisabled();
-      await browserExpect(
-        page.getByText("First hand over or delete the hubs you own.").first(),
-      ).toBeVisible();
-      if (js) await review(page, "settings-hand-over");
-      // Asked anyway (an old link), the page says why and sends no code.
-      await ready(page, "/account?action=delete");
-      await browserExpect(page.getByRole("button", { name: "Send confirmation code" })).toHaveCount(
-        0,
-      );
-      await hubs.getByRole("button", { name: "Hand over" }).click();
-      await page.waitForURL(`${origin}/manage/people`);
-      await browserExpect(page.locator("section[aria-labelledby=ho-h]")).toContainText(
-        "Transfer this hub",
-      );
-    } finally {
-      await close();
-    }
-  }
-  expect(
-    (await prisma.user.findUniqueOrThrow({ where: { id: owner.body.user.id } })).accountState,
-  ).toBe("active");
-}, 60000);
-
-it("shows handle cooldown and retirement rules and recovers accounts through native forms", async () => {
+it("shows handle cooldown and retirement rules through native forms", async () => {
   for (const js of [true, false]) {
     await prisma.requestBudget.deleteMany();
     const email = `self-service-browser-${crypto.randomUUID()}@example.com`;
@@ -9992,73 +9646,11 @@ it("shows handle cooldown and retirement rules and recovers accounts through nat
             });
           }
         }
-      await ready(page, "/account?action=deactivate");
-      if (js)
-        for (const width of [390, 768, 1280, 1440]) {
-          await page.setViewportSize({ width, height: 900 });
-          await page.screenshot({ path: `/tmp/account-deactivate-${width}.png`, fullPage: true });
-        }
-      // Sign-in and account confirmation share the issuance gap. Advance only
-      // this synthetic account, preserving the real application limiter.
-      await prisma.$executeRaw`UPDATE request_budgets SET expires_at = clock_timestamp() WHERE key = ${emailKey(emailConfig().secret, "issue-gap", email)}`;
-      await page.getByRole("button", { name: "Send confirmation code" }).click();
-      await browserExpect(page.getByLabel("Verification code")).toBeVisible();
-      expect(new URL(page.url()).searchParams.get("notice")).not.toBe("limited");
-      await page.getByLabel("Verification code").fill("000000");
-      await page.getByRole("button", { name: "Confirm: deactivate account" }).click();
-      await browserExpect(page.locator("main").getByRole("alert")).toContainText("incorrect");
-      await page.getByLabel("Verification code").fill(await capturedCode(email));
-      await page.getByRole("button", { name: "Confirm: deactivate account" }).click();
-      await browserExpect(page.getByRole("status")).toContainText("deactivated");
-      const person = await prisma.user.findUniqueOrThrow({ where: { email } });
-      expect(person.accountState).toBe("inactive");
-      // Advance only this fixture's resend gap.
-      await prisma.$executeRaw`UPDATE request_budgets SET expires_at = clock_timestamp() WHERE key = ${emailKey(emailConfig().secret, "issue-gap", email)}`;
-      await browserSignIn(page, email, "/home");
-      await browserExpect(page.locator("h1")).toHaveText("Reactivate account");
-      await browserExpect(
-        page.getByRole("button", { name: "Cancel deletion", exact: true }),
-      ).toHaveCount(0);
-      await page.getByRole("button", { name: "Reactivate account", exact: true }).click();
-      await browserExpect(page.getByRole("status")).toContainText("active again");
-      expect((await prisma.user.findUniqueOrThrow({ where: { email } })).accountState).toBe(
-        "active",
-      );
-      expect(await prisma.session.count({ where: { userId: person.id } })).toBe(0);
     } finally {
       await close();
     }
   }
 }, 60000);
-
-it("rejects an account confirmation replaced by another tab", async () => {
-  await prisma.requestBudget.deleteMany();
-  const email = `account-tabs-${crypto.randomUUID()}@example.com`;
-  const { page, close } = await freshPage();
-  try {
-    await browserOwnerSettings(page, email);
-    await ready(page, "/account?action=deactivate");
-    // This test replaces proofs across tabs; the preceding signup may still be
-    // inside its issuance gap. Expire only this fixture's cooldown first.
-    await prisma.$executeRaw`UPDATE request_budgets SET expires_at = clock_timestamp() WHERE key = ${emailKey(emailConfig().secret, "issue-gap", email)}`;
-    await page.getByRole("button", { name: "Send confirmation code" }).click();
-    await browserExpect(page.getByLabel("Verification code")).toBeVisible();
-    await prisma.$executeRaw`UPDATE request_budgets SET expires_at = clock_timestamp() WHERE key = ${emailKey(emailConfig().secret, "issue-gap", email)}`;
-    const otherTab = await page.context().newPage();
-    await ready(otherTab, "/account?action=delete");
-    await otherTab.getByRole("button", { name: "Send confirmation code" }).click();
-    await browserExpect(otherTab.getByLabel("Verification code")).toBeVisible();
-    // Even a valid code from the newest email must not change the older form's action.
-    await page.getByLabel("Verification code").fill(await capturedCode(email));
-    await page.getByRole("button", { name: "Confirm: deactivate account" }).click();
-    await browserExpect(page.locator("main").getByRole("alert")).toContainText("expired");
-    const account = await prisma.user.findUniqueOrThrow({ where: { email } });
-    expect(account.accountState).toBe("active");
-    expect(account.deletionScheduledFor).toBeNull();
-  } finally {
-    await close();
-  }
-}, 30000);
 
 it("shows public Gravatar pictures and links Settings to Help with native fallback", async () => {
   const png = Buffer.from(
@@ -10069,11 +9661,11 @@ it("shows public Gravatar pictures and links Settings to Help with native fallba
     await prisma.requestBudget.deleteMany();
     const email = `gravatar-browser-${crypto.randomUUID()}@example.com`;
     const name = "A reader with a deliberately long public display name";
-    const signed = await signInWithCode(app.getHttpServer(), { email, name });
-    const id = signed.body.user.id;
+    const signed = await signIn(app.getHttpServer(), { email, name });
+    const id = signed.id;
     const collection = await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .auth(signed.headers["set-auth-token"], { type: "bearer" })
+      .set(withSession(signed.token))
       .send({
         title: "A picture beside a contribution",
 
@@ -10188,823 +9780,236 @@ it("shows public Gravatar pictures and links Settings to Help with native fallba
   }
 }, 60000);
 
-async function securityScreens(page: import("@playwright/test").Page, name: string) {
-  for (const width of [390, 768, 1280, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    for (const colorScheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme });
-      await page.waitForTimeout(150);
+describe("signing in and creating an account", () => {
+  // Every card at a phone's width and a desktop's: nothing scrolls sideways, the card is centred.
+  async function fitsCard(page: Page) {
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
-      await page.screenshot({
-        path: `/tmp/security-${name}-${width}-${colorScheme}.png`,
-        fullPage: true,
-      });
+      const box = await page.locator(".au-col").boundingBox();
+      expect(Math.abs((box?.x ?? 0) + (box?.width ?? 0) / 2 - width / 2)).toBeLessThan(2);
     }
   }
-}
 
-it("protects passwordless sign-in with passkeys and native authenticator recovery", async () => {
-  const { page, close } = await freshPage();
-  try {
-    const email = `passkey-browser-${crypto.randomUUID()}@example.com`;
-    await browserSignIn(page, email, "/settings/security");
-    await browserExpect(
-      page.getByRole("heading", { name: "Account security", exact: true }),
-    ).toBeVisible();
-    const cdp = await page.context().newCDPSession(page);
-    const person = await prisma.user.findUniqueOrThrow({ where: { email } });
-    await expectSignIns(prisma, person.id, ["email"]);
-    await cdp.send("WebAuthn.enable");
-    const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
-      options: {
-        protocol: "ctap2",
-        transport: "internal",
-        hasResidentKey: true,
-        hasUserVerification: true,
-        isUserVerified: true,
-        automaticPresenceSimulation: true,
-      },
-    });
-    // Force the browser to allow a non-UV response; the server must still reject it.
-    await cdp.send("WebAuthn.setResponseOverrideBits", { authenticatorId, isBadUV: true });
-    await page.route("**/api/v1/auth/security/passkey/options", async (route) => {
-      const response = await fetch(route.request().url(), {
-        method: route.request().method(),
-        body: route.request().postData(),
-        headers: await route.request().allHeaders(),
-      });
-      const options = await response.json();
-      options.authenticatorSelection.userVerification = "discouraged";
-      await route.fulfill({
-        status: response.status,
-        headers: {
-          "content-type": "application/json",
-          "set-cookie": response.headers.getSetCookie().join("\n"),
-          "access-control-allow-origin": origin,
-          "access-control-allow-credentials": "true",
-        },
-        body: JSON.stringify(options),
-      });
-    });
-    await page.getByLabel("Passkey name").fill("My test device");
-    await page.getByRole("button", { name: "Add a passkey", exact: true }).click();
-    await browserExpect(page.locator(".security-passkey [role=alert]")).toContainText(
-      "couldn't verify",
-    );
-    expect(await prisma.passkey.count({ where: { user: { email } } })).toBe(0);
-    await page.unroute("**/api/v1/auth/security/passkey/options");
-    // The virtual device retained the credential from rejected enrollment.
-    // Remove that unregistered credential before testing a successful login.
-    await cdp.send("WebAuthn.clearCredentials", { authenticatorId });
-    await cdp.send("WebAuthn.setResponseOverrideBits", { authenticatorId, isBadUV: false });
-    await page.getByRole("button", { name: "Add a passkey", exact: true }).click();
-    await browserExpect(
-      page.getByRole("heading", { name: "Save your recovery codes", exact: true }),
-    ).toBeVisible();
-    const recovery = await page.locator(".security-recovery li code").first().innerText();
-    await page.getByRole("link", { name: "I've saved my codes" }).click();
-    await browserExpect(page.locator(".security-methods")).toContainText("My test device");
-    for (const width of [390, 768, 1280, 1440]) {
-      await page.setViewportSize({ width, height: 900 });
-      for (const colorScheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme });
-        await page.waitForTimeout(150);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-          true,
+  it("signs in with a password, refusing a wrong one, and lands where it was going", async () => {
+    for (const js of [true, false]) {
+      await prisma.requestBudget.deleteMany();
+      const email = `password-${crypto.randomUUID()}@example.com`;
+      const person = await signIn(app.getHttpServer(), { email, name: "Pat Reader" });
+      const { page, close } = await freshPage(js);
+      try {
+        const destination = `/c/${sourceId}?view=compact&tag=reading`;
+        await ready(page, `/sign-in?returnTo=${encodeURIComponent(destination)}`);
+        await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
+        await fitsCard(page);
+        await page.getByLabel("Email", { exact: true }).fill(email);
+        await page.getByRole("button", { name: "Continue", exact: true }).click();
+        await browserExpect(page.locator("h1")).toHaveText("Choose how to sign in");
+        await browserExpect(page.locator(".au-lead")).toContainText(`Signing in as ${email}.`);
+        expect(page.url()).not.toContain(encodeURIComponent(email));
+        await fitsCard(page);
+        // Change goes back to the first card, still going to the same place.
+        await page.getByRole("link", { name: "Change", exact: true }).click();
+        await browserExpect(page).toHaveURL(
+          (url) => url.pathname === "/sign-in" && url.searchParams.get("returnTo") === destination,
         );
-        await page.screenshot({
-          path: `/tmp/security-settings-${width}-${colorScheme}.png`,
-          fullPage: true,
-        });
+        await page.getByLabel("Email", { exact: true }).fill(email);
+        await page.getByRole("button", { name: "Continue", exact: true }).click();
+        await page.getByRole("link", { name: "Use your password", exact: true }).click();
+        await browserExpect(page.locator("h1")).toHaveText("Enter your password");
+        await fitsCard(page);
+        await page.getByLabel("Password", { exact: true }).fill("a wrong password, also long");
+        await page.getByRole("button", { name: "Sign in", exact: true }).click();
+        await browserExpect(page.locator("#au-pw-err")).toHaveText(
+          "That email and password don't match. Try again, or reset your password.",
+        );
+        await page.getByLabel("Password", { exact: true }).fill(fixturePassword);
+        await page.getByRole("button", { name: "Sign in", exact: true }).click();
+        await browserExpect(page).toHaveURL(`${origin}${destination}`);
+        await browserExpect(page.getByRole("button", { name: /^Your account/ })).toBeVisible();
+        await expectSignIns(prisma, person.id, ["up", "password"]);
+      } finally {
+        await close();
       }
-    }
-    await page.evaluate(async () => {
-      await fetch("/forms/sign-out", { method: "POST", body: new URLSearchParams() });
-    });
-    // The email field's autofill offers the saved passkey; choosing it (the
-    // virtual authenticator answers like a person picking it) signs in from
-    // the first screen, with no email typed and no code sent.
-    const mailsBeforeAutofill = await prisma.emailOutbox.count();
-    await ready(page, "/sign-in?returnTo=/settings/security");
-    await browserExpect(
-      page.getByRole("heading", { name: "Account security", exact: true }),
-    ).toBeVisible();
-    expect(await prisma.emailOutbox.count()).toBe(mailsBeforeAutofill);
-    await page.evaluate(async () => {
-      await fetch("/forms/sign-out", { method: "POST", body: new URLSearchParams() });
-    });
-    // The remaining checks use the "Sign in with a passkey" button, so the
-    // autofill is switched off for them.
-    await page.addInitScript(() => {
-      Object.defineProperty(PublicKeyCredential, "isConditionalMediationAvailable", {
-        value: async () => false,
-      });
-    });
-    await ready(page, "/sign-in?returnTo=/settings/security");
-    const abandonedEmail = `abandoned-google-${crypto.randomUUID()}@example.com`;
-    await signInWithCode(app.getHttpServer(), { email: abandonedEmail });
-    const abandonedToken = await stageGoogleConnection(
-      prisma,
-      process.env.BETTER_AUTH_SECRET ?? "",
-      {
-        email: abandonedEmail,
-        subject: crypto.randomUUID(),
-      },
-    );
-    await page.context().addCookies([
-      {
-        name: googleConnectionCookie(publicApiOrigin),
-        value: abandonedToken ?? "",
-        url: origin,
-        httpOnly: true,
-        sameSite: "Lax",
-      },
-    ]);
-    // Passkeys are offered on the first screen: in the email field's autofill
-    // and as their own button. The request names no account and lists no
-    // credential IDs, so nothing about which emails have accounts is disclosed.
-    await browserExpect(page.getByLabel("Email", { exact: true })).toHaveAttribute(
-      "autocomplete",
-      "username webauthn",
-    );
-    expect((await page.request.get(`${publicApiOrigin}/api/v1/profile`)).status()).toBe(401);
-    const openOptions = page.waitForResponse((response) =>
-      response.url().endsWith("/passkey/generate-authenticate-options"),
-    );
-    const mailsBeforePasskey = await prisma.emailOutbox.count();
-    await cdp.send("WebAuthn.setResponseOverrideBits", { authenticatorId, isBadUV: true });
-    await page.route("**/api/v1/auth/passkey/generate-authenticate-options", async (route) => {
-      const response = await fetch(route.request().url(), {
-        method: route.request().method(),
-        body: route.request().postData(),
-        headers: await route.request().allHeaders(),
-      });
-      await route.fulfill({
-        status: response.status,
-        headers: {
-          "content-type": "application/json",
-          "set-cookie": response.headers.getSetCookie().join("\n"),
-          "access-control-allow-origin": origin,
-          "access-control-allow-credentials": "true",
-        },
-        body: JSON.stringify({ ...(await response.json()), userVerification: "discouraged" }),
-      });
-    });
-    await page.getByRole("button", { name: usePasskey }).click();
-    expect((await (await openOptions).json()).allowCredentials ?? []).toEqual([]);
-    await browserExpect(page.locator(".security-passkey [role=alert]")).toContainText(
-      "couldn't verify",
-    );
-    expect((await page.request.get(`${publicApiOrigin}/api/v1/profile`)).status()).toBe(401);
-    await page.unroute("**/api/v1/auth/passkey/generate-authenticate-options");
-    expect(
-      (await page.context().cookies(origin)).some((cookie) =>
-        cookie.name.includes("google_connection"),
-      ),
-    ).toBe(false);
-    await cdp.send("WebAuthn.setResponseOverrideBits", { authenticatorId, isBadUV: false });
-    await page.route("**/api/v1/auth/passkey/verify-authentication", async (route) => {
-      const payload = route.request().postDataJSON();
-      const clientData = JSON.parse(
-        Buffer.from(payload.response.response.clientDataJSON, "base64url").toString(),
-      );
-      clientData.origin = "https://foreign.invalid";
-      payload.response.response.clientDataJSON = Buffer.from(JSON.stringify(clientData)).toString(
-        "base64url",
-      );
-      await route.continue({ postData: JSON.stringify(payload) });
-    });
-    await page.getByRole("button", { name: usePasskey }).click();
-    await browserExpect(page.locator(".security-passkey [role=alert]")).toContainText(
-      "couldn't verify",
-    );
-    expect((await page.request.get(`${publicApiOrigin}/api/v1/profile`)).status()).toBe(401);
-    await page.unroute("**/api/v1/auth/passkey/verify-authentication");
-    // Start the independent successful ceremony with a fresh source-budget window.
-    await prisma.requestBudget.deleteMany();
-    const assertionRequest = page.waitForRequest(
-      (request) =>
-        request.method() === "POST" && request.url().endsWith("/passkey/verify-authentication"),
-    );
-    await page.getByRole("button", { name: usePasskey }).click();
-    const assertionCall = await assertionRequest;
-    const assertion = assertionCall.postDataJSON();
-    const assertionResponse = await assertionCall.response();
-    expect(assertionResponse?.status()).toBe(200);
-    await expectSignIns(prisma, person.id, ["email", "passkey", "passkey"]);
-    await browserExpect(
-      page.getByRole("heading", { name: "Account security", exact: true }),
-    ).toBeVisible();
-    expect(
-      await prisma.session.count({ where: { user: { email }, authenticationMethod: "passkey" } }),
-    ).toBeGreaterThan(0);
-    expect(await prisma.emailOutbox.count()).toBe(mailsBeforePasskey);
-    await page.evaluate(async () => {
-      await fetch("/forms/sign-out", { method: "POST", body: new URLSearchParams() });
-    });
-    // An existing external-email Google identity can prove this same account
-    // with its registered passkey, without an email code or TOTP first.
-    const startStatus = await page.evaluate(async () => {
-      const response = await fetch("/forms/auth-start", {
-        method: "POST",
-        body: new URLSearchParams({ returnTo: "/settings/security" }),
-      });
-      return response.status;
-    });
-    expect(startStatus).toBe(200);
-    const inlineSubject = crypto.randomUUID();
-    const inlineToken = await stageGoogleConnection(prisma, process.env.BETTER_AUTH_SECRET ?? "", {
-      email,
-      subject: inlineSubject,
-    });
-    await page.context().addCookies([
-      {
-        name: googleConnectionCookie(publicApiOrigin),
-        value: inlineToken ?? "",
-        url: origin,
-        httpOnly: true,
-        sameSite: "Lax",
-      },
-    ]);
-    await ready(page, "/sign-in/google");
-    await page.getByRole("button", { name: usePasskey }).click();
-    await browserExpect(
-      page.getByRole("heading", { name: "Account security", exact: true }),
-    ).toBeVisible();
-    expect(
-      await prisma.account.count({
-        where: { providerId: "google", accountId: inlineSubject, user: { email } },
-      }),
-    ).toBe(1);
-    expect(await prisma.emailOutbox.count()).toBe(mailsBeforePasskey);
-    await page.evaluate(async () => {
-      await fetch("/forms/sign-out", { method: "POST", body: new URLSearchParams() });
-    });
-    await browserSignIn(page, email, "/settings/security");
-    await browserExpect(
-      page.getByRole("heading", { name: "Confirm it is you", exact: true }),
-    ).toBeVisible();
-    // A passkey and no authenticator: it asks for the passkey, never a code.
-    await browserExpect(page.getByText("Use your passkey to finish signing in.")).toBeVisible();
-    await browserExpect(page.getByRole("button", { name: "Use a passkey" })).toBeVisible();
-    await browserExpect(page.locator(".code-boxes")).toHaveCount(0);
-    await securityScreens(page, "factor");
-    const guarded = await page.request.get(`${publicApiOrigin}/api/v1/profile`);
-    expect(guarded.status()).toBe(401);
-    await page.getByRole("link", { name: "Use a recovery code", exact: true }).click();
-    await page.getByLabel("Recovery code", { exact: true }).fill(recovery);
-    await page.getByRole("button", { name: verifyCode }).click();
-    await browserExpect(
-      page.getByRole("heading", { name: "Account security", exact: true }),
-    ).toBeVisible();
-    const replay = await page.request.post(
-      `${publicApiOrigin}/api/v1/auth/passkey/verify-authentication`,
-      {
-        data: assertion,
-        headers: { origin },
-      },
-    );
-    expect(replay.ok()).toBe(false);
-    await expectSignIns(prisma, person.id, ["email", "passkey", "passkey", "passkey", "recovery"]);
-    await cdp.send("WebAuthn.removeVirtualAuthenticator", { authenticatorId });
-  } finally {
-    await close();
-  }
-}, 60000);
-
-it("sets up an authenticator and uses recovery without JavaScript", async () => {
-  const { page, close } = await freshPage(false);
-  try {
-    const email = `totp-browser-${crypto.randomUUID()}@example.com`;
-    await browserSignIn(page, email, "/settings/security");
-    await page.getByRole("button", { name: "Set up authenticator", exact: true }).click();
-    await browserExpect(page.getByAltText("Authenticator setup QR code")).toBeVisible();
-    expect(
-      await page
-        .getByAltText("Authenticator setup QR code")
-        .evaluate((img) => (img as HTMLImageElement).naturalWidth),
-    ).toBe(200);
-    await securityScreens(page, "setup");
-    await page.getByText("Enter a setup key instead", { exact: true }).click();
-    const key = (await page.locator(".security-secret").innerText()).trim();
-    expect(key).toMatch(/^[A-Z2-7]+=*$/i);
-    const recovery = await page.locator(".security-recovery li code").first().innerText();
-    const { createHmac } = await import("node:crypto");
-    let bits = "";
-    for (const char of key.toUpperCase())
-      bits += "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(char).toString(2).padStart(5, "0");
-    const raw = Buffer.from(bits.match(/.{8}/g)?.map((v) => parseInt(v, 2)) ?? []);
-    const counter = Buffer.alloc(8);
-    counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
-    const mac = createHmac("sha1", raw).update(counter).digest();
-    const code = ((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1000000)
-      .toString()
-      .padStart(6, "0");
-    await page.getByLabel("Six-digit code", { exact: true }).fill(code);
-    await page.getByRole("button", { name: "Enable authenticator", exact: true }).click();
-    await browserExpect(
-      page.getByText("Your authenticator is enabled.", { exact: false }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: /^Your account/ }).click();
-    await page.getByRole("button", { name: "Sign out", exact: true }).click();
-    await browserSignIn(page, email, "/settings/security");
-    await browserExpect(
-      page.getByRole("heading", { name: "Confirm it is you", exact: true }),
-    ).toBeVisible();
-    // With an authenticator it asks for its code: without JavaScript, a plain field.
-    await browserExpect(page.locator("#code")).toBeVisible();
-    await browserExpect(page.locator(".code-boxes")).toHaveCount(0);
-    await page.getByRole("link", { name: "Use a recovery code", exact: true }).click();
-    await page.getByLabel("Recovery code", { exact: true }).fill(recovery);
-    await page.getByRole("button", { name: verifyCode }).click();
-    await browserExpect(
-      page.getByText("Your authenticator is enabled.", { exact: false }),
-    ).toBeVisible();
-  } finally {
-    await close();
-  }
-}, 30000);
-
-it("starts Google sign-in through a native form", async () => {
-  const { page, close } = await freshPage(false);
-  try {
-    let providerURL = "";
-    await page.route("**/forms/google-start", async (route) => {
-      const response = await fetch(route.request().url(), {
-        method: route.request().method(),
-        body: route.request().postData(),
-        headers: await route.request().allHeaders(),
-        redirect: "manual",
-      });
-      providerURL = response.headers.get("location") ?? "";
-      expect(response.status).toBe(303);
-      // Inspect the real redirect and deliver its cookies without contacting Google.
-      await route.fulfill({
-        status: 200,
-        headers: {
-          "content-type": "text/html",
-          "set-cookie": response.headers.getSetCookie().join("\n"),
-        },
-        body: "<h1>Google provider fixture</h1>",
-      });
-    });
-    await ready(page, "/sign-in?returnTo=/settings/security");
-    await browserExpect(
-      page.getByRole("button", { name: "Continue with email", exact: true }),
-    ).toBeVisible();
-    await browserExpect(page.getByRole("button", { name: usePasskey })).toHaveCount(0);
-    await securityScreens(page, "signin");
-    await page.getByRole("button", { name: "Continue with Google", exact: true }).click();
-    await browserExpect(
-      page.getByRole("heading", { name: "Google provider fixture" }),
-    ).toBeVisible();
-    const target = new URL(providerURL);
-    expect(target.origin).toBe("https://accounts.google.com");
-    expect(target.searchParams.get("redirect_uri")).toBe(
-      `${publicApiOrigin}/api/v1/auth/callback/google`,
-    );
-    expect(target.searchParams.get("code_challenge_method")).toBe("S256");
-    expect(target.searchParams.get("state")).toBeTruthy();
-    const cookies = await page.context().cookies(origin);
-    expect(cookies.some((cookie) => /better-auth\.(?:oauth_state|state)/.test(cookie.name))).toBe(
-      true,
-    );
-  } finally {
-    await close();
-  }
-}, 30000);
-
-for (const registration of [false, true]) {
-  it(`completes ${registration ? "new-account" : "existing-account"} Google inline through native verification without Settings`, async () => {
-    const { page, close } = await freshPage(false);
-    const email = `inline-google-${crypto.randomUUID()}@example.com`;
-    const subject = crypto.randomUUID();
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = Object.assign(
-      async (input: string | URL | Request, init?: RequestInit) => {
-        const url =
-          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        if (url !== "https://oauth2.googleapis.com/token") return originalFetch(input, init);
-        const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-        return Response.json({
-          access_token: "synthetic-access",
-          token_type: "Bearer",
-          expires_in: 3600,
-          id_token: `${part({ alg: "none" })}.${part({ sub: subject, email, email_verified: true, name: "Google fixture" })}.synthetic`,
-        });
-      },
-      { preconnect: originalFetch.preconnect },
-    ) as typeof fetch;
-    try {
-      if (!registration) {
-        await browserSignIn(page, email, "/settings");
-        await browserExpect(
-          page.getByRole("heading", { name: "Settings", exact: true }),
-        ).toBeVisible();
-        await page.getByRole("button", { name: /^Your account/ }).click();
-        await page.getByRole("button", { name: "Sign out", exact: true }).click();
-      }
-      const googleCount = () =>
-        prisma.account.count({ where: { user: { email }, providerId: "google" } });
-      await page.route("**/forms/google-start", async (route) => {
-        const response = await fetch(route.request().url(), {
-          method: "POST",
-          body: route.request().postData(),
-          headers: await route.request().allHeaders(),
-          redirect: "manual",
-        });
-        expect(response.status).toBe(303);
-        const provider = new URL(response.headers.get("location") ?? "");
-        const callback = new URL(provider.searchParams.get("redirect_uri") ?? "");
-        callback.searchParams.set("state", provider.searchParams.get("state") ?? "");
-        callback.searchParams.set("code", "synthetic-code");
-        // Substitute provider consent only; retain real state cookies and backend callback.
-        await route.fulfill({
-          status: 303,
-          headers: {
-            location: callback.href,
-            "set-cookie": response.headers.getSetCookie().join("\n"),
-          },
-          body: "",
-        });
-      });
-      await ready(page, "/sign-in?returnTo=/notifications");
-      await page.getByRole("button", { name: "Continue with Google", exact: true }).click();
-      await browserExpect(page).toHaveURL(
-        `${origin}${registration ? "/sign-up/confirm?method=google" : "/sign-in/google"}`,
-      );
-      await browserExpect(
-        page.getByRole("heading", {
-          name: registration ? "Create an account with Google?" : "Verify your email",
-        }),
-      ).toBeVisible();
-      await browserExpect(
-        page.locator(registration ? ".identity-card" : ".verify-detail"),
-      ).toContainText(email);
-      expect(await googleCount()).toBe(0);
-      if (registration) {
-        expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
-        await browserExpect(
-          page.getByRole("button", { name: "Create account", exact: true }),
-        ).toBeVisible();
-        await browserExpect(
-          page.getByText("There is no Ntumie account for this Google email yet.", {
-            exact: false,
-          }),
-        ).toBeVisible();
-      }
-      await securityScreens(page, registration ? "google-create" : "google-connect");
-      if (registration) {
-        await browserExpect(page.locator(".auth-foot")).toContainText("Back to sign in");
-        await browserExpect(page.locator("main button")).toHaveCount(2);
-      }
-      await page
-        .getByRole("button", {
-          name: registration ? "Back to sign in" : "Cancel",
-          exact: true,
-        })
-        .click();
-      await browserExpect(page).toHaveURL(`${origin}/sign-in?returnTo=%2Fnotifications`);
-      expect(
-        (await page.context().cookies(origin)).some((cookie) =>
-          cookie.name.includes("google_connection"),
-        ),
-      ).toBe(false);
-      await browserExpect(
-        page.getByRole("button", { name: "Continue with email", exact: true }),
-      ).toBeVisible();
-      await browserExpect(
-        page.getByRole("button", { name: "Continue with Google", exact: true }),
-      ).toBeVisible();
-      expect(await googleCount()).toBe(0);
-      const switchEmail = `google-switch-${crypto.randomUUID()}@example.com`;
-      await signInWithCode(app.getHttpServer(), { email: switchEmail });
-      await page.getByRole("button", { name: "Continue with Google", exact: true }).click();
-      await browserExpect(page).toHaveURL(
-        `${origin}${registration ? "/sign-up/confirm?method=google" : "/sign-in/google"}`,
-      );
-      // Leave without Cancel and start ordinary email sign-in for another account.
-      await ready(page, "/sign-in");
-      await browserSignIn(page, switchEmail, "/settings");
-      await browserExpect(
-        page.getByRole("heading", { name: "Settings", exact: true }),
-      ).toBeVisible();
-      expect(await googleCount()).toBe(0);
-      expect(
-        (await page.context().cookies(origin)).some((cookie) =>
-          cookie.name.includes("google_connection"),
-        ),
-      ).toBe(false);
-      if (registration) expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
-      await page.getByRole("button", { name: /^Your account/ }).click();
-      await page.getByRole("button", { name: "Sign out", exact: true }).click();
-      await ready(page, "/sign-in?returnTo=/notifications");
-      await page.getByRole("button", { name: "Continue with Google", exact: true }).click();
-      await page
-        .getByRole("button", {
-          name: registration ? "Create account" : "Send code",
-          exact: true,
-        })
-        .click();
-      if (!registration) {
-        await browserExpect(
-          page.getByRole("heading", { name: "Verify your email", exact: true }),
-        ).toBeVisible();
-        await browserExpect(page.getByLabel("Six-digit code")).toBeVisible();
-        await page.getByLabel("Six-digit code").fill(await capturedCode(email));
-        await page.getByRole("button", { name: verifyCode }).click();
-      }
-      await browserExpect(page).toHaveURL(`${origin}/notifications`);
-      expect(await googleCount()).toBe(1);
-      if (registration) {
-        const created = await prisma.user.findUniqueOrThrow({ where: { email } });
-        expect(created.name).toBe("Google fixture");
-        expect(created.emailVerified).toBe(true);
-        expect(
-          await prisma.emailOutbox.count({
-            where: {
-              recipientKey: emailKey(
-                process.env.EMAIL_SUPPRESSION_SECRET ?? "",
-                "recipient",
-                email,
-              ),
-            },
-          }),
-        ).toBe(0);
-      }
-      expect(
-        (await page.context().cookies(origin)).some((cookie) =>
-          cookie.name.includes("google_connection"),
-        ),
-      ).toBe(false);
-      await page.getByRole("button", { name: /^Your account/ }).click();
-      await page.getByRole("button", { name: "Sign out", exact: true }).click();
-      await ready(page, "/sign-in?returnTo=/notifications");
-      await page.getByRole("button", { name: "Continue with Google", exact: true }).click();
-      await browserExpect(page).toHaveURL(`${origin}/notifications`);
-      expect(await googleCount()).toBe(1);
-    } finally {
-      globalThis.fetch = originalFetch;
-      await close();
     }
   }, 60000);
-}
 
-it("offers only cancel deletion after email proof while starting a collection", async () => {
-  for (const js of [true, false]) {
-    await prisma.requestBudget.deleteMany();
-    const email = `recover-capture-${crypto.randomUUID()}@example.com`;
-    await signInWithCode(app.getHttpServer(), { email });
-    const user = await prisma.user.update({
-      where: { email },
-      data: {
-        accountState: "inactive",
-        selfDeactivated: true,
-        deletionScheduledFor: new Date(Date.now() + 86400000),
-        operationsVersion: { increment: 1 },
-      },
-    });
-    await prisma.session.deleteMany({ where: { userId: user.id } });
-    await prisma.$executeRaw`UPDATE request_budgets SET expires_at = clock_timestamp() WHERE key = ${emailKey(emailConfig().secret, "issue-gap", email)}`;
-    const { page, close } = await freshPage(js);
-    try {
-      await ready(page, "/sign-in");
-      await browserExpect(
-        page.getByRole("link", { name: "Reactivate an account or cancel deletion" }),
-      ).toHaveCount(0);
-      await ready(page, "/account");
-      await browserExpect(
-        page.getByRole("button", { name: /Reactivate account|Cancel deletion/ }),
-      ).toHaveCount(0);
-      await startDraft(page, "https://fixture-links.dev/recovery");
-      const destination = new URL(page.url()).searchParams.get("returnTo");
-      await page.getByLabel("Email", { exact: true }).fill(email);
-      await page.getByRole("button", { name: sendCode }).click();
-      await browserExpect(page.locator("h1")).toHaveText("Check your email");
-      await browserExpect(page.getByLabel("Six-digit code")).toBeVisible();
-      await page.getByLabel("Six-digit code").fill(await capturedCode(email));
-      await page.getByRole("button", { name: "Create collection", exact: true }).click();
-      await browserExpect(page.locator("h1")).toHaveText("Cancel deletion");
-      await browserExpect(page.locator("main")).toContainText("scheduled for deletion");
-      await browserExpect(page.locator("main")).toContainText("creating your collection");
-      await browserExpect(
-        page.getByRole("button", { name: "Reactivate account", exact: true }),
-      ).toHaveCount(0);
-      await page.setViewportSize({ width: 390, height: 900 });
-      await page.screenshot({ path: `/tmp/account-recovery-capture-${js}.png`, fullPage: true });
-      await page.getByRole("button", { name: "Cancel deletion", exact: true }).click();
-      await browserExpect(page.getByRole("status")).toContainText("Deletion is cancelled");
-      const href = await page
-        .getByRole("link", { name: "Continue to sign in", exact: true })
-        .getAttribute("href");
-      expect(new URL(href ?? "", origin).searchParams.get("returnTo")).toBe(destination);
-      expect(
-        (await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).deletionScheduledFor,
-      ).toBeNull();
-      expect(await prisma.session.count({ where: { userId: user.id } })).toBe(0);
-    } finally {
-      await close();
-    }
-  }
-}, 60000);
-
-it("prioritizes verified recovery over a different signed-in account", async () => {
-  for (const js of [true, false]) {
-    for (const deletion of [false, true]) {
+  it("creates an account with the emailed code, both names and a password", async () => {
+    for (const js of [true, false]) {
       await prisma.requestBudget.deleteMany();
-      const activeEmail = `active-recovery-${crypto.randomUUID()}@example.com`;
-      const signed = await signInWithCode(app.getHttpServer(), { email: activeEmail });
-      const email = `other-recovery-${crypto.randomUUID()}@example.com`;
-      await signInWithCode(app.getHttpServer(), { email });
-      const user = await prisma.user.update({
-        where: { email },
-        data: {
-          accountState: "inactive",
-          selfDeactivated: true,
-          deletionScheduledFor: deletion ? new Date(Date.now() + 86400000) : null,
-          operationsVersion: { increment: 1 },
+      const email = `create-${crypto.randomUUID()}@example.com`;
+      const { page, close } = await freshPage(js);
+      try {
+        await ready(page, "/sign-up");
+        await browserExpect(page.locator("h1")).toHaveText("Create your Ntumie account");
+        await fitsCard(page);
+        await page.getByLabel("Email", { exact: true }).fill(email);
+        await page.getByRole("button", { name: "Continue", exact: true }).click();
+        await browserExpect(page.locator("h1")).toHaveText("Check your email");
+        await browserExpect(page.locator(".au-lead")).toContainText(`We sent a code to ${email}.`);
+        await fitsCard(page);
+        await page.getByLabel("Code from the email", { exact: true }).fill("000000");
+        await page.getByRole("button", { name: "Continue", exact: true }).click();
+        await browserExpect(page.locator("#au-code-err")).toContainText("That code does not match");
+        expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
+        await enterSignUpCode(page, email);
+        await browserExpect(page.locator("h1")).toHaveText("Create your account");
+        await browserExpect(page.locator(".au-lead")).toContainText(
+          `Creating an account as ${email}.`,
+        );
+        await fitsCard(page);
+        await page.getByRole("link", { name: "Use a password instead", exact: true }).click();
+        // A short password is refused, and the names have to be given again.
+        await page.getByLabel("First name", { exact: true }).fill("Amina");
+        await page.getByLabel("Last name", { exact: true }).fill("Hassan");
+        await page.getByLabel("Choose a password", { exact: true }).fill("short");
+        await page.getByRole("button", { name: "Create account", exact: true }).click();
+        await browserExpect(page.locator("#au-newpw-hint")).toHaveText(
+          "Use at least 12 characters.",
+        );
+        await createWithPassword(page, "Amina", "Hassan");
+        await browserExpect(page).toHaveURL(`${origin}/home`);
+        const person = await prisma.user.findUniqueOrThrow({ where: { email } });
+        expect(person.name).toBe("Amina Hassan");
+        await expectSignIns(prisma, person.id, ["up"]);
+        // The name shows where the app shows the person: their account menu.
+        await browserExpect(
+          page.getByRole("button", { name: /^Your account: Amina Hassan/ }),
+        ).toBeVisible();
+      } finally {
+        await close();
+      }
+    }
+  }, 60000);
+
+  it("creates an account with a passkey and signs in with it", async () => {
+    await prisma.requestBudget.deleteMany();
+    const email = `passkey-${crypto.randomUUID()}@example.com`;
+    const { page, close } = await freshPage();
+    try {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("WebAuthn.enable");
+      await cdp.send("WebAuthn.addVirtualAuthenticator", {
+        options: {
+          protocol: "ctap2",
+          transport: "internal",
+          hasResidentKey: true,
+          hasUserVerification: true,
+          isUserVerified: true,
+          automaticPresenceSimulation: true,
         },
       });
-      await prisma.session.deleteMany({ where: { userId: user.id } });
-      await prisma.$executeRaw`UPDATE request_budgets SET expires_at = clock_timestamp() WHERE key = ${emailKey(emailConfig().secret, "issue-gap", email)}`;
-      const { page, close } = await freshPage(js);
-      try {
-        for (const raw of signed.headers["set-cookie"] as unknown as string[]) {
-          const [name, ...value] = raw.split(";")[0].split("=");
-          await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
-        }
-        await ready(page, "/account");
-        await browserExpect(
-          page.getByRole("link", { name: "Deactivate account", exact: true }),
-        ).toBeVisible();
-        await ready(page, "/sign-in?returnTo=/notifications");
-        await page.getByLabel("Email", { exact: true }).fill(email);
-        await page.getByRole("button", { name: "Continue with email", exact: true }).click();
-        await browserExpect(page.getByLabel("Six-digit code")).toBeVisible();
-        await page.getByLabel("Six-digit code").fill(await capturedCode(email));
-        await page.getByRole("button", { name: verifyCode }).click();
-        const label = deletion ? "Cancel deletion" : "Reactivate account";
-        await browserExpect(page.locator("h1")).toHaveText(label);
-        await browserExpect(page.locator("main")).toContainText(email);
-        await browserExpect(
-          page.getByRole("link", { name: /^(Deactivate|Delete) account$/ }),
-        ).toHaveCount(0);
-        await browserExpect(
-          page.getByRole("button", {
-            name: deletion ? "Reactivate account" : "Cancel deletion",
-            exact: true,
-          }),
-        ).toHaveCount(0);
-        await page.getByRole("button", { name: label, exact: true }).click();
-        await browserExpect(page.getByRole("status")).toContainText(
-          deletion ? "Deletion is cancelled" : "Your account is active again",
-        );
-        const href = await page
-          .getByRole("link", { name: "Continue to sign in", exact: true })
-          .getAttribute("href");
-        expect(new URL(href ?? "", origin).searchParams.get("returnTo")).toBe("/notifications");
-        const recovered = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
-        expect(recovered.accountState).toBe(deletion ? "inactive" : "active");
-        expect(recovered.deletionScheduledFor).toBeNull();
-        expect(await prisma.session.count({ where: { userId: user.id } })).toBe(0);
-        await ready(page, "/settings");
-        await browserExpect(page.locator("main")).toContainText(activeEmail);
-      } finally {
-        await close();
-      }
-    }
-  }
-}, 60000);
-
-it("preserves the sign-in destination when choosing a different email", async () => {
-  for (const js of [true, false]) {
-    await prisma.requestBudget.deleteMany();
-    const { page, close } = await freshPage(js);
-    try {
-      // The reader's view comes back after sign-in.
-      const destination = `/c/${sourceId}?view=compact&tag=reading`;
-      for (const returnTo of ["/settings?section=device", destination]) {
-        await ready(page, `/sign-in?returnTo=${encodeURIComponent(returnTo)}`);
-        await page
-          .getByLabel("Email", { exact: true })
-          .fill(`wrong-${crypto.randomUUID()}@example.com`);
-        await page.getByRole("button", { name: "Continue with email", exact: true }).click();
-        await page.getByRole("link", { name: "Use a different email", exact: true }).click();
-        await browserExpect(page).toHaveURL((url) => url.searchParams.get("returnTo") === returnTo);
-      }
-      const email = `right-${crypto.randomUUID()}@example.com`;
-      await signInWithCode(app.getHttpServer(), { email });
+      await ready(page, "/sign-up");
       await page.getByLabel("Email", { exact: true }).fill(email);
-      await page.getByRole("button", { name: "Continue with email", exact: true }).click();
-      await browserExpect(page.getByLabel("Six-digit code")).toBeVisible();
-      await page.getByLabel("Six-digit code").fill(await capturedCode(email));
-      await page.getByRole("button", { name: verifyCode }).click();
-      await browserExpect(page).toHaveURL(`${origin}${destination}`);
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await enterSignUpCode(page, email);
+      await browserExpect(page.locator("h1")).toHaveText("Create your account");
+      // Without the names, Create a passkey asks for them first.
+      await page.getByRole("button", { name: "Create a passkey", exact: true }).click();
+      await browserExpect(page.getByLabel("First name", { exact: true })).toBeFocused();
+      await page.getByLabel("First name", { exact: true }).fill("Juma");
+      await page.getByLabel("Last name", { exact: true }).fill("Mwangi");
+      await page.getByRole("button", { name: "Create a passkey", exact: true }).click();
+      await browserExpect(page).toHaveURL(`${origin}/home`);
+      const person = await prisma.user.findUniqueOrThrow({ where: { email } });
+      expect(person.name).toBe("Juma Mwangi");
+      await page.getByRole("button", { name: /^Your account/ }).click();
+      await page.getByRole("button", { name: "Sign out", exact: true }).click();
+      await browserExpect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+      await ready(page, "/sign-in?returnTo=%2Fsettings");
+      await page.getByLabel("Email", { exact: true }).fill(email);
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await browserExpect(page.locator("h1")).toHaveText("Choose how to sign in");
+      await page.getByRole("button", { name: "Use a passkey", exact: true }).click();
+      await browserExpect(page).toHaveURL(`${origin}/settings`);
+      await expectSignIns(prisma, person.id, ["up", "passkey"]);
     } finally {
       await close();
     }
-  }
-}, 30000);
+  }, 30000);
 
-it("offers deliberate account creation, an optional name and never a hub after email proof", async () => {
-  for (const js of [true, false]) {
-    // Signing up names the account; signing in to no account offers creation.
-    for (const signup of [false, true]) {
+  it("resets a forgotten password from the emailed link and signs in", async () => {
+    for (const js of [true, false]) {
       await prisma.requestBudget.deleteMany();
+      const email = `reset-${crypto.randomUUID()}@example.com`;
+      const person = await signIn(app.getHttpServer(), { email, name: "Reset Reader" });
       const { page, close } = await freshPage(js);
       try {
-        const email = `explicit-${crypto.randomUUID()}@example.com`;
-        const destination = `/c/${sourceId}`;
-        await ready(
-          page,
-          `/${signup ? "sign-up" : "sign-in"}?returnTo=${encodeURIComponent(destination)}`,
-        );
-        await browserExpect(
-          page.getByRole("heading", {
-            name: signup ? "Create your account" : "Sign in to Ntumie",
-            exact: true,
-          }),
-        ).toBeVisible();
+        await ready(page, "/sign-in");
+        await page.getByText("Need help signing in?").click();
+        await page.getByRole("link", { name: "Reset it", exact: true }).click();
+        await browserExpect(page.locator("h1")).toHaveText("Reset your password");
+        await fitsCard(page);
         await page.getByLabel("Email", { exact: true }).fill(email);
-        await page.getByRole("button", { name: "Continue with email", exact: true }).click();
-        await browserExpect(page.getByLabel("Six-digit code")).toBeVisible();
-        await page.getByLabel("Six-digit code").fill(await capturedCode(email));
-        await page.getByRole("button", { name: verifyCode }).click();
-        await browserExpect(page).toHaveURL(`${origin}/sign-up/confirm?method=email`);
-        await browserExpect(
-          page.getByRole("heading", {
-            name: signup ? "Create your account" : "No account for this email",
-            exact: true,
-          }),
-        ).toBeVisible();
-        await browserExpect(page.locator(signup ? ".identity-card" : ".auth-lead")).toContainText(
-          email,
+        await page.getByRole("button", { name: "Email me a link", exact: true }).click();
+        await browserExpect(page.locator("h1")).toHaveText("Check your email");
+        await browserExpect(page.locator(".au-lead")).toContainText(email);
+        const token = await authMail(email, "reset");
+        // A link that doesn't work says so, with a way to ask again.
+        await ready(page, "/sign-in/new-password?token=not-a-real-token");
+        await browserExpect(page.locator("h1")).toHaveText("This link no longer works");
+        await ready(page, `/sign-in/new-password?token=${encodeURIComponent(token)}`);
+        await browserExpect(page.locator("h1")).toHaveText("Choose a new password");
+        await browserExpect(page.locator(".au-lead")).toHaveText(`For ${email}.`);
+        await fitsCard(page);
+        await page.getByLabel("New password", { exact: true }).fill("short");
+        await page.getByRole("button", { name: "Save and sign in", exact: true }).click();
+        await browserExpect(page.locator("#au-newpw-hint")).toHaveText(
+          "Use at least 12 characters.",
         );
-        expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
-        await browserExpect(page.getByLabel("Hub name", { exact: true })).toHaveCount(0);
-        if (signup) {
-          await browserExpect(page.locator(".auth-foot")).toContainText("Your hub comes with it");
-          await page.getByLabel("Your name").fill("Amina Hassan");
-        }
-        await page.screenshot({
-          path: `/tmp/explicit-auth-create-${js}-${signup}.png`,
-          fullPage: true,
-        });
-        await page.getByRole("button", { name: "Create account", exact: true }).click();
-        await browserExpect(page).toHaveURL(`${origin}${destination}`);
-        const user = await prisma.user.findUniqueOrThrow({ where: { email } });
-        if (signup) expect(user.name).toBe("Amina Hassan");
-        expect(await prisma.hub.findFirst({ where: { ownerUserId: user.id } })).toBeNull();
+        await page
+          .getByLabel("New password", { exact: true })
+          .fill("a new password, longer than twelve");
+        await page.getByRole("button", { name: "Save and sign in", exact: true }).click();
+        await browserExpect(page).toHaveURL(`${origin}/home`);
+        await browserExpect(page.getByRole("button", { name: /^Your account/ })).toBeVisible();
+        expect(await prisma.userSession.count({ where: { userId: person.id } })).toBeGreaterThan(1);
+        // The fixture's password works again for later journeys.
+        await authAccount(email);
       } finally {
         await close();
       }
     }
-  }
-}, 60000);
+  }, 60000);
 
-it("keeps centered authentication entries consistent across viewports and themes", async () => {
-  const { page, close } = await freshPage();
-  try {
-    for (const theme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: theme });
-      for (const width of [390, 768, 1280, 1440]) {
-        await page.setViewportSize({ width, height: 900 });
-        for (const route of ["sign-in", "sign-up"]) {
-          await ready(page, `/${route}`);
-          const entry = page.locator(".auth-entry");
-          const box = await entry.boundingBox();
-          expect(box).not.toBeNull();
-          expect(Math.abs((box?.x ?? 0) + (box?.width ?? 0) / 2 - width / 2)).toBeLessThan(2);
-          expect(
-            await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-          ).toBe(true);
-          const input = await page.getByLabel("Email", { exact: true }).boundingBox();
-          const email = await page
-            .getByRole("button", { name: "Continue with email", exact: true })
-            .boundingBox();
-          const google = await page
-            .getByRole("button", { name: "Continue with Google", exact: true })
-            .boundingBox();
-          expect(input?.width).toBe(email?.width);
-          expect(email?.width).toBe(google?.width);
-          expect((input?.y ?? 0) < (email?.y ?? 0) && (email?.y ?? 0) < (google?.y ?? 0)).toBe(
-            true,
-          );
-          await page.screenshot({
-            path: `/tmp/explicit-auth-${route}-${theme}-${width}.png`,
-            fullPage: true,
-          });
-        }
+  it("asks for the authenticator's code after the password", async () => {
+    for (const js of [true, false]) {
+      await prisma.requestBudget.deleteMany();
+      const email = `second-${crypto.randomUUID()}@example.com`;
+      const totpSecret = await authAccount(email, { totp: true });
+      const { page, close } = await freshPage(js);
+      try {
+        await ready(page, "/sign-in?returnTo=%2Fsettings");
+        await page.getByLabel("Email", { exact: true }).fill(email);
+        await page.getByRole("button", { name: "Continue", exact: true }).click();
+        await page.getByRole("link", { name: "Use your password", exact: true }).click();
+        await page.getByLabel("Password", { exact: true }).fill(fixturePassword);
+        await page.getByRole("button", { name: "Sign in", exact: true }).click();
+        await browserExpect(page.locator("h1")).toHaveText("Confirm it's you");
+        await fitsCard(page);
+        await page.getByLabel("Code from your authenticator app").fill("000000");
+        await page.getByRole("button", { name: "Sign in", exact: true }).click();
+        await browserExpect(page.locator("#au-code-err")).toHaveText(
+          "That code does not match. Codes change every 30 seconds; try the current one.",
+        );
+        await page.getByLabel("Code from your authenticator app").fill(totpCode(totpSecret ?? ""));
+        await page.getByRole("button", { name: "Sign in", exact: true }).click();
+        await browserExpect(page).toHaveURL(`${origin}/settings`);
+        const person = await prisma.user.findUniqueOrThrow({ where: { email } });
+        await expectSignIns(prisma, person.id, ["up"]);
+        const session = await prisma.userSession.findFirstOrThrow({
+          where: { userId: person.id },
+        });
+        expect(session.method).toBe("authenticator");
+        expect(session.verifiedAt).not.toBeNull();
+      } finally {
+        await close();
       }
     }
-    await ready(page, "/sign-in?notice=unavailable");
-    await page.screenshot({ path: "/tmp/explicit-auth-error.png", fullPage: true });
-  } finally {
-    await close();
-  }
-}, 60000);
+  }, 60000);
+});
 
 it("reviews bookmark collection drafts, edits in place and imports in the background with and without JavaScript", async () => {
   for (const javascript of [true, false]) {
@@ -11012,13 +10017,10 @@ it("reviews bookmark collection drafts, edits in place and imports in the backgr
       email: `collection-review-${crypto.randomUUID()}@example.com`,
       name: "Importer",
     });
-    const userId = signed.body.user.id;
+    const userId = signed.id;
     const { page, close } = await freshPage(javascript);
     try {
-      for (const raw of signed.headers["set-cookie"] as unknown as string[]) {
-        const [name, ...value] = raw.split(";")[0].split("=");
-        await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
-      }
+      await page.context().addCookies([{ name: "session", value: signed.token, url: origin }]);
       await ready(page, "/manage/import-export");
       const stem = `https://fixture-links.dev/collection-review-${crypto.randomUUID()}`;
       await page.getByLabel("Bookmarks, CSV or text file").setInputFiles({
@@ -11104,10 +10106,7 @@ it("starts a text import from Manage and protects native uploads from foreign or
     });
     const { page, close } = await freshPage(javascript);
     try {
-      for (const raw of signed.headers["set-cookie"] as unknown as string[]) {
-        const [name, ...value] = raw.split(";")[0].split("=");
-        await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
-      }
+      await page.context().addCookies([{ name: "session", value: signed.token, url: origin }]);
       await ready(page, "/manage/import-export");
       await browserExpect(
         page.getByRole("heading", { name: "New import", exact: true, level: 1 }),
@@ -11121,7 +10120,7 @@ it("starts a text import from Manage and protects native uploads from foreign or
       });
       await page.screenshot({ path: `/tmp/import-text-start-${javascript}.png`, fullPage: true });
       await page.getByRole("button", { name: "Review file", exact: true }).click();
-      expect(await prisma.hub.count({ where: { ownerUserId: signed.body.user.id } })).toBe(1);
+      expect(await prisma.hub.count({ where: { ownerUserId: signed.id } })).toBe(1);
       await page
         .locator(".import-drafts")
         .getByRole("link", { name: "Unfiled links", exact: true })
@@ -11168,7 +10167,7 @@ it("starts a text import from Manage and protects native uploads from foreign or
       await page.getByRole("button", { name: "Confirm discard", exact: true }).click();
       await browserExpect(page.locator(".import-discard")).toHaveCount(0);
       const discarded = await prisma.importDraft.findFirstOrThrow({
-        where: { userId: signed.body.user.id },
+        where: { userId: signed.id },
         include: { rows: true },
       });
       expect(discarded.closed).toBe(true);
@@ -11190,9 +10189,9 @@ it("saves collection URLs through Add a link for owners and contributors with an
       email: `link-contributor-${crypto.randomUUID()}@example.com`,
       name: "Contributor",
     });
-    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.body.user.id } });
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.id } });
     const otherHub = await prisma.hub.findFirstOrThrow({
-      where: { ownerUserId: contributor.body.user.id },
+      where: { ownerUserId: contributor.id },
     });
     const target = await prisma.collection.create({
       data: { hubId: hub.id, title: "C programming", visibility: "public" },
@@ -11213,16 +10212,13 @@ it("saves collection URLs through Add a link for owners and contributors with an
         await prisma.collectionShare.create({
           data: {
             collectionId: source.id,
-            userId: contributor.body.user.id,
+            userId: contributor.id,
             role: "contributor",
           },
         });
       const { page, close } = await freshPage(javascript);
       try {
-        for (const raw of actor.headers["set-cookie"] as unknown as string[]) {
-          const [name, ...value] = raw.split(";")[0].split("=");
-          await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
-        }
+        await page.context().addCookies([{ name: "session", value: actor.token, url: origin }]);
         for (const [index, destination] of [target, foreign].entries()) {
           await ready(page, `/capture?collection=${source.id}`);
           if (javascript)
@@ -11260,7 +10256,7 @@ it("bounds import review tables and loads links by status", async () => {
       email: `review-table-${crypto.randomUUID()}@example.com`,
       name: "Importer",
     });
-    const token = signed.headers["set-auth-token"] as string;
+    const token = signed.token as string;
     const stem = `https://fixture-links.dev/review-${crypto.randomUUID()}`;
     const folders = Array.from(
       { length: 30 },
@@ -11271,7 +10267,7 @@ it("bounds import review tables and loads links by status", async () => {
     const draft = (
       await request(app.getHttpServer())
         .post("/api/v1/imports")
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .field("sourceKind", "bookmarks")
         .attach("file", Buffer.from(html), "bookmarks.html")
         .expect(201)
@@ -11287,10 +10283,7 @@ it("bounds import review tables and loads links by status", async () => {
     });
     const { page, close } = await freshPage(javascript);
     try {
-      for (const raw of signed.headers["set-cookie"] as unknown as string[]) {
-        const [name, ...value] = raw.split(";")[0].split("=");
-        await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
-      }
+      await page.context().addCookies([{ name: "session", value: signed.token, url: origin }]);
       const here = `/manage/import-export/${draft.id}?collection=${draft.collections.find((c) => c.title === "Engineering library").id}`;
       await ready(page, here);
       await browserExpect(page.locator(".import-table thead th")).toHaveText([
@@ -11501,7 +10494,7 @@ it("creates CSV collections and sections without destination mapping with and wi
       email: `csv-import-${crypto.randomUUID()}@example.com`,
       name: "CSV importer",
     });
-    const userId = signed.body.user.id;
+    const userId = signed.id;
     const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: userId } });
     const existing = await prisma.collection.create({
       data: { hubId: hub.id, title: "CSV library" },
@@ -11510,10 +10503,7 @@ it("creates CSV collections and sections without destination mapping with and wi
     const stem = `https://fixture-links.dev/csv-${crypto.randomUUID()}`;
     const addresses = [`${stem}/a`, `${stem}/b`, `${stem}/c`];
     try {
-      for (const raw of signed.headers["set-cookie"] as unknown as string[]) {
-        const [name, ...value] = raw.split(";")[0].split("=");
-        await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
-      }
+      await page.context().addCookies([{ name: "session", value: signed.token, url: origin }]);
       await ready(page, "/manage/import-export");
       const template = await fetch(`${origin}/import-template.csv`);
       expect(template.status).toBe(200);
@@ -11600,7 +10590,7 @@ it("resumes submitted import corrections after sign-in with and without JavaScri
     const d = (
       await request(app.getHttpServer())
         .post("/api/v1/imports")
-        .auth(signed.headers["set-auth-token"], { type: "bearer" })
+        .set(withSession(signed.token))
         .field("sourceKind", "csv")
         .attach(
           "file",
@@ -11616,11 +10606,8 @@ it("resumes submitted import corrections after sign-in with and without JavaScri
     const { page, close } = await freshPage(javascript);
     const verify = async () => {
       await page.getByLabel("Email", { exact: true }).fill(email);
-      await page.getByRole("button", { name: "Continue with email", exact: true }).click();
-      await browserExpect(page.locator("h1")).toHaveText("Check your email");
-      await browserExpect(page.getByLabel("Six-digit code")).toBeVisible();
-      await page.getByLabel("Six-digit code").fill(await capturedCode(email));
-      await page.getByRole("button", { name: verifyCode }).click();
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await signInWithPassword(page);
     };
     try {
       await ready(page, `${here}/rows/${row.id}?status=failed`);
@@ -11637,7 +10624,7 @@ it("resumes submitted import corrections after sign-in with and without JavaScri
         }
       }
       await page.waitForTimeout(2100);
-      await prisma.session.updateMany({
+      await prisma.userSession.updateMany({
         where: { user: { email } },
         data: { expiresAt: new Date(0) },
       });
@@ -11675,9 +10662,7 @@ it("keeps slow import uploads attributed to their visitors after proof expiry", 
     email: `slow-import-${crypto.randomUUID()}@example.com`,
     name: "Importer",
   });
-  const session = (signed.headers["set-cookie"] as unknown as string[])
-    .map((c) => c.split(";")[0])
-    .join("; ");
+  const session = `session=${signed.token}`;
   const key = (source: string) => requestBudgetKey("file", source, secret);
   // Neither the saturated visitor nor the shared web socket may lend capacity.
   for (const source of ["127.0.0.1", "127.0.0.2"])
@@ -11736,7 +10721,7 @@ it("keeps slow import uploads attributed to their visitors after proof expiry", 
   expect(
     (await prisma.requestBudget.findUniqueOrThrow({ where: { key: key("127.0.0.1") } })).count,
   ).toBe(10);
-  expect(await prisma.importDraft.count({ where: { userId: signed.body.user.id } })).toBe(1);
+  expect(await prisma.importDraft.count({ where: { userId: signed.id } })).toBe(1);
 }, 60000);
 
 it("preserves capture input typed before hydration through preview and native save", async () => {
@@ -11744,14 +10729,11 @@ it("preserves capture input typed before hydration through preview and native sa
     email: `early-input-${crypto.randomUUID()}@example.com`,
     name: "Early input reader",
   });
-  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: actor.body.user.id } });
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: actor.id } });
   const destination = await prisma.collection.create({
     data: { hubId: hub.id, title: "Early reference" },
   });
-  const session =
-    (actor.headers["set-cookie"] as unknown as string[])
-      .map((raw) => raw.split(";")[0])
-      .find((raw) => raw.startsWith("better-auth.session_token=")) ?? "";
+  const session = `session=${actor.token}`;
   for (const hydrate of [true, false]) {
     const collection = await prisma.collection.create({
       data: { hubId: hub.id, title: `Early input ${hydrate}` },
@@ -11765,7 +10747,7 @@ it("preserves capture input typed before hydration through preview and native sa
     let blocked = 0;
     await page.context().addCookies([
       {
-        name: "better-auth.session_token",
+        name: "session",
         value: session.split("=").slice(1).join("="),
         url: origin,
       },
@@ -11857,18 +10839,15 @@ it("caches only immutable build assets and keeps profile reads request-scoped", 
     });
     for (const index of [0, 1]) {
       const email = `profile-cache-${index}-${crypto.randomUUID()}@example.com`;
-      const actor = await signInWithCode(app.getHttpServer(), {
+      const actor = await signIn(app.getHttpServer(), {
         email,
         name: `Cache reader ${index}`,
       });
-      const session =
-        (actor.headers["set-cookie"] as unknown as string[])
-          .map((raw) => raw.split(";")[0])
-          .find((raw) => raw.startsWith("better-auth.session_token=")) ?? "";
+      const session = `session=${actor.token}`;
       await page.context().clearCookies();
       await page.context().addCookies([
         {
-          name: "better-auth.session_token",
+          name: "session",
           value: session.split("=").slice(1).join("="),
           url: origin,
         },
@@ -11890,9 +10869,7 @@ it("caches only immutable build assets and keeps profile reads request-scoped", 
     await page.context().clearCookies();
     await ready(page, "/settings");
     expect(new URL(page.url()).pathname).toBe("/sign-in");
-    await page
-      .context()
-      .addCookies([{ name: "better-auth.session_token", value: "invalid-session", url: origin }]);
+    await page.context().addCookies([{ name: "session", value: "invalid-session", url: origin }]);
     await ready(page, "/settings");
     expect(new URL(page.url()).pathname).toBe("/sign-in");
   } finally {
@@ -11933,7 +10910,7 @@ it("streams usable collection links while discussion is pending or fails", async
   try {
     await page.context().addCookies([
       {
-        name: "better-auth.session_token",
+        name: "session",
         value: cookie.split("=").slice(1).join("="),
         url: origin,
       },
@@ -12152,7 +11129,7 @@ it("marks only signed-out, fully rendered public pages for the edge cache", asyn
     expect(rsc.every((value) => value.includes("no-store"))).toBe(true);
     await page.context().addCookies([
       {
-        name: "better-auth.session_token",
+        name: "session",
         value: cookie.split("=").slice(1).join("="),
         url: origin,
       },

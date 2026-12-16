@@ -74,7 +74,7 @@ export async function measureProduction({
       const context = await browser.newContext();
       await context.addCookies([
         {
-          name: "better-auth.session_token",
+          name: "session",
           value: cookie.split("=").slice(1).join("="),
           url: origin,
         },

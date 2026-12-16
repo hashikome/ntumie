@@ -30,7 +30,7 @@ touches these paths:
    and not starts_with(http.request.uri.path, "/api/")
    and not starts_with(http.request.uri.path, "/_next/")
    and not starts_with(http.request.uri.path, "/forms/")
-   and not http.cookie contains "better-auth"
+   and not http.cookie contains "session"
    and not http.cookie contains "appearance"
    and not http.cookie contains "resource_same_tab")
   ```
@@ -50,7 +50,7 @@ renders public). Keep them in step with `EDGE_BYPASS_COOKIES`.
 ```bash
 curl -s -o /dev/null -D - https://ntumie.link/about | grep -iE 'cache-control|cf-cache-status'
 curl -s -o /dev/null -D - https://ntumie.link/about | grep -i cf-cache-status   # HIT
-curl -s -o /dev/null -D - -H 'Cookie: better-auth.session_token=x' https://ntumie.link/about \
+curl -s -o /dev/null -D - -H 'Cookie: __Host-session=x' https://ntumie.link/about \
   | grep -iE 'cache-control|cf-cache-status'                                   # no-store; DYNAMIC
 curl -s -o /dev/null -D - https://ntumie.link/capture | grep -i cf-cache-status  # BYPASS
 ```

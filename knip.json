@@ -13,7 +13,8 @@
         "test/fixtures/*.ts",
         "test/request-contracts.typecheck.ts"
       ],
-      "project": ["src/**/*.ts", "test/**/*.ts", "prisma/**/*.ts"]
+      "project": ["src/**/*.ts", "test/**/*.ts", "prisma/**/*.ts"],
+      "ignoreDependencies": ["@prisma/client"]
     },
     "apps/web": {
       "project": ["src/**/*.{ts,tsx}", "server/**/*.ts"],

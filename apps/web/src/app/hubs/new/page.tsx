@@ -6,19 +6,12 @@ import { AppForm } from "../../../components/app-form";
 import { Icon } from "../../../components/icon";
 import { StartHubCollection } from "../../../components/start-hub-collection";
 import { queryValue } from "../../../lib/http";
+import { linkErrors } from "../../../lib/link-errors";
 import { visibilityFrom } from "../../../lib/read-settings";
 import { readSession } from "../../../lib/session";
 
 export const metadata: Metadata = { title: "Start a hub" };
 export const dynamic = "force-dynamic";
-
-// The link errors the last step reports back, under the link.
-const linkErrors: Record<string, string> = {
-  "link-invalid": "That isn't a web address. Paste a link that starts with https://",
-  "link-not-public":
-    "That address is not on the public web, so the people you share with couldn't open it.",
-  "link-example": "That address is kept for examples and tests, so it can't be saved.",
-};
 
 // Start a hub (prototype auth.js newHub): a single-task page in two steps, its name, then its first
 // collection (a hub never starts empty). The API makes both together; the name's checks here only

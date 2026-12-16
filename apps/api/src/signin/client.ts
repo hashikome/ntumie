@@ -79,6 +79,8 @@ const step = z.object({
     .default(null),
 });
 
+export type Step = z.infer<typeof step>;
+
 const empty = z.object({});
 /** Exactly `{}`, read as null: told apart from a step in the answers that may be either. */
 const nothing = z.strictObject({}).transform(() => null);

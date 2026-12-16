@@ -33,7 +33,7 @@ describe("the editor's form route", () => {
       ok: true,
       data: { id },
       status: 200,
-      setCookies: ["better-auth.session_token=secret"],
+      setCookies: ["session=secret"],
     } as Parameters<typeof formReply>[0]);
     expect(ok.status).toBe(200);
     expect(ok.headers.get("cache-control")).toBe("private, no-store");
@@ -42,7 +42,7 @@ describe("the editor's form route", () => {
       ok: false,
       code: "version_conflict",
       status: 409,
-      setCookies: ["better-auth.email_registration=; Max-Age=0"],
+      setCookies: ["signin=; Max-Age=0"],
     } as Parameters<typeof formReply>[0]);
     expect(failed.status).toBe(409);
     expect(await failed.json()).toEqual({ ok: false, code: "version_conflict", status: 409 });

@@ -22,8 +22,6 @@ const acceptHub = "/api/v1/hubs/invitations/accept";
 const acceptCollection = "/api/v1/collections/invitations/accept";
 const token = "t".repeat(43);
 const request = () => new Request("http://localhost:3004/forms/invitation-open");
-const service = () =>
-  new Response(null, { status: 303, headers: { Location: "/invitations/review" } });
 /** Where the answer goes; its cookies are kept (or cleared), as a browser would. */
 const follow = (response: Response) => {
   for (const cookie of response.headers.getSetCookie()) {
@@ -33,7 +31,7 @@ const follow = (response: Response) => {
   }
   return response.headers.get("location");
 };
-const open = async (with_: string) => follow(await openInvitation(request(), with_, service));
+const open = async (with_: string) => follow(await openInvitation(request(), with_));
 
 afterEach(() => {
   jar.clear();
@@ -52,9 +50,9 @@ it("keeps an invitation it couldn't check, and opens it once the API answers", a
     expect(await open((await waitingOpenInvite()) ?? "")).toBe("/home?notice=hub-joined");
     expect(jar.size).toBe(0);
   }
-  // Not found is the API's answer: it isn't a hub's, so it is the service's own to look at.
+  // Not found is the API's answer: no hub's invitation has that token.
   answers = {};
-  expect(await open(token)).toBe("/invitations/review");
+  expect(await open(token)).toBe("/invitations/accept/continue");
 });
 
 it("keeps an invitation it couldn't accept, and drops one the API refuses", async () => {

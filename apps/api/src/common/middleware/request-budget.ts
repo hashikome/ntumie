@@ -41,29 +41,18 @@ export function requestBudget(
     // Infrastructure probes must remain reachable during dependency outages.
     if (request.method === "GET" && ["/api/v1/health", "/api/v1/status"].includes(path))
       return next();
-    const scope =
-      (path === "/api/v1/auth/invitations/preview" && request.method === "POST") ||
-      (request.method === "GET" &&
-        [
-          "/api/v1/auth/methods",
-          "/api/v1/auth/security/status",
-          "/api/v1/auth/google-connection",
-          "/api/v1/auth/account/recovery",
-          "/api/v1/auth/email-registration",
-        ].includes(path))
-        ? "read"
-        : path.startsWith("/api/v1/auth/")
-          ? "auth"
-          : (path === "/api/v1/imports" && request.method === "POST") ||
-              /^\/api\/v1\/exports(\/|$)/.test(path)
-            ? "file"
-            : path === "/api/v1/link-preview"
-              ? "lookup"
-              : path === "/api/v1/support" && request.method === "POST"
-                ? "support"
-                : ["GET", "HEAD", "OPTIONS"].includes(request.method)
-                  ? "read"
-                  : "write";
+    const scope = path.startsWith("/api/v1/auth/")
+      ? "auth"
+      : (path === "/api/v1/imports" && request.method === "POST") ||
+          /^\/api\/v1\/exports(\/|$)/.test(path)
+        ? "file"
+        : path === "/api/v1/link-preview"
+          ? "lookup"
+          : path === "/api/v1/support" && request.method === "POST"
+            ? "support"
+            : ["GET", "HEAD", "OPTIONS"].includes(request.method)
+              ? "read"
+              : "write";
     const limit = { auth: 30, file: 10, lookup: 30, read: 300, support: 3, write: 60 }[scope];
     // Support's 3 are per day, so no single source can spend the day's support reserve (email/daily-share.ts).
     const seconds = scope === "support" ? 86_400 : 60;

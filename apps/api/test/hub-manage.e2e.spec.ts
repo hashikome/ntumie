@@ -7,7 +7,7 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
-import { signInHubOwner, signInWithCode } from "./fixtures/sign-in";
+import { signIn, signInHubOwner, withSession } from "./fixtures/sign-in";
 
 // Manage's hub pages: the hub's profile (name, description, handle, Shuffle),
 // Overview and Collections, each for the hub it names and the person's role in it.
@@ -15,11 +15,11 @@ describe("Manage › Hub: profile, overview and collections (e2e)", () => {
   let app: INestApplication, prisma: PrismaService;
   type Person = { id: string; token: string };
   const server = () => app.getHttpServer();
-  const as = (r: request.Test, who: Person) => r.set("Authorization", `Bearer ${who.token}`);
+  const as = (r: request.Test, who: Person) => r.set(withSession(who.token));
   const person = async (name: string, hub = true): Promise<Person> => {
     const input = { email: `${name}-${randomUUID()}@example.com`, name };
-    const r = await (hub ? signInHubOwner : signInWithCode)(server(), input);
-    return { id: r.body.user.id, token: r.headers["set-auth-token"] as string };
+    const r = await (hub ? signInHubOwner : signIn)(server(), input);
+    return { id: r.id, token: r.token as string };
   };
   const hubOf = (who: Person) => prisma.hub.findFirstOrThrow({ where: { ownerUserId: who.id } });
   const patch = (who: Person, hubId: string, body: object) =>

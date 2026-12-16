@@ -1,9 +1,7 @@
 import { INestApplication, ValidationPipe } from "@nestjs/common";
 import { publicOrigins } from "@ntumie/config/public-origins";
-import { toNodeHandler } from "better-auth/node";
 import type { Express } from "express";
 import { json, raw, urlencoded } from "express";
-import { auth } from "./auth/auth";
 import { validationException } from "./common/errors/validation";
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
 import { browserBoundary } from "./common/middleware/browser-boundary";
@@ -16,10 +14,10 @@ import { PrismaService } from "./database/prisma.service";
 import { resendWebhook } from "./email/webhook";
 
 // Shared between main.ts and the e2e tests so both run the same HTTP stack.
-// Requires the app to be created with `bodyParser: false`: the better-auth
-// handler must see the raw request, so parsers are re-added after its mount.
-// Order matters: request-id first (so even auth responses carry it), then the
-// better-auth handler, then body parsers for Nest routes.
+// Requires the app to be created with `bodyParser: false`: the Resend webhook
+// must see the raw body, so parsers are added after its route. Order matters:
+// request-id first (so every response carries it), then the boundary and the
+// budget, then body parsers for Nest routes.
 export function configureApp(app: INestApplication): void {
   const expressApp = app.getHttpAdapter().getInstance() as Express;
   expressApp.set("trust proxy", trustedProxies(process.env.TRUSTED_PROXY_CIDRS));
@@ -28,7 +26,6 @@ export function configureApp(app: INestApplication): void {
   const { webOrigin } = publicOrigins(process.env);
   expressApp.use("/api/v1", browserCors(webOrigin), browserBoundary(webOrigin));
   expressApp.use(requestBudget(app.get(PrismaService)));
-  expressApp.all("/api/v1/auth/{*any}", toNodeHandler(auth));
 
   expressApp.post(
     "/api/v1/webhooks/resend",

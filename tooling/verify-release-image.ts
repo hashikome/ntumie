@@ -354,7 +354,7 @@ try {
       "-e",
       `
       // Signed-out public pages carry the edge policy (ADR-0066); others stay private.
-      for(const [path,cookie,policy] of [['/sign-in','','no-store'],['/about','','s-maxage=60'],['/about','better-auth.session_token=x','no-store']]) {
+      for(const [path,cookie,policy] of [['/sign-in','','no-store'],['/about','','s-maxage=60'],['/about','session=x','no-store']]) {
         const r=await fetch('http://127.0.0.1:3000'+path,{headers:cookie?{cookie}:{}});
         const body=await r.text();
         if(r.status!==200||!body.includes('ntumie')||!r.headers.get('cache-control')?.includes(policy))process.exit(1);

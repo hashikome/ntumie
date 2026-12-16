@@ -50,6 +50,22 @@ export const apiErrors = {
     message: "Sign out before accepting an invitation for another account",
   },
   recent_auth_required: { status: 403, message: "Sign in again to continue" },
+  sign_in_not_recognised: {
+    status: 401,
+    message: "That email and password don't match. Try again, or reset your password.",
+  },
+  sign_in_wrong_code: { status: 401, message: "That code does not match" },
+  sign_in_expired: { status: 410, message: "That code or link has expired" },
+  sign_in_too_many: { status: 429, message: "Too many tries. Wait a moment and try again." },
+  sign_in_weak_password: { status: 400, message: "Use at least 12 characters" },
+  sign_in_name_required: { status: 400, message: "Enter your first and last name" },
+  sign_in_flow_expired: { status: 410, message: "That took too long. Start again." },
+  sign_in_too_many_passkeys: { status: 409, message: "You have the most passkeys allowed" },
+  sign_in_suspended: { status: 403, message: "This account is suspended" },
+  sign_in_unavailable: {
+    status: 503,
+    message: "Signing in isn't available right now. Try again in a few minutes.",
+  },
   collection_held: { status: 403, message: "Collection distribution is restricted" },
   bad_request: { status: 400, message: "Invalid request" },
   link_not_public: {

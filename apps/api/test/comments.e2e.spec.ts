@@ -7,15 +7,14 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
-import { signInWithCode } from "./fixtures/sign-in";
+import { signIn, withSession } from "./fixtures/sign-in";
 
 describe("collection comments", () => {
   let app: INestApplication, prisma: PrismaService;
   type Person = { id: string; email: string; token: string };
   let owner: Person, editor: Person, reader: Person, stranger: Person;
   const server = () => app.getHttpServer();
-  const auth = (r: request.Test, who?: Person) =>
-    who ? r.set("Authorization", `Bearer ${who.token}`) : r;
+  const auth = (r: request.Test, who?: Person) => (who ? r.set(withSession(who.token)) : r);
   const threads = async (id: string, who?: Person, token?: string, status = 200) =>
     (
       await auth(
@@ -45,8 +44,8 @@ describe("collection comments", () => {
     prisma = app.get(PrismaService);
     const person = async (name: string): Promise<Person> => {
       const email = `${name}-${randomUUID()}@example.com`;
-      const r = await signInWithCode(server(), { email, name }, { plan: "premium" });
-      return { id: r.body.user.id, email, token: r.headers["set-auth-token"] as string };
+      const r = await signIn(server(), { email, name }, { plan: "premium" });
+      return { id: r.id, email, token: r.token as string };
     };
     owner = await person("owner");
     editor = await person("editor");

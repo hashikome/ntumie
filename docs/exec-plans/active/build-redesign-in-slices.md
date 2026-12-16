@@ -451,6 +451,21 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     passkey ID, the credential ID, added, last used); the database's refusals proved by
     `test/sign-in-identity.e2e.spec.ts`. The schema now also declares `idx_collection_invitations_email`,
     which a slice 2 migration made, so `migrate diff` reports no difference.
+  - [x] (2026-12-16) Step 3: sign-in on the service (verify green: API 455; web 67; browser 131 pass, 2
+    skipped):
+    - API: `apps/api/src/signin/` (controller, service, accounts linking per identity-sso rule 5),
+      `apps/api/src/sessions/` (Ntumie's own sessions, table `user_sessions`, migration
+      `20261216200000_user_sessions`; cookies `session` and `signin` from `@ntumie/config/cookies`).
+    - better-auth is removed whole: `apps/api/src/auth/`, email-code sign-in and its emails, Google,
+      the account pages, `/confirm`, Settings › Sign-in and security, service-invitation acceptance,
+      the bearer plugin. Operator pending deletion and its prune stay until step 5.
+    - The drop of better-auth's tables is held in `ref/held-better-auth-drop/` for Paul's go at release.
+    - Web: the prototype's cards for Sign in (email, how, password, second step, reset, new password),
+      Create an account (email, code, names and passkey or password) and Start a collection (step 1 of 3).
+    - Tests: the API e2e suites and the browser suite run on the stand-in; `test/sign-in.e2e.spec.ts`
+      and the browser's "signing in and creating an account" journeys are new. The tests of what step 3
+      removed (service invitations and their administration, email change, recovery, Google) are
+      deleted, for steps 4 and 5 to rebuild.
   Sign-in service changes (relayed by auth, 14 December 2026; auth branch product-emails, contract
   workspace 0d8cf6c, unreleased): `invitations` takes optional `team`, `as`, `inviter` (wording only)
   and answers with `sub`; new `invitations/revoke {email}` (the link then answers expired); every
@@ -657,6 +672,15 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   them; `{}` for anyone already gone or not the product's, `not-allowed` for the product's Invitations
   account; Ntumie checks who may and deletes its own data first. The 15 December invitation change is
   released (auth-a75a9d5).
+- Decision (Paul, 16 December 2026, asked at step 3): steps 3 to 5 share one cut. Invitation acceptance,
+  Settings › Sign-in and security and the account pages run inside better-auth's handler on its sessions,
+  so step 3 removes better-auth whole, with those routes and their tests, and steps 4 and 5 rebuild them
+  on auth; between the steps the branch lacks them (nothing is pushed; verify stays green). No two
+  session systems side by side. Ntumie's own sessions take a new table, so step 3's migration is
+  additive; better-auth's tables (`sessions`, `accounts`, `verifications`, `two_factors`, `passkeys`,
+  and the user columns only it reads) are dropped in one separate migration held for Paul's go at
+  release, as the empty-hubs one ("Yes, held migration").
+  Date/Author: 2026-12-16 / Paul.
 ## Outcomes & Retrospective
 
 None yet.

@@ -117,10 +117,6 @@ export class EmailDelivery {
       },
       data: { state: "expired", payload: null, leaseToken: null, leaseUntil: null },
     });
-    await this.prisma.emailChangeIntent.deleteMany({ where: { expiresAt: { lte: now } } });
-    await this.prisma.verification.deleteMany({
-      where: { expiresAt: { lt: new Date(Date.now() - 60_000) } },
-    });
     await this.prisma.requestBudget.deleteMany({ where: { expiresAt: { lt: now } } });
     const metadataCutoff = new Date(Date.now() - 30 * 86400_000);
     await this.prisma.emailOutbox.deleteMany({

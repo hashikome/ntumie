@@ -113,7 +113,7 @@ export const auditKinds = {
   signin: {
     label: "Sign-ins",
     category: "authentication",
-    actions: ["security.sign_in.*", "code.*"],
+    actions: ["security.sign_in.*", "security.sign_up", "code.*"],
   },
   security: { label: "Security", category: "authentication", actions: null },
   access: {
@@ -194,6 +194,8 @@ export const authenticationAuditActions = [
   "security.sign_in.passkey",
   "security.sign_in.totp",
   "security.sign_in.recovery",
+  "security.sign_in.password",
+  "security.sign_up",
   "email-change.start",
   "email-change.confirm-current",
   "email-change.confirm-new",

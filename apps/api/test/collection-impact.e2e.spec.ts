@@ -7,7 +7,7 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
-import { signInHubOwner } from "./fixtures/sign-in";
+import { signInHubOwner, withSession } from "./fixtures/sign-in";
 
 describe("owner collection reference lifecycle", () => {
   let app: INestApplication, db: PrismaService;
@@ -27,22 +27,16 @@ describe("owner collection reference lifecycle", () => {
   async function link(source: string, target: string, position = 0, token = owner.token) {
     return api()
       .post(`/api/v1/collections/${source}/resources/collection`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ linkedCollectionId: target, position });
   }
   async function preview(id: string) {
     return (
-      await api()
-        .get(`/api/v1/collections/${id}/impact`)
-        .auth(owner.token, { type: "bearer" })
-        .expect(200)
+      await api().get(`/api/v1/collections/${id}/impact`).set(withSession(owner.token)).expect(200)
     ).body.data;
   }
   const remove = (id: string, impactToken?: string) =>
-    api()
-      .delete(`/api/v1/collections/${id}`)
-      .auth(owner.token, { type: "bearer" })
-      .send({ impactToken });
+    api().delete(`/api/v1/collections/${id}`).set(withSession(owner.token)).send({ impactToken });
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = module.createNestApplication({ bodyParser: false });
@@ -51,10 +45,10 @@ describe("owner collection reference lifecycle", () => {
     db = app.get(PrismaService);
     async function person(email: string) {
       const result = await signInHubOwner(app.getHttpServer(), { email, name: "Reference owner" });
-      const id = result.body.user.id;
+      const id = result.id;
       return {
         id,
-        token: result.headers["set-auth-token"] as string,
+        token: result.token as string,
         hubId: (await db.hub.findFirstOrThrow({ where: { ownerUserId: id } })).id,
       };
     }
@@ -81,10 +75,7 @@ describe("owner collection reference lifecycle", () => {
     expect((await link(a.id, foreign.id, 1, other.token)).status).toBe(404);
     const sameOwner = await collection();
     expect((await link(a.id, sameOwner.id, 1, other.token)).status).toBe(201);
-    await api()
-      .get(`/api/v1/collections/${a.id}/impact`)
-      .auth(other.token, { type: "bearer" })
-      .expect(403);
+    await api().get(`/api/v1/collections/${a.id}/impact`).set(withSession(other.token)).expect(403);
   });
 
   it("detects collection URLs in ordinary link capture, deduplicates aliases and replays safely", async () => {
@@ -99,7 +90,7 @@ describe("owner collection reference lifecycle", () => {
       link: { url, tags: ["Reading"] },
     };
     const save = (input = body, token = owner.token) =>
-      api().post("/api/v1/capture").auth(token, { type: "bearer" }).send(input);
+      api().post("/api/v1/capture").set(withSession(token)).send(input);
     const result = (await save().expect(201)).body.data;
     expect((await save().expect(201)).body.data).toEqual(result);
     const row = await db.resource.findUniqueOrThrow({ where: { id: result.resourceId } });
@@ -117,14 +108,14 @@ describe("owner collection reference lifecycle", () => {
     const view = (
       await api()
         .get(`/api/v1/collections/${source.id}/resources`)
-        .auth(owner.token, { type: "bearer" })
+        .set(withSession(owner.token))
         .expect(200)
     ).body.data;
     expect(view[0].title).toBe("Renamed target");
     expect(view[0].tags).toEqual(["reading"]);
     await api()
       .post(`/api/v1/collections/${source.id}/resources/external`)
-      .auth(owner.token, { type: "bearer" })
+      .set(withSession(owner.token))
       .send({ url, position: 1 })
       .expect(409);
     await db.collectionShare.create({
@@ -161,7 +152,7 @@ describe("owner collection reference lifecycle", () => {
       const result = (
         await api()
           .post(`/api/v1/collections/${source.id}/resources/external`)
-          .auth(other.token, { type: "bearer" })
+          .set(withSession(other.token))
           .send({ url, position })
           .expect(201)
       ).body.data;
@@ -177,14 +168,14 @@ describe("owner collection reference lifecycle", () => {
     }
     await api()
       .post(`/api/v1/collections/${source.id}/resources/external`)
-      .auth(owner.token, { type: "bearer" })
+      .set(withSession(owner.token))
       .send({ url: `${origin}/settings`, position: 4 })
       .expect(400);
     const target = await collection();
     const direct = (
       await api()
         .post(`/api/v1/collections/${source.id}/resources/external`)
-        .auth(other.token, { type: "bearer" })
+        .set(withSession(other.token))
         .send({ url: `${origin}/c/${target.id}`, position: 4 })
         .expect(201)
     ).body.data;

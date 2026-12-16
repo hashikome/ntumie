@@ -14,13 +14,13 @@ export function failure(code = "unavailable", status = 0, retryAfter = 0): Failu
   return { ok: false, code, status, retryAfter };
 }
 
-// WebAuthn needs browser credential APIs. Only its four app-owned JSON paths
-// cross this adapter; ordinary product writes keep their native-form boundary.
+// WebAuthn needs browser credential APIs. Only sign-in's four passkey steps cross this adapter;
+// ordinary product writes keep their native-form boundary.
 export type PasskeyPath =
-  | "/security/passkey/options"
-  | "/security/passkey/verify"
-  | "/passkey/generate-authenticate-options"
-  | "/passkey/verify-authentication";
+  | "/passkey/options"
+  | "/passkey"
+  | "/setup/passkey/options"
+  | "/setup/passkey";
 export async function submitPasskey<T>(path: PasskeyPath, body: unknown = {}): Promise<Result<T>> {
   const signal = AbortSignal.timeout(10000);
   try {
@@ -193,23 +193,24 @@ export function permalink(id: string, linkKey?: string | null): string {
 export function queryValue(value: string | string[] | undefined, max = 4096): string | undefined {
   return typeof value === "string" && value.length <= max ? value : undefined;
 }
+// The API's sign-in cookies (packages/config/src/cookies.ts): the session, and a sign-in under way.
+const signInCookie = /^(?:__Host-)?(?:session|signin)=/;
+
+/** The API's own cookies from a Cookie header, to pass on to it; nothing else of the browser's. */
 export function authCookies(raw: string): string {
   return raw
     .split(";")
     .map((v) => v.trim())
-    .filter((v) =>
-      /^(?:__Secure-)?better-auth(?:\.(?:session_token|two_factor|google_connection|email_registration|account_recovery|oauth_state|state|dont_remember)|-passkey)=[^;\r\n]*$/.test(
-        v,
-      ),
-    )
+    .filter((v) => signInCookie.test(v) && !/[\r\n]/.test(v))
     .join("; ");
 }
 
+/** The session cookie alone, when there is one with a value. */
 export function sessionCookie(raw: string): string {
   return raw
     .split(";")
     .map((v) => v.trim())
-    .filter((v) => /^(?:__Secure-)?better-auth\.session_token=[^;\r\n]+$/.test(v))
+    .filter((v) => /^(?:__Host-)?session=[^;\r\n]+$/.test(v))
     .join("; ");
 }
 
@@ -230,8 +231,8 @@ export async function postForFile(url: string, body: unknown, headers: Headers) 
   }
 }
 
-// Server form actions use the same bounded, no-store HTTP boundary. Auth owns
-// its raw protocol; only allowlisted session Set-Cookie headers cross back.
+// Server form actions use the same bounded, no-store HTTP boundary; only the API's sign-in
+// cookies cross back.
 export async function postJson<T>(
   url: string,
   body: unknown,
@@ -264,15 +265,10 @@ export async function postJson<T>(
           response.status,
           retry && /^\d+$/.test(retry) ? Number(retry) : 0,
         ),
-        // A restart can cancel pending identity proof even when code issuance is limited.
-        // Forward only these deletions on failure, never session creation cookies.
+        // A failed step never starts a session: only the end of a sign-in under way crosses back.
         setCookies: response.headers
           .getSetCookie()
-          .filter((cookie) =>
-            /^(?:__Secure-)?better-auth\.(?:google_connection|email_registration)=;.*; Max-Age=0(?:;|$)/.test(
-              cookie,
-            ),
-          ),
+          .filter((cookie) => /^(?:__Host-)?signin=;.*Max-Age=0(?:;|$)/.test(cookie)),
       };
     }
     if (!options.raw && (!payload || !("data" in payload))) return failure();
@@ -281,13 +277,7 @@ export async function postJson<T>(
       data: (options.raw ? payload : payload.data) as T,
       status: response.status,
       ...(Array.isArray(payload.warnings) ? { warnings: payload.warnings } : {}),
-      setCookies: response.headers
-        .getSetCookie()
-        .filter((v) =>
-          /^(?:__Secure-)?better-auth(?:\.(?:session_token|two_factor|google_connection|email_registration|account_recovery|oauth_state|state|dont_remember)|-passkey)=/.test(
-            v,
-          ),
-        ),
+      setCookies: response.headers.getSetCookie().filter((v) => signInCookie.test(v)),
     };
   } catch {
     return failure(signal.aborted ? "request_timeout" : "unavailable");

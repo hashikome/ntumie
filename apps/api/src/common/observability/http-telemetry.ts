@@ -7,7 +7,7 @@ import { emitEvent, telemetryContext } from "./telemetry";
 export function requestRoute(request: Request): string {
   // Express's route.path is the server-declared template, not req.path/url or
   // baseUrl (which can contain mounted parameters). All current routes are
-  // mounted on the application, including the literal better-auth catch-all.
+  // mounted on the application.
   const template = request.route?.path;
   return typeof template === "string" ? registerRouteTemplate(template) : "<unmatched>";
 }

@@ -7,7 +7,7 @@ import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
 import { LinkMetadataLookup, RETRY_DELAYS_MS } from "../src/modules/resources/link-metadata-lookup";
-import { signInWithCode } from "./fixtures/sign-in";
+import { signIn, withSession } from "./fixtures/sign-in";
 
 describe("link metadata", () => {
   let app: INestApplication, prisma: PrismaService, token: string, collectionId: string;
@@ -19,17 +19,17 @@ describe("link metadata", () => {
     configureApp(app);
     await app.init();
     prisma = app.get(PrismaService);
-    const login = await signInWithCode(
+    const login = await signIn(
       app.getHttpServer(),
       {
         email: `metadata-${randomUUID()}@example.com`,
       },
       { plan: "premium" },
     );
-    token = login.headers["set-auth-token"] as string;
+    token = login.token as string;
     const created = await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ visibility: "private", title: "Metadata" })
       .expect(201);
     collectionId = created.body.data.id;
@@ -44,14 +44,14 @@ describe("link metadata", () => {
   const save = (url: string, position: number) =>
     request(app.getHttpServer())
       .post(`/api/v1/collections/${collectionId}/resources/external`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ url, position })
       .expect(201);
   const list = async () =>
     (
       await request(app.getHttpServer())
         .get(`/api/v1/collections/${collectionId}/resources`)
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .expect(200)
     ).body.data as Array<Record<string, unknown>>;
 
@@ -70,12 +70,12 @@ describe("link metadata", () => {
     // A second collection with the same address reuses the row.
     const other = await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ visibility: "private", title: "Second" })
       .expect(201);
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${other.body.data.id}/resources/external`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ url, position: 0 })
       .expect(201)
       .expect((res) => expect(res.body.data.title).toBe(page.title));
@@ -85,12 +85,12 @@ describe("link metadata", () => {
   it("sections keep their text as title and links never accept one", async () => {
     const first = await request(app.getHttpServer())
       .post(`/api/v1/collections/${collectionId}/resources/external`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ url: "https://fixture-links.dev/section", position: 50 })
       .expect(201);
     const heading = await request(app.getHttpServer())
       .post(`/api/v1/collections/${collectionId}/resources/heading`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({
         title: "Getting started",
         firstItemId: first.body.data.id,
@@ -100,7 +100,7 @@ describe("link metadata", () => {
     expect(heading.body.data).toMatchObject({ title: "Getting started", description: null });
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${collectionId}/resources/external`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ url: "https://fixture-links.dev/typed-title", position: 51, title: "Typed" })
       .expect(400);
   });
@@ -130,12 +130,12 @@ describe("link metadata", () => {
     // Saving the address again (here, into another collection) tries it again.
     const again = await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ visibility: "private", title: "Retry" })
       .expect(201);
     await request(app.getHttpServer())
       .post(`/api/v1/collections/${again.body.data.id}/resources/external`)
-      .auth(token, { type: "bearer" })
+      .set(withSession(token))
       .send({ url, position: 0 })
       .expect(201);
     expect(await prisma.linkMetadata.findUniqueOrThrow({ where: { id } })).toMatchObject({

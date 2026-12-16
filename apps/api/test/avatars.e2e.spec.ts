@@ -6,7 +6,7 @@ import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
 import { GravatarService } from "../src/modules/avatars/gravatar.service";
-import { signInHubOwner, signInWithCode } from "./fixtures/sign-in";
+import { signIn, signInHubOwner, withSession } from "./fixtures/sign-in";
 
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGOQS5n2HwAD1AIY4wETJQAAAABJRU5ErkJggg==",
@@ -106,8 +106,8 @@ describe("public generated avatar HTTP contract", () => {
 describe("public account avatar HTTP resolution", () => {
   it("serves the same proxied Gravatar to every viewer and ignores chosen-image priority", async () => {
     const email = `avatar-hit-${crypto.randomUUID()}@example.com`;
-    const login = await signInWithCode(app.getHttpServer(), { email });
-    const other = await signInWithCode(app.getHttpServer(), {
+    const login = await signIn(app.getHttpServer(), { email });
+    const other = await signIn(app.getHttpServer(), {
       email: `avatar-viewer-${crypto.randomUUID()}@example.com`,
     });
     const prisma = app.get(PrismaService);
@@ -116,9 +116,9 @@ describe("public account avatar HTTP resolution", () => {
       data: { image: "https://images.example.com/chosen.png" },
     });
     const path = `/api/v1/users/${user.id}/avatar`;
-    for (const token of [null, login.headers["set-auth-token"], other.headers["set-auth-token"]]) {
+    for (const token of [null, login.token, other.token]) {
       const get = request(app.getHttpServer()).get(path);
-      if (token) get.auth(token, { type: "bearer" });
+      if (token) get.set(withSession(token));
       const image = await get.expect(200);
       expect(image.body).toEqual(png);
       expect(image.headers["content-type"]).toContain("image/png");
@@ -140,8 +140,8 @@ describe("public account avatar HTTP resolution", () => {
 
   it("withholds photos and provider lookups for unverified, inactive, suspended and deleted accounts", async () => {
     const email = `avatar-hit-${crypto.randomUUID()}@example.com`;
-    const login = await signInWithCode(app.getHttpServer(), { email });
-    const id = login.body.user.id;
+    const login = await signIn(app.getHttpServer(), { email });
+    const id = login.id;
     const path = `/api/v1/users/${id}/avatar`;
     const prisma = app.get(PrismaService);
     await request(app.getHttpServer()).get(path).expect(200);
@@ -178,8 +178,8 @@ describe("public account avatar HTTP resolution", () => {
     const prisma = app.get(PrismaService);
     for (const changeEmail of [true, false]) {
       const email = `avatar-hit-${crypto.randomUUID()}@example.com`;
-      const login = await signInWithCode(app.getHttpServer(), { email });
-      const id = login.body.user.id;
+      const login = await signIn(app.getHttpServer(), { email });
+      const id = login.id;
       let started = () => {},
         release = () => {};
       const waiting = new Promise<void>((done) => {
@@ -221,7 +221,7 @@ describe("hub picture HTTP contract", () => {
     });
     const prisma = app.get(PrismaService);
     const { id } = await prisma.hub.findFirstOrThrow({
-      where: { ownerUserId: owner.body.user.id },
+      where: { ownerUserId: owner.id },
     });
     const picture = (query = "") =>
       request(app.getHttpServer()).get(`/api/v1/hubs/${id}/avatar${query}`).expect(200);
@@ -241,7 +241,7 @@ describe("hub picture HTTP contract", () => {
     // Shuffle draws the next picture: another image and ETag at the same address.
     await request(app.getHttpServer())
       .patch(`/api/v1/hubs/${id}`)
-      .auth(owner.headers["set-auth-token"], { type: "bearer" })
+      .set(withSession(owner.token))
       .send({ shuffle: true })
       .expect(200);
     const shuffled = await request(app.getHttpServer())

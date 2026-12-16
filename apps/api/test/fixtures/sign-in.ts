@@ -1,55 +1,118 @@
-import { afterAll } from "bun:test";
+import { afterAll, beforeAll } from "bun:test";
+import { publicOrigins } from "@ntumie/config/public-origins";
 import { PrismaPg } from "@prisma/adapter-pg";
 import request from "supertest";
 import type { App } from "supertest/types";
-import { readSecret } from "../../src/config/secret";
-import { emailConfig } from "../../src/email/config";
-import { emailKey, unseal } from "../../src/email/outbox";
 import { PrismaClient } from "../../src/generated/prisma/client";
 import { ensurePersonalHub } from "../../src/modules/hubs/hub-onboarding";
+import { startSignInFake, totpCode } from "./signin-fake";
 
-// Test-only capture inspection. Every fixture traverses the production HTTP
-// issuance and consumption paths; no minted or replaced proof/session records.
+// Every suite signs in through the real routes against the stand-in for auth's sign-in service.
+// It starts before any suite boots the app, unless a runner already gave one (SIGNIN_URL).
+const settings = {
+  key: "test-signin-key-at-least-32-characters",
+  clientId: "test-client",
+  clientSecret: "test-client-secret",
+  redirectUri: `${publicOrigins(process.env).authOrigin}/api/v1/auth/callback`,
+};
+// Registered on import, so it runs before the importing suite's own beforeAll boots the app.
+let fake: Awaited<ReturnType<typeof startSignInFake>> | undefined;
+beforeAll(async () => {
+  if (process.env.SIGNIN_URL) return;
+  fake = await startSignInFake(settings);
+  Object.assign(process.env, {
+    SIGNIN_URL: fake.url,
+    SIGNIN_ISSUER: fake.url,
+    SIGNIN_KEY: settings.key,
+    SIGNIN_CLIENT_ID: settings.clientId,
+    SIGNIN_CLIENT_SECRET: settings.clientSecret,
+  });
+});
+afterAll(() => fake?.stop());
+
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
 afterAll(async () => {
   await prisma.$disconnect();
 });
+
+/** The headers of a request from the web with this session: its cookie and the web's origin. */
+export function withSession(token: string) {
+  return { Cookie: `session=${token}`, Origin: publicOrigins(process.env).webOrigin };
+}
+
+/** The session cookie a response set, or null. */
+export function sessionFrom(response: { headers: Record<string, unknown> }): string | null {
+  const cookies = (response.headers["set-cookie"] ?? []) as string[];
+  const found = cookies.find((c) => c.startsWith("session=") && !c.startsWith("session=;"));
+  return found ? found.slice("session=".length).split(";")[0] : null;
+}
+
+export interface SignedIn {
+  id: string;
+  email: string;
+  /** The session cookie's value; send it with `withSession`. */
+  token: string;
+}
+
 // Accounts start on the free plan; `plan: "premium"` is for suites whose owners make private
 // collections (premium; set in the database, as no plans are sold yet).
 export async function setPlan(userId: string, plan: "free" | "premium") {
   await prisma.user.update({ where: { id: userId }, data: { plan } });
 }
 
-export async function signInWithCode(
+/**
+ * Signs a person in with a password through Ntumie's routes: their account at auth is made first
+ * (both names from `name`), so the first sign-in makes the Ntumie person, as a new account would.
+ * `authenticator` adds the authenticator as the second step, which operator writes need.
+ */
+export async function signIn(
   server: App,
   input: { email: string; name?: string },
-  options: { plan?: "free" | "premium" } = {},
-) {
-  if (process.env.NODE_ENV !== "test" || process.env.EMAIL_PROVIDER !== "capture")
-    throw new Error("Code fixture requires isolated capture tests");
-  await request(server).post("/api/v1/auth/code/send").send({ email: input.email }).expect(200);
-  const secret = readSecret("BETTER_AUTH_SECRET") ?? "dev-better-auth-secret";
-  const row = await prisma.emailOutbox.findFirstOrThrow({
-    where: {
-      recipientKey: emailKey(
-        emailConfig().suppressionSecret,
-        "recipient",
-        input.email.toLowerCase(),
-      ),
-      state: "pending",
-    },
-    orderBy: { createdAt: "desc" },
+  options: { plan?: "free" | "premium"; authenticator?: boolean } = {},
+): Promise<SignedIn> {
+  const [givenName, ...rest] = (input.name ?? "").trim().split(/\s+/);
+  const names = givenName && rest.length ? { givenName, familyName: rest.join(" ") } : {};
+  const password = "a fixture password, long enough";
+  const added = await fetch(`${process.env.SIGNIN_URL}/_fake/accounts`, {
+    method: "POST",
+    body: JSON.stringify({ email: input.email, password, totp: options.authenticator, ...names }),
   });
-  const code = unseal(row.payload ?? "", secret).text.match(/^\d{6}$/m)?.[0];
-  if (!code) throw new Error("Expected captured code");
-  const response = await request(server)
-    .post("/api/v1/auth/code/verify")
-    .send({ ...input, code, createAccount: true })
+  if (!added.ok) throw new Error(`The stand-in refused the account: ${added.status}`);
+  const { totpSecret } = (await added.json()) as { totpSecret: string | null };
+  const started = await request(server)
+    .post("/api/v1/auth/sign-in")
+    .send({ email: input.email })
     .expect(200);
-  if (options.plan) await setPlan(response.body.user.id, options.plan);
-  return response;
+  const flow = ((started.headers["set-cookie"] ?? []) as unknown as string[])
+    .find((c) => c.startsWith("signin="))
+    ?.split(";")[0];
+  if (!flow) throw new Error("Expected the sign-in flow cookie");
+  let done = await request(server)
+    .post("/api/v1/auth/password")
+    .set("Cookie", flow)
+    .send({ password })
+    .expect(200);
+  // With the authenticator as the second step, the session counts as recently proved.
+  if (done.body.data.step === "totp" && totpSecret) {
+    const next = ((done.headers["set-cookie"] ?? []) as unknown as string[])
+      .find((c) => c.startsWith("signin="))
+      ?.split(";")[0];
+    done = await request(server)
+      .post("/api/v1/auth/totp")
+      .set("Cookie", next ?? flow)
+      .send({ code: totpCode(totpSecret) })
+      .expect(200);
+  }
+  const token = sessionFrom(done);
+  const id = done.body.data.done?.userId as string | undefined;
+  if (!token || !id) throw new Error("Expected a session");
+  // A one-word name is set as the display name, as a person would choose it.
+  if (givenName && !rest.length)
+    await prisma.user.update({ where: { id }, data: { name: givenName } });
+  if (options.plan) await setPlan(id, options.plan);
+  return { id, email: input.email.toLowerCase(), token };
 }
 
 // Explicit fixture for scenarios that start with an existing publishing hub.
@@ -57,9 +120,9 @@ export async function signInWithCode(
 export async function signInHubOwner(
   server: App,
   input: { email: string; name?: string },
-  options: { plan?: "free" | "premium" } = {},
-) {
-  const response = await signInWithCode(server, input, options);
-  await ensurePersonalHub(prisma, response.body.user.id);
-  return response;
+  options: { plan?: "free" | "premium"; authenticator?: boolean } = {},
+): Promise<SignedIn> {
+  const signedIn = await signIn(server, input, options);
+  await ensurePersonalHub(prisma, signedIn.id);
+  return signedIn;
 }

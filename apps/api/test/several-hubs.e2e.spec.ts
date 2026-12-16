@@ -9,18 +9,18 @@ import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
 import { currentHub, hubRole } from "../src/modules/hubs/current-hub";
 import { ensurePersonalHub } from "../src/modules/hubs/hub-onboarding";
-import { signInHubOwner, signInWithCode } from "./fixtures/sign-in";
+import { signIn, signInHubOwner, withSession } from "./fixtures/sign-in";
 
 // A person can own several hubs; the current hub is where new work goes and what Manage acts on.
 describe("several hubs and the current hub (e2e)", () => {
   let app: INestApplication, prisma: PrismaService;
   type Person = { id: string; token: string };
   const server = () => app.getHttpServer();
-  const as = (r: request.Test, who: Person) => r.set("Authorization", `Bearer ${who.token}`);
+  const as = (r: request.Test, who: Person) => r.set(withSession(who.token));
   const person = async (name: string, hub = true): Promise<Person> => {
     const input = { email: `${name}-${randomUUID()}@example.com`, name };
-    const r = await (hub ? signInHubOwner : signInWithCode)(server(), input, { plan: "premium" });
-    return { id: r.body.user.id, token: r.headers["set-auth-token"] as string };
+    const r = await (hub ? signInHubOwner : signIn)(server(), input, { plan: "premium" });
+    return { id: r.id, token: r.token as string };
   };
   // A second hub, inserted directly (Start a hub has its own spec).
   const secondHub = (owner: Person) =>

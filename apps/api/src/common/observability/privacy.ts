@@ -32,8 +32,17 @@ export const eventNames = new Set([
   "nest.trace",
 ]);
 
+// What went wrong between the API and the sign-in service, by name (auth.diagnostic).
+const signInProblems = [
+  "unavailable",
+  "unknown_step",
+  "no_callback",
+  "state_mismatch",
+  "sign_out_failed",
+];
+
 // Register only server-declared route templates. Never register request URLs.
-const routes = new Set(["<unmatched>", "/api/v1/auth/{*any}"]);
+const routes = new Set(["<unmatched>"]);
 export function registerRouteTemplate(route: string): string {
   routes.add(route);
   return route;
@@ -87,6 +96,8 @@ export function safeProperties(input: Record<string, unknown>): Record<string, P
       key === "health.status" &&
       ["ready", "degraded", "unavailable"].includes(String(value))
     )
+      output[key] = String(value);
+    else if (key === "signin.problem" && signInProblems.includes(String(value)))
       output[key] = String(value);
     else if (key === "environment" && ["development", "test", "production"].includes(String(value)))
       output[key] = String(value);

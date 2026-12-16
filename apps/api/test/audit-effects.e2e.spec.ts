@@ -6,14 +6,14 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
-import { signInHubOwner } from "./fixtures/sign-in";
+import { signInHubOwner, withSession } from "./fixtures/sign-in";
 
 describe("bounded audit evidence (HTTP)", () => {
   let app: INestApplication, prisma: PrismaService;
   let token: string, recipientToken: string, actorId: string, recipientId: string, hubId: string;
   const email = `audit-effects-${randomUUID()}@example.com`;
   const as = (method: "get" | "post" | "put" | "delete" | "patch", path: string, auth = token) =>
-    request(app.getHttpServer())[method](path).auth(auth, { type: "bearer" });
+    request(app.getHttpServer())[method](path).set(withSession(auth));
   async function create() {
     const result = await as("post", "/api/v1/collections")
       .send({
@@ -44,16 +44,16 @@ describe("bounded audit evidence (HTTP)", () => {
       },
       { plan: "premium" },
     );
-    token = owner.headers["set-auth-token"];
-    actorId = owner.body.user.id;
+    token = owner.token;
+    actorId = owner.id;
     hubId = (await prisma.hub.findFirstOrThrow({ where: { ownerUserId: actorId } })).id;
     const recipient = await signInHubOwner(
       app.getHttpServer(),
       { email, name: "Audit Recipient" },
       { plan: "premium" },
     );
-    recipientToken = recipient.headers["set-auth-token"];
-    recipientId = recipient.body.user.id;
+    recipientToken = recipient.token;
+    recipientId = recipient.id;
   });
   afterAll(async () => {
     await app?.close();

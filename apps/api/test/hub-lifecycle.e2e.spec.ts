@@ -18,7 +18,7 @@ import { emailConfig } from "../src/email/config";
 import { emailKey, unseal } from "../src/email/outbox";
 import { purgeDeletedHubs } from "../src/modules/hubs/hub-lifecycle.service";
 import { serviceAdmin } from "./fixtures/operator";
-import { signInHubOwner, signInWithCode } from "./fixtures/sign-in";
+import { signIn, signInHubOwner, withSession } from "./fixtures/sign-in";
 
 // A hub's life after it starts (ADR-0079), its owner's alone: Hide and Show, Delete hub (30 days,
 // restorable, purged after) and Delete both from its last collection, and the transfer to a manager
@@ -35,12 +35,11 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
     { hub = true, plan = "premium" as "free" | "premium" } = {},
   ): Promise<Person> => {
     const email = address(name);
-    const r = await (hub ? signInHubOwner : signInWithCode)(server(), { email, name }, { plan });
-    return { id: r.body.user.id, email, token: r.headers["set-auth-token"] as string };
+    const r = await (hub ? signInHubOwner : signIn)(server(), { email, name }, { plan });
+    return { id: r.id, email, token: r.token as string };
   };
   const as = (who: Person | null) => {
-    const auth = <T extends request.Test>(r: T) =>
-      who ? r.set("Authorization", `Bearer ${who.token}`) : r;
+    const auth = <T extends request.Test>(r: T) => (who ? r.set(withSession(who.token)) : r);
     return {
       get: (path: string) => auth(request(server()).get(path)),
       post: (path: string, body: object = {}) => auth(request(server()).post(path)).send(body),
@@ -460,7 +459,7 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
     (
       await request(server())
         .post("/api/v1/imports")
-        .set("Authorization", `Bearer ${who.token}`)
+        .set(withSession(who.token))
         .field("sourceKind", "text")
         .attach("file", Buffer.from(address), "links.txt")
         .expect(201)

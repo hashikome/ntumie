@@ -7,21 +7,21 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
-import { signInHubOwner, signInWithCode } from "./fixtures/sign-in";
+import { signIn, signInHubOwner, withSession } from "./fixtures/sign-in";
 
 // Start a hub (a hub with its first collection), the hub switcher, and a hub's page for everyone.
 describe("start a hub, switch hubs, and a hub's page (e2e)", () => {
   let app: INestApplication, prisma: PrismaService;
   type Person = { id: string; token: string };
   const server = () => app.getHttpServer();
-  const as = (r: request.Test, who: Person) => r.set("Authorization", `Bearer ${who.token}`);
+  const as = (r: request.Test, who: Person) => r.set(withSession(who.token));
   const person = async (
     name: string,
     { hub = false, plan = "free" }: { hub?: boolean; plan?: "free" | "premium" } = {},
   ): Promise<Person> => {
     const input = { email: `${name}-${randomUUID()}@example.com`, name };
-    const r = await (hub ? signInHubOwner : signInWithCode)(server(), input, { plan });
-    return { id: r.body.user.id, token: r.headers["set-auth-token"] as string };
+    const r = await (hub ? signInHubOwner : signIn)(server(), input, { plan });
+    return { id: r.id, token: r.token as string };
   };
   const link = () => `https://fixture-links.dev/${randomUUID()}`;
   const start = (who: Person, name: string, firstCollection: Record<string, unknown> = {}) =>

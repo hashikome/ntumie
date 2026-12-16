@@ -38,7 +38,7 @@ describe("interactive navigation boundary", () => {
     expect(await refresh(redirect(), "notifications-seen")).toBe(true);
     expect(await refresh(redirect())).toBe(true);
     for (const cookie of [
-      "__Secure-better-auth.session_token=new; HttpOnly",
+      "__Host-session=new; HttpOnly",
       "appearance=dark",
       "resource_same_tab=on",
     ])

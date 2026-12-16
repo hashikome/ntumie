@@ -5,7 +5,7 @@ import request from "supertest";
 import { App } from "supertest/types";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
-import { signInWithCode } from "./fixtures/sign-in";
+import { signIn, withSession } from "./fixtures/sign-in";
 
 // Phase A foundation conventions: error envelope, request IDs, cursor
 // pagination (docs/exec-plans — foundation-conventions-phase-a).
@@ -30,15 +30,15 @@ describe("Foundation conventions (e2e)", () => {
 
     const server = app.getHttpServer();
 
-    const signUp = await signInWithCode(server, {
+    const signUp = await signIn(server, {
       email: `${username}@example.com`,
       name: username,
     });
-    bearer = signUp.headers["set-auth-token"];
+    bearer = signUp.token;
 
     const collection = await request(server)
       .post("/api/v1/collections")
-      .set("Authorization", `Bearer ${bearer}`)
+      .set(withSession(bearer))
       .send({
         title: "Fnd Collection",
         visibility: "public",
@@ -49,7 +49,7 @@ describe("Foundation conventions (e2e)", () => {
     for (let position = 0; position < 3; position += 1) {
       await request(server)
         .post(`/api/v1/collections/${collectionId}/resources/external`)
-        .set("Authorization", `Bearer ${bearer}`)
+        .set(withSession(bearer))
         .send({ url: `https://fixture-links.dev/fnd-${sfx}-${position}`, position })
         .expect(201);
     }
@@ -87,7 +87,7 @@ describe("Foundation conventions (e2e)", () => {
   it("maps DTO validation failures to validation_failed with safe field/rule identifiers", async () => {
     const res = await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .set("Authorization", `Bearer ${bearer}`)
+      .set(withSession(bearer))
       .send({ title: "" })
       .expect(400);
 

@@ -1,17 +1,32 @@
 import type { Metadata } from "next";
-import { AuthEntry } from "../../components/auth-entry";
-import { FormNotice } from "../../components/form-notice";
+import { redirect } from "next/navigation";
+import { AuthCard, Consent, EmailField, SignInHelp } from "../../components/auth-card";
 import { NativeForm } from "../../components/native-form";
-import { DraftSummary, StartSteps } from "../../components/start-steps";
-import { VerifyStart } from "../../components/verification";
-import { draftPath } from "../../lib/capture-draft";
+import { DraftSummary } from "../../components/start-steps";
 import { readDraft } from "../../lib/capture-server";
 import { queryValue, safeReturn } from "../../lib/http";
 import { readPendingAction } from "../../lib/pending-action";
+import { readSession } from "../../lib/session";
+import { signInError } from "../../lib/sign-in-errors";
 import { draftId } from "../../lib/validation";
-import { type VerificationPurpose, verificationCopy } from "../../lib/verification";
+
 export const metadata: Metadata = { title: "Sign in" };
 export const dynamic = "force-dynamic";
+
+// What signing in will let someone do, from where it leads.
+function reason(returnTo: string, asked: boolean, action?: string, signedIn = false) {
+  if (action && signedIn) return `Sign in again to ${action}. It continues once you're in.`;
+  if (action) return `Your session ended before we could ${action}. Sign in and it continues.`;
+  if (!asked) return null;
+  if (returnTo.includes("compose=comment")) return "Sign in to join the discussion.";
+  if (returnTo.startsWith("/settings")) return "Sign in to open your settings.";
+  if (returnTo.startsWith("/notifications")) return "Sign in to see your notifications.";
+  if (returnTo.startsWith("/manage")) return "Sign in to use management.";
+  if (/^\/(c\/|@)/.test(returnTo)) return "Sign in to open this collection.";
+  return null;
+}
+
+/** Sign in, step one: the address (prototype #visitor-signin); Start a collection's email step. */
 export default async function Page({
   searchParams,
 }: {
@@ -20,73 +35,63 @@ export default async function Page({
   const query = await searchParams;
   const returnTo = safeReturn(queryValue(query.returnTo) ?? "/home");
   const waiting = draftId(returnTo);
-  const [draft, pending] = await Promise.all([
+  const [session, draft, pending] = await Promise.all([
+    readSession(),
     waiting ? readDraft(waiting) : null,
     readPendingAction(),
   ]);
-  // The situation decides the words: a waiting first link, an action the
-  // session interrupted, signing in to reach something, or plain sign-in.
-  const purpose: VerificationPurpose = draft
-    ? "first-link"
-    : pending?.target === returnTo
-      ? "resume"
-      : queryValue(query.returnTo)
-        ? "continue"
-        : "sign-in";
-  if (!draft)
+  // Signed in already, unless an action waits on a recent sign-in (an operator's, say).
+  const waitingAction = pending?.target === returnTo ? pending.label : undefined;
+  if (session && !waitingAction) redirect(returnTo);
+  const error = signInError(query);
+  const emailError = error ? error.message : null;
+  // Start a collection, step 2: every address proves itself with a code first, so the step never
+  // tells which accounts exist; then an account signs in and a new address creates one.
+  if (draft?.start)
     return (
-      <AuthEntry
-        intent="sign-in"
-        returnTo={returnTo}
-        notice={queryValue(query.notice)}
-        reason={
-          purpose === "sign-in"
-            ? undefined
-            : verificationCopy(purpose, { returnTo, action: pending?.label }).reason
-        }
-      />
-    );
-  // Start a collection, step 2: the collection waits above the email field.
-  if (draft.start)
-    return (
-      <section className="auth-column verify">
-        <StartSteps current={2} />
+      <AuthCard kind="start" back={`/start/${draft.id}`} step={[2, 3]}>
         <DraftSummary draft={draft} />
-        <h1>Where should we send your code?</h1>
-        <p className="auth-lead">
-          We email a six-digit code to confirm it is you. There is no password.
-        </p>
-        <FormNotice code={queryValue(query.notice)} />
-        <NativeForm action="/forms/code-send" className="auth-form">
-          <input type="hidden" name="purpose" value="first-link" />
+        <h1 id="au-h">Your email</h1>
+        <p className="au-lead">Sign in to keep it, or create your account.</p>
+        <NativeForm action="/forms/sign-up-email" className="au-form">
           <input type="hidden" name="returnTo" value={returnTo} />
-          <label htmlFor="email">Email</label>
-          <input
-            id="email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            required
-            maxLength={254}
-          />
-          <button type="submit" className="button primary auth-submit">
-            Send code
+          <EmailField error={emailError} />
+          <button type="submit" className="btn primary au-wide">
+            Continue
           </button>
         </NativeForm>
-        <p className="auth-foot">
-          New here? Confirming creates your account. <a href="/privacy">Privacy</a>
-        </p>
-      </section>
+        <Consent />
+      </AuthCard>
     );
+  const lead = draft
+    ? "Sign in to save your link."
+    : reason(returnTo, Boolean(queryValue(query.returnTo)), waitingAction, Boolean(session));
   return (
-    <VerifyStart
-      copy={verificationCopy(purpose, { returnTo, action: pending?.label })}
-      purpose={purpose}
-      sendAction="/forms/code-send"
-      sendLabel="Send code"
-      returnTo={returnTo}
-      notice={queryValue(query.notice)}
-      footer={<a href={draftPath(draft)}>Back to your link</a>}
-    />
+    <AuthCard kind="signin" back={draft ? `/capture/${draft.id}` : "/"}>
+      <h1 id="au-h">Sign in to Ntumie</h1>
+      {lead && <p className="au-lead">{lead}</p>}
+      <NativeForm action="/forms/sign-in-email" className="au-form">
+        <input type="hidden" name="returnTo" value={returnTo} />
+        <input
+          type="hidden"
+          name="purpose"
+          value={queryValue(query.returnTo) ? "continue" : "sign-in"}
+        />
+        <EmailField error={emailError} autoComplete="username webauthn" />
+        <button type="submit" className="btn primary au-wide">
+          Continue
+        </button>
+      </NativeForm>
+      <Consent />
+      <p className="au-small">
+        New here?{" "}
+        <a
+          href={`/sign-up${queryValue(query.returnTo) ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`}
+        >
+          Create an account
+        </a>
+      </p>
+      <SignInHelp />
+    </AuthCard>
   );
 }

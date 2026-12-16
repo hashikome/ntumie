@@ -2,9 +2,7 @@ import { handleChangeDays } from "@ntumie/types";
 import type { Prisma } from "../../generated/prisma/client";
 
 // Shared hub-handle rules, used by both HubsService (rename) and the
-// framework-free onboarding path (a first hub's handle). Kept as a
-// plain module with no Nest/alias imports so the standalone better-auth
-// instance can import it by relative path from the onboarding hook.
+// onboarding path (a first hub's handle).
 
 const HANDLE_MIN = 3;
 const HANDLE_MAX = 60;

@@ -6,7 +6,7 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
-import { signInWithCode } from "./fixtures/sign-in";
+import { signIn, withSession } from "./fixtures/sign-in";
 import { setVisibility } from "./fixtures/visibility";
 
 describe("canonical sharing descriptors (HTTP)", () => {
@@ -22,18 +22,16 @@ describe("canonical sharing descriptors (HTTP)", () => {
   const origin = () => new URL(process.env.BETTER_AUTH_URL ?? "http://localhost:3004").origin;
   async function account() {
     const email = `share-${randomUUID()}@example.com`;
-    const signed = await signInWithCode(
+    const signed = await signIn(
       app.getHttpServer(),
       { email, name: "A sharer" },
       { plan: "premium" },
     );
     return {
-      id: signed.body.user.id as string,
+      id: signed.id as string,
       email,
-      token: signed.headers["set-auth-token"] as string,
-      cookie: (signed.headers["set-cookie"] as unknown as string[])
-        .map((value) => value.split(";")[0])
-        .join("; "),
+      token: signed.token as string,
+      cookie: `session=${signed.token}`,
     };
   }
   // Makes the private guide link-only (the same key while it stays so); reset gives it a new key.
@@ -44,7 +42,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
     return (
       await api()
         .post(`/api/v1/collections/${privateId}/link/reset`)
-        .auth(owner.token, { type: "bearer" })
+        .set(withSession(owner.token))
         .expect(201)
     ).body.data.linkKey as string;
   }
@@ -65,7 +63,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
       const c = (
         await api()
           .post("/api/v1/collections")
-          .auth(owner.token, { type: "bearer" })
+          .set(withSession(owner.token))
           .send({
             title: isPublic ? "Public guide" : "Private guide",
             visibility: isPublic ? "public" : "private",
@@ -136,12 +134,12 @@ describe("canonical sharing descriptors (HTTP)", () => {
     }
     await api()
       .patch("/api/v1/profile")
-      .auth(owner.token, { type: "bearer" })
+      .set(withSession(owner.token))
       .send({ username: `renamed-${randomUUID().slice(0, 8)}`, displayName: "Renamed person" })
       .expect(200);
     await api()
       .patch(`/api/v1/hubs/${hubId}`)
-      .auth(owner.token, { type: "bearer" })
+      .set(withSession(owner.token))
       .send({ handle: `renamed-${randomUUID().slice(0, 8)}`, name: "Renamed hub" })
       .expect(200);
     for (const [kind, id, path, name] of [["hub", hubId, `/h/${hubId}`, "Renamed hub"]]) {
@@ -154,7 +152,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
   it("creates a complete entry immediately, supports custom text and destination, and scopes history", async () => {
     const message = "  A useful guide for our team.\n<script>plain text</script>  ";
     const post = (body: object) =>
-      api().post("/api/v1/share").auth(owner.token, { type: "bearer" }).send(body);
+      api().post("/api/v1/share").set(withSession(owner.token)).send(body);
     await api().post("/api/v1/share").send({ kind: "site" }).expect(401);
     const response = await post({
       kind: "collection",
@@ -182,10 +180,10 @@ describe("canonical sharing descriptors (HTTP)", () => {
     expect(data.resource.url).toBe(`${origin()}/c/${publicId}?via=${data.id}`);
     expect(data.resource.url).not.toContain("message");
     expect(
-      (await api().get(response.headers.location).auth(owner.token, { type: "bearer" }).expect(200))
-        .body.data,
+      (await api().get(response.headers.location).set(withSession(owner.token)).expect(200)).body
+        .data,
     ).toEqual(data);
-    await api().get(response.headers.location).auth(reader.token, { type: "bearer" }).expect(404);
+    await api().get(response.headers.location).set(withSession(reader.token)).expect(404);
     await api().get(response.headers.location).expect(401);
     const blank = (
       await post({
@@ -214,7 +212,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
     await api().get(endpoint("site")).query({ message: "Custom" }).expect(400);
     await api()
       .post("/api/v1/share")
-      .auth(reader.token, { type: "bearer" })
+      .set(withSession(reader.token))
       .send({ kind: "collection", id: privateId })
       .expect(404);
     const before = await db.collection.findUniqueOrThrow({ where: { id: privateId } });
@@ -239,11 +237,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
       { destination: "whatsAPP", message: "team" },
     ]) {
       const listed = (
-        await api()
-          .get("/api/v1/share")
-          .query(query)
-          .auth(owner.token, { type: "bearer" })
-          .expect(200)
+        await api().get("/api/v1/share").query(query).set(withSession(owner.token)).expect(200)
       ).body;
       expect(listed.data.map((entry: { id: string }) => entry.id)).toEqual([data.id]);
       expect(listed.meta.nextCursor).toBeNull();
@@ -253,7 +247,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
         await api()
           .get("/api/v1/share")
           .query({ q: data.id })
-          .auth(reader.token, { type: "bearer" })
+          .set(withSession(reader.token))
           .expect(200)
       ).body.data,
     ).toEqual([]);
@@ -263,7 +257,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
     const entry = (
       await api()
         .post("/api/v1/share")
-        .auth(owner.token, { type: "bearer" })
+        .set(withSession(owner.token))
         .send({ kind: "site", context: { campaign: "test", nested: { tags: ["one"] } } })
         .expect(201)
     ).body.data;
@@ -377,30 +371,26 @@ describe("canonical sharing descriptors (HTTP)", () => {
       operationId: randomUUID(),
     };
     const post = (input: object) =>
-      api().post("/api/v1/share").auth(owner.token, { type: "bearer" }).send(input);
+      api().post("/api/v1/share").set(withSession(owner.token)).send(input);
     const a = (await post(body).expect(201)).body.data;
     const b = (await post({ ...body, context: { b: { c: 2 }, a: 1 } }).expect(201)).body.data;
     expect(a).toEqual(b);
     await post({ ...body, message: "Different" }).expect(409);
     for (const q of ["%", "_", "\\"]) {
       const result = (
-        await api()
-          .get("/api/v1/share")
-          .query({ q })
-          .auth(owner.token, { type: "bearer" })
-          .expect(200)
+        await api().get("/api/v1/share").query({ q }).set(withSession(owner.token)).expect(200)
       ).body.data;
       expect(result.map((entry: { id: string }) => entry.id)).toEqual([a.id]);
     }
     const first = (
-      await api().get("/api/v1/share?limit=1").auth(owner.token, { type: "bearer" }).expect(200)
+      await api().get("/api/v1/share?limit=1").set(withSession(owner.token)).expect(200)
     ).body;
     expect(first.meta.nextCursor).toBeString();
     const second = (
       await api()
         .get("/api/v1/share")
         .query({ limit: 1, cursor: first.meta.nextCursor })
-        .auth(owner.token, { type: "bearer" })
+        .set(withSession(owner.token))
         .expect(200)
     ).body;
     expect(first.data[0].id).not.toBe(second.data[0].id);
@@ -410,14 +400,14 @@ describe("canonical sharing descriptors (HTTP)", () => {
       [owner.token, { cursor: "bad" }],
       [owner.token, { limit: 101 }],
     ] as const)
-      await api().get("/api/v1/share").query(query).auth(token, { type: "bearer" }).expect(400);
+      await api().get("/api/v1/share").query(query).set(withSession(token)).expect(400);
   });
 
   it("counts reported opens once per event and separates personal, resource-owner and admin analytics", async () => {
     const create = (actor: typeof owner, kind: string, id?: string) =>
       api()
         .post("/api/v1/share")
-        .auth(actor.token, { type: "bearer" })
+        .set(withSession(actor.token))
         .send({
           kind,
           ...(id ? { id } : {}),
@@ -441,7 +431,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
       .expect(400);
     await api().post(`/api/v1/share/${randomUUID()}/opens`).send(event).expect(404);
     const personal = (
-      await api().get("/api/v1/share/analytics").auth(reader.token, { type: "bearer" }).expect(200)
+      await api().get("/api/v1/share/analytics").set(withSession(reader.token)).expect(200)
     ).body.data;
     expect(personal.total).toBe(1);
     expect(personal.opens).toBe(1);
@@ -451,7 +441,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
       await api()
         .get("/api/v1/share/analytics")
         .query(resourceQuery)
-        .auth(owner.token, { type: "bearer" })
+        .set(withSession(owner.token))
         .expect(200)
     ).body.data;
     expect(resource.total).toBe(2);
@@ -461,26 +451,22 @@ describe("canonical sharing descriptors (HTTP)", () => {
     await api()
       .get("/api/v1/share/analytics")
       .query(resourceQuery)
-      .auth(reader.token, { type: "bearer" })
+      .set(withSession(reader.token))
       .expect(404);
     await api()
       .get("/api/v1/share/analytics?scope=resource&kind=site")
-      .auth(owner.token, { type: "bearer" })
+      .set(withSession(owner.token))
       .expect(400);
     await api()
       .get("/api/v1/share/analytics?from=2026-01-02&to=2026-01-01")
-      .auth(owner.token, { type: "bearer" })
+      .set(withSession(owner.token))
       .expect(400);
-    await api()
-      .get("/api/v1/share/analytics?from=bad")
-      .auth(owner.token, { type: "bearer" })
-      .expect(400);
+    await api().get("/api/v1/share/analytics?from=bad").set(withSession(owner.token)).expect(400);
     for (const path of [
       "/api/v1/share?scope=service",
       "/api/v1/share/analytics?scope=service",
       `/api/v1/share/${entry.id}?scope=service`,
     ]) {
-      await api().get(path).auth(admin.token, { type: "bearer" }).expect(403);
       await api()
         .get(path)
         .set("Cookie", operator.cookie)
@@ -521,10 +507,6 @@ describe("canonical sharing descriptors (HTTP)", () => {
       .get("/api/v1/share/analytics?scope=service")
       .set("Cookie", admin.cookie)
       .expect(403);
-    await api()
-      .get("/api/v1/share/analytics?scope=service")
-      .auth(operator.token, { type: "bearer" })
-      .expect(403);
     expect(
       await db.auditLog.count({ where: { action: "sharing.analytics", actorUserId: operator.id } }),
     ).toBeGreaterThan(0);
@@ -541,7 +523,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
     const entry = (
       await api()
         .post("/api/v1/share")
-        .auth(reader.token, { type: "bearer" })
+        .set(withSession(reader.token))
         .set("x-link-key", token)
         .send({ kind: "collection", id: privateId })
         .expect(201)
@@ -567,7 +549,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
     const refreshed = (
       await api()
         .get(`/api/v1/share/${entry.id}`)
-        .auth(reader.token, { type: "bearer" })
+        .set(withSession(reader.token))
         .set("x-link-key", token)
         .expect(200)
     ).body.data;
@@ -581,35 +563,26 @@ describe("canonical sharing descriptors (HTTP)", () => {
 
   it("enforces direct and owner access without a service-operator bypass", async () => {
     await api().get(endpoint("collection", privateId)).expect(404);
-    await api()
-      .get(endpoint("collection", privateId))
-      .auth(operator.token, { type: "bearer" })
-      .expect(404);
+    await api().get(endpoint("collection", privateId)).set(withSession(operator.token)).expect(404);
     const owned = (
-      await api()
-        .get(endpoint("collection", privateId))
-        .auth(owner.token, { type: "bearer" })
-        .expect(200)
+      await api().get(endpoint("collection", privateId)).set(withSession(owner.token)).expect(200)
     ).body.data;
     expect(owned.access).toBe("restricted");
     expect(owned.capabilities.canManageAccess).toBe(true);
     expect(owned.url).toBe(`${origin()}/c/${privateId}`);
     await api()
       .post(`/api/v1/collections/${privateId}/shares`)
-      .auth(owner.token, { type: "bearer" })
+      .set(withSession(owner.token))
       .send({ emails: [reader.email], role: "contributor" })
       .expect(201);
     const direct = (
-      await api()
-        .get(endpoint("collection", privateId))
-        .auth(reader.token, { type: "bearer" })
-        .expect(200)
+      await api().get(endpoint("collection", privateId)).set(withSession(reader.token)).expect(200)
     ).body.data;
     expect(direct.access).toBe("restricted");
     expect(direct.capabilities.canManageAccess).toBe(false);
     await api()
       .delete(`/api/v1/collections/${privateId}/shares/${reader.id}`)
-      .auth(owner.token, { type: "bearer" })
+      .set(withSession(owner.token))
       .expect(200);
   });
 
@@ -622,7 +595,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
       await api()
         .get(endpoint("collection", privateId))
         .set("x-link-key", token)
-        .auth(reader.token, { type: "bearer" })
+        .set(withSession(reader.token))
         .expect(200)
     ).body.data;
     expect(link.access).toBe("link");
@@ -659,7 +632,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
     const stale = (
       await api()
         .get(endpoint("collection", privateId))
-        .auth(owner.token, { type: "bearer" })
+        .set(withSession(owner.token))
         .set("x-link-key", token)
         .expect(200)
     ).body.data;
@@ -670,7 +643,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
     const closed = (
       await api()
         .get(endpoint("collection", privateId))
-        .auth(owner.token, { type: "bearer" })
+        .set(withSession(owner.token))
         .set("x-link-key", replacement)
         .expect(200)
     ).body.data;
@@ -683,15 +656,9 @@ describe("canonical sharing descriptors (HTTP)", () => {
       data: { collectionId: publicId, actorUserId: operator.id, reason: "spam" },
     });
     await api().get(endpoint("collection", publicId)).expect(404);
-    await api()
-      .get(endpoint("collection", publicId))
-      .auth(operator.token, { type: "bearer" })
-      .expect(404);
+    await api().get(endpoint("collection", publicId)).set(withSession(operator.token)).expect(404);
     const held = (
-      await api()
-        .get(endpoint("collection", publicId))
-        .auth(owner.token, { type: "bearer" })
-        .expect(200)
+      await api().get(endpoint("collection", publicId)).set(withSession(owner.token)).expect(200)
     ).body.data;
     expect(held.access).toBe("restricted");
     expect(held.capabilities.canManageAccess).toBe(true);

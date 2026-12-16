@@ -97,7 +97,7 @@ export async function benchmarkNavigation(input: {
   // Warm server routes without warming the measured browser's HTTP cache.
   const warm = await browser.newContext();
   await warm.addCookies([
-    { name: "better-auth.session_token", value: cookie.split("=").slice(1).join("="), url: origin },
+    { name: "session", value: cookie.split("=").slice(1).join("="), url: origin },
   ]);
   const warming = await warm.newPage();
   for (const path of [
@@ -122,7 +122,7 @@ export async function benchmarkNavigation(input: {
       });
       await context.addCookies([
         {
-          name: "better-auth.session_token",
+          name: "session",
           value: cookie.split("=").slice(1).join("="),
           url: origin,
         },

@@ -8,13 +8,13 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
-import { signInWithCode } from "./fixtures/sign-in";
+import { signIn, withSession } from "./fixtures/sign-in";
 
 describe("atomic link capture", () => {
   let app: INestApplication, prisma: PrismaService;
   let owner: { id: string; token: string }, other: { id: string; token: string };
   const send = (body: object, token = owner.token) =>
-    request(app.getHttpServer()).post("/api/v1/capture").auth(token, { type: "bearer" }).send(body);
+    request(app.getHttpServer()).post("/api/v1/capture").set(withSession(token)).send(body);
   const input = (destination = "first") => ({
     operationId: randomUUID(),
     link: { url: `https://fixture-links.dev/${randomUUID()}` },
@@ -23,20 +23,20 @@ describe("atomic link capture", () => {
   });
   const link = (url: string) => ({ link: { url } });
   const login = async () => {
-    const r = await signInWithCode(
+    const r = await signIn(
       app.getHttpServer(),
       {
         email: `capture-${randomUUID()}@example.com`,
       },
       { plan: "premium" },
     );
-    return { id: r.body.user.id as string, token: r.headers["set-auth-token"] as string };
+    return { id: r.id as string, token: r.token as string };
   };
   const destinationsOf = async (token: string, here?: string) =>
     (
       await request(app.getHttpServer())
         .get(`/api/v1/capture/destinations${here ? `?here=${here}` : ""}`)
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .expect(200)
     ).body.data as CaptureDestination[];
   const order = async (collectionId: string) =>
@@ -177,7 +177,7 @@ describe("atomic link capture", () => {
     // The suggested-name endpoint is gone.
     await request(app.getHttpServer())
       .get("/api/v1/capture/suggested-name")
-      .auth(owner.token, { type: "bearer" })
+      .set(withSession(owner.token))
       .expect(404);
     const named = await send({ ...input("new"), collectionTitle: " Reading list " }).expect(201);
     expect(
@@ -200,7 +200,7 @@ describe("atomic link capture", () => {
       return (
         await request(app.getHttpServer())
           .post(`/api/v1/collections/${id}/resources/heading`)
-          .auth(owner.token, { type: "bearer" })
+          .set(withSession(owner.token))
           .send({ title, firstItemId: item.id, firstItemVersion: Number(item.version) })
           .expect(201)
       ).body.data.id as string;
@@ -325,7 +325,7 @@ describe("atomic link capture", () => {
     const made = (
       await request(app.getHttpServer())
         .post("/api/v1/collections")
-        .auth(me.token, { type: "bearer" })
+        .set(withSession(me.token))
         .send({ title: "Made by hand" })
         .expect(201)
     ).body.data.id as string;
@@ -452,7 +452,7 @@ describe("atomic link capture", () => {
       const item = await prisma.resource.findUniqueOrThrow({ where: { id: saved.resourceId } });
       await request(app.getHttpServer())
         .patch(`/api/v1/collections/${saved.collectionId}/resources/${saved.resourceId}`)
-        .auth(owner.token, { type: "bearer" })
+        .set(withSession(owner.token))
         .send({ version: Number(item.version), ...body })
         .expect(status);
     };
@@ -469,7 +469,7 @@ describe("atomic link capture", () => {
     for (const url of ["javascript:alert(1)", "https://user:pass@example.com", "not a url"])
       await preview(url).expect(400);
     const ok = await preview("https://fixture-links.dev/a?utm_source=x")
-      .auth(owner.token, { type: "bearer" })
+      .set(withSession(owner.token))
       .expect(200);
     // Lookups are disabled under test; the address still comes back canonical.
     expect(ok.body.data).toEqual({
@@ -596,19 +596,19 @@ it("accepts a private or link-only creation choice while ordinary creation defau
   configureApp(app);
   await app.init();
   try {
-    const signed = await signInWithCode(
+    const signed = await signIn(
       app.getHttpServer(),
       {
         email: `publication-${randomUUID()}@example.com`,
       },
       { plan: "premium" },
     );
-    const token = signed.headers["set-auth-token"] as string;
+    const token = signed.token as string;
     const api = () => request(app.getHttpServer());
     const first = (
       await api()
         .post("/api/v1/capture")
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({
           operationId: randomUUID(),
           startedAt: Date.now(),
@@ -622,7 +622,7 @@ it("accepts a private or link-only creation choice while ordinary creation defau
     const linked = (
       await api()
         .post("/api/v1/capture")
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({
           operationId: randomUUID(),
           startedAt: Date.now(),
@@ -636,7 +636,7 @@ it("accepts a private or link-only creation choice while ordinary creation defau
     const own = (
       await api()
         .get(`/api/v1/collections/${linked.collectionId}`)
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .expect(200)
     ).body.data;
     // Asserted field by field: toMatchObject would write the matcher into `own`.
@@ -646,7 +646,7 @@ it("accepts a private or link-only creation choice while ordinary creation defau
     const created = (
       await api()
         .post("/api/v1/collections")
-        .auth(token, { type: "bearer" })
+        .set(withSession(token))
         .send({ title: "Default public" })
         .expect(201)
     ).body.data;

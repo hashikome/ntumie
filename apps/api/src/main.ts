@@ -16,13 +16,9 @@ export async function bootstrap() {
 
   const config = new DocumentBuilder()
     .setTitle("Ntumie API")
-    .setDescription(
-      "Ntumie HTTP API (v1). Browsers authenticate with better-auth cookie " +
-        "sessions; API clients and the extension use bearer tokens.",
-    )
+    .setDescription("Ntumie HTTP API (v1). Browsers authenticate with the session cookie.")
     .setVersion("1.0")
-    .addBearerAuth()
-    .addCookieAuth("better-auth.session_token")
+    .addCookieAuth("session")
     .build();
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup("/api/docs", app, document);

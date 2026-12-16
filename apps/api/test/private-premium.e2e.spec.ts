@@ -8,7 +8,7 @@ import { App } from "supertest/types";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
-import { setPlan, signInHubOwner, signInWithCode } from "./fixtures/sign-in";
+import { setPlan, signIn, signInHubOwner, withSession } from "./fixtures/sign-in";
 import { setVisibility } from "./fixtures/visibility";
 
 // Only people with access (private) is premium, with no free allowance:
@@ -36,16 +36,15 @@ describe("Private is premium (e2e)", () => {
   const account = async (name: string, plan: "free" | "premium" = "free"): Promise<Person> => {
     const email = address(name);
     const login = await signInHubOwner(app.getHttpServer(), { email }, { plan });
-    return { email, id: login.body.user.id as string, token: login.headers["set-auth-token"] };
+    return { email, id: login.id as string, token: login.token };
   };
   const as = (token: string) => ({
-    get: (path: string) => request(app.getHttpServer()).get(path).auth(token, { type: "bearer" }),
+    get: (path: string) => request(app.getHttpServer()).get(path).set(withSession(token)),
     post: (path: string, body: object = {}) =>
-      request(app.getHttpServer()).post(path).auth(token, { type: "bearer" }).send(body),
+      request(app.getHttpServer()).post(path).set(withSession(token)).send(body),
     patch: (path: string, body: object = {}) =>
-      request(app.getHttpServer()).patch(path).auth(token, { type: "bearer" }).send(body),
-    delete: (path: string) =>
-      request(app.getHttpServer()).delete(path).auth(token, { type: "bearer" }),
+      request(app.getHttpServer()).patch(path).set(withSession(token)).send(body),
+    delete: (path: string) => request(app.getHttpServer()).delete(path).set(withSession(token)),
   });
   const create = (token: string, visibility: Visibility) =>
     as(token).post("/api/v1/collections", { title: `Plan ${randomUUID()}`, visibility });
@@ -80,7 +79,7 @@ describe("Private is premium (e2e)", () => {
     const created = (
       await request(app.getHttpServer())
         .post("/api/v1/imports")
-        .auth(free.token, { type: "bearer" })
+        .set(withSession(free.token))
         .field("sourceKind", "text")
         .attach("file", Buffer.from(`https://fixture-links.dev/${randomUUID()}`), "links.txt")
         .expect(201)
@@ -286,12 +285,12 @@ describe("Private is premium (e2e)", () => {
   });
 
   it("is never set by the person through sign-up or the profile", async () => {
-    const signed = await signInWithCode(app.getHttpServer(), { email: address("plan-default") });
-    const row = await prisma.user.findUniqueOrThrow({ where: { id: signed.body.user.id } });
+    const signed = await signIn(app.getHttpServer(), { email: address("plan-default") });
+    const row = await prisma.user.findUniqueOrThrow({ where: { id: signed.id } });
     expect(row.plan).toBe("free");
     await request(app.getHttpServer())
       .patch("/api/v1/profile")
-      .auth(signed.headers["set-auth-token"], { type: "bearer" })
+      .set(withSession(signed.token))
       .send({ plan: "premium" });
     expect((await prisma.user.findUniqueOrThrow({ where: { id: row.id } })).plan).toBe("free");
   });

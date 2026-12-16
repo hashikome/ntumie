@@ -136,10 +136,10 @@ export async function prepareAdminInvitation(
   });
 }
 
-export const invitationDigest = (token: string) =>
+const invitationDigest = (token: string) =>
   createHash("sha256").update(`service-invitation:v1:${token}`).digest("hex");
 
-export const invitationCodeIdentifier = (row: { id: string; version: number }) =>
+const invitationCodeIdentifier = (row: { id: string; version: number }) =>
   `invitation-code:${row.id}:${row.version}`;
 export async function clearInvitationCode(
   tx: Prisma.TransactionClient,

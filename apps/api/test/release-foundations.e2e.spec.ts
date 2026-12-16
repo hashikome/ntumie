@@ -13,7 +13,7 @@ import {
 import { requestIdMiddleware } from "../src/common/middleware/request-id";
 import { RequestBudgetMaintenance } from "../src/common/request-budget-maintenance";
 import { PrismaService } from "../src/database/prisma.service";
-import { signInWithCode } from "./fixtures/sign-in";
+import { signIn, withSession } from "./fixtures/sign-in";
 import { setVisibility } from "./fixtures/visibility";
 
 describe("release foundations over real HTTP and PostgreSQL", () => {
@@ -32,12 +32,12 @@ describe("release foundations over real HTTP and PostgreSQL", () => {
     const suffix = crypto.randomUUID();
     async function signup(label: string) {
       const email = `${label}-${suffix}@example.com`;
-      const response = await signInWithCode(
+      const response = await signIn(
         app.getHttpServer(),
         { email, name: label },
         { plan: "premium" },
       );
-      return { email, token: response.headers["set-auth-token"] as string };
+      return { email, token: response.token as string };
     }
     owner = (await signup("audit-owner")).token;
     const other = await signup("audit-recipient");
@@ -45,7 +45,7 @@ describe("release foundations over real HTTP and PostgreSQL", () => {
     recipientEmail = other.email;
     const created = await request(app.getHttpServer())
       .post("/api/v1/collections")
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .send({ visibility: "private", title: "Private title" })
       .expect(201);
     collectionId = created.body.data.id;
@@ -80,35 +80,35 @@ describe("release foundations over real HTTP and PostgreSQL", () => {
     const link = await setVisibility(server, owner, collectionId, "link");
     const reset = await request(server)
       .post(`/api/v1/collections/${collectionId}/link/reset`)
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .expect(201);
     expect(reset.body.data.collectionId).toBe(collectionId);
     expect(typeof reset.body.data.linkKey).toBe("string");
     expect(reset.body.data.linkKey).not.toBe(link.body.data.linkKey);
     await request(server)
       .post(`/api/v1/collections/${collectionId}/shares`)
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .send({ emails: [recipientEmail], role: "contributor" })
       .expect(201);
     // The read setting is the owner's: a contributor can't change it, or delete.
     await setVisibility(server, recipient, collectionId, "private", 403);
     await request(server)
       .delete(`/api/v1/collections/${collectionId}`)
-      .set("Authorization", `Bearer ${recipient}`)
+      .set(withSession(recipient))
       .expect(403);
     // A hub is never empty (ADR-0079): another collection keeps it while this one goes.
     await request(server)
       .post("/api/v1/collections")
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .send({ title: "Kept" })
       .expect(201);
     await request(server)
       .delete(`/api/v1/collections/${collectionId}`)
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .expect(200);
     const audit = await request(server)
       .get(`/api/v1/manage/audit?limit=100&targetId=${collectionId}`)
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .expect(200);
     const actions = audit.body.data.map((row: { action: string }) => row.action);
     expect(actions).toContain("share.granted");
@@ -126,16 +126,16 @@ describe("release foundations over real HTTP and PostgreSQL", () => {
     await request(server).get("/api/v1/manage/audit").expect(401);
     const page = await request(server)
       .get("/api/v1/manage/audit?limit=1")
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .expect(200);
     const next = await request(server)
       .get(`/api/v1/manage/audit?limit=1&cursor=${page.body.meta.nextCursor}`)
-      .set("Authorization", `Bearer ${owner}`)
+      .set(withSession(owner))
       .expect(200);
     expect(next.body.data[0].id).not.toBe(page.body.data[0].id);
     await request(server)
       .get(`/api/v1/manage/audit?cursor=${page.body.meta.nextCursor}`)
-      .set("Authorization", `Bearer ${recipient}`)
+      .set(withSession(recipient))
       .expect(400);
   });
 
