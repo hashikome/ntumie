@@ -404,8 +404,8 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   Account center (Paul, 8 December, relayed by auth): sign-in changes, Confirm it's you and Leave live at
   account.ntumie.link, which ships with Ntumie's Settings slice; the account center keeps the official
   first and last name and the email, Ntumie keeps how the person is seen (display name, username,
-  photo, bio): Create your account's name is the display name, kept in Ntumie and never sent to the
-  service, and Settings › Account calls it "Display name";
+  photo, bio), and Settings › Account calls Ntumie's "Display name" (Create your account's name: superseded
+  by the 16 December decision (4), both names, sent to the service);
   Settings drops Deactivate, Restore and Cancel deletion and their endpoints; leaving first asks to
   transfer or delete owned hubs, then opens Leave Ntumie; the account center links back to
   `/settings/account`.
@@ -415,8 +415,8 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   v1=hex(HMAC-SHA256(t + "." + raw body))` with Ntumie's sign-in key; refuse a `t` more than 5 minutes
   off; answer 409 `{message, url}` while the person owns hubs (the account center shows it and deletes
   nothing), else delete in one transaction and answer 200, idempotently (gone already: 200); auth
-  deletes nothing on a timeout (15 s) or any other answer. Names are optional at sign-up and in
-  invitations (both or neither); `person {sub}` gives the email. Passkey set-up passes
+  deletes nothing on a timeout (15 s) or any other answer. Names (superseded: required at sign-up and
+  at an invitation's set-up, Decision Log 16 December); `person {sub}` gives the email. Passkey set-up passes
   `setup/passkey/begin`'s publicKey (residentKey required, rp.name "Ntumie") to
   `navigator.credentials.create` as given, base64url-decoding `challenge`, `user.id` and
   `excludeCredentials[].id`, and sends the credential back as JSON with base64url fields.
@@ -615,8 +615,27 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   as the sign-in service sets them (were 7); a hub's stay 30. (2) An invited person gives their first and
   last name as they accept, before choosing how they sign in: "otherwise we don't know this person"; the
   inviter gives only the address. The acceptance cards are the prototype's `#visitor-invite/<address>`,
-  one light card as Pigfarm's. (3) A collection lists who can edit it by role (ADR-0015 narrowed in step 4
-  of slice 3, confirmed).
+  one light card. (3) A collection lists who can edit it by role (ADR-0015 narrowed in step 4 of slice 3,
+  confirmed). (4) Create your account asks for first and last name too, both required: "it should ask for
+  both names, that's the structure we are taking". The display name starts as the two together and is
+  Ntumie's to change; the names are the account's, sent to the sign-in service (its contract takes them
+  only at an invitation's set-up today, so sign-up needs `name` right after set-up, or the contract
+  widened: open question for auth).
+- Decision (Paul, 16 December 2026): slice 4's gap map questions, as recommended ("yes"). Settled by
+  `identity-sso.md`: an existing account links on its first Create your account, by the proved address;
+  team roles stay Ntumie's grants, and Ntumie's Zitadel project has only the default role. (1) Ask auth to
+  take both names at a sign-up's set-up too; until then Ntumie calls `name` right after set-up. (2) Every
+  invitation (team, hub, collection, the admin's startup one and the ntumie. account's) is Ntumie's own:
+  its email and link, 3 days for the team and 30 for a hub, the role given by Ntumie at acceptance; a new
+  address proves itself with "Check your email" between the names and Choose how (prototype amended).
+  (3) Operator and admin grants don't carry across a first link; the team is re-invited. (4) Deactivated
+  accounts become ordinary ones; those scheduled for deletion are deleted when the slice ships (Paul's go
+  asked again then). (5) Ask auth for a product-key call that deletes one of the product's people, for an
+  operator's removal (slice 5). (6) Change email is built (`email/change`); ADR-0041 is replaced in the
+  slice's record. (7) Everyone is signed out once when it ships; sessions last 7 days, renewed with use.
+  Rationale: the prototype and the contract where they agree; Ntumie's own records where authority is
+  Ntumie's.
+  Date/Author: 2026-12-16 / Paul.
 ## Outcomes & Retrospective
 
 None yet.

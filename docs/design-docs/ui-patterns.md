@@ -64,7 +64,7 @@ the same change, with his words and the date, and says so; a pattern is updated,
 | --- | --- | --- |
 | Any action that asks | The shared popup (`popup`) | No title band: the question is the heading, a small × in the top-right corner, one short sentence of consequence, fields, then Cancel and the verb at the bottom right. A popup with no question (Share, Save a link) takes its title as the heading, so the × sits beside a title, never over a field (a rule for every product: the workspace's brand/design-taste.md) |
 | Invite | Team's Invite a moderator | Email only; an address already in or invited is said so |
-| Accepting an invitation | The team's (`#visitor-invite/grace@example.org`), a hub's, an offer of ownership | One light card, as Pigfarm's: one sentence (who invited which address to what), First name and Last name only when the address is new, Accept; then Choose how you'll sign in, or sign in as usual (Paul, 15 December 2026) |
+| Accepting an invitation | The team's (`#visitor-invite/grace@example.org`), a hub's, an offer of ownership | One light card: one sentence (who invited which address to what), First name and Last name only when the address is new, Accept; then Choose how you'll sign in, or sign in as usual (Paul, 15 December 2026). Create your account asks for both names the same way, both required (Paul, 16 December 2026) |
 | Resend and Revoke | Team's | Both ask first |
 | A destructive action in a row | Remove, Revoke (Manage › People, Team, Manage access, Manage › Access) | Red quiet text in the row (danger), and it asks first with a red confirm |
 | An action that shuts something or someone out | Deactivate, Suspend, Hold, Hold hub, Cancel transfer | Red, though it can be undone: it takes effect at once |
