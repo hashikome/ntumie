@@ -15,6 +15,9 @@ describe("validateEnv", () => {
   it("rejects malformed plain values and accepts valid ones", () => {
     expect(() => validateEnv({ DATABASE_URL: "mysql://nope" })).toThrow(/DATABASE_URL/);
     expect(() => validateEnv({ REDIS_URL: "http://nope" })).toThrow(/REDIS_URL/);
+    expect(() => validateEnv({ SIGNIN_URL: "http://auth_auth-signin:8080" })).toThrow(
+      /Sign-in needs every setting/,
+    );
     expect(() =>
       validateEnv({
         DATABASE_URL: "postgresql://x/y",

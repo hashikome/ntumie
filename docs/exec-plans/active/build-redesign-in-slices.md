@@ -441,6 +441,11 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   - [x] (2026-12-16) Step 0: gap map (`ref/slice-4-gap-map.md`, git-ignored); Paul's answers in the Decision
     Log; the prototype amended (both names at sign-up; a code for a new address's invitation). Steps 1-8
     in Plan of Work, "Slice 4".
+  - [x] (2026-12-16) Step 1: the sign-in client (`apps/api/src/signin/`: the service's client, the OIDC
+    part with the ID token checked by `jose` and the callback checked as Ntumie's own, the settings
+    validated at startup) and the contract's stand-in (`test/fixtures/signin-fake.ts`, the service and
+    the issuer over HTTP), proved by `test/signin-client.e2e.spec.ts` and unit tests; `jose` and `zod`
+    are the API's own dependencies.
   Sign-in service changes (relayed by auth, 14 December 2026; auth branch product-emails, contract
   workspace 0d8cf6c, unreleased): `invitations` takes optional `team`, `as`, `inviter` (wording only)
   and answers with `sub`; new `invitations/revoke {email}` (the link then answers expired); every
@@ -780,23 +785,33 @@ finish-work closes the slice.
 0. **Gap map** (done 16 December; `ref/slice-4-gap-map.md`, git-ignored). Paul's answers are in the
    Decision Log ("yes"). The prototype was amended first (AMENDMENTS.md: both names at sign-up; a code
    for a new address's invitation).
-1. **The sign-in client and its fake.** An API module `signin/`: the service's HTTP client (the key,
-   `X-Visitor-IP` from `CF-Connecting-IP`, `X-Visitor-Agent`, the closed error set), the OIDC part (PKCE,
-   state, the code exchange, userinfo with the same `sub`, the ID token checked against the issuer's
-   keys, the refresh for Confirm it's you). A fake of the contract in the test fixtures, which the API e2e
-   tests and the browser suite sign in through. Settings: the service's address, the key (`_FILE`), the
-   issuer, the client ID; the network `auth-signin-ntumie` in `docker-stack.yml`.
-2. **The model.** One reviewed migration: `users.auth_subject` (unique), `given_name`, `family_name`;
-   `sessions` reshaped as Ntumie's own (token hash, user, expiry, renewed with use over 7 days,
-   `verified_at`, `method`, the service's signed `session`, the refresh token encrypted); a passkey
-   table of Ntumie's own (user, the service's id, `credentialId`, added, last used). Deactivated accounts
-   become ordinary ones; deleting those scheduled for deletion is a separate migration held for Paul's
-   go, as the empty-hubs one.
+1. **The sign-in client and its fake** (done). An API module `signin/`: the service's HTTP client (the
+   key, the visitor's address and agent, the closed step and refusal sets, anything else read as
+   unavailable), the OIDC part (PKCE, state, the code exchange, userinfo with the same `sub`, the ID
+   token checked against the issuer's keys, `done`'s address checked as Ntumie's own callback, the
+   refresh for Confirm it's you). A stand-in for the contract over HTTP in the test fixtures (the service
+   and the issuer on one local address, the codes auth would email kept for tests), proved by its own
+   spec; the API e2e tests and the browser suite move onto it in step 3, with a process entry for the
+   browser suite's separate API. Settings: `SIGNIN_URL`, `SIGNIN_KEY` (`_FILE`), `SIGNIN_ISSUER`,
+   `SIGNIN_CLIENT_ID`, `SIGNIN_CLIENT_SECRET` (`_FILE`), all or none, masked in every test run. The
+   network `auth-signin-ntumie`, the two secrets in `docker-stack.yml` and `release.json`, and the
+   production requirement come with auth's set-up of Ntumie (step 7), which makes the secrets.
+2. **The model, additive.** One reviewed migration that better-auth keeps working beside:
+   `users.auth_subject` (unique), `given_name`, `family_name`; a passkey table of Ntumie's own (user, the
+   service's id, `credentialId`, added, last used). Ntumie's own sessions (token hash, user, expiry,
+   renewed with use over 7 days, `verified_at`, `method`, the service's signed `session`, the refresh
+   token encrypted) replace better-auth's `sessions` in step 3, with the routes that use them, so each
+   step ends green. Deactivated accounts become ordinary ones; deleting those scheduled for deletion is
+   a separate migration held for Paul's go, as the empty-hubs one.
 3. **Sign in, create an account, reset, Start a collection signed out**, as the prototype's cards
    (`#visitor-signin`, `#visitor-signup`, `#visitor-start`), through the web's native forms and sealed
    flow cookie. The first Create your account of an address with a Ntumie user links it (`identity-sso.md`
    rule 5); its grants don't come across. Names: sent at set-up (`sign-up/start` or `setup/*`; Decision
    Log, auth's answer of 16 December). A suspended user gets no session. Sign-out ends the service's session too.
+   Local development signs in through auth's `deploy/dev` (its README, "A local auth for a product's
+   development") or the stand-in run as a process; the runbook says which. Ntumie's entry in auth's
+   `products.json` (callback, pages, `sign_up`, `on-sign-in`, passkey domain `ntumie.link`) goes to the
+   workspace session once these pages' addresses exist.
 4. **Invitations, all Ntumie's own:** the team's (3 days) and the admin's startup one, the ntumie.
    account's (admin@ntumie.link) on deploy, a hub's and a collection's (30 days); a new address goes
    names, Check your email (`sign-up/start`), Choose how; an existing account signs in. The role is given

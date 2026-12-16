@@ -9,6 +9,7 @@ import { publicOrigins } from "@ntumie/config/public-origins";
 import { googleCredentials } from "../auth/security-config";
 import { trustedProxies } from "../common/middleware/request-budget";
 import { emailConfig } from "../email/config";
+import { signInConfig } from "../signin/config";
 import { readSecret } from "./secret";
 import { telemetryConfig } from "./telemetry";
 
@@ -24,6 +25,7 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
   googleCredentials(env);
   publicOrigins(env);
   trustedProxies(env.TRUSTED_PROXY_CIDRS);
+  signInConfig(env);
 
   // Zero-config is a development affordance only. In production the in-code
   // localhost defaults and the public dev auth secret are never acceptable:
