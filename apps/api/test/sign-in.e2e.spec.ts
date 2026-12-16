@@ -157,6 +157,29 @@ describe("sign-in routes", () => {
       .get("/api/v1/session")
       .set(withSession(signedIn as string))
       .expect(401);
+    // A session started elsewhere meanwhile ends when the reset's own sign-in finishes, found by the
+    // person's ID rather than their address.
+    const elsewhereAsked = await withPassword(
+      await startSignIn(guarded),
+      "another long enough password",
+    ).expect(200);
+    const elsewhere = sessionFrom(
+      await request(server())
+        .post("/api/v1/auth/totp")
+        .set("Cookie", flowCookie(elsewhereAsked) as string)
+        .send({ code: totpCode(totpSecret) })
+        .expect(200),
+    ) as string;
+    const finished = await request(server())
+      .post("/api/v1/auth/totp")
+      .set("Cookie", flowCookie(halfway) as string)
+      .send({ code: totpCode(totpSecret) })
+      .expect(200);
+    await request(server()).get("/api/v1/session").set(withSession(elsewhere)).expect(401);
+    await request(server())
+      .get("/api/v1/session")
+      .set(withSession(sessionFrom(finished) as string))
+      .expect(200);
   });
 
   it("creates an account with a code and both names", async () => {
