@@ -237,8 +237,8 @@ export class SignInService {
       await this.endAuthSession(authSession);
       throw appError("sign_in_suspended");
     }
-    // After a reset, again by the person's own ID: the sessions ended when auth confirmed it were
-    // found by address, which auth may not have given.
+    // After a reset, again by the person's own ID: a session may have started while it waited for
+    // its second step.
     if (flow.reset)
       await this.endSessionsOf({ userId: result.person.userId, id: { not: result.session.id } });
     return {
@@ -366,7 +366,18 @@ export class SignInService {
     const step = await this.call((c) => c.resetComplete(v, authorize, token, password));
     // The password has changed at auth: end the person's sessions now, here and at auth, before any
     // further step they may never finish. A reset is often made because the old password was taken.
-    if (step.email) await this.endSessionsOf({ user: { email: step.email.toLowerCase() } }, v);
+    await this.endSessionsOf(
+      {
+        user: {
+          OR: [
+            { authSubject: step.sub },
+            // A person not linked yet is found by the address they'll be linked by.
+            ...(step.email ? [{ authSubject: null, email: step.email.toLowerCase() }] : []),
+          ],
+        },
+      },
+      v,
+    );
     const flow: FlowState = {
       flow: step.flow,
       verifier,

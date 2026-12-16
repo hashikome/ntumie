@@ -702,7 +702,7 @@ export class SignInFake {
       account.passwordChangedAt = new Date().toISOString();
       const [handle, flow] = this.newFlow({ authorize, email: account.email, sub: account.sub });
       flow.factors.add("password");
-      return this.advance(handle, flow);
+      return { ...this.advance(handle, flow), sub: account.sub };
     },
     "confirm/start": async (body) => {
       let sub: string;

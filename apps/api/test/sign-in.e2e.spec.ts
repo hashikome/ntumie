@@ -182,6 +182,29 @@ describe("sign-in routes", () => {
       .expect(200);
   });
 
+  it("ends sessions after a reset by the account at auth, never another person's holding its address", async () => {
+    // A person linked to one account at auth who still holds, in Ntumie, the address another
+    // account at auth now has.
+    const own = address("holder");
+    await account(own);
+    const kept = sessionFrom(await withPassword(await startSignIn(own)).expect(200)) as string;
+    const shared = address("shared");
+    await prisma.user.update({ where: { email: own }, data: { email: shared } });
+    await account(shared);
+    await request(server()).post("/api/v1/auth/reset").send({ email: shared }).expect(200);
+    const mail = (await (
+      await fetch(`${process.env.SIGNIN_URL}/_fake/mail?to=${encodeURIComponent(shared)}`)
+    ).json()) as { kind: string; value: string }[];
+    await request(server())
+      .post("/api/v1/auth/reset/complete")
+      .send({
+        token: mail.findLast((m) => m.kind === "reset")?.value,
+        password: "another long enough password",
+      })
+      .expect(409);
+    await request(server()).get("/api/v1/session").set(withSession(kept)).expect(200);
+  });
+
   it("creates an account with a code and both names", async () => {
     const email = address("new");
     const started = await request(server())

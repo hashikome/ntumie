@@ -80,6 +80,8 @@ const step = z.object({
 });
 
 export type Step = z.infer<typeof step>;
+/** A reset's step names the account at auth whose password changed. */
+const resetStep = step.extend({ sub: z.string().regex(/^\d{1,32}$/) });
 
 const empty = z.object({});
 /** Exactly `{}`, read as null: told apart from a step in the answers that may be either. */
@@ -227,7 +229,7 @@ export class SignInClient {
     return this.call("reset/check", v, { token }, resetChecked);
   }
   resetComplete(v: Visitor, authorize: Authorize, token: string, password: string) {
-    return this.call("reset/complete", v, { authorize, token, password }, step);
+    return this.call("reset/complete", v, { authorize, token, password }, resetStep);
   }
 
   // Settings
