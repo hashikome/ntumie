@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { Injectable } from "@nestjs/common";
-import { sessionToken } from "@ntumie/config/cookies";
 import {
   type AuditLogEntry,
   auditKindOf,
@@ -37,6 +36,7 @@ import { PrismaService } from "../../database/prisma.service";
 import { Prisma } from "../../generated/prisma/client";
 import { availableAccountActions } from "../../operations/account-actions";
 import { revokeAccountAccess } from "../../sessions/revoke-account";
+import { sessionToken } from "../../sessions/sessions";
 import { visibilities } from "../collections/dto/visibility";
 import { heldFromMember, hubCollectionsFor, openCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";

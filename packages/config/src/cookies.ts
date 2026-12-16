@@ -10,15 +10,20 @@ export function cookieName(name: string, secure: boolean): string {
   return secure ? `__Host-${name}` : name;
 }
 
-/** The session cookie's value in a Cookie header, under either name, or null. */
-export function sessionToken(header: string | undefined | null): string | null {
-  return cookieValue(header, SESSION_COOKIE);
-}
-
-export function cookieValue(header: string | undefined | null, name: string): string | null {
+/**
+ * A cookie's value in a Cookie header, under the one name the API sets (`__Host-` over HTTPS), or
+ * null. The other name is never read: over HTTPS an unprefixed cookie may have been set by another
+ * subdomain or over plain HTTP, which `__Host-` exists to refuse.
+ */
+export function cookieValue(
+  header: string | undefined | null,
+  name: string,
+  secure: boolean,
+): string | null {
+  const wanted = cookieName(name, secure);
   for (const part of (header ?? "").split(";")) {
     const [key, ...rest] = part.trim().split("=");
-    if ((key === name || key === `__Host-${name}`) && rest.length > 0) {
+    if (key === wanted && rest.length > 0) {
       const value = rest.join("=");
       return value === "" ? null : value;
     }

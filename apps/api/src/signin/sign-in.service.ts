@@ -30,6 +30,8 @@ export interface FlowState {
   next: SignInStep;
   email: string | null;
   method: SessionMethod | null;
+  /** The sign-in began with a password reset: the person's other sessions end when it finishes. */
+  reset?: boolean;
 }
 export const FLOW_SECONDS = 15 * 60;
 const FLOW_PURPOSE = "sign-in-flow";
@@ -182,7 +184,7 @@ export class SignInService {
     const run = () =>
       this.prisma.$transaction(async (tx) => {
         const person = await personFor(tx, signedIn);
-        if (person.accountState !== "active") return { person, session: null };
+        if (person.accountState !== "active") return { person, session: null, ended: [] };
         const now = new Date();
         if (step.credentialId) {
           if (step.id)
@@ -202,6 +204,15 @@ export class SignInService {
               data: { lastUsedAt: now },
             });
         }
+        // A new password ends every other session of the person's, here and at auth: a reset is
+        // often made because the old password was taken.
+        const ended = flow.reset
+          ? await tx.userSession.findMany({
+              where: { userId: person.userId },
+              select: { authSession: true },
+            })
+          : [];
+        if (flow.reset) await tx.userSession.deleteMany({ where: { userId: person.userId } });
         const session = await startSession(tx, {
           userId: person.userId,
           method,
@@ -219,7 +230,7 @@ export class SignInService {
             outcome: "success",
           },
         });
-        return { person, session };
+        return { person, session, ended };
       });
     let result: Awaited<ReturnType<typeof run>>;
     try {
@@ -234,6 +245,8 @@ export class SignInService {
       await this.endAuthSession(authSession);
       throw appError("sign_in_suspended");
     }
+    for (const { authSession: other } of result.ended)
+      if (other && other !== authSession) await this.endAuthSession(other);
     return {
       answer: {
         step: "done",
@@ -354,6 +367,7 @@ export class SignInService {
       next: "choose",
       email: step.email,
       method: "password",
+      reset: true,
     };
     return this.next(v, flow, step);
   }

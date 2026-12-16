@@ -94,6 +94,29 @@ describe("sign-in routes", () => {
     ).toBe(1);
   });
 
+  it("ends the person's other sessions when a password reset signs them in", async () => {
+    const email = address("reset");
+    await account(email);
+    const first = sessionFrom(await withPassword(await startSignIn(email)).expect(200)) as string;
+    const second = sessionFrom(await withPassword(await startSignIn(email)).expect(200)) as string;
+    await request(server()).post("/api/v1/auth/reset").send({ email }).expect(200);
+    const mail = (await (
+      await fetch(`${process.env.SIGNIN_URL}/_fake/mail?to=${encodeURIComponent(email)}`)
+    ).json()) as { kind: string; value: string }[];
+    const token = mail.findLast((m) => m.kind === "reset")?.value as string;
+    const reset = await request(server())
+      .post("/api/v1/auth/reset/complete")
+      .send({ token, password: "another long enough password" })
+      .expect(200);
+    expect(reset.body.data.step).toBe("done");
+    const fresh = sessionFrom(reset) as string;
+    for (const old of [first, second])
+      await request(server()).get("/api/v1/session").set(withSession(old)).expect(401);
+    await request(server()).get("/api/v1/session").set(withSession(fresh)).expect(200);
+    const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(await prisma.userSession.count({ where: { userId: user.id } })).toBe(1);
+  });
+
   it("creates an account with a code and both names", async () => {
     const email = address("new");
     const started = await request(server())

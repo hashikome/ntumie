@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { cookieName, SESSION_COOKIE, SIGN_IN_COOKIE } from "@ntumie/config/cookies";
+import { cookieName, cookieValue, SESSION_COOKIE, SIGN_IN_COOKIE } from "@ntumie/config/cookies";
 import { publicOrigins } from "@ntumie/config/public-origins";
 import { readSecret } from "../config/secret";
 import type { Prisma } from "../generated/prisma/client";
@@ -47,6 +47,14 @@ export function clearSessionCookie(): string {
 }
 export function signInCookie(value: string, maxAgeSeconds: number): string {
   return cookie(SIGN_IN_COOKIE, value, maxAgeSeconds);
+}
+/** The session token in a Cookie header, read only under the name this API sets. */
+export function sessionToken(header: string | undefined | null): string | null {
+  return cookieValue(header, SESSION_COOKIE, secureCookies());
+}
+/** The sealed sign-in flow in a Cookie header, read only under the name this API sets. */
+export function signInFlow(header: string | undefined | null): string | null {
+  return cookieValue(header, SIGN_IN_COOKIE, secureCookies());
 }
 
 /** The server's key, as the other sealed values use it (link keys, the outbox). */

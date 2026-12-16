@@ -1,10 +1,10 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from "@nestjs/common";
-import { sessionToken } from "@ntumie/config/cookies";
 import { Request, Response } from "express";
 import { AuthUser } from "src/common/interfaces/auth-user.interface";
 import { markVerifiedReadViewer } from "src/common/verified-viewer";
 import { PrismaService } from "src/database/prisma.service";
 import { readSession, sessionCookie } from "src/sessions/sessions";
+import { sessionToken } from "../../sessions/sessions";
 
 /** The person a request's session cookie names, renewing the cookie when the session was renewed. */
 export async function resolveSessionUser(

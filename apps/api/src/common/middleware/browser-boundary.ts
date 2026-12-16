@@ -1,5 +1,5 @@
-import { sessionToken } from "@ntumie/config/cookies";
 import type { NextFunction, Request, Response } from "express";
+import { sessionToken } from "../../sessions/sessions";
 import type { RequestWithId } from "./request-id";
 
 // A write carrying the session cookie requires the web's own origin.

@@ -1,6 +1,5 @@
 import { Body, Controller, Header, HttpCode, Post, Req, Res } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
-import { cookieValue, SIGN_IN_COOKIE, sessionToken } from "@ntumie/config/cookies";
 import type { Request, Response } from "express";
 import { appError } from "src/common/errors/app-exception";
 import { verifiedWebReadSource } from "src/common/middleware/web-read-source";
@@ -13,7 +12,9 @@ import {
   readSession,
   SESSION_MS,
   sessionCookie,
+  sessionToken,
   signInCookie,
+  signInFlow,
 } from "src/sessions/sessions";
 import type { Visitor } from "./client";
 import {
@@ -67,7 +68,7 @@ export class SignInController {
   ) {}
 
   private flowOf(request: Request): FlowState {
-    const flow = openFlow(cookieValue(request.headers.cookie, SIGN_IN_COOKIE));
+    const flow = openFlow(signInFlow(request.headers.cookie));
     if (!flow) throw appError("sign_in_flow_expired");
     return flow;
   }
