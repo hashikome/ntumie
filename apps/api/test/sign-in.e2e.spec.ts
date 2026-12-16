@@ -7,6 +7,7 @@ import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
 import { sessionFrom, withSession } from "./fixtures/sign-in";
+import { totpCode } from "./fixtures/signin-fake";
 
 // Signing in, creating an account and signing out through Ntumie's routes, against the stand-in for
 // auth's sign-in service: the session, the link to the account at auth, the audit and the refusals.
@@ -115,6 +116,47 @@ describe("sign-in routes", () => {
     await request(server()).get("/api/v1/session").set(withSession(fresh)).expect(200);
     const user = await prisma.user.findUniqueOrThrow({ where: { email } });
     expect(await prisma.userSession.count({ where: { userId: user.id } })).toBe(1);
+
+    // With an authenticator, the reset ends them as soon as auth has the new password, even if the
+    // person never finishes the second step.
+    const guarded = address("reset-totp");
+    const added = await fetch(`${process.env.SIGNIN_URL}/_fake/accounts`, {
+      method: "POST",
+      body: JSON.stringify({
+        email: guarded,
+        password,
+        givenName: "Asha",
+        familyName: "Mrema",
+        totp: true,
+      }),
+    });
+    const { totpSecret } = (await added.json()) as { totpSecret: string };
+    const asked = await withPassword(await startSignIn(guarded)).expect(200);
+    expect(asked.body.data.step).toBe("totp");
+    const signedIn = sessionFrom(
+      await request(server())
+        .post("/api/v1/auth/totp")
+        .set("Cookie", flowCookie(asked) as string)
+        .send({ code: totpCode(totpSecret) })
+        .expect(200),
+    );
+    expect(signedIn).toBeTruthy();
+    await request(server()).post("/api/v1/auth/reset").send({ email: guarded }).expect(200);
+    const sent = (await (
+      await fetch(`${process.env.SIGNIN_URL}/_fake/mail?to=${encodeURIComponent(guarded)}`)
+    ).json()) as { kind: string; value: string }[];
+    const halfway = await request(server())
+      .post("/api/v1/auth/reset/complete")
+      .send({
+        token: sent.findLast((m) => m.kind === "reset")?.value,
+        password: "another long enough password",
+      })
+      .expect(200);
+    expect(halfway.body.data.step).toBe("totp");
+    await request(server())
+      .get("/api/v1/session")
+      .set(withSession(signedIn as string))
+      .expect(401);
   });
 
   it("creates an account with a code and both names", async () => {

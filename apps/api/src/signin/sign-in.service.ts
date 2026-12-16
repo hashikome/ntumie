@@ -30,8 +30,6 @@ export interface FlowState {
   next: SignInStep;
   email: string | null;
   method: SessionMethod | null;
-  /** The sign-in began with a password reset: the person's other sessions end when it finishes. */
-  reset?: boolean;
 }
 export const FLOW_SECONDS = 15 * 60;
 const FLOW_PURPOSE = "sign-in-flow";
@@ -184,7 +182,7 @@ export class SignInService {
     const run = () =>
       this.prisma.$transaction(async (tx) => {
         const person = await personFor(tx, signedIn);
-        if (person.accountState !== "active") return { person, session: null, ended: [] };
+        if (person.accountState !== "active") return { person, session: null };
         const now = new Date();
         if (step.credentialId) {
           if (step.id)
@@ -204,15 +202,6 @@ export class SignInService {
               data: { lastUsedAt: now },
             });
         }
-        // A new password ends every other session of the person's, here and at auth: a reset is
-        // often made because the old password was taken.
-        const ended = flow.reset
-          ? await tx.userSession.findMany({
-              where: { userId: person.userId },
-              select: { authSession: true },
-            })
-          : [];
-        if (flow.reset) await tx.userSession.deleteMany({ where: { userId: person.userId } });
         const session = await startSession(tx, {
           userId: person.userId,
           method,
@@ -230,7 +219,7 @@ export class SignInService {
             outcome: "success",
           },
         });
-        return { person, session, ended };
+        return { person, session };
       });
     let result: Awaited<ReturnType<typeof run>>;
     try {
@@ -245,8 +234,6 @@ export class SignInService {
       await this.endAuthSession(authSession);
       throw appError("sign_in_suspended");
     }
-    for (const { authSession: other } of result.ended)
-      if (other && other !== authSession) await this.endAuthSession(other);
     return {
       answer: {
         step: "done",
@@ -261,6 +248,19 @@ export class SignInService {
   }
 
   /** Ends auth's session for a Ntumie session that ended; a failure there changes nothing here. */
+  /** Ends every session of the person with this address, here and at auth. */
+  private async endSessionsOf(v: Visitor, email: string) {
+    const ended = await this.prisma.$transaction(async (tx) => {
+      const sessions = await tx.userSession.findMany({
+        where: { user: { email } },
+        select: { authSession: true },
+      });
+      await tx.userSession.deleteMany({ where: { user: { email } } });
+      return sessions;
+    });
+    for (const { authSession } of ended) if (authSession) await this.endAuthSession(authSession, v);
+  }
+
   async endAuthSession(authSession: string, v: Visitor = { ip: "127.0.0.1", agent: "" }) {
     if (!this.client) return;
     try {
@@ -360,6 +360,9 @@ export class SignInService {
   async resetComplete(v: Visitor, token: string, password: string): Promise<Outcome> {
     const { authorize, verifier } = this.started();
     const step = await this.call((c) => c.resetComplete(v, authorize, token, password));
+    // The password has changed at auth: end the person's sessions now, here and at auth, before any
+    // further step they may never finish. A reset is often made because the old password was taken.
+    if (step.email) await this.endSessionsOf(v, step.email);
     const flow: FlowState = {
       flow: step.flow,
       verifier,
@@ -367,7 +370,6 @@ export class SignInService {
       next: "choose",
       email: step.email,
       method: "password",
-      reset: true,
     };
     return this.next(v, flow, step);
   }
