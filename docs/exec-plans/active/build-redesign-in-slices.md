@@ -438,6 +438,9 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   (azp/aud Ntumie's client, issued within 5 minutes), never the person's ID; a failed refresh sends
   them to sign in again; anything else is 403 not-allowed. `person` still takes `{sub}`. Prototype
   these two Settings pages in Ntumie's prototype first (Paul asked).
+  - [x] (2026-12-16) Step 0: gap map (`ref/slice-4-gap-map.md`, git-ignored); Paul's answers in the Decision
+    Log; the prototype amended (both names at sign-up; a code for a new address's invitation). Steps 1-8
+    in Plan of Work, "Slice 4".
   Sign-in service changes (relayed by auth, 14 December 2026; auth branch product-emails, contract
   workspace 0d8cf6c, unreleased): `invitations` takes optional `team`, `as`, `inviter` (wording only)
   and answers with `sub`; new `invitations/revoke {email}` (the link then answers expired); every
@@ -756,6 +759,72 @@ Removed in slice 2, each in the step that replaces it:
 - comments on/off (`collections.comments_enabled`, the `comments_disabled` answer), set only on `/edit`
 - the operator's "unpublish": it sets the collection to Only people with access, its reason logged
 - remembered link shares (`source = 'link'` rows), with `recordLinkAccess`
+
+### Slice 4: Sign-in on Zitadel
+
+Someone signs in with a passkey or a password (then the authenticator, if set up), creates an account
+with an emailed code and both names, resets a password by email, accepts an invitation, and changes
+their account in Settings; leaving deletes the account at once. Auth's sign-in service proves who they
+are; Ntumie keeps its users (UUIDv7, every key unchanged, mapped to the Zitadel `sub`), its sessions and
+its grants. Built on `slice-4`; each step ends with `bun run verify`, the browser tests and a commit;
+finish-work closes the slice.
+
+0. **Gap map** (done 16 December; `ref/slice-4-gap-map.md`, git-ignored). Paul's answers are in the
+   Decision Log ("yes"). The prototype was amended first (AMENDMENTS.md: both names at sign-up; a code
+   for a new address's invitation).
+1. **The sign-in client and its fake.** An API module `signin/`: the service's HTTP client (the key,
+   `X-Visitor-IP` from `CF-Connecting-IP`, `X-Visitor-Agent`, the closed error set), the OIDC part (PKCE,
+   state, the code exchange, userinfo with the same `sub`, the ID token checked against the issuer's
+   keys, the refresh for Confirm it's you). A fake of the contract in the test fixtures, which the API e2e
+   tests and the browser suite sign in through. Settings: the service's address, the key (`_FILE`), the
+   issuer, the client ID; the network `auth-signin-ntumie` in `docker-stack.yml`.
+2. **The model.** One reviewed migration: `users.auth_subject` (unique), `given_name`, `family_name`;
+   `sessions` reshaped as Ntumie's own (token hash, user, expiry, renewed with use over 7 days,
+   `verified_at`, `method`, the service's signed `session`, the refresh token encrypted); a passkey
+   table of Ntumie's own (user, the service's id, `credentialId`, added, last used). Deactivated accounts
+   become ordinary ones; deleting those scheduled for deletion is a separate migration held for Paul's
+   go, as the empty-hubs one.
+3. **Sign in, create an account, reset, Start a collection signed out**, as the prototype's cards
+   (`#visitor-signin`, `#visitor-signup`, `#visitor-start`), through the web's native forms and sealed
+   flow cookie. The first Create your account of an address with a Ntumie user links it (`identity-sso.md`
+   rule 5); its grants don't come across. Names: sent at set-up once auth takes them, else `name` right
+   after. A suspended user gets no session. Sign-out ends the service's session too.
+4. **Invitations, all Ntumie's own:** the team's (3 days) and the admin's startup one, the ntumie.
+   account's (admin@ntumie.link) on deploy, a hub's and a collection's (30 days); a new address goes
+   names, Check your email (`sign-up/start`), Choose how; an existing account signs in. The role is given
+   by Ntumie at acceptance.
+5. **Settings:** Account (the profile card, Download your data, Leave Ntumie) and Sign-in and security
+   (Full name, Email with its change, passkeys with Last used, password, authenticator; step dialogs);
+   Confirm it's you in each change's popup (`confirm/start` with a refreshed ID token); `confirmed`, or a
+   sign-in with a passkey or the authenticator, sets the session's `verified_at`, which operator writes
+   keep needing within 5 minutes. Leave Ntumie: owned hubs handed over or deleted first, then Ntumie's
+   data deleted and `account/leave`.
+6. **Records and docs.** One new decision record replacing ADR-0004, 0033, 0035, 0039, 0040, 0041, 0044,
+   0046 and 0065 explicitly (0036's Google callback part too); the design docs and runbooks the gap map
+   lists; the Cloudflare edge rule's cookie name listed for Paul.
+7. **Rehearsal** against auth's local stack (auth's `deploy/README.md`, "A local auth for a product's
+   development", on its unreleased branches today), the whole journey once, before finish-work.
+8. **Finish.** finish-work on `slice-4`, then a fast-forward of `main`; no push until the version is
+   complete.
+
+Removed in this slice, each on its own:
+- better-auth and `@better-auth/passkey`, and the `/api/v1/auth/{*any}` mount
+- email-code sign-in: `/code/send`, `/code/verify`, its emails and the web's code pages
+- Google sign-in: its code, `google-connection.ts`, `security-config.ts`, the `GOOGLE_*` settings and
+  secrets, the release's callback check
+- recovery codes and `two_factors`; better-auth's `passkeys`, `accounts` and its `sessions` shape
+- `verifications` as better-auth's store (the invitation and email uses move to Ntumie's own tables)
+- `email-registration.ts`, `account-recovery.ts`, `handover-proofs.ts`, `EmailChangeIntent` and its two
+  email templates
+- deactivate, restore and cancel deletion: `account-lifecycle.ts`'s actions, `/account/*`, the
+  `/account` page, `users.self_deactivated` and `deletion_scheduled_for`, the deletion prune
+- the `/confirm` page (Confirm it's you is the change's popup)
+- the `bearer()` plugin and Swagger's bearer and better-auth cookie entries
+- the `better-auth.*` cookie names (the session cookie gets a product-neutral name)
+- `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` by those names (the server secret keeps its value under a
+  neutral name, so link keys keep working)
+- the web's `security-forms.ts`, `passkey-button.tsx`'s better-auth paths, `google-sign-in.tsx`,
+  `settings/security` as it is, `sign-in/factor`, `sign-in/google`, `sign-in/complete`, `sign-up/confirm`
 
 ## Concrete Steps
 
