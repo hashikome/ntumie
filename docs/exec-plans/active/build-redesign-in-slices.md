@@ -639,8 +639,8 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   Rationale: the prototype and the contract where they agree; Ntumie's own records where authority is
   Ntumie's.
   Date/Author: 2026-12-16 / Paul.
-- Auth's answer to (1) and (5), 16 December 2026: built on auth's branch `names-and-removal`, its
-  release waiting for Paul's go; the contract is workspace 522f9b6. (1) One rule for every product: a new
+- Auth's answer to (1) and (5), 16 December 2026: released as auth-7922440 (live 16 December
+  2026, 16:54 UTC); the contract is workspace 522f9b6. (1) One rule for every product: a new
   account's set-up after `sign-up/start` needs `givenName` and `familyName` unless `sign-up/start` had
   them, else `name-required`; so Ntumie sends the names at set-up and needs no `name` call after it.
   (5) `people/remove {sub}` with the product's key deletes one of the product's own people and emails
@@ -811,8 +811,7 @@ finish-work closes the slice.
    0046 and 0065 explicitly (0036's Google callback part too); the design docs and runbooks the gap map
    lists; the Cloudflare edge rule's cookie name listed for Paul.
 7. **Rehearsal** against auth's local stack (auth's `deploy/README.md`, "A local auth for a product's
-   development"), with the 15 December invitation change (released) and the `names-and-removal`
-   release, the whole journey once, before finish-work.
+   development"), on auth's main (auth-7922440 or later), the whole journey once, before finish-work.
 8. **Finish.** finish-work on `slice-4`, then a fast-forward of `main`; no push until the version is
    complete.
 
