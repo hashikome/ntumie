@@ -639,6 +639,14 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   Rationale: the prototype and the contract where they agree; Ntumie's own records where authority is
   Ntumie's.
   Date/Author: 2026-12-16 / Paul.
+- Auth's answer to (1) and (5), 16 December 2026: built on auth's branch `names-and-removal`, its
+  release waiting for Paul's go; the contract is workspace 522f9b6. (1) One rule for every product: a new
+  account's set-up after `sign-up/start` needs `givenName` and `familyName` unless `sign-up/start` had
+  them, else `name-required`; so Ntumie sends the names at set-up and needs no `name` call after it.
+  (5) `people/remove {sub}` with the product's key deletes one of the product's own people and emails
+  them; `{}` for anyone already gone or not the product's, `not-allowed` for the product's Invitations
+  account; Ntumie checks who may and deletes its own data first. The 15 December invitation change is
+  released (auth-a75a9d5).
 ## Outcomes & Retrospective
 
 None yet.
@@ -787,8 +795,8 @@ finish-work closes the slice.
 3. **Sign in, create an account, reset, Start a collection signed out**, as the prototype's cards
    (`#visitor-signin`, `#visitor-signup`, `#visitor-start`), through the web's native forms and sealed
    flow cookie. The first Create your account of an address with a Ntumie user links it (`identity-sso.md`
-   rule 5); its grants don't come across. Names: sent at set-up once auth takes them, else `name` right
-   after. A suspended user gets no session. Sign-out ends the service's session too.
+   rule 5); its grants don't come across. Names: sent at set-up (`sign-up/start` or `setup/*`; Decision
+   Log, auth's answer of 16 December). A suspended user gets no session. Sign-out ends the service's session too.
 4. **Invitations, all Ntumie's own:** the team's (3 days) and the admin's startup one, the ntumie.
    account's (admin@ntumie.link) on deploy, a hub's and a collection's (30 days); a new address goes
    names, Check your email (`sign-up/start`), Choose how; an existing account signs in. The role is given
@@ -803,7 +811,8 @@ finish-work closes the slice.
    0046 and 0065 explicitly (0036's Google callback part too); the design docs and runbooks the gap map
    lists; the Cloudflare edge rule's cookie name listed for Paul.
 7. **Rehearsal** against auth's local stack (auth's `deploy/README.md`, "A local auth for a product's
-   development", on its unreleased branches today), the whole journey once, before finish-work.
+   development"), with the 15 December invitation change (released) and the `names-and-removal`
+   release, the whole journey once, before finish-work.
 8. **Finish.** finish-work on `slice-4`, then a fast-forward of `main`; no push until the version is
    complete.
 
