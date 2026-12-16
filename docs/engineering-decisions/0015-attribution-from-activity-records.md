@@ -1,6 +1,7 @@
 # ADR-0015: Attribution comes from activity records
 
-**Status:** accepted  
+**Status:** accepted; who can edit is shown by role, not derived from activity (ADR-0079;
+confirmed by Paul, 16 December 2026)  
 **Date:** 2026-10-08
 
 **Qualification (2026-10-09):** [ADR-0020](0020-logging-after-core-operations.md)

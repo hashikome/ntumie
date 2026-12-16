@@ -611,6 +611,12 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   or a settled decision ("the owner pays", monetization.md).
   Date/Author: 2026-12-14 / Paul ("proceed as recommended, for the smaller choices too").
 
+- Decision (Paul, 16 December 2026), for slice 4: (1) the team's and the admin's invitations last 3 days,
+  as the sign-in service sets them (were 7); a hub's stay 30. (2) An invited person gives their first and
+  last name as they accept, before choosing how they sign in: "otherwise we don't know this person"; the
+  inviter gives only the address. The acceptance cards are the prototype's `#visitor-invite/<address>`,
+  one light card as Pigfarm's. (3) A collection lists who can edit it by role (ADR-0015 narrowed in step 4
+  of slice 3, confirmed).
 ## Outcomes & Retrospective
 
 None yet.
