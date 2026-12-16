@@ -26,6 +26,12 @@ model User {
   // free or premium (private collections are premium). Checked in SQL.
   plan                    String    @default("free") @db.VarChar(16)
   email                   String    @unique @db.VarChar(255)
+  // The person's account at auth (its Zitadel ID); null until their first sign-in through auth links
+  // it by their proved address. Numeric, and both names or neither: checked in SQL.
+  authSubject             String?   @unique @map("auth_subject") @db.VarChar(32)
+  // The account's own first and last name, as auth holds them; `name` is how Ntumie shows the person.
+  givenName               String?   @map("given_name") @db.VarChar(200)
+  familyName              String?   @map("family_name") @db.VarChar(200)
   twoFactorEnabled        Boolean   @default(false) @map("two_factor_enabled")
   emailVerified           Boolean   @default(false) @map("email_verified")
   image                   String?
@@ -60,6 +66,7 @@ model User {
   hubsHidden                Hub[]                  @relation("HubHiddenBy")
   hubsDeleted               Hub[]                  @relation("HubDeletedBy")
   shareEntries              ShareEntry[]
+  signInPasskeys            SignInPasskey[]
   saves                     CollectionSave[]
   sessions                  Session[]
   twoFactor                 TwoFactor?
@@ -273,6 +280,7 @@ model CollectionInvitation {
   invitedBy  User?      @relation("CollectionInvitationsSent", fields: [invitedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@unique([collectionId, email])
+  @@index([email], map: "idx_collection_invitations_email")
   @@map("collection_invitations")
 }
 
@@ -692,6 +700,22 @@ model Passkey {
 
   @@index([userId])
   @@map("passkeys")
+}
+
+// A passkey at auth, as Ntumie records it: auth keeps its ID and name, Ntumie when it was added and
+// last used (the browser's credential ID says which one signed in).
+model SignInPasskey {
+  id           String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  passkeyId    String    @map("passkey_id") @db.VarChar(64)
+  credentialId String    @map("credential_id") @db.VarChar(512)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastUsedAt   DateTime? @map("last_used_at") @db.Timestamptz(6)
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([userId, passkeyId])
+  @@unique([userId, credentialId])
+  @@map("sign_in_passkeys")
 }
 
 // Private review state. Destination and imported IDs are durable receipts, not

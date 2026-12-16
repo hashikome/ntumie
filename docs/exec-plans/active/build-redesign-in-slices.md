@@ -446,6 +446,11 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     validated at startup) and the contract's stand-in (`test/fixtures/signin-fake.ts`, the service and
     the issuer over HTTP), proved by `test/signin-client.e2e.spec.ts` and unit tests; `jose` and `zod`
     are the API's own dependencies.
+  - [x] (2026-12-16) Step 2: migration `20261216180000_sign_in_identity`, additive: `users.auth_subject`
+    (numeric, unique), `given_name` and `family_name` (both or neither), and `sign_in_passkeys` (auth's
+    passkey ID, the credential ID, added, last used); the database's refusals proved by
+    `test/sign-in-identity.e2e.spec.ts`. The schema now also declares `idx_collection_invitations_email`,
+    which a slice 2 migration made, so `migrate diff` reports no difference.
   Sign-in service changes (relayed by auth, 14 December 2026; auth branch product-emails, contract
   workspace 0d8cf6c, unreleased): `invitations` takes optional `team`, `as`, `inviter` (wording only)
   and answers with `sub`; new `invitations/revoke {email}` (the link then answers expired); every
@@ -796,7 +801,7 @@ finish-work closes the slice.
    `SIGNIN_CLIENT_ID`, `SIGNIN_CLIENT_SECRET` (`_FILE`), all or none, masked in every test run. The
    network `auth-signin-ntumie`, the two secrets in `docker-stack.yml` and `release.json`, and the
    production requirement come with auth's set-up of Ntumie (step 7), which makes the secrets.
-2. **The model, additive.** One reviewed migration that better-auth keeps working beside:
+2. **The model, additive** (done). One reviewed migration that better-auth keeps working beside:
    `users.auth_subject` (unique), `given_name`, `family_name`; a passkey table of Ntumie's own (user, the
    service's id, `credentialId`, added, last used). Ntumie's own sessions (token hash, user, expiry,
    renewed with use over 7 days, `verified_at`, `method`, the service's signed `session`, the refresh
