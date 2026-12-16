@@ -271,9 +271,8 @@ Existing collections keep their read setting.
 - **Start a collection (signed out):** the home page's main action. The visitor
   names one idea (a blank name falls back to the dated default), pastes one first
   link with an optional note, and chooses who can see it (Public by default),
-  then verifies their email with a six-digit code — it is sign in plus start the
-  collection. Sending a code creates nothing; verifying signs them in (creating
-  the account if new) and creates the collection, with the hub on the spot when
+  then signs in or creates an account — it is sign in plus start the collection.
+  The draft waits while they sign in; finishing creates the collection, with the hub on the spot when
   there is none yet ("<First>'s collections", ADR-0079). Starting always creates
   a new collection, for new and existing accounts alike, and lands in it with
   what to do next. Existing accounts are never turned away; saving is atomic and
@@ -597,46 +596,24 @@ collection's Export Built; several at once from Manage planned.
 
 ### 1.11 Account And Sign-In
 
-Purpose: one account, passwordless, that never loses what you were doing.
-Status: sign-in, verification, settings, editable hub handles and
-self-service account lifecycle, public Gravatar avatars and passwordless security Built; controlled email change is backlog.
+Purpose: one account that never loses what you were doing.
+Status: sign-in through Hashikome's sign-in service, Settings › Sign-in and security, Leave
+Ntumie, editable hub handles and public Gravatar avatars Built.
 
-- **Sign-in and signup:** Separate `/sign-in` and `/sign-up` pages share email-first
-  authentication, with Continue with Google secondary (ADR-0044). Sign-in reads
-  **Sign in to Ntumie**; signup reads **Create your account**. Account absence
-  is disclosed only after proof. A missing account requires explicit Create account;
-  sign-in offers Use a different email, signup offers Already have an account? Sign in.
-  Verified email proof is reused without another code. Creation offers optional
-  **Start with a hub**, unchecked by default, requiring a hub name when selected
-  *(removed with the cobalt redesign; a hub comes with a collection, ADR-0079)*.
-  The backend creates account and hub atomically and assigns a common initial
-  username/handle available in both namespaces; both remain editable under their policies. After entering an
-  email, an existing user can use a registered passkey without email or TOTP
-  codes. Otherwise, verify a six-digit emailed code. Google callback alone never
-  creates an account: if its email has none here, explicitly offer to create one,
-  show the email and offer explicit creation or a return to sign-in.
-  Confirmation then creates the account from Google's verified email and name,
-  connects Google and signs in atomically, without a second inbox code or separate
-  linking workflow. The backend resolves Gravatar from the verified email.
-  Existing accounts connect Google within sign-in; Settings is optional.
-  Invitations retain their own email-code verification. Save your first link goes
-  directly through the shared email-code screens and resumes the saved link
-  afterwards, without Google or standalone passkey choices.
-  Emails carry codes only; neither passwords nor usernames are login credentials.
-- **Account security:** optional passkeys and authenticator-app TOTP in Settings.
-  After either is enrolled, email and Google require a registered factor or
-  single-use recovery code. A user-verified passkey completes sign-in directly.
-  Recovery keeps protection enabled; recent completed authentication is required
-  to add/remove methods or replace recovery codes. See
-  [passwordless security](docs/design-docs/passwordless-security.md).
-- **Verification:** every situation that sends a code uses the same two
-  screens, worded for the purpose (sign in, first link, signing in to do
-  something, a session that ended mid-action, confirming a sensitive action,
-  accepting an invitation). A known address is shown, never asked for again;
-  nothing is emailed until the person chooses **Send code**; codes pasted with
-  spaces or dashes work. An interrupted action continues afterwards, only for
+- **Sign-in and signup:** separate `/sign-in` and `/sign-up` pages. Sign-in takes the email, then a
+  passkey or the password, then the authenticator code when one is set up. Creating an account
+  proves the address with an emailed code, takes both names, then a passkey or a password; no hub
+  is made. An address with no account at sign-in is sent to create one. A forgotten password is
+  reset from an emailed link, which ends the person's other sessions. The sign-in service checks every credential and sends every sign-in
+  email; Ntumie keeps its own sessions. Usernames are not login credentials. See
+  [sign-in](docs/design-docs/sign-in.md).
+- **Sign-in and security** (Settings): the full name, the email (a code to the new address), the
+  password, passkeys and the authenticator, each after **Confirm it's you** (a passkey, or the
+  password and any authenticator) within ten minutes. The last way in can't be removed. Each change
+  is emailed by the sign-in service and ends the person's other sessions.
+- **Interrupted actions:** an action interrupted by sign-in continues afterwards, once, only for
   the person it belongs to.
-- **Settings:** username, full name, email and member-since. The hub's own settings are in Manage ›
+- **Settings:** username, display name, email and member-since. The hub's own settings are in Manage ›
   Profile (§1.9). A public hub never names its owner. A person has no public page. Profile changes
   save as they are made. Timezone defaults to Automatic (the device); an explicit
   choice is stored on the account and follows it across devices, including initial
@@ -648,11 +625,9 @@ self-service account lifecycle, public Gravatar avatars and passwordless securit
   otherwise open in new tabs to keep the collection available. Ntumie destinations
   stay in the same tab regardless of ownership; native links preserve browser
   shortcuts and no-referrer behavior.
-- **Account identity:** user UUID and the chosen email are fixed. Profile updates
-  can change names, never identity fields. Controlled email change is
-  backlog (ADR-0041): any future process requires a dedicated POST action with
-  identity proof and relevant owner/operator notifications, not ordinary PUT/PATCH.
-  A separate account gets its own identity and does not inherit access.
+- **Account identity:** the user UUID is fixed. Profile updates change names, never the email or
+  the UUID; the email changes only in Sign-in and security. A separate account gets its own
+  identity and does not inherit access.
 - **Profile avatars** *(Built)*: use Gravatar, falling back to our
   existing generated icons when no image is available or the provider fails.
   Profile Settings links to picture instructions in Help, without a picture
@@ -663,19 +638,12 @@ self-service account lifecycle, public Gravatar avatars and passwordless securit
   30 days between successful renames; the initial generated handle can be
   customized immediately (ADR-0043).
   Usernames and display names remain freely editable within their validation rules.
-- **Account deactivation:** email-confirmed, reversible, no automatic deletion.
-  Hide the person and owned collections from everyone, revoke sessions/privileges,
-  retain data. Explicit email-confirmed reactivation restores content; sign in anew.
-  Signing in or saving a link with an eligible inactive account leads, after email
-  proof, to exactly the applicable reactivation or deletion-cancellation action.
-  Ordinary sign-in shows no generic recovery link; the saved destination survives.
-- **Account deletion:** a separate email-confirmed action with a 14-day grace
-  period and export advice. Cancellation keeps the account inactive.
-  Final cleanup removes the hub and owned collections, anonymizes contributions,
-  and permanently reserves the hub handle. Self-service never lifts operator restrictions.
-- **Single sign-on** *(planned)*: one account across ns products through the ns
-  series' own centralized identity service. Authenticator-app codes are a later
-  option.
+- **Leave Ntumie** (Settings › Account): deletes the account at once, after Confirm it's you and
+  after any hub with managers or editors is handed over. Owned hubs and collections are deleted,
+  contributions to others' hubs stay without the person's identity, hub handles stay reserved, and
+  the account at the sign-in service is deleted too. Download your data is planned.
+- **No single sign-on:** a person signs in to Ntumie on its own; the account behind it is shared
+  with Hashikome's other products but never branded as theirs (`docs/design-docs/identity-sso.md`).
 
 ### 1.12 Service Operations
 
@@ -684,10 +652,9 @@ Built.
 
 - Operator and admin roles are granted only by invitation. The first admin is
   invited at startup; only admins invite or remove operators. A new recipient
-  enters their name and accepts before any account is created, and every
-  recipient — even one already signed in — verifies a fresh email code before
-  the role activates. No first-user, email-domain or single-sign-on shortcut
-  grants a role; changing the account's email removes both roles.
+  creates their account through sign-in, and every recipient accepts signed in as
+  the invited address before the role activates. No first-user, email-domain or
+  single-sign-on shortcut grants a role.
 - Suspension blocks the account's sign-in and others' access to its content;
   reactivation allows a fresh sign-in and restores sharing except where a
   collection is held. A hold keeps a public collection available to its owner
@@ -697,8 +664,8 @@ Built.
   view, whatever the owner's plan and even when it is held; it reads nothing
   inside the collection.
 - Every action carries a reason and is audited with its effect; sensitive
-  actions ask the operator to confirm it's them with a fresh code. Operators
-  never see private content, impersonate anyone, edit credentials or delete
+  actions need the operator's recent sign-in with a passkey or the authenticator. Operators
+  never see private content, impersonate anyone or edit credentials; only admins delete
   accounts. Contract: `docs/design-docs/service-operations.md`.
 - Ntumie's own account (`ntumie.`), its hub @ntumie and five official guides are
   created at startup when missing and never overwritten; `ntumie` is a reserved
@@ -802,15 +769,13 @@ or billing event silently makes a private collection public or deletes it. See [
   deleting a source never deletes its targets.
 - Export expansion is one level deep and separately authorized, so cycles can't
   recurse and private content can't leak.
-- Verification sends nothing until the person chooses to; an interrupted action
-  continues after verification only for the account it belongs to.
+- An interrupted action continues after sign-in only for the account it belongs to.
 - Suspended sessions are denied and held content is restricted on every read,
   list and export path. Operators gain no private-content access; actions and
   their audit commit together; recovery never revives old sessions or role
-  grants. Invitation acceptance starts from the emailed link, creates an
-  account only with explicit consent, and grants no role until a fresh,
-  invitation-bound email code is verified. Sensitive actions need recent completed
-  authentication; enrolled protection applies after the invitation email code.
+  grants. Invitation acceptance starts from the emailed link and grants no role until the invited
+  address accepts with its own session. Sensitive actions need a sign-in with a passkey or the
+  authenticator within five minutes.
 
 ## 2. Data
 
@@ -914,7 +879,8 @@ same API as Save a link. No management screens.
 
 ### API Clients
 
-Browsers use cookie sessions; API clients and the extension use bearer tokens.
+Browsers use cookie sessions, the only authentication today; API clients and the extension
+need their own authentication (planned).
 Every client goes through the same authorization; Curator API keys (planned)
 are scoped, revocable and rate-limited per plan.
 
@@ -948,8 +914,7 @@ are scoped, revocable and rate-limited per plan.
   captures read-setting, link-reset and direct-access state changes and
   distinguishes no-op commands. The audit reader shows recorded effects/results;
   older entries retain unknown details. Full audit strategy remains deferred.
-- Import drafts expire after 30 days; account deletion has a 14-day grace
-  period; exports are never stored.
+- Import drafts expire after 30 days; account deletion is immediate; exports are never stored.
 
 ## 4. Out of scope
 
@@ -1037,10 +1002,9 @@ Delivery sequence and remaining work (completed foundations are marked):
     access with invitations by email, Editing in place and one collection's
     Export; the Share popup links to WhatsApp, X, LinkedIn and Email, and site
     sharing lives on `/about`. Exporting several collections from Manage remains.
-11. **Account** (§1.11) — controlled email change is backlog; standard profile edits exclude email and user UUID. Passkeys, confirmed Google onboarding/sign-in, authenticator-app codes and protected recovery are built.
-    Hub-handle changes with a 30-day cooldown and permanent retirement are built
-    (ADR-0043). Self-service deactivation/recovery and deletion/cancellation are
-    built (ADR-0033/0040).
+11. **Account** (§1.11) — done: sign-in through Hashikome's sign-in service, Settings › Sign-in
+    and security and Leave Ntumie (ADR-0080). Hub-handle changes with a 30-day cooldown and
+    permanent retirement are built (ADR-0043).
 12. **Browser extension** (§3).
 13. **Access requests** (§1.5).
 14. **Shared Hashikome identity** (§1.11) — `docs/design-docs/identity-sso.md`.

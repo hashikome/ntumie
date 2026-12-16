@@ -1,23 +1,20 @@
 # Shared Hashikome identity
 
-Status: accepted direction; the integration is not built. The live app signs people in locally
-(better-auth: email codes, user-verified passkeys, Google, optional TOTP and recovery codes;
-[ADR-0035](../engineering-decisions/0035-passwordless-account-security.md)). The redesign's sign-in
-(passkey first, password as the fallback, an authenticator app as the second step, recovery codes;
-the cobalt redesign plan) is built on this direction. Delivery order is in
-[PRODUCT.md](../../PRODUCT.md#5-delivery).
+Status: accepted direction, built: Ntumie signs people in through Hashikome's sign-in service
+([sign-in](sign-in.md), [ADR-0080](../engineering-decisions/0080-sign-in-through-the-shared-sign-in-service.md)):
+a passkey first, a password as the fallback, an authenticator app as the second step. Delivery
+order is in [PRODUCT.md](../../PRODUCT.md#5-delivery).
 
 ## The direction (Paul, 7 December 2026)
 
-Recorded in the workspace's shared-identity plan, "Decisions (Paul, 7 December 2026)". It replaces
-this document's earlier direction: an OIDC provider (better-auth in "nsauth") with single sign-on
-across the company's products.
+Recorded in the workspace's shared-identity plan, "Decisions (Paul, 7 December 2026)".
 
 - **auth.hashikome.com (Zitadel) is Hashikome's identity provider; Ntumie is one of its clients.**
-  Ntumie keeps its own sign-in screens. Ntumie's web talks only to Ntumie's API, as now; nothing in
-  the browser calls auth. Ntumie's API calls auth server to server, over gRPC (Zitadel's v2 APIs),
-  for everything about the account: checking a password, passkey or authenticator code, lockout,
-  creating an account, confirming an email, resets. That logic lives once, in auth, not in Ntumie.
+  Ntumie keeps its own sign-in screens. Ntumie's web talks only to Ntumie's API; nothing in the
+  browser calls auth. Ntumie's API calls auth's sign-in service server to server, on the private
+  network, for everything about the account: checking a password, passkey or authenticator code,
+  lockout, creating an account, confirming an email, resets and changes. That logic lives once, in
+  auth, not in Ntumie.
 - **No single sign-on between products, ever.** Hashikome's products have their own identities and
   are not one brand's products, so a person signs in to Ntumie on its own. Single sign-on exists
   only for the company's internal tools (the handbook, later the admin panel), which share
@@ -28,20 +25,20 @@ across the company's products.
   so a passkey made there works only on Ntumie. Who reaches which product is set in auth's admin
   panel.
 - **No sign-in with an unconfirmed email.** Ntumie's sign-in sends a person whose email isn't
-  confirmed to confirm it before the sign-in finishes, as auth's own login does. The redesign's
-  "Confirm your email" step after sign-up is this step.
-- **Open, to settle before Ntumie connects:** Zitadel checks credentials, lockout and policy itself,
-  but the steps around those checks (is the email confirmed, is a second factor required, which
-  step comes next) live in Zitadel's login app, not its API. The recommendation is a small sign-in
-  service in `hashikome/auth` that holds those steps and that products' APIs call over the server's
-  private network. Ntumie builds no copy of those steps of its own meanwhile.
+  confirmed to confirm it before the sign-in finishes, as auth's own login does; sign-up's emailed
+  code is this step.
+- **The sign-in service holds the steps.** Zitadel checks credentials, lockout and policy; the steps
+  around them (is the email confirmed, is a second factor required, which step comes next) live in
+  a small sign-in service in `hashikome/auth` that products' APIs call over the private network.
+  Ntumie keeps no copy of those steps.
 
 ## What stays Ntumie's
 
 ```text
-auth.hashikome.com (Zitadel), called by Ntumie's API over gRPC
-  owns: credentials (password, passkeys, authenticator, recovery codes), lockout,
-        email confirmation and resets, the person's immutable user ID in auth
+auth.hashikome.com (Zitadel), through its sign-in service, called by Ntumie's API
+  owns: credentials (password, passkeys, authenticator), lockout, the account's email and
+        full name, email confirmation, resets and change notices, the person's immutable
+        user ID in auth
 Ntumie
   owns: its sign-in screens, its local user ID and sessions, onboarding,
         hub ownership, collection policy, service-operator grants and all product data
@@ -59,18 +56,16 @@ Ntumie
    confirmed-email match or an explicit authenticated step; an unconfirmed email never takes over an
    account, and no duplicate identities are made.
 6. **One boundary in the API.** Services consume `AuthUser` through `resolveSessionUser`; auth's
-   client and the current better-auth types stay behind that boundary, and onboarding is callable
-   from any sign-in path, so the move from local sign-in to auth changes no service.
+   client and types stay in `apps/api/src/signin/`, and onboarding is callable from any sign-in path.
 
-Account disable or delete is a low-frequency signal from auth to Ntumie's API, authenticated, with
-replay protection and recovery specified and tested in the integration plan; no message broker is
-needed. Account email stays fixed (ADR-0041); nothing from auth silently changes it, and an email
-change needs the dedicated identity-change policy first.
+Changes to the account start in Ntumie: Settings changes the name, email and credentials through the
+sign-in service, Leave Ntumie deletes the account there after Ntumie's own data, and an operator's
+Delete account removes the person there too. Nothing from auth changes a Ntumie person by itself.
 
 ## Service-operator authority
 
-[Service operations](service-operations.md) is implemented independently of auth. The initial admin
-accepts a startup invitation; admins invite operators; every recipient explicitly consents and
-verifies a fresh invitation-bound code. Grants use immutable local IDs. Account email is fixed;
-suspension revokes applicable grants, sessions and pending invitations. Recovery requires a fresh
-invitation; nothing from auth restores authority or grants private-content access.
+[Service operations](service-operations.md) is Ntumie's own. The admin's invitation goes to the
+ntumie. account's address at deploy; admins invite moderators (operators); each invited address signs
+in, or creates its account, through the sign-in service, then accepts. Grants use immutable local IDs.
+Suspension revokes grants, sessions and pending invitations; a first link of an existing person
+brings no grant across. Nothing from auth restores authority or grants private-content access.

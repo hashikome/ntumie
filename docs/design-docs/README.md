@@ -19,16 +19,15 @@ Each document distinguishes implemented contracts from planned behavior.
 - [tenancy-and-access.md](tenancy-and-access.md): the access model (owner →
   direct share → link key → public), the premium plan's read-only rule, service-operation
   restrictions, saves and discovery.
-- [passwordless-security.md](passwordless-security.md): passkeys, Google sign-in and confirmed account creation, TOTP, recovery and authentication assurance.
-- [identity-and-handles.md](identity-and-handles.md): person usernames, hub handles and names, passwordless sign-in, fixed account email and the web
-  URL scheme.
+- [sign-in.md](sign-in.md): sign-in and accounts through the shared sign-in service, Ntumie's
+  sessions, Settings › Sign-in and security, Confirm it's you, leaving and interrupted actions.
+- [identity-and-handles.md](identity-and-handles.md): person usernames, hub handles and names, and the
+  web URL scheme.
 - [collections-and-resources.md](collections-and-resources.md): item kinds and
   their API, link titles and public addresses, sections and Editing in place,
   tags, deletion impact and the Save a link command.
 - [discussion.md](discussion.md): comments, replies, answers, moderation and
   pagination.
-- [email-verification.md](email-verification.md): the one verification flow and
-  interrupted actions.
 - [attribution-and-activity.md](attribution-and-activity.md): activity
   entries, creator, contributors, "added by" and the hub audit (API, History and Manage audit built).
 - [manage-workspace.md](manage-workspace.md): Manage — shared owner/operator/admin workspace; scoped sections and planned blocking
@@ -64,10 +63,8 @@ Each document distinguishes implemented contracts from planned behavior.
 
 ## Platform and delivery
 
-- [auth-delivery-integration.md](auth-delivery-integration.md): better-auth
-  delivery and account recovery, with transaction and acceptance boundaries.
 - [transactional-email.md](transactional-email.md): Resend adapter, React Email
-  templates, PostgreSQL outbox and BullMQ worker, signed webhooks.
+  templates, PostgreSQL outbox and BullMQ worker, signed webhooks, delivery retention.
 - [observability.md](observability.md): LogTape/Sentry boundary, telemetry and
   PII rules.
 - [infra-deployment.md](infra-deployment.md): shared Hashikome infrastructure, releases applied by

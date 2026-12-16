@@ -72,7 +72,7 @@ analytics share the same evidence store with different projections.
 | Request | Result and authority |
 | --- | --- |
 | `GET /api/v1/share/resolve?kind=collection&id={uuid}` | Read-only preview; optional authentication and existing resource policy. Does not create an entry. |
-| `POST /api/v1/share` | Authenticated creation; `201` with the complete entry and `Location: /api/v1/share/{shareId}`. Cookie or bearer authentication. |
+| `POST /api/v1/share` | Authenticated creation; `201` with the complete entry and `Location: /api/v1/share/{shareId}`. Cookie session. |
 | `GET /api/v1/share?q=value` | Creator's entries, cursor paginated, always an array. |
 | `GET /api/v1/share/{shareId}` | One creator-owned entry, or 404. |
 | `POST /api/v1/share/{shareId}/opens` | Report a successfully loaded matching resource; optional authentication, current resource authorization required. |
@@ -151,7 +151,7 @@ Service `q` searches IDs and destinations only and rejects the `message` filter.
 Service metadata includes IDs, creator, creation date and open count;
 `message`, `context` and `resource` are null. Arbitrary creator context is private. Individual service entries use existing audited
 admin cookie authority; aggregate service analytics accepts operators and admins.
-Service access never accepts an ordinary user's or a service role's bearer token.
+Service access needs the cookie session of an operator or admin.
 
 Analytics supports optional `kind`, `resourceId`, inclusive `from` and exclusive
 `to` timestamps. Time filters select share creation times; `opens` and grouped

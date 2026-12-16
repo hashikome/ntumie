@@ -13,7 +13,7 @@ import {
   Req,
   UseGuards,
 } from "@nestjs/common";
-import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
+import { ApiCookieAuth, ApiTags } from "@nestjs/swagger";
 import type { Request } from "express";
 import { CurrentUser } from "src/common/decorators/current-user.decorator";
 import { AuthGuard } from "src/common/guards/auth.guard";
@@ -42,7 +42,7 @@ export class CollectionCommentsController {
     return apiOk(result.data, { limit: query.limit ?? 20, nextCursor: result.nextCursor });
   }
 
-  @ApiBearerAuth()
+  @ApiCookieAuth("session")
   @UseGuards(AuthGuard)
   @Post()
   async create(
@@ -58,7 +58,7 @@ export class CollectionCommentsController {
 
 // Literal action routes are declared before the bare :id routes.
 @ApiTags("comments")
-@ApiBearerAuth()
+@ApiCookieAuth("session")
 @UseGuards(AuthGuard)
 @Controller("api/v1/comments")
 export class CommentsController {

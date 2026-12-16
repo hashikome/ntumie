@@ -95,11 +95,8 @@ The only other nonempty details variant is readiness:
 redisQueue } }`, with only `ready`/`unavailable` values.
 All remaining codes carry `{}`.
 
-The raw `/api/v1/auth/*` handler retains better-auth's own response protocol;
-it runs ahead of Nest's filter. The shared endpoint budget can still reject a
-request before that handler using the product error envelope. The web auth
-adapter normalizes both protocols without changing raw handler/body-parser
-ordering.
+The sign-in routes under `/api/v1/auth/*` are ordinary Nest routes with the same envelopes: a
+step answers `{ data: { step, ... } }` and a refusal the product error envelope.
 
 ## Wire-contract verification
 

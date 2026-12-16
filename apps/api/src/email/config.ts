@@ -14,8 +14,8 @@ export function emailConfig(
   if (replyTo !== undefined && !/^[^\s@<>]+@[^\s@<>]+$/.test(replyTo))
     throw new Error("SUPPORT_EMAIL must be an email address");
   const supportUrl = env.EMAIL_SUPPORT_URL ?? "https://example.com/help/contact";
-  // Mail other than codes stops at this many a day: products share one provider allowance, and
-  // sign-in codes must never run out (workspace backlog/messaging-delivery.md).
+  // Mail stops at this many a day: products share one provider allowance, and auth's sign-in
+  // emails must never run out (workspace backlog/messaging-delivery.md).
   const dailyShare = Number(env.EMAIL_DAILY_SHARE ?? 20);
   if (!Number.isInteger(dailyShare) || dailyShare < SUPPORT_DAILY_RESERVE)
     throw new Error(

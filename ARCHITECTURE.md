@@ -38,12 +38,12 @@ authorization still applies.
 
 A Bun-managed TypeScript monorepo. The backend is a NestJS modular monolith
 backed by PostgreSQL 18 (Prisma 7 with the pg driver adapter); BullMQ on Redis
-delivers email from a PostgreSQL outbox through a separate worker. Auth is
-self-hosted better-auth (database sessions, bearer plugin, email codes, Google and passkeys)
-mounted as raw middleware ahead of body parsing. The Next.js web app is an
-HTTP-only client; an MV3 browser extension is planned. Browser API requests and
-OAuth callbacks reach Nest directly: distinct local ports with exact-origin CORS,
-production ingress path routing. BETTER_AUTH_URL addresses the backend and
+delivers email from a PostgreSQL outbox through a separate worker. Sign-in goes through
+Hashikome's sign-in service (auth, on Zitadel), called server to server; Ntumie keeps its own
+sessions ([sign-in](docs/design-docs/sign-in.md)). The Next.js web app is an
+HTTP-only client; an MV3 browser extension is planned. Browser API requests reach Nest directly:
+distinct local ports with exact-origin CORS, production ingress path routing. BETTER_AUTH_URL
+(a name kept from earlier) addresses the backend and
 WEB_ORIGIN addresses web destinations. Native forms/SSR remain delivery adapters
 (ADR-0036); Gravatar and all authentication/business rules stay in the API.
 
@@ -53,7 +53,8 @@ apps/
     src/
       modules/     domain modules (controllers, services, DTOs)
       common/      guards, audit, request budgets, telemetry, utils
-      auth/        better-auth instance/config
+      signin/      the sign-in service's client, OIDC, sign-in and Settings routes
+      sessions/    Ntumie's sessions and cookies
       database/    PrismaModule / PrismaService
       generated/   Prisma client (gitignored; regenerated on install)
       entrypoint.ts telemetry-first source/compiled startup and shutdown
@@ -78,7 +79,8 @@ ref/               disposable, git-ignored implementation context
 
 | Area | Owns |
 | --- | --- |
-| `auth` (`apps/api/src/auth`) | better-auth adapter + app-owned signup hooks and shared transactional authentication completion; handler mounted in `app.setup.ts` |
+| `signin` (`apps/api/src/signin`) | the sign-in service's client and OIDC application, sign-in and account creation (`/api/v1/auth`), linking a person (`accounts.ts`), Settings › Sign-in and security and Leave Ntumie (`/api/v1/me/sign-in`, `/api/v1/me/leave`) |
+| `sessions` (`apps/api/src/sessions`) | `user_sessions`, the `session` and `signin` cookies, sealing with the server's key, revoking an account's access |
 | `common/guards` | `AuthGuard`/`OptionalAuthGuard` via `resolveSessionUser` |
 | `hubs` | hubs, their owner, managers and editors, and handle management (`HubsService`), the hub owner's plan (`plan.ts`: private is premium, read-only on the free plan), collection access policy — hub role → direct share → link key → public, independently for each collection (`CollectionPolicyService`) |
 | `email` (`apps/api/src/email`) | encrypted PostgreSQL outbox, BullMQ relay/worker, capture/Resend providers, signed delivery webhooks and cleanup |
@@ -99,8 +101,9 @@ ref/               disposable, git-ignored implementation context
 ## Domain Model
 
 ```txt
-User            — global identity (better-auth). userId immutable; name (the
-                  full name) and username editable; account email fixed (ADR-0041).
+User            — global identity, linked to auth by auth_subject. userId immutable; name
+                  (the display name) and username editable; the full name and email
+                  are the sign-in service's, changed in Settings.
                   Private timeZone preference is nullable (Automatic/device); explicit
                   IANA choices persist across devices (ADR-0045). plan free|premium:
                   only premium makes a collection private (ADR-0078).
@@ -158,14 +161,14 @@ Operator tables — OperatorGrant, AdminGrant, ServiceInvitation, CollectionHold
 
 - Controllers depend on services; services depend on `PrismaService` and
   policy helpers. Modules do not reach into another module's persistence.
-- better-auth types stay behind `resolveSessionUser`; everything downstream
-  consumes `AuthUser`.
+- The sign-in client's types stay in `signin/` and `sessions/`; everything downstream
+  consumes `AuthUser` from `resolveSessionUser`.
 - Prisma schema, migrations, generated client, and `PrismaService` are
   backend-private. Clients consume the API over HTTP and the
   `@ntumie/types` wire contract only; `tooling/check-client-boundaries.ts`
   (run by `bun run verify`) fails if a client imports `apps/api` internals or
   Prisma.
-- The better-auth handler mounts before body parsers (`app.setup.ts`);
+- The raw-body Resend webhook mounts before the body parsers (`app.setup.ts`);
   global middleware must respect that ordering.
 - Packages use the `@ntumie/*` scope.
 
@@ -176,7 +179,8 @@ sharing, saves, account); `PRODUCT.md` §5 lists what it has today. **Extension*
 constrained capture companion (authenticate, pick collection, capture the tab
 or selection via popup/context-menu/shortcut) using the existing
 external-resource endpoint; no management surface, no reimplementation of
-dedupe or publication rules; bearer-token auth in session-scoped storage.
+dedupe or publication rules; its authentication is still to be designed (the API takes the
+session cookie only).
 
 ## Runtime Architecture
 
@@ -247,13 +251,13 @@ explicit shared boundary.
 6. **Backend authority.** Business rules, validation, authorization, and
    derived state live in the API. Clients are replaceable delivery surfaces; a
    hidden control is not a permission check.
-7. **Auth boundary.** better-auth owns credentials, sessions, and verification
-   primitives; the product owns identity, authorization, and workflows. Session
+7. **Auth boundary.** Hashikome's sign-in service owns credentials and proofs; the
+   product owns identity, its sessions, authorization, and workflows. Session
    resolution goes through `resolveSessionUser`; services consume `AuthUser`.
-   Sign-up onboarding (generated identity and optional hub) is app-owned and
-   callable from any auth path. Shared transactional completion owns session
-   assurance and successful authentication evidence (ADR-0046), so later SSO
-   integrates with these boundaries rather than duplicating their rules.
+   Sign-up onboarding (the names and a generated username) is app-owned and
+   callable from any sign-in path. A finished sign-in links the person, starts the
+   session and records it in one transaction
+   ([ADR-0080](docs/engineering-decisions/0080-sign-in-through-the-shared-sign-in-service.md)).
 8. **Stable envelopes.** Success `{ data, meta? }`; failure
    `{ error: { code, message, requestId, details } }`; every response carries a
    server-generated PII-free `X-Request-Id`. Growth-prone lists paginate by
@@ -264,7 +268,7 @@ explicit shared boundary.
 Conventions: Bun toolchain + runtime; Prisma as the
 backend-only persistence boundary behind a Nest `PrismaService`; PostgreSQL 18
 with `uuidv7()` defaults; `timestamptz` UTC; camelCase API / snake_case
-DB; global `ValidationPipe`; self-hosted better-auth with passwordless authentication; Biome; `bun test`; committed `bun.lock`.
+DB; global `ValidationPipe`; sign-in through Hashikome's sign-in service; Biome; `bun test`; committed `bun.lock`.
 
 The non-negotiable invariants for contributors are listed in `AGENTS.md`;
 security and reliability rules in `docs/SECURITY.md` and `docs/RELIABILITY.md`.

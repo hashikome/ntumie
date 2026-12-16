@@ -13,7 +13,7 @@ export class EmailDelivery {
     readonly prisma: PrismaClient,
     private readonly provider: EmailProvider,
     private readonly secret: string,
-    /** Mail other than codes per UTC day, support's reserve included; past it, a message waits. */
+    /** Mail per UTC day, support's reserve included; past it, a message waits. */
     private readonly dailyShare: number,
   ) {}
   async deliver(id: string): Promise<void> {

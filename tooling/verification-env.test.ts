@@ -101,7 +101,6 @@ for (const mode of ["development", "test"]) {
         publicOrigin: env.BETTER_AUTH_URL,
         sourceSecret: env.WEB_SOURCE_SECRET,
         trustedProxies: [],
-        codeResendSeconds: 30,
       });
     } finally {
       await rm(root, { recursive: true, force: true });

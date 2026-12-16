@@ -122,10 +122,11 @@ data without the owner's explicit go at the time.
 - The backend owns authoritative business rules, validation, authorization,
   and derived state. Clients are replaceable delivery surfaces; UI hiding is
   never a security rule.
-- better-auth owns credentials, sessions, and verification primitives; the
-  product owns identity, authorization, and workflows. Session resolution goes
-  through `resolveSessionUser`; services consume `AuthUser`, never better-auth
-  types.
+- Hashikome's sign-in service (auth, on Zitadel) owns credentials and proofs;
+  the product owns identity, its sessions (`user_sessions`, cookies `session`
+  and `signin`), authorization and workflows. Session resolution goes through
+  `resolveSessionUser`; services consume `AuthUser`, never the sign-in
+  client's types (`docs/design-docs/sign-in.md`).
 - Sign-up onboarding stays in an app-owned service callable from any auth
   path (the SSO direction depends on this).
 - Every hub-owned query carries `hubId`; route IDs and the current hub never
@@ -141,7 +142,7 @@ data without the owner's explicit go at the time.
   `:id/*` subresources.
 - Clients (web, extension) never import Prisma Client, generated Prisma
   types, or `apps/api` internals.
-- `main.ts`/`app.setup.ts` mount the better-auth handler before body parsers;
+- `app.setup.ts` mounts the raw-body Resend webhook before the body parsers;
   new global middleware must respect that ordering. E2E tests boot through
   `configureApp` so they run the production HTTP stack.
 - Production images are prebuilt (GHCR, SHA-pinned); nothing builds on the

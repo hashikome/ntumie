@@ -50,5 +50,5 @@ never accepted as identity keys. Details live in [service operations](../design-
 
 Hub handles stay editable ([ADR-0042](0042-editable-hub-handles.md)), with 30 days between changes and
 retired spellings never reused ([ADR-0043](0043-deliberate-hub-handle-changes.md)); person username rules
-are separate. Account email is fixed ([ADR-0041](0041-fixed-account-email.md)). Immutable UUIDs own every
+are separate. The account's email is the sign-in service's, changed there ([ADR-0080](0080-sign-in-through-the-shared-sign-in-service.md)). Immutable UUIDs own every
 reference and authorization decision throughout.

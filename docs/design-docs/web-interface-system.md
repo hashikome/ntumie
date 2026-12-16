@@ -105,9 +105,8 @@ behavior and rechecking authorization on the next request.
 
 Browser requests use one typed adapter under `/api/v1`, addressed directly to
 the validated public backend origin rendered at runtime. Credentialed requests
-use exact-origin CORS locally. No bearer storage or client imports from the API.
-Normalize the product error union and raw better-auth's different protocol at
-their respective adapters. UI copy branches on stable codes. Unknown codes
+use exact-origin CORS locally. No token storage or client imports from the API.
+Normalize the product error union at the adapter; the sign-in cards read the same envelope. UI copy branches on stable codes. Unknown codes
 receive a safe fallback rather than raw remote messages.
 
 Server reads use a server-only adapter with a configured trusted API origin,
@@ -142,14 +141,11 @@ Same-origin routing does not prove CSRF protection. The API rejects untrusted
 origins on every cookie-authenticated mutation,
 including bodyless actions, multipart uploads and auth routes. Product writes
 carrying a session cookie require an exact allowed `Origin`; missing and
-`null` origins fail closed. A bearer header alongside a session cookie does
-not bypass that check. Cookie-free direct API clients retain bearer support
-without an Origin requirement; the auth guard still validates the bearer.
-Auth routes retain better-auth's origin checks, including login-CSRF coverage.
-Test all of these cases before shipping browser writes. Keep the raw
-better-auth handler ahead of body parsing. `BETTER_AUTH_URL` uses backend port
+`null` origins fail closed, the sign-in routes included. Requests authenticate by the session
+cookie alone. Test these cases before shipping browser writes. Keep the raw-body Resend webhook
+ahead of body parsing. `BETTER_AUTH_URL` uses backend port
 4004 locally; `WEB_ORIGIN` uses web port 3004 for allowed browser requests,
-redirects and passkeys. Exact-origin credentialed CORS is explicit (ADR-0036).
+redirects and the passkey origin. Exact-origin credentialed CORS is explicit (ADR-0036).
 Production uses path routing on one HTTPS origin.
 
 Runtime configuration has separate server and browser exports. Server secrets
@@ -221,12 +217,10 @@ client status page or dependency details in the UI.
 
 ## Sign-in and service operations
 
-Ordinary sign-in offers email and configured Google. Email entry leads to a
-passkey or a six-digit email code; first-link capture goes directly to the
-code path. Email verification uses native POST forms, visible resend/failure
-feedback and a safe local return.
-The code flow is held in a short-lived encrypted HttpOnly cookie; email and codes
-never appear in navigation URLs. No code is consumed by GET. Form submission
+Sign-in takes the email, then a passkey or the password, then the authenticator code when one is
+set up; creating an account proves the address with an emailed code ([sign-in](sign-in.md)). The
+flow is held in the sealed HttpOnly `signin` cookie; email and codes never appear in navigation
+URLs, and no step runs on GET. Form submission
 hides the previous document until fresh server rendering, including cancellation
 recovery. Signed-in navigation shows an avatar-only account menu containing
 Your hubs, Start a hub, Notifications, Your account, Manage for service staff and
@@ -331,13 +325,10 @@ and browser `WEB_ORIGIN`; only the public backend origin enters browser config.
 
 ## Profile and appearance
 
-`/settings` has left-hand navigation for Profile, Notifications, On this device and Security (a
-hub's name, description, picture and handle are its own, in Manage › Hub › Profile). Profile,
-Notifications and On this device show one panel at a time; selection uses
-`?section=notifications` or `?section=device`, with Profile as the default. Security
-opens `/settings/security`. Account access and deletion uses a separate `/account`
-confirmation flow linked from Profile; signed-out recovery appears only after
-verified email sign-in identifies an eligible account. On mobile, the navigation becomes
+Settings has left-hand navigation for Account (`/settings/account`), Sign-in and security
+(`/settings/security`), Notifications and On this device (a hub's name, description, picture and
+handle are its own, in Manage › Hub › Profile). Leave Ntumie (`/settings/leave`) opens from Account.
+On mobile, the navigation becomes
 a compact horizontal row. The active section sits in a rounded, bordered panel
 using the canvas surface and shared panel radius, matching the collection and
 discussion containers. Navigation stays unboxed beside it, with a surface fill
@@ -377,8 +368,7 @@ Hub creation and update dates are not displayed. Public collections have their o
 and quiet count; empty feedback sits immediately beneath it, never at the foot
 of the page. No row separators or decorative container borders are added.
 The count uses public visibility rules across all pages, excluding private or held content.
-Full-name changes never rename a hub or change its description. Account email
-is fixed (ADR-0041), and hubs are not transferable.
+Display-name changes never rename a hub or change its description.
 In Settings, View your public hub appears beneath Handle, using
 `/h/:hubId`. Ordinary clicks
 wait for pending autosave and use the immutable hub ID.
@@ -611,11 +601,9 @@ collection-list rows use whitespace without decorative separators. Exact values 
   question or add what you know.”; typing `#` lists the collection's sections and
   links to point to (one of each kind), and without a script a select offers the
   same choice. Signed-out readers see Sign in to join the discussion.
-- Sign-in codes: one code per address every 30 s (server-enforced, `429` with
-  `Retry-After`; cleared by a successful sign-in) inside the existing 5 per 10
-  minutes. The code page disables “Send a new code” with a live countdown from
-  the flow's separate retry deadline (issuance remains the expiry anchor); without JavaScript, reload after the wait.
-  `AUTH_CODE_RESEND_SECONDS` (API and web) shortens it for isolated tests only.
+- Sign-up and email-change codes: the sign-in service decides the resend gap and the expiry
+  (`resendAfter`, `expiresIn`); the code card disables “Send a new code” with a live countdown;
+  without JavaScript, reload after the wait.
 - Layout reads session, profile and theme in parallel.
 
 - Discussion: beside the sheet on wide screens, scrolling independently; below
@@ -664,54 +652,21 @@ handle and cooldown without discarding newer edits to other fields. Without
 JavaScript, Save changes submits the ordinary fields and Save handle submits only
 the handle. Person usernames continue to autosave with existing validation.
 
-Account deactivation and deletion are separate choices. Each explains consequences
-before sending an action-specific email code. The native verification form names
-the action being confirmed; error, expired-code and resend paths remain available.
-Recovery requires the account email and restores neither old sessions nor service
-privileges. The account page uses the existing quiet typography and form tokens;
-only the final deletion confirmation receives destructive emphasis.
+## Sign-in screens
 
-## Passwordless security settings
+`/sign-in` and `/sign-up` share one centered card column with stable placement across their
+steps: `/sign-in` (the email), `/sign-in/how` (a passkey or the password), `/sign-in/password`,
+`/sign-in/second` (the authenticator), `/sign-in/reset` and `/sign-in/new-password` (a reset from the
+emailed link); `/sign-up` (the email), `/sign-up/code` (the emailed code) and `/sign-up/create`
+(both names, then a passkey or a password). The footer switches entry while keeping the validated
+destination. Every step is a native POST that works without JavaScript; passkeys explain their
+browser requirement. A finished sign-in returns to the destination, or the web server replays the
+interrupted action before redirecting ([interrupted actions](sign-in.md#interrupted-actions)).
 
-Separate `/sign-in` and `/sign-up` share a centered 400px email-first column,
-slightly above the viewport midpoint, with stable placement across subsequent
-screens. Sign-in reads Sign in to Ntumie; signup reads Create your account.
-Visible email label/input, full-width primary Continue with email, quiet or, then
-full-width secondary Continue with Google. The footer switches entry while keeping
-the validated destination. Passkeys and factors appear only in subsequent steps.
-
-After verified absence, `/sign-up/confirm` shows the selected email and explicit
-Create account. Sign-in offers Use a different email; signup offers Already have
-an account? Sign in. Cancellation consumes proof. Email and Google reuse verified
-identity without another code. The creation form offers Start with a hub, unchecked,
-revealing a required name; no handle setup is needed. The backend assigns the same
-initial username/handle and creates both atomically. First-link capture and
-invitations retain their focused email-code journeys. Google email must match the
-account email. `/sign-in/google` remains only the existing-account proof step;
-missing accounts use the shared creation screen. No linking mechanics appear in copy.
-No separate Settings step is required. `/settings/security` contains named passkeys,
-authenticator setup with a local QR/manual key, explicit removal and recovery
-codes. Setup material uses an encrypted HttpOnly five-minute cookie; passkey
-recovery codes stay in component memory until dismissed. Secrets are never URL
-parameters or third-party QR requests. Native email, TOTP and recovery forms work
-without JavaScript; passkeys explain their browser requirement.
-
-`/sign-in/factor` completes a pending login. After OAuth, `/sign-in/complete`
-validates the fresh backend session and sealed destination, clears the flow and
-redirects immediately; it renders no completion screen. Interrupted writes retain
-a POST, submitted automatically with JavaScript; only native browsers without
-JavaScript need a Resume your action button for those writes. Account ownership
-is rechecked before replay. Passkey completion uses the same POST. Help explains each method and recovery.
-See [passwordless security](passwordless-security.md).
-
-### Contextual account recovery
-
-Sign-in and first-link capture omit generic recovery links. After email proof,
-`/account` renders one backend-selected action and its reason: Reactivate account
-for self-deactivation, Cancel deletion for an unexpired deletion schedule. Explain
-whether the person was signing in or saving a link. Keep the known email visible,
-use one primary consent button, and preserve the destination for fresh sign-in.
-A public visit without proof offers sign-in rather than both recovery options.
+Settings › Sign-in and security lists the full name, email, password, passkeys and authenticator;
+each change opens Confirm it's you first, then its own dialog. Leave Ntumie is in Settings ›
+Account, with hand-over first when a hub has managers or editors; only its final confirmation
+receives destructive emphasis.
 
 ### Reader refinement acceptance
 

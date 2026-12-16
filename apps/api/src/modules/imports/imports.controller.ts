@@ -12,7 +12,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
-import { ApiBearerAuth, ApiConsumes, ApiTags } from "@nestjs/swagger";
+import { ApiConsumes, ApiCookieAuth, ApiTags } from "@nestjs/swagger";
 import { Authority } from "../../common/authority.interceptor";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { AuthGuard } from "../../common/guards/auth.guard";
@@ -32,7 +32,7 @@ import { IMPORT_BYTES } from "./import-parser";
 import { ImportsService } from "./imports.service";
 
 @ApiTags("imports")
-@ApiBearerAuth()
+@ApiCookieAuth("session")
 @UseGuards(AuthGuard)
 @Controller("api/v1/imports")
 export class ImportsController {

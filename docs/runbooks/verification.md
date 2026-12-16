@@ -117,9 +117,8 @@ This escalation path is the decided design; only its trigger is pending.
 - `.github/workflows/verify.yml` runs this full gate on branch pushes, pull
   requests and reusable calls from the main release with required PostgreSQL and Redis services. Missing infrastructure
   is a failure, never a skipped green suite. It also installs Chromium and runs
-  `bun run test:browser:critical`: four explicitly tagged journeys for public reading,
-  email sign-in/session isolation, verified operator invitation acceptance, and
-  saving the first private link. Application compilation remains
+  `bun run test:browser:critical`: three explicitly tagged journeys for public reading,
+  sign-in/session isolation, and saving the first link through sign-in. Application compilation remains
   part of verification; Docker image builds and rehearsals are separate.
 - `.github/workflows/browser.yml` runs the full browser suite only through manual
   dispatch. Select the branch/ref to review; this workflow never deploys. For local
@@ -179,9 +178,9 @@ settings, Save a link, Editing in place, Manage access and invitations, Export,
 discussion, attribution and operations.
 Reader acceptance includes home/About preview layout and native footer links,
 desktop resource continuation, and the browser-local same-tab preference with
-and without JavaScript. Authentication journeys exercise six-digit email entry;
-API integration tests assert generated code length and verification budgets
-across resends.
+and without JavaScript. Authentication journeys run against the sign-in service's stand-in
+(`apps/api/test/fixtures/signin-fake.ts`); API integration tests cover the contract and the request
+budgets of the sign-in routes.
 Tests leave synthetic screenshots under `/tmp/w3-*.png`; their
 processes and database are owned fixtures. Do not run two web builds or dev
 and production browser builds concurrently in the same checkout (`.next` is shared).
@@ -295,7 +294,7 @@ user's earlier three-second observation.
 ## Allocated local host ports
 
 When web 3004 and API 4004 are free, verify the actual defaults and native sign-in
-redirects/code issuance against a disposable database:
+redirects against a disposable database:
 
 ```bash
 bun run verify:isolated test:dev --allocated

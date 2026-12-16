@@ -504,6 +504,18 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     - Tests: `test/sign-in-settings.e2e.spec.ts` (9) and four `[settings]` browser journeys; the old
       Settings journeys moved to the new pages, the username-suggestion and section-drafts journeys
       removed with the controls.
+  - [x] (2026-12-17) Step 6: records and docs. ADR-0080 replaces ADRs 0004, 0010, 0033, 0035, 0039,
+    0040, 0041, 0044, 0046 and 0065 (removed) and the Google part of 0036; 0002, 0023 and 0042 follow it.
+    The design docs, SECURITY.md, runbooks, ARCHITECTURE.md and AGENTS.md describe sign-in on the
+    service (`docs/design-docs/sign-in.md`).
+  - [x] (2026-12-17) Step 7: rehearsal against auth's local stack (auth `origin/main` aee7af0f0, its
+    `deploy/dev` with Ntumie set up, at web 3004 and API 4004): a passkey account, then the full name,
+    the email and its code, a password, the authenticator, signing in again with the new address, the
+    password and the authenticator, the authenticator off with the passkey, and Leave Ntumie, whose
+    last auth mail was "Your Ntumie account was deleted"; every step passed. The API's sign-in
+    settings are wired for production: network `auth-signin-ntumie`, secrets
+    `ntumie_signin_key_20261216_v1` and `ntumie_signin_client_20261216_v1` (`SIGNIN_KEY_SECRET_NAME`,
+    `SIGNIN_CLIENT_SECRET_NAME`), client ID 404263537427353098, issuer `https://auth.hashikome.com`.
   Sign-in service changes (relayed by auth, 14 December 2026; auth branch product-emails, contract
   workspace 0d8cf6c, unreleased): `invitations` takes optional `team`, `as`, `inviter` (wording only)
   and answers with `sub`; new `invitations/revoke {email}` (the link then answers expired); every

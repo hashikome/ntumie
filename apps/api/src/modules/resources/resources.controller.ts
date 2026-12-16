@@ -12,7 +12,7 @@ import {
   Req,
   UseGuards,
 } from "@nestjs/common";
-import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
+import { ApiCookieAuth, ApiTags } from "@nestjs/swagger";
 import type { Request } from "express";
 import { CurrentUser } from "src/common/decorators/current-user.decorator";
 import { CursorQueryDto } from "src/common/dto/cursor-query.dto";
@@ -36,7 +36,7 @@ import { ResourcesService } from "./resources.service";
 export class ResourcesController {
   constructor(private readonly resourcesService: ResourcesService) {}
 
-  @ApiBearerAuth()
+  @ApiCookieAuth("session")
   @UseGuards(AuthGuard)
   @Post("external")
   async createExternal(
@@ -48,7 +48,7 @@ export class ResourcesController {
     return apiOk(data);
   }
 
-  @ApiBearerAuth()
+  @ApiCookieAuth("session")
   @UseGuards(AuthGuard)
   @Post("collection")
   async createCollectionLink(
@@ -59,7 +59,7 @@ export class ResourcesController {
     return apiOk(await this.resourcesService.createCollectionLink(id, user, dto));
   }
 
-  @ApiBearerAuth()
+  @ApiCookieAuth("session")
   @UseGuards(AuthGuard)
   @Post("heading")
   async createHeading(
@@ -91,7 +91,7 @@ export class ResourcesController {
   }
 
   // Must be declared before the ':resourceId' routes or it is unreachable.
-  @ApiBearerAuth()
+  @ApiCookieAuth("session")
   @UseGuards(AuthGuard)
   @Patch("reorder")
   async reorder(
@@ -103,7 +103,7 @@ export class ResourcesController {
     return apiOk(data);
   }
 
-  @ApiBearerAuth()
+  @ApiCookieAuth("session")
   @UseGuards(AuthGuard)
   @Patch(":resourceId/move")
   async move(
@@ -134,7 +134,7 @@ export class ResourcesController {
     );
   }
 
-  @ApiBearerAuth()
+  @ApiCookieAuth("session")
   @UseGuards(AuthGuard)
   @Patch(":resourceId")
   async update(
@@ -147,7 +147,7 @@ export class ResourcesController {
     return apiOk(data);
   }
 
-  @ApiBearerAuth()
+  @ApiCookieAuth("session")
   @UseGuards(AuthGuard)
   @Delete(":resourceId")
   async remove(

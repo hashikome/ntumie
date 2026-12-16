@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Patch, Query, UseGuards } from "@nestjs/common";
-import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
+import { ApiCookieAuth, ApiTags } from "@nestjs/swagger";
 import { CurrentUser } from "src/common/decorators/current-user.decorator";
 import { AuthGuard } from "src/common/guards/auth.guard";
 import type { AuthUser } from "src/common/interfaces/auth-user.interface";
@@ -9,7 +9,7 @@ import { UsernameAvailabilityDto } from "./dto/username-availability.dto";
 import { UsersService } from "./users.service";
 
 @ApiTags("profile")
-@ApiBearerAuth()
+@ApiCookieAuth("session")
 @UseGuards(AuthGuard)
 @Controller("api/v1/profile")
 export class UsersController {

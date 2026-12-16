@@ -19,6 +19,12 @@ services:
       SUPPORT_EMAIL: ${SUPPORT_EMAIL:?SUPPORT_EMAIL_required}
       QUEUE_NAMESPACE: ${QUEUE_NAMESPACE:?QUEUE_NAMESPACE_required}
       TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:?TRUSTED_PROXY_CIDRS_required}
+      # Auth's sign-in service on Ntumie's own network to it, and Ntumie's OIDC application there.
+      SIGNIN_URL: http://auth_auth-signin:8080
+      SIGNIN_KEY_FILE: /run/secrets/signin_key
+      SIGNIN_ISSUER: https://auth.hashikome.com
+      SIGNIN_CLIENT_ID: ${SIGNIN_CLIENT_ID:?SIGNIN_CLIENT_ID_required}
+      SIGNIN_CLIENT_SECRET_FILE: /run/secrets/signin_client
     secrets:
       - database_url
       - auth_secret
@@ -26,10 +32,13 @@ services:
       - redis_url
       - web_source
       - sentry_dsn
+      - signin_key
+      - signin_client
     networks:
       - ingress
       - backend
       - frontend
+      - auth-signin
     read_only: true
     tmpfs:
       - /tmp
@@ -168,6 +177,10 @@ networks:
   backend:
     external: true
     name: ${BACKEND_NETWORK:?BACKEND_NETWORK_required}
+  # Made by auth's stack, shared with nothing else: the API reaches the sign-in service only here.
+  auth-signin:
+    external: true
+    name: auth-signin-ntumie
 secrets:
   database_url:
     external: true
@@ -190,3 +203,9 @@ secrets:
   sentry_dsn:
     external: true
     name: ${SENTRY_DSN_SECRET:?SENTRY_DSN_SECRET_required}
+  signin_key:
+    external: true
+    name: ${SIGNIN_KEY_SECRET_NAME:?SIGNIN_KEY_SECRET_NAME_required}
+  signin_client:
+    external: true
+    name: ${SIGNIN_CLIENT_SECRET_NAME:?SIGNIN_CLIENT_SECRET_NAME_required}

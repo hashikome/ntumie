@@ -37,12 +37,11 @@ account to **Remove operator access**. Their account stays
 active; removal takes effect on the next privileged request. Restoring access
 requires a fresh invitation and acceptance. Operators cannot administer another
 operator or admin account. Admin suspension is unavailable through these tools.
-Routine admin/operator mutations require completed authentication within five minutes;
-the web asks “Confirm it’s you” and resumes the waiting action once after
-verification, preserving its operation ID and account binding.
+Admin/operator mutations require a sign-in with a passkey or the authenticator (or a Confirm it's
+you) within five minutes; otherwise the web sends the operator to sign in again and resumes the
+waiting action once afterwards, preserving its operation ID and account binding.
 
-Account email stays fixed for service operators and admins as well (ADR-0041);
-there is no email-change command. Account suspension ends sessions, removes
+Account suspension ends sessions, removes
 applicable service authority and cancels pending incoming/authored invitations.
 Reactivation never restores service authority.
 
@@ -104,9 +103,9 @@ A stale state returns 409. Reload, review current state and deliberately submit
 a new action. A repeated operation ID with the identical payload returns its
 original result; a changed payload conflicts. After a timeout the action may
 have committed: inspect current state/audit before deciding to resubmit.
-Expired recent authentication leads to “Confirm it’s you”; successful
-verification resumes the original account’s waiting action once. A different
-account cannot resume it. See [verification](../design-docs/email-verification.md). An expired/revoked session cannot use `/manage`.
+Expired recent authentication leads to signing in again; the original account's waiting action then
+resumes once. A different account cannot resume it. See
+[interrupted actions](../design-docs/sign-in.md#interrupted-actions). An expired/revoked session cannot use `/manage`.
 
 Use `/manage/audit` Search for words or ID fragments shown in the rows, then narrow by
 Action and From/To dates in your local timezone (UTC without JavaScript). Include
@@ -118,8 +117,8 @@ credentials or content. Service operators cannot edit/delete audit entries.
 The API maintenance task removes at most 1,000 operator events older than 365
 days per minute. It never deletes current restrictions or grants. Invitation metadata expires in
 bounded batches 30 days after invitation expiry; grants and the bootstrap record
-remain independent of that cleanup. Auth history
-retains its existing 90-day policy; hub audit is separate. Monitor database
+remain independent of that cleanup. Authentication audit
+is kept 90 days; hub audit is separate. Monitor database
 health and maintenance failure signals using the existing observability runbook.
 Audit persistence failure rolls back the protected action.
 
@@ -137,8 +136,8 @@ both paths on one public origin. Never trust arbitrary forwarding
 headers: configure only actual ingress addresses in the API/web proxy settings.
 The web entry point overwrites read/form attribution; forms verify the browser
 Origin before forwarding bounded JSON. The API independently checks Origin,
-session, current grant and recent verification. Operator APIs do not accept
-bearer authentication as a substitute for a cookie session.
+session, current grant and recent verification. Operator APIs need the cookie session and refuse a
+request carrying an Authorization header.
 
 Run `bun run verify`, `bun run test:browser` and (when entrypoints change)
 `bun run test:dev` sequentially, using the existing disposable capture fixtures.

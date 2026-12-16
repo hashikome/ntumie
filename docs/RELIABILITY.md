@@ -87,9 +87,9 @@
   event and retries on the next interval. No overlapping maintenance per
   process. Monitor backlog before raising limits or public traffic.
 - Auth audit records expire after 90 days; delivery metadata expires after
-  30 days. Content audit has no automatic expiry. Verified self-service and admin-scheduled
-  account deletion use a 14-day grace period, then remove owned content and
-  anonymize retained contributions; retained audit identities do not cascade.
+  30 days. Content audit has no automatic expiry. Leave Ntumie and an admin's Delete account
+  remove owned content at once and anonymize retained contributions in one transaction, then
+  delete the account at the sign-in service; retained audit identities do not cascade.
   Review the retention policy before public exposure; see
   [service operations](design-docs/service-operations.md#audit-reasons-and-retention).
 
@@ -97,12 +97,12 @@
 
 The [operator contract](design-docs/service-operations.md) is implemented.
 Account restrictions, session/proof/grant revocation and audit writes
-commit atomically with the auth transaction boundary. Content holds
+commit atomically under the authority lock. Content holds
 serialize with read-setting, resource-reference and sharing mutations. Actions
 use expected versions and scoped operation IDs; stale/conflicting submissions
 fail safely. The web never retries uncertain network outcomes automatically;
-verification can resume an explicitly submitted action once for its original
-account and operation ID ([email verification](design-docs/email-verification.md)). Operator audit
+sign-in can resume an explicitly submitted action once for its original
+account and operation ID ([interrupted actions](design-docs/sign-in.md#interrupted-actions)). Operator audit
 expires after 365 days in bounded cleanup, independently of active restrictions
 and the existing auth/hub audit policies.
 

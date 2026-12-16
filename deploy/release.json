@@ -35,7 +35,10 @@
     "RESEND_API_KEY_SECRET",
     "RESEND_WEBHOOK_SECRET_NAME",
     "EMAIL_SUPPRESSION_SECRET_NAME",
-    "SENTRY_DSN_SECRET"
+    "SENTRY_DSN_SECRET",
+    "SIGNIN_CLIENT_ID",
+    "SIGNIN_KEY_SECRET_NAME",
+    "SIGNIN_CLIENT_SECRET_NAME"
   ],
   "inputs": {
     "INGRESS_NETWORK": "hashikome-edge",
@@ -47,6 +50,9 @@
     "EMAIL_SUPPRESSION_SECRET_NAME": "ntumie_email_suppression_20261012_v2",
     "WEB_SOURCE_SECRET_NAME": "ntumie_web_source_20261012_v2",
     "RESEND_API_KEY_SECRET": "ntumie_resend_20261215_v1",
-    "SENTRY_DSN_SECRET": "ntumie_sentry_dsn_20261101_v1"
+    "SENTRY_DSN_SECRET": "ntumie_sentry_dsn_20261101_v1",
+    "SIGNIN_CLIENT_ID": "404263537427353098",
+    "SIGNIN_KEY_SECRET_NAME": "ntumie_signin_key_20261216_v1",
+    "SIGNIN_CLIENT_SECRET_NAME": "ntumie_signin_client_20261216_v1"
   }
 }

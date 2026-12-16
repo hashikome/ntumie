@@ -77,8 +77,8 @@ the same saved limit.
 
 | Action | Result |
 | --- | --- |
-| **Sign in** | Authenticate an existing account; a verified missing identity requires explicit account creation |
-| **Create account** | Verified creation offers an optional named hub, off by default. Initial hub handle equals the generated username; existing and retired hub handles are excluded. Without a hub, the person can read, bookmark, comment and collaborate (ADR-0044) |
+| **Sign in** | Through the sign-in service with a passkey, or a password and any authenticator ([sign-in](sign-in.md)); an address without an account is sent to Create an account |
+| **Create account** | The address proved with an emailed code, both names, then a passkey or a password; no hub is made. The display name starts as the two names and the username is generated. Without a hub, the person can read, bookmark, comment and collaborate |
 | **Bookmark a collection** | Saves a private reference for the person (`CollectionSave.userId`); no hub is needed or created |
 | **No hub yet** | Your home (`/home`) is the person's own banner with Start a collection; a first hub comes with the first collection (ADR-0079), and opening a page never creates one |
 | **Start a hub** | `/hubs/new`, from the account menu: the hub's name (at most 60, not one the person already runs), then its first collection (first link, optional name, who can read it); `POST /api/v1/hubs` makes both in one transaction, at most 5 a day per person. The handle comes from the name (whole words, about 18 characters, `-2` when taken), avoiding handles in use or retired, reserved words and people's usernames. The new hub becomes current |

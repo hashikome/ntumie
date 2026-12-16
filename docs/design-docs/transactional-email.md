@@ -2,51 +2,25 @@
 
 ## Direction
 
-Implementation status: code and invitation templates, transaction-scoped auth,
-encrypted PostgreSQL outbox, BullMQ relay/worker, capture and Resend providers,
-and signed webhooks are implemented locally. See the
-[integration contract](auth-delivery-integration.md) for endpoints, evidence and
-retention. Live sender/domain validation and live webhook
-configuration remain separate acceptance work; no live sending is claimed.
+Implemented: the templates below, an encrypted PostgreSQL outbox, a BullMQ relay and worker,
+capture and Resend providers, and signed webhooks. Live sender/domain validation and live webhook
+configuration are release acceptance work.
 
-Use Resend as the initial transactional-email provider. It fits the
-Hashikome deployment model because the application only needs an HTTPS
-API, signed webhooks, and restricted deployment secret files — no outbound SMTP
-infrastructure to operate. Keep provider-specific code behind an application
-adapter so switching providers does not change domain workflows.
+Resend is the transactional provider: the application needs only an HTTPS API, signed webhooks and
+restricted secret files, with no SMTP to operate. Provider code stays behind an application adapter,
+so switching providers does not change domain workflows.
 
-Implemented messages:
+Ntumie sends:
 
-- sign-in codes, including first-link and protected-action confirmation purposes;
-- account deactivation/deletion and eligible recovery codes;
-- service admin/operator invitations and their acceptance codes;
-- collection invitations from Manage access, to an account added at once or to an
-  address without one (one email for both, with the owner's message; replies go to
-  the owner);
-- Contact support and feedback messages to the support inbox (replies go to the
-  writer).
+- service invitations (an admin's, and a moderator's from an admin; 3 days);
+- hub invitations (a manager or editor; 30 days) and hub transfers;
+- collection invitations from Manage access, to an account added at once or to an address without
+  one (one email for both, with the owner's message; replies go to the owner);
+- Contact support and feedback messages to the support inbox (replies go to the writer).
 
-Other message kinds require their own product workflow and template work:
-
-- account-security notification;
-- high-priority operational alert when explicitly configured.
-
-Do not use the transactional channel for marketing.
-
-## Authentication Boundary
-
-better-auth owns credentials, sessions, and verification primitives (see
-`AGENTS.md`). The product does **not** re-implement verification or OTP
-primitives. better-auth **mints**, hashes and consumes the OTP; the application
-binds verification to the app-owned sign-in, invitation or account-action workflow. The outbox + Resend adapter deliver the library-issued code.
-
-Concretely, better-auth's OTP send callbacks receive the code from
-better-auth and enqueue an application email-outbox intent. They never call the
-Resend SDK directly and never construct their own tokens. When the shared company identity
-identity provider (nsauth) exists, verification delivery may move
-behind the SSO boundary (`docs/design-docs/identity-sso.md`); this adapter is
-the seam that makes that migration a delivery-path change, not a workflow
-change.
+Sign-in mail is the sign-in service's, not Ntumie's: codes that prove an address, password reset
+links and the notice after each sign-in change ([sign-in](sign-in.md)). Any other message kind needs
+its own product workflow and template. The transactional channel is never used for marketing.
 
 ## Application Boundary
 
@@ -58,13 +32,13 @@ interface EmailProvider {
 }
 ```
 
-Auth callbacks enqueue email intent; they do not call Resend directly.
+Workflows enqueue email intent; they never call Resend directly.
 Application-owned React Email templates and rendering live in a backend-owned
 `packages/email`. Enqueue selects the approved template, renders HTML and plain
-text, then encrypts the recipient and rendered message in the auth transaction.
+text, then encrypts the recipient and rendered message in the workflow's transaction.
 The worker loads authoritative intent state from PostgreSQL, decrypts that
 immutable payload and passes it to the provider adapter. Retries preserve the
-same payload and idempotency key. Sharing notifications are not yet wired.
+same payload and idempotency key.
 
 Providers do not own templates. Do not pass React components directly to the
 Resend adapter or upload the authoritative templates into Resend. This keeps
@@ -91,8 +65,8 @@ Use:
   tests and local development;
 - the Resend adapter for deployed environments.
 
-The local/test sender must not print verification links, reset links, OTPs,
-recipient addresses, or rendered email bodies to ordinary application logs.
+The local/test sender must not print invitation links, recipient addresses or
+rendered email bodies to ordinary application logs.
 The implemented capture sender exposes messages only through bounded in-memory
 test assertions, with no HTTP or ordinary-log inspection path.
 
@@ -101,7 +75,7 @@ test assertions, with no HTTP or ordinary-log inspection path.
 Use a PostgreSQL outbox so API requests do not depend on synchronous email
 delivery:
 
-1. process the auth mutation through better-auth in the request transaction;
+1. run the workflow's mutation in the request transaction;
 2. render the approved React Email template into HTML and plain text;
 3. encrypt and append email intent in that same transaction, then commit;
 4. let the outbox relay publish a BullMQ job containing only the outbox ID;
@@ -114,14 +88,12 @@ delivery:
 
 **The daily share.** Every Hashikome product and the sign-in service send from one
 Resend account, whose free plan allows 100 emails a day (the division is in the
-workspace's `backlog/messaging-delivery.md`). Ntumie's mail other than codes
-draws on `EMAIL_DAILY_SHARE` a day, 20 by default, per UTC day (`email/daily-share.ts`, the
+workspace's `backlog/messaging-delivery.md`). Ntumie's mail draws on `EMAIL_DAILY_SHARE` a day, 20 by default, per UTC day (`email/daily-share.ts`, the
 counts in `request_budgets`). Contact support and feedback keep 5 of it: they send at once
 and never wait behind invitations, and past 5 a day they are refused (`support_limit`,
-"Try again tomorrow"). Collection invitations take the rest (`email_outbox.counted`), each charged
+"Try again tomorrow"). Invitations take the rest (`email_outbox.counted`), each charged
 once however many delivery tries (`email_outbox.charged_at`); past it an invitation
-waits in the outbox until 00:00 UTC. Sign-in and verification codes are
-never counted or held, and nothing else can spend the allowance they depend on. Each account may also send at most 10 sharing emails (new people,
+waits in the outbox until 00:00 UTC. Each account may also send at most 10 sharing emails (new people,
 invitations, role changes) per UTC day (`invitation_limit`); past that nothing is queued and the person is asked to try
 again tomorrow. Contact support also allows 3 messages a day per source (the
 `support` request budget), so no single source can spend the day's support reserve.
@@ -137,83 +109,40 @@ another purpose-limited opaque reference.
 
 ## Templates And Rendering
 
-`packages/email` is backend-owned and provider-neutral. All code-bearing
-messages render through one shared base (`code-email.tsx`) so the layout and
-warning language never drift between purposes, and **every code email carries
-the code only, with no direct authentication link**. Built
-templates (typed inputs, validated before render, HTML + plain text, subject
-never carries the code):
+`packages/email` is backend-owned and provider-neutral. Every template takes typed inputs validated
+before render and returns a subject, HTML and plain text through one layout (`layout.tsx`):
 
-- **verification code** (`renderVerificationCode`) — purpose-specific subject,
-  inbox preview and body for sign-in, saving a first link, continuing, resuming
-  after session expiry, confirming a sensitive action, and invitation acceptance.
-  Resends retain the same purpose. All variants share the code layout and warning.
-- **service invitation** (`renderServiceInvitation`) — an English invitation to
-  review an admin or operator role, with its expiry and a review URL. Opening
-  the link grants no role; acceptance requires a fresh invitation-bound email
-  code. It uses the shared email footer but carries no authentication proof.
-- **collection invitation** (`renderCollectionInvitation`) — a collection shared as
-  a reader or a contributor, with the person's own message and the collection's
-  address (for an account) or a `/c/invite#token=…` link (for an address without
-  one); the invitation lasts 30 days. The link carries no authentication proof:
-  accepting needs the invited address's own verified session.
-- **support message** (`renderSupportMessage`) — a Contact support or feedback
-  message to the support inbox, with the writer's address and username when known.
-- **Retained, inactive: email-change confirmation** (`renderEmailChangeConfirmation`) — to the
-  **current** address, naming the target address; step one of the
-  retired double-verified account-email change
-  ([identity-and-handles.md](identity-and-handles.md)). Ignoring it changes
-  nothing.
-- **Retained, inactive: new-email verification** (`renderNewEmailVerification`) — to the **new**
-  address in the retired workflow. Neither template has a current public issuer
-  or completion route (ADR-0041).
+- **service invitation** (`renderServiceInvitation`): an admin's or a moderator's role, with its
+  expiry and a link to the invitation. Opening it grants nothing: the invited address signs in, or
+  creates its account with an emailed code from the sign-in service, then accepts.
+- **hub invitation** (`renderHubInvitation`) and **hub transfer** (`renderHubTransfer`): a manager or
+  editor role, or the hub offered to a manager, accepted signed in as the invited address.
+- **collection invitation** (`renderCollectionInvitation`): a collection shared as a reader or a
+  contributor, with the person's own message and the collection's address (for an account) or a
+  `/c/invite#token=…` link (for an address without one); it lasts 30 days. The link carries no
+  authentication proof: accepting needs the invited address's own session.
+- **support message** (`renderSupportMessage`): a Contact support or feedback message to the support
+  inbox, with the writer's address and username when known.
 
-Password reset
-is not a product feature; sign-in uses mailbox codes.
+The layout sets no background or text colour, so the mail app's light or dark theme applies, and marks
+secondary text by size. Subjects carry no personal or sensitive data. Only the focused React Email
+components and renderer used at runtime are imported, never the preview/CLI package. Each template's
+tests prove both formats, its required links and wording, and no missing placeholder values.
+Delivery tests prove sensitive content stays out of ordinary logs, Redis payloads and external
+telemetry ([observability](observability.md)).
 
-**Visual direction (decided):** Substack-style minimal transactional layout —
-the lowercase `ntumie.` wordmark (text, no image logo), one large
-letter-spaced code, a short validity line, one bold "do not share" warning, then a muted footer with the
-support route. Use a neutral near-black palette; the web theme is not an email rendering contract.
+### Shared footer
 
-Each render returns an application-owned subject, HTML body, and plain-text
-body. Keep subjects free of personal or sensitive data. Use conservative
-email-client-compatible layout and inline styles.
-
-Every code template:
-
-- accepts an explicit supported locale and renders matching language metadata,
-  subject, preview, body copy, actions, and expiry units;
-- includes a configured HTTPS support route for unexpected-message recovery;
-- includes viewport metadata and conservative narrow-client adaptations;
-- validates HTTPS support URLs, code shape, expiry bounds and purpose-specific
-  values before rendering. Product branding is fixed in the shared template.
-
-Import only the focused React Email components and renderer used at runtime. Do
-not depend on the preview/CLI package from production rendering code.
-
-Tests must prove that each code template renders both formats, includes its
-required code and support route, uses localized language
-metadata and copy, handles singular expiry units, retains meaningful-text WCAG
-AA contrast, and does not emit missing placeholder values. Delivery integration
-tests remain responsible for proving that sensitive content stays out of
-ordinary logs, Redis payloads, and external telemetry
-(`docs/design-docs/observability.md`).
-
-### Shared footer and warning
-
-Code emails carry one warning line, “Do not share this code with anyone.”, and
-every email (codes and invitations) uses the shared footer from the workspace
+Every email uses the shared footer from the workspace
 email standard (`templates/email.md`): who it was sent to and why, a
 purpose-specific unexpected-message prompt, “Need help? Visit support.” with “Visit
 support” as the link (the plain text writes the address after it), then the
 sign-off: the `ntumie.` wordmark, the product's site (the origin of
 `EMAIL_SUPPORT_URL`), then “© <year> Shikome Technology Limited, Dar es Salaam,
 Tanzania.”, so every email shows where it came from. The copyright names the company, never the
-product, and the slogan stays out of emails. Code emails say “Didn't request
-this? You can safely ignore this email.” Invitations say “Not expecting this
-invitation? You can ignore it; nothing changes.” The invitation's hand-written
-plain text says the same, in the same words and order.
+product, and the slogan stays out of emails. Each invitation says what ignoring it does
+("If you don't want to, ignore it: nothing changes unless you accept."), in its HTML and plain text
+alike.
 
 Links sit on their words: support is a link on “Visit support”, since help is
 wanted on the device the reader is on, and the invitation's one-time link stays
@@ -243,9 +172,7 @@ complaint recorded against the support inbox never silences Contact support.
 Without `SUPPORT_EMAIL` the request fails with `service_unavailable`; a success
 is `202 Accepted`. The request budget gives it its own `support` scope, 3 per
 minute per visitor.
-The header wordmark is 22 px, weight 700, alone; the footer's wordmark is 15 px
-over the 13 px copyright line. These are inline email styles shared by codes
-and service invitations. Web footers use the separate About/navigation contract in the
+Web footers use the separate About/navigation contract in the
 [interface system](web-interface-system.md).
 
 ## Idempotency
@@ -263,36 +190,13 @@ transaction. Use an exclusive, expiring database claim so concurrent deliveries
 cannot both send; recover stale claims after crashes. Keep provider-send failure
 separate from failure to record provider success. The latter retries bookkeeping
 with the same idempotency key, not a new message. Do not claim exactly-once
-delivery beyond the provider's deduplication window; resolve uncertain outcomes
-explicitly before resending expired authentication material.
+delivery beyond the provider's deduplication window.
 
 The queue adapter owns bounded connection/retry/shutdown behavior. Versioned
 jobs carry only opaque delivery references and approved correlation context.
 Malformed known jobs fail terminally; unknown versions remain recoverable across
 rolling upgrades. Prove duplicate delivery, Redis loss/recovery, worker death,
 poison jobs, and retry exhaustion against isolated real services.
-
-## Auth Integration Gate
-
-Inject persistence, configuration, and durable-delivery callbacks into the
-better-auth composition root. Prove callbacks persist intent before reporting
-success; where better-auth and the outbox cannot share a transaction, document
-and test the recovery path. Preserve `resolveSessionUser`, app-owned hub
-onboarding, and the raw auth handler before body parsers.
-
-Email signup and email proofs use codes only; other sign-in methods follow
-[passwordless security](passwordless-security.md). The transaction-scoped integration proves one-time consumption,
-resend invalidation, concurrent completion, cross-device sign-in and replay
-rejection on the pinned dependency. GET never consumes an email proof. The
-Google OAuth callback is the protocol-specific state/PKCE-validated exception. Six-digit
-verification codes are keyed-hashed through the supported auth integration;
-shared issue/verify budgets and non-enumerating issuance responses apply.
-See the [integration contract](auth-delivery-integration.md) for endpoints,
-transaction semantics, retention, failure recovery and local acceptance.
-
-Account email is fixed (ADR-0041). The former two-inbox email-change API is
-retired. Any future identity change needs a dedicated POST action with an agreed
-proof and notification policy. Security audit outcomes never include codes or links.
 
 ## Domain And Deliverability
 
@@ -321,9 +225,8 @@ POST /api/v1/webhooks/resend
 
 Requirements:
 
-- verify the Resend webhook signature against the raw request body (respect the
-  better-auth-before-body-parser ordering in `app.setup.ts` — the webhook route
-  needs the raw body, like the auth handler);
+- verify the Resend webhook signature against the raw request body (the route is mounted
+  before the body parsers in `app.setup.ts`);
 - reject invalid signatures;
 - process webhook deliveries idempotently because providers retry;
 - retain only fields required for delivery state and support;
@@ -334,8 +237,7 @@ Subscribe initially to `email.sent`, `email.delivered`, `email.delivery_delayed`
 `email.bounced`, `email.complained`, `email.failed`, and `email.suppressed`.
 
 Disable open and click tracking unless there is a concrete product requirement.
-They add privacy considerations and are not needed for authentication or
-share-notification emails.
+They add privacy considerations and are not needed for invitations.
 
 ## Privacy
 
@@ -353,18 +255,33 @@ Minimize provider-visible data:
 - do not emit recipient addresses, subjects, template variables, or webhook
   payloads into external telemetry.
 
-Store only the minimum delivery metadata. Delivery/webhook metadata retains
-30 days; credential payloads are erased on terminal outcomes or expiry. The
-[integration contract](auth-delivery-integration.md) owns retention details.
+### Delivery and retention
 
-Credential-bearing render inputs need an explicit shorter lifecycle than
-delivery metadata. Strip them on delivery or terminal failure; sweep abandoned
-pending intents without disrupting live claims or legitimate retries. Do not
-deliver already expired challenges. Test cleanup after relay exhaustion as well
-as after worker attempts: a message the worker never sees can otherwise retain
-a plaintext code indefinitely. Hashing the auth verification row alone does
-not protect a renderable copy in the outbox. Review any transient plaintext
-retention and access boundary before enabling code delivery.
+PostgreSQL owns delivery truth. BullMQ jobs contain only `{ id }`, named `email-v1` in a configured
+namespace. The worker (from the API image) republishes eligible intents every second, so Redis loss
+does not lose mail. An atomic claim with a random fencing token and a 30-second lease prevents
+concurrent sends. Provider requests time out after five seconds; retries use one immutable rendered
+payload and opaque idempotency key, with backoff up to a minute. Five failures are terminal. A
+failure to record success leaves the lease for recovery with the same key; no new message is made.
+Resend deduplicates for [24 hours](https://resend.com/changelog/idempotency-keys/); exactly-once
+external delivery is not claimed.
+
+The rendered payload is encrypted (AES-256-GCM, a key derived from the server's key) in pending rows
+only, erased on any terminal outcome, on expiry, or when a newer message for the same purpose
+replaces it. Rotating the server's key makes waiting mail unreadable; it fails closed. Delivery and
+webhook metadata last 30 days, authentication audit 90 days (`email/delivery.ts` `maintain`).
+Suppression keeps only an HMAC of the recipient, under `EMAIL_SUPPRESSION_SECRET`, until operator
+review; no raw recipient is kept in suppression or delivery metadata. The capture provider is
+memory-only, bounded to 100 messages, for injected tests, never logged or exposed over HTTP.
+
+The raw-body `/api/v1/webhooks/resend` route verifies Svix signatures within a five-minute timestamp
+window before parsing. Event IDs deduplicate; complaint, suppression and bounce outcomes never regress
+when events arrive out of order. Each send carries a `delivery_id` tag holding only the opaque outbox
+UUID, echoed in signed events' [`data.tags`](https://github.com/resend/resend-openapi/blob/main/resend.yaml),
+so a receipt correlates after the payload is erased. Receipt and suppression commit together; a signed
+early receipt stops pending retries. Conflicting provider IDs, unattempted deliveries and unknown
+references are never acknowledged as handled: events without tags fall back to a known provider ID,
+and unknown IDs get 503 for retry.
 
 ## Secrets
 
@@ -375,11 +292,8 @@ deployment's restricted `_FILE` secret contract
 control, or external telemetry.
 
 `EMAIL_SUPPRESSION_SECRET` is a stable, independent HMAC key of at least 32
-characters, required in production. Preserve it across auth-secret rotation
+characters, required in production. Preserve it across rotation of the server's key
 and database restore; changing it requires an explicit suppression rekey/import.
-Credential expiry erases render inputs but retains the outbox delivery reference
-for signed provider-event correlation during the 30-day metadata lifecycle.
-See [auth delivery](auth-delivery-integration.md) for the implemented contract.
 
 ## Alternatives
 

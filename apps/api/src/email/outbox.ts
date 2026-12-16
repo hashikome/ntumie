@@ -54,7 +54,7 @@ export async function enqueueRenderedEmail(
     replyTo?: string;
     /** Mail to our own support inbox: a complaint or bounce there never silences Contact support. */
     unsuppressible?: boolean;
-    /** Counted against the daily share (default). Codes and support messages are not: they never wait. */
+    /** Counted against the daily share (default). Support messages are not: they never wait. */
     counted?: boolean;
   },
 ) {

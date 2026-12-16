@@ -62,7 +62,7 @@ compatibility and recovery review before promotion.
 the images carry the released commit (built with `NTUMIE_REVISION`, the label
 `org.opencontainers.image.revision`; the API reports it to Sentry as the release); the worker runs
 without error logs.
-Off-host product restore, the Google callback, capacity under rolling updates and product
+Off-host product restore, a live sign-in through auth, capacity under rolling updates and product
 monitors remain launch checks.
 
 ## Image rehearsal

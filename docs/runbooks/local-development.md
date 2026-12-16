@@ -30,7 +30,7 @@ Image builds and runtime rehearsals belong to
 
 `.env` is optional locally: without it, the code falls back to the standard
 local defaults (`postgresql://postgres:postgres@127.0.0.1:5436/nslinkhub`,
-Redis on 127.0.0.1:6383, dev better-auth secret). Set `BETTER_AUTH_SECRET` to
+Redis on 127.0.0.1:6383, a development server key in `BETTER_AUTH_SECRET`). Set `BETTER_AUTH_SECRET` to
 a real value for anything beyond local development.
 
 The stack-wide local port registry assigns this project offset +4: web uses 3004, API uses 4004, PostgreSQL uses
@@ -107,7 +107,7 @@ SEED_OFFLINE=1 bun run db:seed                     # no network: curated fallbac
 
 ## Notes
 
-- The better-auth handler is mounted before body parsers
+- The raw-body Resend webhook is mounted before the body parsers
   (`src/app.setup.ts`); e2e tests boot through the same `configureApp` so
   local behavior matches tests.
 - `compose.yml` is local development only — production topology is
@@ -116,7 +116,7 @@ SEED_OFFLINE=1 bun run db:seed                     # no network: curated fallbac
 
 ## Email delivery
 
-Authentication is email-code-only, with no password signup or fallback. The API commits encrypted
+Sign-in emails are the sign-in service's. The API commits Ntumie's own encrypted
 mail to PostgreSQL; `bun run dev` starts the worker to relay and deliver it. For
 the API-only loop, run `bun run --filter @ntumie/api email:worker` separately. Apply migrations before starting the API or worker. Local
 infrastructure still comes from `bun run infra:up`.
@@ -144,14 +144,13 @@ suppression rekey/import, since suppression rows do not store raw addresses.
 
 The worker uses the same database, auth secret and Redis configuration as the
 API. Production runs `bun run --filter @ntumie/api email:worker:prod` from the API
-image. Do not share queue namespaces between deployments or test runs. Pending
-codes expire after five minutes; delivery stops after expiry. The worker keeps
+image. Do not share queue namespaces between deployments or test runs. The worker keeps
 cleaning up through short Redis outages, but a sustained one ends it: after
 `REDIS_OUTAGE_LIMIT_MS` (default 300000, five minutes) without a Redis
 connection it stops with exit code 1 instead of reconnecting forever, and the
 production stack restarts it every 30 seconds, with no attempt cap, until Redis
 is back (ADR-0071). Retention and endpoint contracts
-are in [auth delivery](../design-docs/auth-delivery-integration.md).
+are in [transactional email](../design-docs/transactional-email.md#delivery-and-retention).
 
 ## Product analytics
 
@@ -167,7 +166,7 @@ features on the way (fake doors) is in the database:
 
 Open `http://localhost:3004` after `bun run dev` for the landing page. `/discover`
 and `/c/<id>` are available alongside public hubs, About, Help (`/help`),
-Privacy and Terms, settings, notifications, passwordless sign-in, capture,
+Privacy and Terms, settings, notifications, sign-in, capture,
 Editing in place (`/c/<id>?mode=editing`), the Share popup, Manage access and
 Export (the reader's toolbar), discussion and `/manage`. On start the API creates
 the ntumie. account, its @ntumie hub and five official guides when they are
@@ -182,7 +181,7 @@ and set the same random `WEB_SOURCE_SECRET` (at least 32 characters) for API and
 web. Root `bun run dev` supplies a fresh shared secret automatically.
 
 The web renders only the validated public API origin for direct browser reads,
-passkeys and avatar URLs. The backend admits the exact web origin with
+sign-in and avatar URLs. The backend admits the exact web origin with
 credentialed CORS; no Next API rewrite exists. Server reads use
 `API_INTERNAL_ORIGIN` (or `_FILE`, which takes precedence); production requires
 an explicit bare HTTP(S) origin. Development defaults to the local API port.
@@ -202,27 +201,25 @@ the API on the same public origin.
 `bun run test:browser` creates that routing with disposable loopback processes;
 see [verification](verification.md) for browser prerequisites and isolation.
 
-Service operators use ordinary passwordless sign-in and receive an explicit
-product grant through email-verified invitation acceptance; no development account is automatically privileged. Follow
+Service operators sign in like everyone else and receive an explicit
+product grant by accepting an invitation; no development account is automatically privileged. Follow
 [service operations](service-operations.md) for invitation setup and the interactive admin-recovery command. Apply pending migrations before starting API/web; tests use
 disposable databases rather than developer data.
 
-## Link metadata and code resend timing
+## Link metadata
 
 Saved links get their page title, description and site name from the worker
 (`bun run dev` starts it; alone: `email:worker:dev` in `apps/api`; see
 `docs/SECURITY.md`), usually within seconds; without a running worker, links
 show their address until it runs. Set `LINK_TITLES=off` in the API environment
-to disable lookups locally. Sign-in codes can be resent once every 30 seconds per address;
-`AUTH_CODE_RESEND_SECONDS` (read by both API and web) changes the gap and is set
-short only by the isolated browser verification.
+to disable lookups locally.
 
 ## Initial service admin
 
 Startup makes the ntumie. account (`admin@ntumie.link`) and emails it the admin's
 invitation, once; it is sent again only after one lapses unaccepted (3 days). Read
-it in the sign-in stand-in's or the email worker's local output, open its link, and
-set up how the account signs in: the admin role is given on acceptance. Admins
+it in the email worker's local output, open its link, and create the account at the sign-in
+service (or sign in to it): the admin role is given on acceptance. Admins
 invite moderators from `/manage`. See [service operations](service-operations.md).
 
 ### A newly added web route still returns 404
@@ -235,34 +232,21 @@ Authenticated pages should redirect an anonymous request to sign-in rather than
 return the generic unavailable page. Production browser tests build from the
 current route tree; also check the live development URL after adding routes.
 
-## Google, passkeys and authenticator apps
+## Sign-in
 
-Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` together in the ignored API
-`.env`, or use their `_FILE` variants. Omit both to hide Google sign-in. Restart
-the API after changing its environment. Never copy credentials into web variables,
-tracked files, test fixtures or container images. Verification masks both values
-and file overrides.
+Sign-in goes through Hashikome's sign-in service ([sign-in](../design-docs/sign-in.md)). Set all
+five settings in the ignored API `.env`, or none: `SIGNIN_URL` (the service), `SIGNIN_KEY` (the
+product's key, at least 32 characters), `SIGNIN_ISSUER` (auth's OIDC issuer), `SIGNIN_CLIENT_ID`
+and `SIGNIN_CLIENT_SECRET`; the key and the secret also take `_FILE` variants. Without them the API
+starts and every sign-in answers `sign_in_unavailable`. The OIDC application at auth must register
+the exact callback `<BETTER_AUTH_URL>/api/v1/auth/callback`
+(`http://localhost:4004/api/v1/auth/callback` by default). Never copy these values into web
+variables, tracked files, fixtures or images; verification masks them.
 
-Register the exact public callback in the Google OAuth web client's authorized
-redirect URIs: `http://localhost:4004/api/v1/auth/callback/google` for the default
-local setup; use BETTER_AUTH_URL for other API ports/environments. Google returns
-to the backend, which exchanges the code and redirects to WEB_ORIGIN. Restart
-`bun run dev` after this origin configuration changes.
-Authorized JavaScript origin, if configured, is `http://localhost:3004`. Reusing a
-client from another product does not automatically register this callback; check
-consent-screen test-user restrictions too. Google never creates an account on its
-own. Missing accounts explicitly confirm creation from their verified Google identity;
-existing accounts may need first-time email or passkey proof. Google email must
-always match the product account email; mismatches return to email sign-in.
-No Settings step is required. See ADR-0039. Client credentials need not change,
-but the provider must allow the selected callback and JavaScript origin above.
-Updating repository defaults does not update Google’s console.
-
-Use `localhost`, not a numeric loopback address, for browser passkeys. The RP ID
-is the public hostname. Production needs HTTPS; a credential registered for
-localhost is not a production credential. Configure passkeys and TOTP through
-Settings → Security; store recovery codes outside the account. The additive
-passwordless-security migration must be deployed before running the new API.
+Use `localhost`, not a numeric loopback address, for browser passkeys; the RP ID is the public
+hostname, and a passkey made for localhost is not a production credential. Tests and the browser
+verification use the contract's stand-in (`apps/api/test/fixtures/signin-fake.ts`), never a real
+auth.
 
 ## Existing checkout renamed to ntumie
 

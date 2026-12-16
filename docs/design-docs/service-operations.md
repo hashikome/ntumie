@@ -43,7 +43,7 @@ appearing in navigation.
 
 An explicitly authorized operator can find an account, deactivate, suspend or
 reactivate it, revoke its sessions, place or release a distribution hold, set a
-collection to Only people with access, and review the recorded operations. Admins may also schedule or cancel deletion of
+collection to Only people with access, and review the recorded operations. Admins may also delete
 non-admin accounts. Two product capabilities apply: `service_admin` manages users
 and operator invitations/access, while `service_operator` performs account and
 moderation work. Neither confers private-content access. There is no configurable
@@ -53,8 +53,8 @@ admins manage operator accounts. Admin account suspension is unavailable.
 | Operation | Information and authority | Boundary |
 | --- | --- | --- |
 | Find accounts | Paginated account table searchable by exact user ID or username, email and hub handle fragments (`GET /operations/accounts?q=`); name, email/verification, immutable user/hub IDs, handle, creation date, account status and session count; permitted actions are on account detail | Email is operational personal data; no bulk export, secrets, private collection titles or browsing history; the search text is not written to the audit |
-| Suspend/reactivate | Change account availability with a required reason; suspension revokes all sessions and operator access | No ownership reassignment or credential editing; admin deletion follows ADR-0023 |
-| Revoke sessions | End all cookie and bearer sessions for the target account | Does not suspend it; a fresh sign-in is allowed |
+| Suspend/reactivate | Change account availability with a required reason; suspension revokes all sessions and operator access | No ownership reassignment or credential editing |
+| Revoke sessions | End all the target account's sessions | Does not suspend it; a fresh sign-in is allowed |
 | Hold/release distribution | Find a collection by ID or pasted link through `GET /manage/collections?q=`; restrict distribution of a currently public collection; inspect/release held rows without exposing private titles | Does not confer permission to read or edit its content |
 | Set to Only people with access | `collection.restrict_access` with a required reason (spam, harmful content, owner request) sets the read setting to `private`, so it leaves Discover, the hub and every link at once; allowed whatever the owner's plan and even when the collection is held; the before and after settings are audited | Changes only the read setting: no content read, no people removed, and only the owner can open it wider again |
 | Review operator audit | Cursor-paginated table with one Search field for displayed row content, Action and From/To dates; rows show current usernames alongside IDs and recorded effects/results | No generic database browser or access to other users' hub audit feeds |
@@ -68,9 +68,8 @@ remains governed by that share, not their operator capability.
 
 User reporting forms, appeals/case management, bulk actions, arbitrary profile
 editing, account takeover, automated moderation, identity-provider migration
-and hosting/email-provider consoles remain outside these operations. Local
-passkeys/TOTP and protected recovery follow [passwordless security](passwordless-security.md);
-service permissions remain product-owned. Suspension is per existing user ID; it is not a promise to prevent a
+and hosting/email-provider consoles remain outside these operations. Credentials are the sign-in
+service's ([sign-in](sign-in.md)); service permissions remain product-owned. Suspension is per existing user ID; it is not a promise to prevent a
 person from registering a different account.
 
 ## Sharing analytics
@@ -130,11 +129,10 @@ is, consuming nothing), shared with hub invitations and transfers:
 Team invitations last 3 days. Resend rotates the token and cancels the previous
 email; cancel ends the invitation. Admins revoke moderator access from the team list.
 
-Admins see delivery states without message contents or credentials. Routine admin
-and operator mutations still require cookie verification within five minutes.
-When verification is too old, the operator confirms it's them (Send code or
-Cancel; Cancel returns to the page), and after the code the waiting action runs
-once with its original operation id, so it cannot double-apply. Grants are checked
+Admins see delivery states without message contents or credentials. Admin and operator mutations
+require the session's `verified_at` within five minutes (a sign-in with a passkey or the
+authenticator, or a Confirm it's you). When it is older, the web sends the operator to sign in again,
+and the waiting action then runs once with its original operation id, so it cannot double-apply. Grants are checked
 on every operation; neither is embedded as durable session authority. Invitation
 metadata can be pruned 30 days after expiry independently of grants and bootstrap.
 
@@ -142,28 +140,25 @@ Suspension revokes role grants, sessions and pending
 incoming/authored invitations atomically. Reactivation never restores authority.
 Admin accounts cannot be suspended from these tools; operators cannot revoke
 another operator/admin's sessions. Admins can revoke operator roles; operators
-cannot remove admins. Account email is fixed for admins and operators too; no email-change action is
-available (ADR-0041).
+cannot remove admins.
 
 If no active admin remains, a trusted interactive deployment `admin:recover`
 command may issue a new admin invitation. It confirms the selected address,
 invalidates previous pending bootstrap mail, and records deployment authority.
-It never directly grants any role; the recipient must accept from the email
-and verify a fresh email OTP, even if already signed in. Recovery is refused while an active admin
+It never directly grants any role; the recipient must accept from the email, signed in as the
+invited address. Recovery is refused while an active admin
 exists. There is no hidden web recovery endpoint or perpetual seed password.
 
 ## Account suspension and recovery
 
-Account availability is app-owned state: `active`, `inactive` or `suspended`,
-with an optional deletion schedule. See [account lifecycle](#account-lifecycle-and-action-controls)
-for deactivation and deletion. Suspension:
+Account availability is app-owned state: `active`, `inactive` or `suspended`. See
+[account lifecycle](#account-lifecycle-and-action-controls) for deactivation and deletion.
+Suspension:
 
-- Denies new authenticated sessions and every existing cookie/bearer session,
-  including raw better-auth session reads and mutation endpoints, product
-  guards and pending code verification. Normal anonymous
+- Denies new sessions (a finished sign-in gets none, and auth's session is ended) and every
+  existing session, at `resolveSessionUser` and every product guard. Normal anonymous
   public browsing remains possible; this is not an IP block.
-- Revokes sessions, operator grants and outstanding authentication/handover
-  proofs. Pending mail is cancelled where possible; mail already sent cannot
+- Revokes sessions, operator grants and outstanding handover proofs. Pending mail is cancelled where possible; mail already sent cannot
   authenticate after suspension or regain validity on reactivation.
 - Cancels the hub and collection invitations the account sent last and their unsent emails. A transfer of a hub it
   owns waits and can't be accepted until it is reactivated.
@@ -239,15 +234,14 @@ Persistence follows camelCase/snake_case conventions:
 
 These models do not add a role field to `User` or embed permissions in sessions.
 A dedicated backend operations module owns these workflows. `resolveSessionUser`
-and the app-owned auth wrapper enforce account availability; the collection
+and the sign-in finish enforce account availability; the collection
 policy evaluates availability restrictions before ordinary access grants.
 Every list and resource/export path must use equivalent availability rules,
 including direct database queries that do not currently call the policy.
 Operational account lookup is an explicit cross-user metadata query, never a
 general exception to hub scoping for content queries.
 
-Use the existing auth transaction/advisory lock when coordinating suspension,
-session creation, revocation and account recovery. Recheck actor authority and
+Use the authority advisory lock when coordinating suspension, session revocation and deletion. Recheck actor authority and
 target state inside mutation transactions; lock account/collection
 rows in a consistent order with the domain services. A concurrent read-setting,
 resource-reference or share mutation must not escape a newly applied hold or
@@ -299,9 +293,8 @@ retention decision, not a claim of legal compliance or tamper-proof storage.
 The implemented journey begins with **startup admin invitation → explicit
 acceptance and session verification → admin-owned operator invitations → explicit acceptance**. The
 operating journey is **operator sign-in → account search →
-account/session action or public-content hold → audit → recovery**. It includes
-the reusable email-code sign-in/session journey; do not ship a separate admin
-login protocol or a dashboard of inactive controls. The web uses `/manage` and
+account/session action or public-content hold → audit**. Operators sign in like everyone else;
+there is no separate admin login protocol or a dashboard of inactive controls. The web uses `/manage` and
 `/api/v1/operations/*` for the API, with immutable target IDs. The web area is
 service tabs — Accounts (`/manage`), Collections, Team (admin only, `/manage/team`),
 Invitations (admin only, `/manage/invitations`), Analytics and Audit Log — with listings as minimal tables and row actions that return to the same
@@ -329,20 +322,19 @@ of the dynamic handle route. Detailed screen contracts and Impeccable work
 belong to implementation, under the existing web design documents.
 
 Acceptance must prove active user versus operator versus suspended/revoked
-operator, cookie and bearer boundaries, cross-hub privacy, no implicit grants,
-rejected email changes/re-invitation, admin protection and invitation races, pending-code/session races, audit
+operator, the cookie-only boundary, cross-hub privacy, no implicit grants,
+re-invitation, admin protection and invitation races, session races, audit
 rollback, stale/replayed actions, and restriction races with sharing/reference creation.
 Exercise ID/reference/resource/export routes, public/shared/saved lists,
 independent reference-target holds, owner corrections, reactivation and explicit release.
 Use isolated synthetic users, disposable DB/queues and capture email. Check
-no-JavaScript sign-in/recovery, keyboard, narrow screens, freshness/history and
+no-JavaScript sign-in, keyboard, narrow screens, freshness/history and
 CSRF through the actual web origin. Run `bun run verify` and
 `bun run test:browser` sequentially; run `bun run test:dev` if entrypoints change.
 
-Live sender/provider validation remains a public-release prerequisite. Operators
-use the same local passwordless methods and enrolled factors as other accounts;
-SSO remains planned. Authentication never creates a service grant. Service-role
-acceptance always requires its invitation-bound email proof.
+Live sender/provider validation remains a public-release prerequisite. Operators sign in through the
+sign-in service like everyone else. Authentication never creates a service grant; service-role
+acceptance always needs the invitation and the invited address's own session.
 
 
 Invitation notifications are informational messages directing recipients to the
@@ -350,8 +342,8 @@ emailed Accept invitation button. Notification IDs never authorize acceptance.
 Invitation status routes remain readable but do not send people through another
 link-entry page. The manual emailed-link field is shown only without JavaScript,
 as an accessible fallback for fragment handling; normal email links open review
-automatically. Acceptance then requires the invitation-bound email code and any
-enrolled factor; a notification or token alone cannot grant authority.
+automatically. Acceptance then requires signing in as the invited address; a notification or token
+alone cannot grant authority.
 
 
 ## Audit identity and filtering
@@ -419,19 +411,15 @@ no-store responses and account.read audit recording.
 ## Account lifecycle and action controls
 
 [ADR-0023](../engineering-decisions/0023-account-lifecycle-and-unified-collection-actions.md)
-defines operator deactivation and admin-scheduled deletion.
-[ADR-0033](../engineering-decisions/0033-self-service-account-lifecycle.md)
-adds separate email-confirmed owner deactivation/recovery and deletion/cancellation.
-Operator lifecycle commands clear the self-recovery marker and invalidate pending
-recovery proofs through the operations version. Owners cannot use self-service to
-lift operator restrictions or cancel operator-scheduled deletion. Issued hub-handle
-reservations survive final cleanup.
-`OperatorAccount` includes `deletionScheduledFor` and `availableActions`. The list
-omits verification; session count includes only unexpired sessions.
-Account detail actions continue to a reasoned, recently verified command. Restrictions
-and deletion cannot target self/admin accounts. Pending deletion blocks activation
-until cancelled. Cancellation leaves inactive. Maintenance removes due accounts
-in batches of 25 under the authority lock and records `account.deleted` atomically.
+defines operator deactivation and admin deletion. Deactivate, suspend and reactivate change
+availability; Delete account (admins only, with a reason) deletes at once: Ntumie's data under the
+authority lock with its audit row (`operations/account-deletion.ts`), then the person at the sign-in
+service (`people/remove`); a failure there is reported, and the same command retried finds the person
+gone. A person leaving on their own is [Leave Ntumie](sign-in.md#leaving-ntumie). Issued hub-handle
+reservations survive deletion.
+`OperatorAccount` includes `availableActions`. The list omits verification; session count includes
+only unexpired sessions. Account detail actions continue to a reasoned, recently verified command.
+Restrictions and deletion cannot target self/admin accounts.
 
 `GET /api/v1/manage/collections` supplies one paginated, viewer-scoped projection
 for owners/contributors and operators. Search accepts a full UUID or collection

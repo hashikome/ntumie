@@ -44,7 +44,6 @@ export function webServerConfig(env: Record<string, string | undefined> = proces
   }
   const { webOrigin: publicOrigin, authOrigin } = publicOrigins(env);
   // Mirrors the API's sign-in code resend gap (apps/api/src/auth/delivery-auth.ts).
-  const codeResendSeconds = Number(env.AUTH_CODE_RESEND_SECONDS) || 30;
   // Shown on /support, which every email footer links to.
   const supportEmail = env.SUPPORT_EMAIL?.trim() || undefined;
   if (supportEmail && !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(supportEmail))
@@ -61,7 +60,6 @@ export function webServerConfig(env: Record<string, string | undefined> = proces
     apiOrigin: url.origin,
     sourceSecret,
     trustedProxies,
-    codeResendSeconds,
     supportEmail,
   };
 }

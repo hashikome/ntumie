@@ -1,9 +1,9 @@
 import type { Prisma } from "../generated/prisma/client";
 
-// Ntumie's mail other than codes shares one daily allowance (EMAIL_DAILY_SHARE) of the provider budget
+// Ntumie's mail shares one daily allowance (EMAIL_DAILY_SHARE) of the provider budget
 // every product and the sign-in service draw on (workspace backlog/messaging-delivery.md). Contact
 // support and feedback keep a reserve of it: they never wait behind invitations, and past the reserve
-// they are refused, so nothing can spend the allowance that sign-in codes depend on.
+// they are refused, so nothing can spend the allowance that sign-in emails depend on.
 export const SUPPORT_DAILY_RESERVE = 5;
 
 // The UTC day's counter for one kind of mail; the row outlives its day by one day.

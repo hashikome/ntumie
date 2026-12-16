@@ -12,22 +12,20 @@
 
 The user requested compact account and collection tables with actions determined
 by the viewer's role, admin account deletion, and one Collections view instead of
-My hub / Service. The PRD already specifies a 14-day account deletion grace period.
+My hub / Service.
 
 ## Decision
 
 The backend advertises available account actions. Operators deactivate, suspend
-or reactivate ordinary accounts; admins may also schedule/cancel deletion of
-non-admin accounts. Admin accounts and self-restriction/deletion remain protected.
-Inactive means deliberately deactivated, not signed out. Disabling access revokes
-sessions, grants and pending authorization proofs. Cancellation leaves the account
-inactive; reactivation never restores revoked sessions or grants.
+or reactivate ordinary accounts; admins may also delete non-admin accounts. Admin
+accounts and self-restriction remain protected. Inactive means deliberately
+deactivated, not signed out. Disabling access revokes sessions, grants and pending
+authorization proofs; reactivation never restores revoked sessions or grants.
 
-Admin deletion disables access immediately and schedules permanent removal after
-14 days. Bounded maintenance rechecks the deadline under the same authority lock
-as cancellation, removes owned data through existing cascades, anonymizes retained
-contributions through SetNull relations, and records completion atomically.
-Self-service lifecycle is [ADR-0033](0033-self-service-account-lifecycle.md)'s.
+An admin's deletion is at once: owned data goes through existing cascades, retained
+contributions are anonymized through SetNull relations, and then the account is removed
+at the sign-in service ([ADR-0080](0080-sign-in-through-the-shared-sign-in-service.md),
+which also decides leaving).
 
 One paginated Collections projection combines owned and shared collections with
 publicly readable collections and active holds for service operators. Search by
@@ -52,7 +50,7 @@ action dialog came first; the owner chose direct navigation.)
 
 ## Consequences
 
-The tables become smaller without moving authorization into the client. Permanent
-account cleanup is irreversible after the grace period and is covered by tests.
+The tables become smaller without moving authorization into the client. Deleting an
+account is irreversible and is covered by tests.
 Collections retain their independent access model; no global private-content list
 or operator ownership bypass is introduced. Bulk operations remain outside scope.

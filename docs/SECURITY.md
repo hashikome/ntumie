@@ -37,24 +37,21 @@
 ## Service-operator boundary
 
 [Service operations](design-docs/service-operations.md) checks current account
-availability and admin/operator grants in the backend, including raw auth/session
-paths and every content
+availability and admin/operator grants in the backend, at session resolution and every content
 surface. Suspension revokes sessions, proofs, applicable service roles and
 pending incoming/authored invitations, the hub and collection invitations the account
-sent last included. Account email is fixed; no email-change
-workflow is exposed. Recent completed authentication is required for operator
-mutations, with enrolled protection enforced. Startup/recovery only issues the initial admin invitation. The recipient must explicitly accept using the emailed token before a UUID
-grant exists, then verify a fresh invitation-bound email OTP. Consent creates no
-session or role; every recipient verifies, including matching signed-in accounts.
-Proof consumption, session creation, grant and audit commit atomically. Ordinary
-login codes cannot verify invitations; resend/cancellation invalidates old proofs. Only admins can
+sent last included. Operator mutations need the session's `verified_at` within five minutes (a
+sign-in with a passkey or the authenticator, or a Confirm it's you). Startup/recovery only issues the
+initial admin invitation. The recipient opens the emailed token and accepts with the invited
+address's own session before a UUID grant exists; the grant, the claim and the audit row commit
+together. Resend/cancellation invalidates old tokens. Only admins can
 invite/revoke operators; ordinary operators cannot administer peers or admins.
 No email allowlist, implicit first user or SSO claim directly grants authority.
 
 Account lookup exposes bounded operational identity data, not private content.
 Public-content holds restrict distribution without giving operators new read
-permissions. Operators cannot impersonate, change credentials, delete accounts
-or inspect other users' hub audit feeds. Operator events use their own access
+permissions. Operators cannot impersonate, change credentials or inspect other users' hub audit
+feeds; only admins delete accounts, never their own or an admin's. Operator events use their own access
 and 365-day retention policy; current restrictions outlive event cleanup.
 These rules preserve ordinary collection authorization and hidden/missing
 404 equivalence. Refer to the contract for recovery and atomic audit rules.
@@ -115,23 +112,23 @@ reads remain audited. See [ADR-0022](engineering-decisions/0022-operator-account
 
 ## Authentication Boundary
 
-- Self-hosted better-auth owns verification proofs,
-  sessions, and verification primitives. The product owns identity,
-  authorization, and workflows.
+- Hashikome's sign-in service (auth's product API in front of Zitadel) owns credentials, proofs,
+  the account's email and full name, and their change notices. Ntumie owns identity
+  (`users`, linked by `auth_subject`), its sessions, authorization and workflows; see
+  [sign-in](design-docs/sign-in.md).
+- The API calls the service on the private network with the product's key, and verifies auth's ID
+  token (`jose`) after a PKCE, state-checked code exchange whose callback must be Ntumie's own.
+  The key and the OIDC client secret arrive as `_FILE` inputs and are never logged.
 - Session resolution goes through `resolveSessionUser`
-  (`apps/api/src/common/guards/auth.guard.ts`); services consume `AuthUser`, never
-  better-auth types.
-- Sign-up onboarding is app-owned and auth-path-agnostic so SSO
-  (`docs/design-docs/identity-sso.md`) can be added without weakening any
-  invariant.
-- Completed authentication uses one transaction-scoped operation for session
-  assurance, last login, bound invitation completion and an account-bound audit
-  event. Registration and login follow the same rule; pending proofs/factors and
-  credential-management session rotation are not sign-in successes (ADR-0046).
-- Google linking uses a verified authoritative same-email match or inline
-  account proof, with enrolled factors enforced. Missing accounts require explicit
-  creation consent. Future SSO linking must preserve equivalent identity proof;
-  see [passwordless security](design-docs/passwordless-security.md).
+  (`apps/api/src/common/guards/auth.guard.ts`); services consume `AuthUser`, never the sign-in
+  client's types. The cookie (`__Host-session` over HTTPS) holds a random token whose hash the
+  database keeps; requests authenticate by the cookie alone.
+- A finished sign-in links the person, starts the session, records last login and writes one
+  `security.sign_in.<method>` or `security.sign_up` row in one transaction. Accounts link only to
+  their own subject or, once, by a proved address; a link never moves, and grants never carry over a
+  first link.
+- Sign-up onboarding is app-owned and auth-path-agnostic
+  (`docs/design-docs/identity-sso.md`).
 
 ## Origins, CORS, and CSRF
 
@@ -139,27 +136,27 @@ The API receives browser requests directly. Local development uses web port
 3000 and API port 4000; production ingress routes `/api/*` directly to Nest on
 one public origin. Next never proxies API paths (ADR-0036).
 
-- `BETTER_AUTH_URL` is the public backend origin; `WEB_ORIGIN` is the web
+- `BETTER_AUTH_URL` (a name kept from earlier; to be renamed) is the public backend origin;
+  `WEB_ORIGIN` is the web
   destination and the sole allowed browser Origin. Exact-origin credentialed
   CORS allows GET/HEAD/POST/PUT/PATCH/DELETE, with content-type, x-link-key
   and idempotency-key headers. Only X-Request-Id and Retry-After are exposed.
   Preflight is handled before auth and request budgets; no wildcard or suffix
   origin matching is allowed. Unapproved origins get no CORS permission.
-- CORS never grants product access. Sessions/bearers and backend policy services
-  remain authoritative for every request. Cookie-free bearer clients retain
-  their contract; the extension uses host permissions outside page CORS rules.
+- CORS never grants product access. Sessions and backend policy services
+  remain authoritative for every request.
 - CSRF remains independent: every unsafe cookie-authenticated request must
-  carry exactly WEB_ORIGIN, including multipart, bodyless and bearer-plus-cookie
-  requests. Missing/null/foreign origins fail closed. Auth handlers also reject
-  cross-site mutations and retain Better Auth origin checks/trustedOrigins.
+  carry exactly WEB_ORIGIN, including multipart and bodyless requests.
+  Missing/null/foreign origins fail closed, the sign-in routes included.
 - Backend callbacks set host-only cookies. Local API/web addresses must use the
   same hostname and scheme (localhost on different ports); production keeps
   one public origin. No cross-site cookie attributes or sibling-domain cookie
-  sharing are introduced. Passkeys verify the web origin and hostname RP ID.
+  sharing are introduced. The sign-in service verifies passkeys for the product's own origin and
+  hostname RP ID.
 - Browser config contains only the validated public API origin. Private
   API_INTERNAL_ORIGIN, source attribution and credentials remain server-only.
   Native web forms still accept only the exact web origin and adapt input to
-  backend requests; business rules and OAuth exchange remain backend-owned.
+  backend requests; business rules and the OIDC exchange remain backend-owned.
 
 ## Boundary Validation
 
@@ -182,7 +179,7 @@ one public origin. Next never proxies API paths (ADR-0036).
   boundary. Arbitrary framework messages/details are discarded; validation
   exposes only declared DTO field paths and bounded rule identifiers. Unknown
   input field names, submitted values and SQL errors are never reflected in
-  error envelopes. Raw better-auth keeps its own protocol; see conventions.
+  error envelopes.
 
 ## Auditability
 
@@ -208,32 +205,14 @@ records `audit.read`. Historical rows stay with their original hub. Audit identi
 cascading foreign keys: deleting a collection cannot erase its history.
 
 Content audit evidence is durable; authentication and operation categories retain
-90 and 365 days respectively. Generic profile writes and vendor deletion routes
-cannot delete accounts. App-owned email-confirmed self-service actions support
-deactivation, reactivation, deletion and cancellation (ADR-0033). Deactivation
-retains data indefinitely; deletion schedules cleanup after 14 days. Cancellation
-before the deadline leaves the account inactive. Admins can separately schedule
-non-admin deletion under the [service operations policy](design-docs/service-operations.md).
-Profile writes reject user UUID, email and password, including mixed-field updates. Password authentication is disabled in better-auth and
-its public signup, login, enrollment, change and reset routes are unavailable.
-Account email is fixed; native and former app email-change routes are unavailable
-([ADR-0041](engineering-decisions/0041-fixed-account-email.md)). A future controlled
-identity change requires a dedicated POST action, never profile PUT/PATCH. Account-action proofs bind the
-action, account and operations version, plus the initiating session for active
-account actions. Recovery requires an eligible self-deactivated account and never
-lifts operator restrictions. Successful actions revoke access and commit with
-their audit record under the authority lock; recovery requires fresh sign-in.
-Ordinary sign-in reveals eligible recovery only after a correct email code:
-[ADR-0040](engineering-decisions/0040-contextual-account-recovery.md). Discovery
-creates no usable session. The ten-minute recovery capability binds UUID, email,
-version and action; preview and consent recheck current eligibility. Anonymous
-email entry remains uniform, and recovery never lifts operator restrictions.
-Issued hub handles remain reserved after deletion. See
-[auth integration](design-docs/auth-delivery-integration.md).
-Auth security outcomes, account recovery and all-session
-revocation are transaction-bound. Shared identity budgets complement source
-throttles; codes expire after five minutes with three wrong attempts allowed.
-Auth audits retain 90 days; collection audit/deletion policy remains separate.
+90 and 365 days respectively. Profile writes cannot change a user UUID, email or credential.
+Sign-in changes go only through Settings › Sign-in and security, after a fresh proof (a passkey or
+authenticator sign-in, or Confirm it's you, within 10 minutes); each is audited, emailed by the
+sign-in service and ends the person's other sessions. Removing the last way in is refused. Leave
+Ntumie and an admin's Delete account delete at once, after the hubs with managers or editors are
+handed over: Ntumie's data and its audit row commit together under the authority lock, then the
+account at the sign-in service is removed. The admin cannot leave. Issued hub handles remain
+reserved after deletion. See [sign-in](design-docs/sign-in.md).
 
 ## Shared caching
 
@@ -249,8 +228,7 @@ must also bypass its cache on session, appearance and device-preference cookies
 Every non-probe request admitted by the browser-origin boundary consumes an atomic PostgreSQL-backed source budget,
 shared by replicas: auth 30/minute, import creation/exports 10/minute, link
 lookups 30/minute, Contact support (`POST /api/v1/support`) 3 a day per source (within its daily reserve of 5, `email/daily-share.ts`), other writes
-60/minute, reads 300/minute. The HTTP boundary runs before better-auth/body
-parsing, returns 429 plus Retry-After, and fails closed with a safe 503 when
+60/minute, reads 300/minute. The HTTP boundary runs before body parsing, returns 429 plus Retry-After, and fails closed with a safe 503 when
 the budget store fails. Liveness/readiness GETs remain available.
 
 Store only a namespaced HMAC of scope/source using the auth secret, not raw IP
@@ -306,20 +284,15 @@ never external telemetry payloads.
 
 ## Interrupted actions and step-up verification
 
-Email-code verification is one flow with a purpose (sign in, first link,
-continue, resume, confirm, invitation; `apps/web/src/lib/verification.ts`).
-An action interrupted by verification — a sensitive operator action needing a
-fresh code (`recent_auth_required`, "Confirm it's you") or any form action whose
-session ended — is encrypted with AES-GCM for 15 minutes and replayed once
-after the code, with the new session. Only same-origin form posts can create it
-(`formData()` rejects other origins and cross-site requests), it never targets
-`/api/v1/auth/*`, and operator replays keep their `operationId`, so they cannot
-double-apply. A waiting action belongs to someone: every sign-in leaves a
-keyed one-way fingerprint of the email in an HttpOnly `last_account` cookie, an
-interrupted action records it, and the replay runs only if the same email signs
-in again. A different person signing in on that browser gets an ordinary
-sign-in and the action is discarded; with no known owner, nothing is kept.
-Signing out clears both cookies.
+An action interrupted by sign-in (an operator write answered `recent_auth_required`, or any form
+action whose session ended) is encrypted with AES-GCM for 15 minutes and replayed once after the
+next sign-in, with the new session. Only same-origin form posts can create it (`formData()` rejects
+other origins and cross-site requests), it never targets `/api/v1/auth/*`, and operator replays keep
+their `operationId`, so they cannot double-apply. A waiting action belongs to someone: every
+sign-in leaves a keyed one-way fingerprint of the email in an HttpOnly `last_account` cookie, an
+interrupted action records it, and the replay runs only if the same email signs in again. A
+different person signing in on that browser gets an ordinary sign-in and the action is discarded;
+with no known owner, nothing is kept. Signing out and leaving clear both cookies.
 
 ## Public link addresses
 
@@ -356,52 +329,25 @@ tokens or user identity. Nothing but the title, description and site name is
 stored, once per address. `LINK_TITLES=off`
 disables it; tests disable it unless `LINK_TITLES=on`.
 
-Account deactivation and pending deletion block authentication and distribution just as suspension does. Self-service and admin-scheduled deletion have a 14-day grace period; cancellation and terminal cleanup serialize through the authority lock (ADR-0023/0033). Unified collection management never grants service operators private content access.
+Account deactivation blocks authentication and distribution just as suspension does. Deletion
+serializes through the authority lock (ADR-0023). Unified collection management never grants
+service operators private content access.
 
 Public avatar images follow [ADR-0034](engineering-decisions/0034-public-gravatar-avatars.md):
-only active, verified accounts without pending deletion may serve a Gravatar.
+only active accounts with a verified email may serve a Gravatar.
 Eligibility and email are rechecked after provider resolution; all other cases
 use the same generated fallback. User-ID responses are no-store, provider hashes
 stay server-side, and provider caches never bypass current account checks.
 
-## Passwordless security
+## Credentials
 
-[ADR-0035](engineering-decisions/0035-passwordless-account-security.md) and the
-[focused design](design-docs/passwordless-security.md) govern passkeys, Google,
-TOTP and recovery. A passkey must cryptographically prove WebAuthn user
-verification; a browser preference alone is insufficient. Protected email/Google
-sign-in has no usable session until a registered factor or recovery code passes.
-Recovery codes are single-use and do not disable factors. Enrollment/removal and
-code rotation require completed authentication within ten minutes, then revoke
-other sessions and pending challenges. No trusted-device or email-only recovery
-bypass exists. Account lifecycle recovery preserves enrolled protection.
-
-Google disables provider-only implicit and requested signup. [ADR-0039](engineering-decisions/0039-google-sign-in-and-account-creation.md) allows explicitly confirmed creation from a staged verified Google identity. For a missing account, callback creates no account/session; consent creates and links atomically without another inbox code. Invitations always require their separate email proof. Automatic first linking to an existing account requires
-an authoritative verified Gmail/Workspace email; other Google email addresses
-complete a first-time same-email proof within sign-in (ADR-0039). The backend
-stages the state-validated provider subject in an encrypted, ten-minute,
-browser-bound record and connects it only with completed authentication,
-including any enrolled factor. Existing-account pending proof binds user UUID, email and account
-version; new-account proof requires absence at consent and creation by that same registration transaction; stale, replayed, revoked or mismatched proof fails closed. Optional
-explicit Settings linking still binds its callback to the initiating session and
-account version. Provider subject IDs identify
-subsequent logins. OAuth secrets support `_FILE` inputs; OAuth access/refresh tokens and TOTP/recovery
-secrets are encrypted by Better Auth. Neither public pages nor client payloads
-expose stored credentials. Tests use synthetic provider credentials only.
-
-## Explicit ordinary registration
-
-[ADR-0044](engineering-decisions/0044-separate-sign-in-and-sign-up.md) separates
-entry intent while keeping backend-owned authentication. Ordinary email verification
-of an unknown identity stages encrypted browser-bound proof, not a user/session.
-Only explicit confirmation creates; optional hub creation is atomic. Better Auth
-owns OTP expiry, attempts and atomic consumption. Expired/replayed proof and an
-account appearing between verification and creation fail closed. Starting a new
-independent email, Google, passkey or invitation flow discards old creation proof.
-Previews receive per-visitor attributed read budgets. Return destinations remain
-validated web context and cannot change account identity. Capture alone supplies
-explicit creation consent in its code request; invitations use their isolated flow.
-
+Passkeys, passwords, the authenticator, lockout and address proofs are checked by the sign-in
+service; Ntumie stores none of their secrets and only shows each passkey's name and dates. A
+password-only sign-in never opens sign-in changes. Confirm it's you starts from an ID token refreshed
+at that moment; a refused refresh ends the session. A completed password reset ends the person's
+other sessions here and at auth. An address another Ntumie person holds is refused at email change as
+a wrong code, so the step never says who holds it. Tests use the contract's stand-in
+(`apps/api/test/fixtures/signin-fake.ts`) and synthetic credentials only.
 
 ### Oversized interrupted actions and Save a link drafts
 

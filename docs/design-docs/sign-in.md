@@ -1,0 +1,119 @@
+# Sign-in, sessions and Settings › Sign-in and security
+
+Status: implemented. Decision: [ADR-0080](../engineering-decisions/0080-sign-in-through-the-shared-sign-in-service.md).
+The shared direction is [identity-sso](identity-sso.md); the screens are the locked prototype's
+(`prototypes/ntumie-redesign/h-document/`, `auth.js` and `settings.js`).
+
+## Who keeps what
+
+Hashikome's sign-in service (auth's product API in front of Zitadel) keeps every credential and
+proof: the account's email and full name, passkeys, the password and its reset, the authenticator,
+the codes that prove an address, and the notice email after each change. Ntumie never stores a
+password, passkey secret, authenticator secret or code.
+
+Ntumie keeps the person (`users`, linked by `users.auth_subject`, auth's numeric subject), its own
+sessions (`user_sessions`), what it shows about each passkey (`sign_in_passkeys`: auth's ID, the
+credential ID, a name, added and last used), when the password last changed, and all authorization:
+hub roles, shares, operator and admin grants. Services consume `AuthUser`; nothing outside
+`apps/api/src/signin/` and `apps/api/src/sessions/` sees auth's types.
+
+## The contract
+
+`apps/api/src/signin/client.ts` calls the service on the product's private network (`SIGNIN_URL`)
+with the product's key (`SIGNIN_KEY`, at least 32 characters) and the visitor's address and agent.
+`oidc.ts` is the product's OIDC application at auth (`SIGNIN_ISSUER`, `SIGNIN_CLIENT_ID`,
+`SIGNIN_CLIENT_SECRET`): each sign-in starts an authorization with PKCE and state, and at `done` the
+service hands back auth's callback URL, which Ntumie checks is its own
+(`<public origin>/api/v1/auth/callback`) with the expected state before exchanging the code. The ID
+token is verified with `jose` against the issuer's keys. The settings are all set or all absent
+(`config.ts`); the key and the client secret take `_FILE` inputs. Without them sign-in answers
+`sign_in_unavailable`. The tests run a stand-in of the whole contract
+(`apps/api/test/fixtures/signin-fake.ts`).
+
+## Signing in and creating an account
+
+Each step is one JSON POST under `/api/v1/auth` (`sign-in.controller.ts`), posted by the web's cards
+at `/sign-in` and `/sign-up` (`apps/web/src/lib/sign-in-forms.ts`):
+
+- Sign in: `sign-in` (the email), then `passkey/options` and `passkey`, or `password` and, when the
+  account has an authenticator, `totp`.
+- Create an account: `sign-up` (the email and, from an invitation's card, both names), `code` and
+  `code/resend` for the emailed code, then `setup/passkey/options` and `setup/passkey`, or
+  `setup/password`, with the first and last name.
+- Forgotten password: `reset` (auth emails a link), `reset/check`, `reset/complete`. A completed reset
+  ends every other session of the person, here and at auth.
+- `sign-out` ends the session here and at auth.
+
+The sign-in under way travels in the `signin` cookie, sealed with the server's key for 15 minutes;
+at `done` it is replaced by the `session` cookie. Over HTTPS both take the `__Host-` prefix and are
+read only under that name (`@ntumie/config/cookies`). Every POST under `/api/v1/auth` is in the
+`auth` request budget (30 a minute per source).
+
+## Linking a person
+
+At `done`, inside one transaction (`accounts.ts`, identity-sso rule 5): the person already linked to
+that subject; else the person with that proved address and no subject yet, linked now; else a new
+person, through the app-owned onboarding (`account-onboarding.ts`) with the two names as the display
+name. A link never moves to another subject. On a first link of an existing person, operator and
+admin grants don't carry over: the team is invited again. A person whose account isn't active gets
+no session, and auth's session is ended.
+
+The same transaction starts the session, records the passkey used (or its last use), sets
+`last_login_at` and audits `security.sign_up` or `security.sign_in.<passkey|password|totp>`.
+
+## Sessions
+
+A session is a random token in the cookie whose SHA-256 hash `user_sessions` keeps, with auth's
+session ID and refresh token (sealed). It lasts 7 days from its last renewal and is renewed at most
+once a day while used (`sessions.ts`). `resolveSessionUser` (`common/guards/auth.guard.ts`) reads it
+with the user's account state in one query; an ended or expired session, or an account that isn't
+active, resolves to nobody. Requests authenticate by the cookie alone.
+
+`verified_at` says when the person last proved themselves with more than a password: a sign-in with a
+passkey or the authenticator, or a Confirm it's you. Operator and admin writes need it within five
+minutes (`recent_auth_required`); the web then sends the operator to sign in again and replays the
+action (below).
+
+## Settings › Sign-in and security
+
+`/api/v1/me/sign-in` (`sign-in-settings.controller.ts` and `.service.ts`) shows and changes the
+sign-in. Changes need a fresh proof: the session keeps auth's flow for changes (`change_flow`,
+sealed) and until when (`changes_until`, 10 minutes, auth's own window). A sign-in with a passkey, the
+authenticator or a new account's set-up opens that window; a password alone never does.
+
+Confirm it's you (`confirm/start`, then `confirm/passkey`, `confirm/totp`, or `confirm/password`
+followed by `confirm/code`, the code auth emails) starts from an ID token refreshed at that moment
+with the session's refresh token; a refused refresh ends the session. Its `confirmed` answer opens
+the window and sets `verified_at`. When auth answers that the flow expired, Ntumie clears it and
+answers `confirm_required`, and the dialog starts with Confirm it's you again.
+
+The changes: `name` (first and last), `email` and `email/confirm` (the new address, then its code;
+an address another Ntumie person holds is refused as a wrong code, so the step never says who holds
+it), `passkeys/options`, `passkeys` and `passkeys/remove`, `password`, `authenticator/options`,
+`authenticator` (on, or replacing the current one) and `authenticator/remove` (only with a passkey).
+Removing the last way in is refused (`sign_in_last_way_in`). Every change is audited (`security.*`,
+the catalogue in `packages/types/src/audit.ts`), emailed by auth, and ends the person's other
+sessions. Opening the page while the window is open reconciles the passkey list with auth's.
+
+The web draws each change as a dialog in the page (`/settings/security?change=…`), from the server so
+it works without JavaScript, and upgrades it to a modal; the forms post to `/forms/settings-*`
+(`apps/web/src/lib/settings-forms.ts`), passkey steps as JSON.
+
+## Leaving Ntumie
+
+`GET /api/v1/me/leave` lists the hubs to hand over first: those the person owns that have managers or
+editors. `POST /api/v1/me/leave` needs the window open, refuses while such a hub remains
+(`hand_over_required`) or for the service's admin, then deletes Ntumie's data
+(`operations/account-deletion.ts`: access first, then the person, whose hubs and collections go with
+them) and audits `account.left`, then deletes the account at auth (`account/leave`; if that fails,
+`people/remove`). The web lands on `/left`. An operator's Delete account (Manage › Accounts) runs the
+same deletion and `people/remove` at once.
+
+## Interrupted actions
+
+A form action whose session ended, or an operator write answered `recent_auth_required`, is kept
+encrypted for 15 minutes and replayed once after the next sign-in, only for the same person (a keyed
+fingerprint of the last signed-in email in the `last_account` cookie), then the person lands back where
+they were with the result (`apps/web/src/lib/pending-action.ts`, `complete-sign-in.ts`; large ones
+under [ADR-0051](../engineering-decisions/0051-durable-interrupted-actions.md)). Operator replays keep
+their `operationId`, so they cannot apply twice.

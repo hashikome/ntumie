@@ -1,6 +1,6 @@
 # Web product experience
 
-Status: public reading, passwordless sign-in, account settings, Save a link,
+Status: public reading, sign-in, account settings, Save a link,
 Editing in place, Manage access, Export, discussion and service operations are
 implemented. Planned journeys are listed below;
 [PRODUCT.md](../../PRODUCT.md#5-delivery) owns delivery status and order.
@@ -100,23 +100,14 @@ list and say so, and a failed save offers Retry. Empty sections show only here.
 Editing needs JavaScript: without it the mode menu offers Compact and Detailed. A
 collection started from Save a link opens in Editing with its dated name selected.
 
-### Unified sign-in entry
+### Sign-in entry
 
-Continue with email and Continue with Google share the saved sign-in destination.
-Start a collection goes directly to email-code verification. After email entry, offer a registered passkey or an email
-code without disclosing whether an account exists. Google may lead to inline
-verification. If there is no account, show Create your account with the
-email and two choices: Create account, or Already have an account? Sign in. The
-latter cancels the pending Google association and returns to ordinary sign-in with
-the destination intact, so the person can enter their email or choose Google again.
-Creation uses Google's verified email and name; no extra inbox code. Never silently register someone who chose the wrong Google account.
-Invitations keep their own email-code acceptance journey. See
-[ADR-0039](../engineering-decisions/0039-google-sign-in-and-account-creation.md).
-
-Google's verified email must equal the product account email on every sign-in,
-including after linking. Mismatches roll back authentication and redirect to
-Continue with email. Product copy speaks of creating an account or signing in;
-linking is an internal implementation detail, not onboarding language.
+Sign in and Create an account share the saved destination: Start a collection, Save a link and an
+interrupted action all return there after sign-in, without disclosing whether an account exists
+before the address is proved. An address with no account at sign-in is offered Create an account.
+Invitations open their card first, then sign in or create the account as the invited address.
+Product copy speaks of creating an account or signing in, never of linking. See
+[sign-in](sign-in.md).
 
 ## Discover and hubs
 
@@ -209,10 +200,10 @@ first collection in one transaction. A failed save leaves no empty hub.
 
 ## Account and appearance
 
-Settings has Profile, Hub, Notifications and On this device sections, plus Security at
-`/settings/security`. Profile edits username and full name; email and
-member-since are read-only. Hub
-edits name, description and handle, and shows its immutable ID.
+Settings has Account, Sign-in and security, Notifications and On this device. Account edits the
+username and display name and shows the email and member-since; Sign-in and security changes the
+full name, email and credentials ([sign-in](sign-in.md)). Manage › Hub › Profile edits a hub's
+name, description and handle, and shows its immutable ID.
 Handle has availability feedback and Save handle when eligible; a 30-day
 cooldown shows a read-only value and the next eligible date. Retired handles are
 never reusable. Shared UUID links survive renaming (ADR-0043). Usernames remain freely editable.
@@ -237,12 +228,8 @@ whether an absolute Ntumie URL was stored as an ordinary link. External links
 retain no-referrer behavior and new tabs receive no opener; new-tab links carry
 an accessible hint. Browser modifier keys and menus retain their usual behavior.
 
-Account access and deletion is linked from Profile. Signed-in users choose
-email-confirmed deactivation or deletion. Signed-out visitors encounter recovery
-only after proving their email during sign-in or Start a collection: self-deactivated
-accounts see Reactivate account; eligible deletion schedules see Cancel deletion.
-The backend selects one action. Cancellation leaves the account inactive, and
-recovery requires fresh sign-in. See [email verification](email-verification.md).
+Leave Ntumie is in Settings › Account: after Confirm it's you and any hand-over, it deletes the
+account at once. See [leaving Ntumie](sign-in.md#leaving-ntumie).
 
 The header avatar resolves through server-proxied Gravatar for an eligible
 account's verified email, then our generated SVG. Settings has no picture preview
@@ -268,12 +255,11 @@ point to that email; they never authorize acceptance themselves.
 The shared workspace at `/manage` shows Accounts, Access, Collections, Team,
 Invitations, Analytics and Audit Log according to the viewer’s capabilities. It uses tables, filters and explicit row actions with required
 reasons. It never grants private-content access or exposes private previews.
-New invitation recipients consent before account creation; every recipient
-verifies a fresh invitation-bound code before a role activates.
+Every invitation recipient accepts signed in as the invited address before a role activates.
 
-Sensitive actions require recent verification. **Confirm it's you** sends
-nothing until requested, then resumes the waiting action once for its original
-account and operation ID. The [verification contract](email-verification.md)
+Sensitive actions require a recent sign-in with a passkey or the authenticator; otherwise the
+operator signs in again and the waiting action resumes once for its original account and operation
+ID. The [interrupted-action contract](sign-in.md#interrupted-actions)
 and [operator contract](service-operations.md) own the details. Owner and service controls share [Manage](manage-workspace.md). Collections and
 Audit Log each use one permission-scoped projection; API permissions remain separate.
 
@@ -311,8 +297,7 @@ acceptance remain [release requirements](../runbooks/release.md).
 | Bulk import | Reviewed drafts with per-row validation, folder destinations and deliberate partial commits |
 | Downloads | Several collections at once from Manage (zipped); one collection's Export is implemented |
 | Notifications | Broader inbox kinds and per-kind/per-hub preferences |
-| Account email | Fixed; profile updates cannot change it. Controlled email change is backlog for a dedicated POST action (ADR-0041) |
-| Account export | Whole-account export automation before deletion; verified deactivation, deletion and contextual recovery are implemented |
+| Account export | Download your data before leaving (a fake door); Leave Ntumie is implemented |
 
 Focused designs own these details; planned routes must not appear as working
 navigation before their complete journeys exist.

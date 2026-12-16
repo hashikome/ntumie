@@ -47,13 +47,11 @@ lives in the linked design documents.
 
 - [0002-immutable-identities.md](0002-immutable-identities.md) — Immutable UUIDv7 identities; mutable names never in contracts.
 - [0003-backend-owns-the-rules.md](0003-backend-owns-the-rules.md) — The backend owns validation, authorization and derived state; clients are delivery surfaces.
-- [0004-passwordless-email-codes.md](0004-passwordless-email-codes.md) — Passwordless sign-in with six-digit email codes and their limits; better-auth owns credentials.
 - [0005-serialized-writes.md](0005-serialized-writes.md) — One global write lock serializes authenticated mutations.
 - [0006-pre-deployment-no-compat.md](0006-pre-deployment-no-compat.md) — Pre-deployment: no compatibility code; squash and reset freely.
 - [0007-resolved-titles-read-only-items.md](0007-resolved-titles-read-only-items.md) — Link titles are resolved, never typed; what belongs to an item is read-only.
 - [0008-references-grant-nothing.md](0008-references-grant-nothing.md) — References grant no access and reveal nothing unreadable.
 - [0009-operator-authority.md](0009-operator-authority.md) — Separate operator authority; step-up for sensitive actions.
-- [0010-one-verification-flow.md](0010-one-verification-flow.md) — One email-verification flow with purposes; actions resume for their owner.
 - [0011-toolchain.md](0011-toolchain.md) — Toolchain: Bun, Biome, reviewed Prisma migrations.
 - [0012-bulk-import-through-reviewed-drafts.md](0012-bulk-import-through-reviewed-drafts.md) — Bulk import through reviewed drafts: owner-only, bookmark HTML, CSV and plain text, folder-derived collections, background collection drafts.
 - [0013-permission-roles-and-display-labels.md](0013-permission-roles-and-display-labels.md) — Permission roles are stable; display labels are chosen per surface.
@@ -82,31 +80,24 @@ lives in the linked design documents.
 - [0031-direct-disclosures-without-global-controls.md](0031-direct-disclosures-without-global-controls.md) — Remove global Expand/Collapse controls; direct disclosures and reload preserve the reading workflow.
 - [0032-relational-item-and-collection-tags.md](0032-relational-item-and-collection-tags.md) — Shared tag identities, item assignments and a transactionally maintained collection-tag relation.
 
-- [0033-self-service-account-lifecycle.md](0033-self-service-account-lifecycle.md) — Self-service deactivation, reactivation and deletion with a 14-day grace period; operator restrictions stay out of self-service.
 
 - [0034-public-gravatar-avatars.md](0034-public-gravatar-avatars.md) — Public active-account pictures, server-side proxying and generated fallback.
 
-- [0035-passwordless-account-security.md](0035-passwordless-account-security.md) — UV-required passkeys, optional TOTP and protected recovery; Google is ADR-0039.
 
-- [0036-direct-backend-browser-routing.md](0036-direct-backend-browser-routing.md) — Direct local API requests and backend OAuth callbacks; exact-origin CORS with separate web destinations.
-
+- [0036-direct-backend-browser-routing.md](0036-direct-backend-browser-routing.md) — Direct local API requests and the backend's OIDC redirect; exact-origin CORS with separate web destinations.
 
 
-- [0039-google-sign-in-and-account-creation.md](0039-google-sign-in-and-account-creation.md) — Google sign-in and account creation: explicit creation consent, first proof inside sign-in for existing accounts, same email on every sign-in.
 
-- [0040-contextual-account-recovery.md](0040-contextual-account-recovery.md) — State-specific recovery after verified email sign-in, without public recovery choices.
 
-- [0041-fixed-account-email.md](0041-fixed-account-email.md) — Fixed account email; identity changes require a future dedicated action, never profile PUT/PATCH.
+
 
 - [0042-editable-hub-handles.md](0042-editable-hub-handles.md) — Editable hub handles with stable UUID routes and an explicit Save handle.
 
 - [0043-deliberate-hub-handle-changes.md](0043-deliberate-hub-handle-changes.md) — Retired handles are never reused, even by their owner; 30 days between renames; the reservation store.
 
-- [0044-separate-sign-in-and-sign-up.md](0044-separate-sign-in-and-sign-up.md) — Separate sign-in and sign-up entries; account existence disclosed only after proof; explicit creation consent; no hub at sign-up.
 
 - [0045-account-timezone-preference.md](0045-account-timezone-preference.md) — Private database-backed timezone preference, Automatic device default and consistent server/client date rendering.
 
-- [0046-shared-authentication-completion.md](0046-shared-authentication-completion.md) — One transactional completion operation for session assurance, invitation completion and account-bound sign-in auditing across all methods.
 
 - [0047-owner-scoped-collection-references.md](0047-owner-scoped-collection-references.md) — Same-owner references via Add a link; confirmed, atomic deletion cleanup.
 
@@ -139,7 +130,6 @@ lives in the linked design documents.
 
 - [0064 — Client navigation and interactive forms](0064-client-navigation-and-interactive-forms.md): smooth navigation and saves; JavaScript-free parity is no longer required.
 
-- [0065 — Account state loaded with the session user](0065-account-state-in-session-user.md): one query fewer per signed-in request; session cookie cache stays off.
 
 - [0066 — Edge-cached public pages for signed-out visitors](0066-edge-cached-public-pages.md): origin-decided public caching with a Cloudflare cookie bypass.
 - [0067 — Cobalt visual system](0067-cobalt-visual-system.md): one cobalt hue per theme with separate fill and link roles, pill controls and orange only for annotation.
@@ -153,3 +143,4 @@ lives in the linked design documents.
 - [0077-collections-stay-in-their-hub-and-comments-are-always-on.md](0077-collections-stay-in-their-hub-and-comments-are-always-on.md) — A collection stays in the hub where it was made; every collection takes comments (no switch).
 - [0078-private-collections-are-premium.md](0078-private-collections-are-premium.md) — Public and link-only are free and unlimited; private is premium; a free account's private collections stay private and read-only.
 - [0079-hubs-run-by-owners-managers-and-editors.md](0079-hubs-run-by-owners-managers-and-editors.md) — A person may own, manage or edit several hubs; each hub has one owner plus managers and editors; access order hub role → direct share → link key → public; hubs are never empty, can be hidden, deleted (30 days) or transferred to a manager. Replaces 0001, 0014, 0017, 0018 and 0069.
+- [0080-sign-in-through-the-shared-sign-in-service.md](0080-sign-in-through-the-shared-sign-in-service.md) — Credentials are the shared sign-in service's; people (linked by subject) and sessions are Ntumie's; changes need a proof within 10 minutes and end other sessions; leaving deletes at once; an interrupted action resumes once for its owner. Replaces 0004, 0010, 0033, 0035, 0039, 0040, 0041, 0044, 0046 and 0065.

@@ -1,13 +1,12 @@
 # Identity and handles
 
-Status: implemented; controlled email change is backlog (ADR-0041). Hub identity,
-the account's name, passwordless sign-in, fixed email and the web URL
-scheme. Settled in [ADR-0002](../engineering-decisions/0002-immutable-identities.md)
-and [ADR-0004](../engineering-decisions/0004-passwordless-email-codes.md).
+Status: implemented. Hub identity, the account's names, sign-in identity and the web URL
+scheme. Settled in [ADR-0002](../engineering-decisions/0002-immutable-identities.md); sign-in in
+[ADR-0080](../engineering-decisions/0080-sign-in-through-the-shared-sign-in-service.md).
 
 [People and hubs](people-and-hubs.md) defines implemented separate usernames and
 optional hubs; a person has no public page. Signup creates no hub; a hub comes with a
-collection (ADR-0044, ADR-0079).
+collection (ADR-0079).
 
 ## Identity
 
@@ -20,31 +19,22 @@ collection (ADR-0044, ADR-0079).
 - **Hub display name** — free-form `hub.name`, the public name of the hub,
   independent of its owner, email and handle. It is neither unique nor a lookup key.
 - **Hub description** — optional `hub.description`, shown on the public hub and
-  edited in Settings → Hub. The profile API uses `hubDescription`.
+  edited in Manage › Hub › Profile.
 - **Username** — the person's unique mutable identity (3–20 characters; ADR-0026), independent of the hub
   handle. It shows as plain text and opens no page; app routes and `ntumie` are
   reserved. Person references carry immutable `userId` plus the current username.
-- **Full name** — `user.name`, exposed as `displayName` in the self-service
-  profile. A public hub never names its owner. Comments, contributors and History show the username. The owner's
+- **Display name** — `user.name`, exposed as `displayName` in the self-service
+  profile (Settings › Account). The **full name** (`given_name`, `family_name`) is the account's at
+  the sign-in service, used for its emails and changed in Settings › Sign-in and security. A public hub never names its owner. Comments, contributors and History show the username. The owner's
   direct-share list includes the invitee's name and email for managing access.
-  Opting out hides the public ownership connection.
-- **Sign-in: passwordless.** Separate sign-in/signup pages share email and Google
-  authentication. Ordinary missing accounts require explicit creation after proof;
-  task-specific capture/invitation codes retain their focused onboarding.
-  Registered user-verified passkeys also sign in. Enrolled passkeys/TOTP protect email
-  and Google fallback with an additional factor or recovery code. Usernames are
-  not login credentials. See [passwordless security](passwordless-security.md)
-  and [email verification](email-verification.md). Future centralized nsauth
-  preserves this product boundary. Live provider acceptance remains before release.
-- **Account email** stays fixed, like the immutable user UUID. Profile PUT/PATCH
-  cannot change either. Names and bios remain editable; usernames retain their
-  own rules. Email change is backlog and requires a future dedicated POST action
-  with identity proof, affected owner/operator notifications and explicit handling
-  of credentials/invitations. No hub or account transfer is implied. See
-  [ADR-0041](../engineering-decisions/0041-fixed-account-email.md).
-- **nsauth SSO** is bounded to users + SSO + profile (no orgs); see
-  `identity-sso.md`. Products keep their own userId authoritative and their own
-  authorization; the IdP never decides who may edit a collection.
+- **Sign-in** goes through Hashikome's sign-in service: a passkey, or a password with an optional
+  authenticator; a new account proves its address with an emailed code. Usernames are not login
+  credentials. See [sign-in](sign-in.md).
+- **Account email** is the sign-in service's. It changes only in Settings › Sign-in and security,
+  after Confirm it's you and a code to the new address; profile PUT/PATCH cannot change it or the
+  user UUID. No hub or account transfer is implied.
+- **Shared identity** keeps Ntumie's userId authoritative and its authorization its own; the
+  identity provider never decides who may edit a collection ([identity-sso](identity-sso.md)).
 
 ## Web URL scheme
 
@@ -80,33 +70,26 @@ Rules that keep it drift-proof:
 
 ## Account lifecycle
 
-Settings links to separate email-confirmed deactivation and deletion flows.
-Deactivation retains data indefinitely and hides the person and owned collections,
-including from collaborators. Recovery restores availability but requires a new
-sign-in; old sessions and service privileges remain revoked. Operator restrictions
-cannot be lifted through self-service.
-
-Deletion schedules permanent cleanup after 14 days. Export advice appears
-before confirmation; whole-account export automation remains planned. Cancellation
-before the deadline leaves the account inactive for explicit reactivation. Cleanup
-removes owned content and anonymizes retained contributions using existing behavior.
-Hub handles remain reserved permanently. See
-[ADR-0033](../engineering-decisions/0033-self-service-account-lifecycle.md)
-and [ADR-0023](../engineering-decisions/0023-account-lifecycle-and-unified-collection-actions.md).
+Leave Ntumie (Settings › Account) deletes the account at once, after the hubs that have managers or
+editors are handed over: Ntumie's data, then the account at the sign-in service. Owned hubs and
+collections go with the person; contributions to others' hubs stay without their identity. Hub
+handles remain reserved permanently. Download your data is planned (a fake door). See
+[sign-in](sign-in.md#leaving-ntumie) and
+[ADR-0023](../engineering-decisions/0023-account-lifecycle-and-unified-collection-actions.md).
 
 ## Profile pictures
 
 The shared avatar endpoint is public and viewer-neutral under
 [ADR-0034](../engineering-decisions/0034-public-gravatar-avatars.md). For an active
-account with verified email and no pending deletion, it serves proxied Gravatar
+account with a verified email, it serves proxied Gravatar
 image bytes. Missing images or provider failure use our existing UUID-seeded SVG;
-missing, unverified, inactive, suspended and deletion-pending accounts use that
+missing, unverified, inactive and suspended accounts use that
 same fallback without contacting the provider. Stored chosen-image URLs no longer
 participate in selection. Existing vendor image fields are not erased.
 
 Contributor lists, the collection bar's people and account navigation use the
-same immutable `/api/v1/users/:id/avatar` address. Profile Settings links to
-`/help/profile-picture` below its fields, without an image preview. Help
+same immutable `/api/v1/users/:id/avatar` address. Settings › Account shows the picture and links
+to `/help/profile-picture`; Shuffle is a fake door. Help
 explains that the picture is public and associated with the account email, and
 offers an optional link to create or update a Gravatar. Registration is never
 required, and missing images are never described as evidence that no Gravatar
@@ -116,11 +99,10 @@ provider selector is added.
 The API reads current eligibility and email for every request, then checks them
 again after image retrieval to discard in-flight results from changed accounts.
 User-ID responses remain private/no-store. The provider cache is keyed by the
-normalized-email hash, not user ID. Account email is fixed; the defensive
-post-fetch identity check also rejects results if stored identity changed during
-the request. Deactivation prevents access to any cached picture. Cache entries are bounded
+normalized-email hash, not user ID. The post-fetch identity check rejects results if the stored
+email or state changed during the request. An inactive account gets no cached picture. Cache entries are bounded
 to 128; TTLs are one hour for pictures, 15 minutes for missing images and one minute
-for failures. A reactivated account may use its current email's cached picture.
+for failures.
 
 Keep the existing fixed HTTPS origin, SHA256 normalization, `d=404`, G rating,
 128px requests, five-second timeout, 256KB response limit, content-type/signature
@@ -131,7 +113,7 @@ profile requests or provider scripts are needed.
 
 Richer Gravatar profile information is a later optional paid feature; field
 selection, consent and backend entitlements remain to be designed. Local names,
-bios, usernames, hub handles and authorization remain product-owned.
+display names, usernames, hub handles and authorization remain product-owned.
 
 Official references (checked 2026-10-10):
 

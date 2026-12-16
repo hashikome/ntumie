@@ -12,7 +12,7 @@ import {
   Res,
   UseGuards,
 } from "@nestjs/common";
-import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
+import { ApiCookieAuth, ApiTags } from "@nestjs/swagger";
 import type { Request, Response } from "express";
 import { CurrentUser } from "src/common/decorators/current-user.decorator";
 import { AuthGuard } from "src/common/guards/auth.guard";
@@ -33,7 +33,7 @@ export class CollectionsController {
   constructor(private readonly collectionsService: CollectionsService) {}
 
   // Literal route, declared before every :id route: the invited address's session accepts.
-  @ApiBearerAuth()
+  @ApiCookieAuth("session")
   @UseGuards(AuthGuard)
   @Post("invitations/accept")
   async acceptInvitation(@CurrentUser() user: AuthUser, @Body() dto: AcceptInvitationDto) {
@@ -46,7 +46,7 @@ export class CollectionsController {
     return apiOk(await this.collectionsService.create(user, dto));
   }
 
-  @ApiBearerAuth()
+  @ApiCookieAuth("session")
   @UseGuards(AuthGuard)
   @Patch(":id")
   async update(
@@ -57,7 +57,7 @@ export class CollectionsController {
     return apiOk(await this.collectionsService.update(id, user, dto));
   }
 
-  @ApiBearerAuth()
+  @ApiCookieAuth("session")
   @UseGuards(AuthGuard)
   @Delete(":id")
   async remove(
@@ -69,14 +69,14 @@ export class CollectionsController {
   }
 
   // Reset link: a new key for a link-only collection; the old link stops working.
-  @ApiBearerAuth()
+  @ApiCookieAuth("session")
   @UseGuards(AuthGuard)
   @Post(":id/link/reset")
   async resetLink(@Param("id", new ParseUUIDPipe()) id: string, @CurrentUser() user: AuthUser) {
     return apiOk(await this.collectionsService.resetLink(id, user));
   }
 
-  @ApiBearerAuth()
+  @ApiCookieAuth("session")
   @UseGuards(AuthGuard)
   @Get(":id/impact")
   async impact(@Param("id", new ParseUUIDPipe()) id: string, @CurrentUser() user: AuthUser) {
@@ -89,7 +89,7 @@ export class CollectionsController {
     return apiOk(await this.collectionsService.listShares(id, user));
   }
 
-  @ApiBearerAuth()
+  @ApiCookieAuth("session")
   @UseGuards(AuthGuard)
   @Post(":id/shares")
   async createShare(
@@ -100,7 +100,7 @@ export class CollectionsController {
     return apiOk(await this.collectionsService.createShare(id, user, dto));
   }
 
-  @ApiBearerAuth()
+  @ApiCookieAuth("session")
   @UseGuards(AuthGuard)
   @Delete(":id/shares/:userId")
   async removeShare(
@@ -111,7 +111,7 @@ export class CollectionsController {
     return apiOk(await this.collectionsService.removeShare(id, user, userId));
   }
 
-  @ApiBearerAuth()
+  @ApiCookieAuth("session")
   @UseGuards(AuthGuard)
   @Patch(":id/shares/:userId")
   async updateShare(
@@ -123,7 +123,7 @@ export class CollectionsController {
     return apiOk(await this.collectionsService.updateShare(id, user, userId, dto.role));
   }
 
-  @ApiBearerAuth()
+  @ApiCookieAuth("session")
   @UseGuards(AuthGuard)
   @Patch(":id/invitations/:invitationId")
   async updateInvitation(
@@ -135,7 +135,7 @@ export class CollectionsController {
     return apiOk(await this.collectionsService.updateInvitation(id, user, invitationId, dto.role));
   }
 
-  @ApiBearerAuth()
+  @ApiCookieAuth("session")
   @UseGuards(AuthGuard)
   @Delete(":id/invitations/:invitationId")
   async removeInvitation(
@@ -146,7 +146,7 @@ export class CollectionsController {
     return apiOk(await this.collectionsService.removeInvitation(id, user, invitationId));
   }
 
-  @ApiBearerAuth()
+  @ApiCookieAuth("session")
   @UseGuards(AuthGuard)
   @Post(":id/save")
   async save(
@@ -158,7 +158,7 @@ export class CollectionsController {
     return apiOk(await this.collectionsService.save(id, user, linkKeyFrom(headerKey, req)));
   }
 
-  @ApiBearerAuth()
+  @ApiCookieAuth("session")
   @UseGuards(AuthGuard)
   @Delete(":id/save")
   async unsave(@Param("id", new ParseUUIDPipe()) id: string, @CurrentUser() user: AuthUser) {

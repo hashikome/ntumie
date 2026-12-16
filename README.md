@@ -24,9 +24,9 @@ Next.js web app uses its HTTP contracts.
   job; failed rows remain available for repair. Drafts stay private until import.
 - Export collections as Markdown, PDF, or Word documents, zipped when several
   collections are selected. Exports are synchronous downloads.
-- Sign in with email codes, configured Google sign-in, or registered passkeys.
-  Account creation requires explicit consent. Account settings include optional
-  TOTP protection, sessions, profile details, and hub identity.
+- Sign in with a passkey, or a password and an optional authenticator app, through
+  Hashikome's sign-in service. Settings change the account's names, email,
+  password, passkeys and authenticator; Leave Ntumie deletes the account.
 - Browse Discover and public hubs; read and discuss collections; share them
   through one Share popup; manage access, imports, notifications, and
   collection history.
@@ -72,9 +72,8 @@ existing Compose project; never use `down --volumes` for a rename.
 
 For email capture or delivery, optional environment overrides, individual
 processes, and port configuration, use the
-[local development runbook](docs/runbooks/local-development.md). Google sign-in
-requires provider configuration; see
-[passwordless security](docs/design-docs/passwordless-security.md).
+[local development runbook](docs/runbooks/local-development.md). Sign-in needs the
+sign-in service's settings; see [sign-in](docs/design-docs/sign-in.md).
 Deployment secrets use `_FILE` inputs; see the
 [release runbook](docs/runbooks/release.md).
 
@@ -111,18 +110,15 @@ milestone's close-out and in the upkeep docs sweep. See
 | `docs` | Designs, engineering decisions, runbooks, and execution plans |
 
 The stack uses Bun, TypeScript, NestJS, Next.js/React/Tailwind, PostgreSQL 18,
-Prisma, Redis/BullMQ, and self-hosted better-auth. Client code uses API contracts
+Prisma, Redis/BullMQ, and Hashikome's sign-in service (on Zitadel). Client code uses API contracts
 and never imports backend persistence internals.
 
 ## Authentication and avatars
 
-Browser sessions use HttpOnly cookies. API clients can use the session token
-returned in the `set-auth-token` header as `Authorization: Bearer <token>`.
-Email-code endpoints live under `/api/v1/auth/code/`; verification for a new
-account requires `createAccount: true`. Protected accounts must complete their
-additional factor before receiving a usable session. Swagger and the
-[onboarding walkthrough](docs/guides/developer-onboarding-walkthrough.md)
-cover the request sequence.
+Sessions are Ntumie's own, in an HttpOnly cookie (`__Host-session` over HTTPS);
+requests authenticate by the cookie alone. The sign-in steps live under `/api/v1/auth/`
+(a flow sealed in the `signin` cookie, answered with the next step), and the API calls
+the sign-in service for every check. See [sign-in](docs/design-docs/sign-in.md).
 
 Account avatars use `/api/v1/users/:id/avatar`. The API checks account eligibility
 and proxies Gravatar, falling back to a deterministic generated SVG when no

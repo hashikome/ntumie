@@ -98,9 +98,8 @@ Read, in this order:
    (API names remain arrays);
    each collection is Public, Anyone with the link or Only people with access,
    and is shared with people by email; export reads like a Google Doc;
-   sign-in is passwordless: email codes and explicitly confirmed Google identity
-   can create accounts; registered passkeys also sign in. Enrolled protection applies to
-   email/Google fallback. A person may own, manage or edit several hubs; each hub
+   sign-in goes through Hashikome's sign-in service (a passkey, or a password and an optional
+   authenticator), and Ntumie keeps its own sessions. A person may own, manage or edit several hubs; each hub
    has one owner plus managers and editors, and passes to a new owner only by
    transfer to a manager; collections never move. People have usernames; a hub
    comes with a collection
@@ -126,66 +125,59 @@ Read, in this order:
 ## Session 3 — Walk The Product Over Curl
 
 Goal: every core capability exercised by hand. API running (`bun run dev`).
-Use a fresh test account for the email-code example below. An account with
-passkeys or TOTP returns a pending factor challenge instead of a usable token
-until its additional proof completes.
+Requests authenticate by the session cookie alone, and a write must carry the web's
+`Origin`. With the sign-in service's settings in `apps/api/.env`
+([local development](../runbooks/local-development.md#sign-in)), sign in at
+`http://localhost:3004/sign-in` with a fresh test account, then copy the `session`
+cookie's value from the browser's developer tools.
 
 ```bash
-# Request a code. For real mail, configure Resend and run the email worker
-# (see local-development.md); this intentionally sends to your own mailbox.
-curl -si localhost:4004/api/v1/auth/code/send \
-  -H 'content-type: application/json' \
-  -d '{"email":"me@example.com"}'
-# Enter the received code and explicitly consent to creating an account without a hub.
-curl -si localhost:4004/api/v1/auth/code/verify \
-  -H 'content-type: application/json' \
-  -d '{"email":"me@example.com","code":"<received-code>","name":"Paul","createAccount":true}' \
-  | grep -i set-auth-token
-export T="<token>"
+export S="<session cookie value>"
+AUTH=(-b "session=$S" -H "Origin: http://localhost:3004")
 
 # Profile is the client entry point: username, displayName, optional handle and hubId
-curl -s localhost:4004/api/v1/profile -H "Authorization: Bearer $T" | jq
+curl -s localhost:4004/api/v1/profile "${AUTH[@]}" | jq
 
 # Create two private collections (the default is public), then add a reference
-curl -s localhost:4004/api/v1/collections -H "Authorization: Bearer $T" \
+curl -s localhost:4004/api/v1/collections "${AUTH[@]}" \
   -H 'content-type: application/json' \
   -d '{"title":"Software Engineering","visibility":"private"}' | jq .data.id
-curl -s localhost:4004/api/v1/collections -H "Authorization: Bearer $T" \
+curl -s localhost:4004/api/v1/collections "${AUTH[@]}" \
   -H 'content-type: application/json' \
   -d '{"title":"Essentials","visibility":"private"}' | jq .data.id
 export GUIDE="<id1>" TARGET="<id2>"
 curl -s localhost:4004/api/v1/collections/$TARGET/resources/external \
-  -H "Authorization: Bearer $T" -H 'content-type: application/json' \
+  "${AUTH[@]}" -H 'content-type: application/json' \
   -d '{"url":"https://roadmap.sh","position":0,"tags":["Tool"]}' | jq .data.tags
 curl -s localhost:4004/api/v1/collections/$GUIDE/resources/collection \
-  -H "Authorization: Bearer $T" -H 'content-type: application/json' \
+  "${AUTH[@]}" -H 'content-type: application/json' \
   -d "{\"linkedCollectionId\":\"$TARGET\",\"position\":0}" | jq
 # Tags come back lowercased. Reuse/cycles are allowed; permissions stay independent.
 
 # Make it Public → discovery → the URL-scheme reads (the setting is version-checked)
-VERSION=$(curl -s localhost:4004/api/v1/collections/$GUIDE -H "Authorization: Bearer $T" | jq .data.version)
+VERSION=$(curl -s localhost:4004/api/v1/collections/$GUIDE "${AUTH[@]}" | jq .data.version)
 curl -s -X PATCH localhost:4004/api/v1/collections/$GUIDE \
-  -H "Authorization: Bearer $T" -H 'content-type: application/json' \
+  "${AUTH[@]}" -H 'content-type: application/json' \
   -d "{\"visibility\":\"public\",\"version\":$VERSION}" > /dev/null
 curl -s localhost:4004/api/v1/discover | jq '.data[].id'
 # Read your actual hub handle from /profile; do not assume it matches your name.
-HANDLE=$(curl -s localhost:4004/api/v1/profile -H "Authorization: Bearer $T" | jq -r .data.handle)
+HANDLE=$(curl -s localhost:4004/api/v1/profile "${AUTH[@]}" | jq -r .data.handle)
 curl -s "localhost:4004/api/v1/hubs/by-handle/$HANDLE" | jq .data.hub
 curl -s localhost:4004/api/v1/collections/$GUIDE | jq .data.id     # permalink
 curl -s localhost:4004/api/v1/collections/$TARGET | jq .error.code # not_found: target is still private
 
 # Anyone with the link: the key is derived, so the owner can read it again any time
-VERSION=$(curl -s localhost:4004/api/v1/collections/$GUIDE -H "Authorization: Bearer $T" | jq .data.version)
+VERSION=$(curl -s localhost:4004/api/v1/collections/$GUIDE "${AUTH[@]}" | jq .data.version)
 KEY=$(curl -s -X PATCH localhost:4004/api/v1/collections/$GUIDE \
-  -H "Authorization: Bearer $T" -H 'content-type: application/json' \
+  "${AUTH[@]}" -H 'content-type: application/json' \
   -d "{\"visibility\":\"link\",\"version\":$VERSION}" | jq -r .data.linkKey)
 curl -s localhost:4004/api/v1/collections/$GUIDE | jq .error.code          # not_found without the key
 curl -s "localhost:4004/api/v1/collections/$GUIDE?k=$KEY" | jq .data.title  # readable with it
 # Reset link makes a new key; the old address stops working at once.
-curl -s -X POST localhost:4004/api/v1/collections/$GUIDE/link/reset -H "Authorization: Bearer $T" | jq .data
+curl -s -X POST localhost:4004/api/v1/collections/$GUIDE/link/reset "${AUTH[@]}" | jq .data
 
 # Export: the response IS the file (-OJ honors Content-Disposition)
-curl -s -OJ localhost:4004/api/v1/exports -H "Authorization: Bearer $T" \
+curl -s -OJ localhost:4004/api/v1/exports "${AUTH[@]}" \
   -H 'content-type: application/json' \
   -d "{\"format\":\"pdf\",\"collectionIds\":[\"$GUIDE\"],\"expand\":true}"
 ls *.pdf   # open it: H1 guide, H2 section, hyperlinked lines
@@ -194,22 +186,22 @@ ls *.pdf   # open it: H1 guide, H2 section, hyperlinked lines
 
 # Import: stage a creation CSV; bad addresses await repair
 printf 'collection,section,url,tags\nReading,References,https://xyproblem.info,reference\nReading,References,not-a-url,\n' > /tmp/links.csv
-DRAFT=$(curl -s localhost:4004/api/v1/imports -H "Authorization: Bearer $T" \
+DRAFT=$(curl -s localhost:4004/api/v1/imports "${AUTH[@]}" \
   -F sourceKind=csv -F file=@/tmp/links.csv | jq -r .data.id)
-curl -s localhost:4004/api/v1/imports/$DRAFT -H "Authorization: Bearer $T" | jq .data
-curl -s localhost:4004/api/v1/imports/$DRAFT/rows -H "Authorization: Bearer $T" | jq .data
+curl -s localhost:4004/api/v1/imports/$DRAFT "${AUTH[@]}" | jq .data
+curl -s localhost:4004/api/v1/imports/$DRAFT/rows "${AUTH[@]}" | jq .data
 # Let the worker resolve metadata; inspect collections and their ready counts.
 # DRAFT_COLLECTION is a draft collection ID, not a saved collection ID.
-DRAFT_COLLECTION=$(curl -s localhost:4004/api/v1/imports/$DRAFT -H "Authorization: Bearer $T" | jq -r '.data.collections[] | select(.title == "Reading") | .id')
+DRAFT_COLLECTION=$(curl -s localhost:4004/api/v1/imports/$DRAFT "${AUTH[@]}" | jq -r '.data.collections[] | select(.title == "Reading") | .id')
 # Review at /manage/import-export/$DRAFT?collection=$DRAFT_COLLECTION.
 # Once a row is ready, queue this collection at the latest draft revision.
-VERSION=$(curl -s localhost:4004/api/v1/imports/$DRAFT -H "Authorization: Bearer $T" | jq .data.version)
+VERSION=$(curl -s localhost:4004/api/v1/imports/$DRAFT "${AUTH[@]}" | jq .data.version)
 curl -s localhost:4004/api/v1/imports/$DRAFT/collections/$DRAFT_COLLECTION/commit \
-  -H "Authorization: Bearer $T" -H 'content-type: application/json' \
+  "${AUTH[@]}" -H 'content-type: application/json' \
   -d "{\"version\":$VERSION,\"visibility\":\"private\"}" | jq .data
 # The worker imports ready rows in batches. Read the collection again for jobState.
 curl -s localhost:4004/api/v1/imports/$DRAFT/collections/$DRAFT_COLLECTION \
-  -H "Authorization: Bearer $T" | jq .data.collections
+  "${AUTH[@]}" | jq .data.collections
 # The bad address stays for repair. A later job reuses the saved collection.
 # Drafts stay private until import; this example explicitly keeps the result private.
 
@@ -240,9 +232,9 @@ curl -s localhost:4004/api/v1/status | jq        # "ready" again
 # Redis is back. Locally, restart `bun run dev` if it exited.
 
 # Drill 2: existence-hiding — make it private, then read anonymously
-VERSION=$(curl -s localhost:4004/api/v1/collections/$GUIDE -H "Authorization: Bearer $T" | jq .data.version)
+VERSION=$(curl -s localhost:4004/api/v1/collections/$GUIDE "${AUTH[@]}" | jq .data.version)
 curl -s -X PATCH localhost:4004/api/v1/collections/$GUIDE \
-  -H "Authorization: Bearer $T" -H 'content-type: application/json' \
+  "${AUTH[@]}" -H 'content-type: application/json' \
   -d "{\"visibility\":\"private\",\"version\":$VERSION}" > /dev/null
 curl -s localhost:4004/api/v1/collections/$GUIDE | jq .error.code   # not_found (not 403)
 ```
@@ -324,12 +316,12 @@ Goal: understand the working web surface, accepted direction and release gates.
 Read:
 
 1. [identity-and-handles.md](../design-docs/identity-and-handles.md) for
-   implemented identity, URL, fixed-email and handle-change contracts, then
+   implemented identity, URL and handle-change contracts, then
    [people-and-hubs.md](../design-docs/people-and-hubs.md) for usernames (plain text, no person page) and optional hubs.
-2. [transactional-email.md](../design-docs/transactional-email.md) and
-   [auth-delivery-integration.md](../design-docs/auth-delivery-integration.md)
-   for encrypted delivery and local/live acceptance.
-   Read [identity-sso.md](../design-docs/identity-sso.md) for sign-in: the shared sign-in
+2. [transactional-email.md](../design-docs/transactional-email.md) for encrypted delivery and
+   local/live acceptance.
+   Read [sign-in.md](../design-docs/sign-in.md) and
+   [identity-sso.md](../design-docs/identity-sso.md) for sign-in: the shared sign-in
    service owns passwords, passkeys, the authenticator and their emails; the API drives its steps
    (`apps/api/src/signin/`), links the person by their proved address and keeps Ntumie's own
    sessions (`apps/api/src/sessions/`). Inspect [layout.tsx](../../packages/email/src/layout.tsx),

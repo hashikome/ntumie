@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Post, UseGuards } from "@nestjs/common";
-import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
+import { ApiCookieAuth, ApiTags } from "@nestjs/swagger";
 import { CurrentUser } from "src/common/decorators/current-user.decorator";
 import { AuthGuard } from "src/common/guards/auth.guard";
 import type { AuthUser } from "src/common/interfaces/auth-user.interface";
@@ -11,7 +11,7 @@ import { CurrentHubDto } from "./dto/current-hub.dto";
 // User-level surfaces: shared/ (access granted to you) and saved/ (what you
 // kept from the public surface).
 @ApiTags("me")
-@ApiBearerAuth()
+@ApiCookieAuth("session")
 @UseGuards(AuthGuard)
 @Controller("api/v1/me")
 export class MeController {

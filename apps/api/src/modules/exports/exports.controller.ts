@@ -1,5 +1,5 @@
 import { Body, Controller, Post, Res, StreamableFile, UseGuards } from "@nestjs/common";
-import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
+import { ApiCookieAuth, ApiTags } from "@nestjs/swagger";
 import type { Response } from "express";
 import { Authority } from "src/common/authority.interceptor";
 import { CurrentUser } from "src/common/decorators/current-user.decorator";
@@ -9,7 +9,7 @@ import { CreateExportDto } from "./dto/create-export.dto";
 import { ExportsService } from "./exports.service";
 
 @ApiTags("exports")
-@ApiBearerAuth()
+@ApiCookieAuth("session")
 @UseGuards(AuthGuard)
 @Controller("api/v1/exports")
 export class ExportsController {
