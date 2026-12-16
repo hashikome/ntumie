@@ -133,7 +133,7 @@ export interface ServiceInvitationView {
   id: string;
   role: "admin" | "operator";
   email: string;
-  state: "pending" | "verifying" | "accepted" | "declined" | "cancelled" | "expired";
+  state: "pending" | "accepted" | "cancelled" | "expired";
   version: number;
   createdAt: string;
   expiresAt: string;
@@ -155,22 +155,6 @@ export interface InvitationResult {
   version: number;
 }
 
-export interface InvitationPreview {
-  id: string;
-  role: "admin" | "operator";
-  email: string;
-  state: string;
-  version: number;
-  expiresAt: string;
-  needsName: boolean;
-  session: "match" | "mismatch" | "none";
-}
-export interface InvitationAcceptance {
-  email: string;
-  state: string;
-  signedIn: boolean;
-}
-
 // Every action the operator audit records, grouped for the audit filter.
 export const operatorAuditActions = [
   "admin.bootstrap_invited",
@@ -189,9 +173,7 @@ export const operatorAuditActions = [
   "invitation.create",
   "invitation.resend",
   "invitation.cancel",
-  "invitation.accept_requested",
-  "invitation.verified",
-  "invitation.decline",
+  "invitation.accepted",
   "operator.revoke",
   "account.handover",
   "accounts.list",

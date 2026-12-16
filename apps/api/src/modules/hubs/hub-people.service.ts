@@ -6,6 +6,7 @@ import type {
   HubMemberRole,
   HubPeople,
   HubRole,
+  InvitationPreview,
 } from "@ntumie/types";
 import { PrismaService } from "src/database/prisma.service";
 import { recordAudit } from "../../common/audit";
@@ -232,15 +233,29 @@ export class HubPeopleService {
   }
 
   /**
-   * Whether a token is a hub invitation's, to send its accept page down the hub's path rather than
-   * the service invitation's. It says nothing more, and a token is 256 random bits.
+   * What a hub invitation's card shows, for anyone holding its token (256 random bits, emailed to
+   * the address): only an invitation that would still be accepted answers; any other is null.
    */
-  async isInvitationToken(token: string) {
-    const row = await this.prisma.hubInvitation.findUnique({
+  async preview(token: string): Promise<InvitationPreview | null> {
+    const invitation = await this.prisma.hubInvitation.findUnique({
       where: { tokenHash: hashHubToken(token) },
-      select: { id: true },
+      include: { hub: { select: { name: true } }, invitedBy: { select: { name: true } } },
     });
-    return Boolean(row);
+    if (!invitation || invitation.expiresAt <= new Date()) return null;
+    if (!(await openToNewPeople(this.prisma, invitation.hubId))) return null;
+    const account = await this.prisma.user.findUnique({
+      where: { email: invitation.email },
+      select: { accountState: true },
+    });
+    if (account && account.accountState !== "active") return null;
+    return {
+      kind: "hub",
+      email: invitation.email,
+      role: invitation.role,
+      invitedBy: invitation.invitedBy?.name || null,
+      hub: invitation.hub.name,
+      account: Boolean(account),
+    };
   }
 
   /**

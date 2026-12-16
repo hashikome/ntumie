@@ -1,66 +1,55 @@
 import { describe, expect, it } from "bun:test";
-import { expiryWhen, renderServiceInvitation } from "./service-invitation.js";
+import { renderServiceInvitation } from "./service-invitation.js";
 
-describe("service invitations", () => {
-  it("renders both roles with an explicit acceptance link and expiry in both formats", async () => {
-    for (const role of ["admin", "operator"] as const) {
-      const url = "https://links.example/invitations/01922f61-6023-711c-819e-ddfa33a3c624";
-      const mail = await renderServiceInvitation({
-        role,
-        invitationUrl: url,
-        expiresAt: new Date("2026-10-13T12:00:00Z"),
-        supportUrl: "https://links.example/support",
-        recipient: "reader@example.com",
-      });
-      expect(mail.subject).toContain(`Ntumie service ${role}`);
-      // A one-time link stays behind its button; the plain text writes it after its words.
-      expect(mail.html).toContain(`href="${url}"`);
-      expect(mail.html).not.toContain(`>${url}</a>`);
-      expect(mail.text).toContain(`Review invitation: ${url}`);
-      expect(mail.text).toContain(url);
-      expect(mail.text).toContain("Review the invitation and accept if you want this role.");
-      expect(mail.text).not.toContain("UTC");
-      expect(mail.text).toMatch(
-        /This invitation expires on Tuesday, 13 October 2026 \(in \d+ days?\)\./,
-      );
-      // The plain-text footer reads in the HTML's order: who and why, then the sign-off.
-      expect(mail.text.indexOf("Sent to reader@example.com")).toBeLessThan(mail.text.indexOf("© "));
-      for (const body of [mail.html, mail.text]) {
-        expect(body).toContain("https://links.example/support");
-        expect(body).toContain("Shikome Technology Limited, Dar es Salaam, Tanzania.");
-        // The product's site sits between its wordmark and the copyright.
-        const signOff = body.slice(body.lastIndexOf("ntumie."), body.indexOf("© "));
-        expect(signOff).toContain("https://links.example");
-      }
-    }
-  });
-  it("states the expiry in the reader's timezone, or as a duration without one", () => {
-    const expiresAt = new Date("2026-11-08T12:00:00Z");
-    const now = new Date("2026-11-01T12:00:00Z");
-    const local = expiryWhen(expiresAt, "Africa/Dar_es_Salaam", now);
-    expect(local).toContain("8 November 2026");
-    expect(local).toContain("15:00");
-    expect(local).not.toContain("UTC");
-    const countdown = "on Sunday, 8 November 2026 (in 7 days)";
-    expect(expiryWhen(expiresAt, null, now)).toBe(countdown);
-    expect(expiryWhen(expiresAt, "Not/AZone", now)).toBe(countdown);
-    expect(expiryWhen(new Date("2026-11-01T18:00:00Z"), null, now)).toBe(
-      "on Sunday, 1 November 2026 (in 1 day)",
-    );
-  });
-  it("rejects credential-bearing and non-web links", async () => {
-    for (const invitationUrl of [
-      "javascript:alert(1)",
-      "https://user:password@example.com/invitations/1",
+const base = {
+  invitationUrl: "https://ntumie.link/invitations/accept#token=abc",
+  supportUrl: "https://ntumie.link/help/contact",
+  recipient: "grace@example.org",
+};
+
+describe("team invitation emails", () => {
+  it("invites a moderator in the approved words", async () => {
+    const mail = await renderServiceInvitation({
+      ...base,
+      role: "operator",
+      inviterName: "ntumie.",
+    });
+    expect(mail.subject).toBe("Join the Ntumie team as a moderator");
+    for (const part of [
+      "Join the Ntumie team",
+      "ntumie., Ntumie's admin, invited you to join the Ntumie team as a moderator.",
+      "No one on the team can open private collections.",
+      "Accept invitation: https://ntumie.link/invitations/accept#token=abc",
+      "It lasts 3 days.",
+      "Sent to grace@example.org because Ntumie's admin invited this address to Ntumie's team.",
+      "If you weren't expecting it, ignore it: nothing changes unless you accept.",
     ])
-      await expect(
-        renderServiceInvitation({
-          role: "admin",
-          invitationUrl,
-          expiresAt: new Date(),
-          supportUrl: "https://links.example/support",
-          recipient: "reader@example.com",
-        }),
-      ).rejects.toThrow();
+      expect(mail.text).toContain(part);
+    // A one-time link stays behind its button; the plain text writes it after its words.
+    expect(mail.html).toContain('href="https://ntumie.link/invitations/accept#token=abc"');
+    expect(mail.html).not.toContain(">https://ntumie.link/invitations/accept#token=abc</a>");
+  });
+
+  it("asks the ntumie. account to set up its sign-in", async () => {
+    const mail = await renderServiceInvitation({
+      ...base,
+      role: "admin",
+      recipient: "admin@ntumie.link",
+    });
+    expect(mail.subject).toBe("Set up your sign-in: you're Ntumie's admin");
+    for (const part of [
+      "You're Ntumie's admin",
+      "The ntumie. account is ready: it runs the service and owns @ntumie, the official guides.",
+      "Set up your sign-in: https://ntumie.link/invitations/accept#token=abc",
+      "It lasts 3 days.",
+      "because this address is Ntumie's admin account.",
+    ])
+      expect(mail.text).toContain(part);
+  });
+
+  it("refuses a link that isn't http(s)", async () => {
+    await expect(
+      renderServiceInvitation({ ...base, role: "operator", invitationUrl: "javascript:alert(1)" }),
+    ).rejects.toThrow();
   });
 });

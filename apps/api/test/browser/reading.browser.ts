@@ -22,6 +22,7 @@ import type { AvatarImage } from "../../src/modules/avatars/gravatar.service";
 import { ensurePersonalHub } from "../../src/modules/hubs/hub-onboarding";
 import { importJobService } from "../../src/modules/imports/import-jobs";
 import { itemTags } from "../../src/modules/resources/item-tags";
+import { queueInvitation } from "../../src/operations/invitations";
 import { expectSignIns } from "../fixtures/authentication-audit";
 import { signIn, signInHubOwner, withSession } from "../fixtures/sign-in";
 import { startSignInFake, totpCode } from "../fixtures/signin-fake";
@@ -7120,8 +7121,8 @@ it("shows recorded audit effects, honest legacy gaps, international dates and no
       actorUserId: op.id,
       targetUserId: op.id,
       invitationId,
-      action: "invitation.verified",
-      beforeState: "verifying",
+      action: "invitation.accepted",
+      beforeState: "pending",
       afterState: "accepted",
       outcome: "success",
     },
@@ -7195,9 +7196,9 @@ it("shows recorded audit effects, honest legacy gaps, international dates and no
       // Routine reads stay out of the page; it offers no switch for them.
       await browserExpect(page.getByRole("checkbox")).toHaveCount(0);
       await ready(page, `/manage/audit?targetId=${invitationId}`);
-      const invitation = page.locator(".au-row").filter({ hasText: "verified a team invitation" });
+      const invitation = page.locator(".au-row").filter({ hasText: "accepted a team invitation" });
       await invitation.locator("summary .au-ic").click();
-      await browserExpect(invitation.locator(".au-changes")).toContainText("Verifying");
+      await browserExpect(invitation.locator(".au-changes")).toContainText("Pending");
       await page.screenshot({ path: `/tmp/audit-effects-service-${js}.png`, fullPage: true });
     } finally {
       await close();
@@ -8797,7 +8798,7 @@ it("runs Manage › People by role: the owner invites, re-roles and removes; a m
   }
 }, 120000);
 
-it("lets a signed-out invitee of a hub make an account with the invited address and land in the hub", async () => {
+it("lets a new address invited to a hub give its names, confirm a code, choose a password and land in the hub", async () => {
   await prisma.requestBudget.deleteMany();
   const owner = await hubPerson("Neema Joseph", true);
   const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
@@ -8811,12 +8812,28 @@ it("lets a signed-out invitee of a hub make an account with the invited address 
   const { page, close } = await freshPage();
   try {
     await page.goto(origin + link);
-    await page.waitForURL(
-      `${origin}/sign-in?returnTo=${encodeURIComponent("/invitations/accept/continue")}`,
-    );
-    await browserSignIn(page, invitee, "/invitations/accept/continue");
     await page.waitForURL(`${origin}/invitations/accept/continue`);
+    // The token left the address bar; the card says who invited which address to do what.
+    await browserExpect(page.locator("h1")).toHaveText(`Join ${hub.name}`);
+    await browserExpect(page.locator(".au-lead")).toHaveText(
+      `Neema Joseph invited ${invitee} to edit its collections.`,
+    );
+    // Both names first.
+    await page.getByLabel("First name", { exact: true }).fill("Wanjiru");
     await page.getByRole("button", { name: "Accept invitation", exact: true }).click();
+    await browserExpect(page.locator("#au-names-err")).toHaveText(
+      "Enter your first and last name.",
+    );
+    await page.getByLabel("First name", { exact: true }).fill("Wanjiru");
+    await page.getByLabel("Last name", { exact: true }).fill("Kamau");
+    await page.getByRole("button", { name: "Accept invitation", exact: true }).click();
+    await enterSignUpCode(page, invitee);
+    await browserExpect(page.locator("h1")).toHaveText("Choose how you'll sign in");
+    await browserExpect(page.locator(".au-lead")).toHaveText(`For ${invitee}.`);
+    await browserExpect(page.getByLabel("First name", { exact: true })).toHaveCount(0);
+    await page.getByRole("link", { name: "Use a password instead", exact: true }).click();
+    await page.getByLabel("Choose a password", { exact: true }).fill(fixturePassword);
+    await page.getByRole("button", { name: "Create account", exact: true }).click();
     await page.waitForURL(`${origin}/home?notice=hub-joined`);
     await browserExpect(page.locator(".banner h1")).toHaveText(hub.name);
     const person = await prisma.user.findUniqueOrThrow({ where: { email: invitee } });
@@ -8826,14 +8843,69 @@ it("lets a signed-out invitee of a hub make an account with the invited address 
       }),
     ).toMatchObject({ role: "editor" });
     expect(person.currentHubId).toBe(hub.id);
+    expect(person).toMatchObject({ givenName: "Wanjiru", familyName: "Kamau" });
     // The switcher shows the role.
     await page.getByRole("button", { name: /^Your account/ }).click();
     await browserExpect(
       page.getByRole("navigation", { name: "Account navigation" }).locator(".acct-hub"),
     ).toContainText(`${hub.name}Editor`);
-    // Used once: the same link now says it's unavailable.
+    // Used once: the same link now says it no longer works.
     await page.goto(origin + link);
-    await browserExpect(page.locator("h1")).toHaveText("Invitation unavailable");
+    await browserExpect(page.locator("h1")).toHaveText("This invitation no longer works");
+  } finally {
+    await close();
+  }
+}, 60000);
+
+it("lets the address an admin invited join the team from the card, after signing out another account", async () => {
+  await prisma.requestBudget.deleteMany();
+  const admin = await signIn(app.getHttpServer(), {
+    email: `team-admin-${crypto.randomUUID()}@example.com`,
+    name: "Neema Juma",
+  });
+  await prisma.adminGrant.create({ data: { userId: admin.id, invitationId: crypto.randomUUID() } });
+  const moderator = await signInHubOwner(app.getHttpServer(), {
+    email: `team-moderator-${crypto.randomUUID()}@example.com`,
+    name: "Grace Mushi",
+  });
+  const other = await signInHubOwner(app.getHttpServer(), {
+    email: `team-other-${crypto.randomUUID()}@example.com`,
+    name: "Other Reader",
+  });
+  const invite = await queueInvitation(
+    prisma,
+    await prisma.serviceInvitation.create({
+      data: {
+        role: "operator",
+        email: moderator.email,
+        invitedById: admin.id,
+        expiresAt: new Date(Date.now() + 3 * 86_400_000),
+      },
+    }),
+  );
+  const outbox = await prisma.emailOutbox.findUniqueOrThrow({
+    where: { id: invite.deliveryId ?? "" },
+  });
+  const link = unseal(outbox.payload ?? "", emailConfig().secret).text.match(
+    /\/invitations\/accept#token=[A-Za-z0-9_-]{43}/,
+  )?.[0];
+  if (!link) throw new Error("Missing team invitation link");
+  const { page, close } = await signedPage(true, other);
+  try {
+    await page.goto(origin + link);
+    await page.waitForURL(`${origin}/invitations/accept/continue`);
+    await browserExpect(page.locator("h1")).toHaveText("This invitation is for another account");
+    await page.getByRole("button", { name: "Sign out and continue", exact: true }).click();
+    await page.waitForURL(`${origin}/invitations/accept/continue`);
+    await browserExpect(page.locator("h1")).toHaveText("Join the Ntumie team");
+    await browserExpect(page.locator(".au-lead")).toHaveText(
+      `Neema Juma invited ${moderator.email} to be a moderator.`,
+    );
+    await browserExpect(page.getByText("Then sign in as usual.")).toBeVisible();
+    await page.getByRole("button", { name: "Accept invitation", exact: true }).click();
+    await signInWithPassword(page);
+    await page.waitForURL(`${origin}/manage?notice=team-joined`);
+    expect(await prisma.operatorGrant.count({ where: { userId: moderator.id } })).toBe(1);
   } finally {
     await close();
   }
@@ -9535,23 +9607,22 @@ it("transfers a hub to a manager of 7 days, who accepts from the email, with and
       /\/invitations\/accept#token=[A-Za-z0-9_-]{43}/,
     )?.[0];
     if (!link) throw new Error("Missing transfer link");
-    // With a script, signed out: the link waits through sign-in, then one button accepts it.
-    // Without one, signed in: the link is pasted on the accept page and accepted at once.
+    // With a script, signed out: the card's Accept signs the invited address in, then accepts.
+    // Without one, signed in: the link is pasted on the opening page, and the card accepts.
     ({ page, close } = js ? await freshPage(true) : await signedPage(false, juma));
     try {
       if (js) {
         await page.goto(origin + link);
-        await page.waitForURL(
-          `${origin}/sign-in?returnTo=${encodeURIComponent("/invitations/accept/continue")}`,
-        );
-        await browserSignIn(page, juma.email, "/invitations/accept/continue");
         await page.waitForURL(`${origin}/invitations/accept/continue`);
-        await browserExpect(page.locator("h1")).toHaveText("Own a hub");
+        await browserExpect(page.locator("h1")).toHaveText(`Own ${hub.name}`);
         await page.getByRole("button", { name: "Accept ownership", exact: true }).click();
+        await signInWithPassword(page);
       } else {
         await ready(page, "/invitations/accept");
         await page.getByLabel("Invitation link").fill(origin + link);
-        await page.getByRole("button", { name: "Review invitation" }).click();
+        await page.getByRole("button", { name: "Open invitation" }).click();
+        await browserExpect(page.locator("h1")).toHaveText(`Own ${hub.name}`);
+        await page.getByRole("button", { name: "Accept ownership", exact: true }).click();
       }
       await page.waitForURL(`${origin}/manage/people?notice=transfer-accepted`);
       await browserExpect(page.getByText("You own this hub now.")).toBeVisible();
@@ -9965,7 +10036,8 @@ describe("signing in and creating an account", () => {
         await page.getByRole("button", { name: "Save and sign in", exact: true }).click();
         await browserExpect(page).toHaveURL(`${origin}/home`);
         await browserExpect(page.getByRole("button", { name: /^Your account/ })).toBeVisible();
-        expect(await prisma.userSession.count({ where: { userId: person.id } })).toBeGreaterThan(1);
+        // The reset ended the session that was open before it: only the new one is left.
+        expect(await prisma.userSession.count({ where: { userId: person.id } })).toBe(1);
         // The fixture's password works again for later journeys.
         await authAccount(email);
       } finally {

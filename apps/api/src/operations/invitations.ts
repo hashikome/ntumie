@@ -5,16 +5,15 @@ import { isEmail } from "class-validator";
 import { appError } from "../common/errors/app-exception";
 import type { PrismaService } from "../database/prisma.service";
 import { emailConfig } from "../email/config";
-import { cancelQueuedEmails, enqueueRenderedEmail } from "../email/outbox";
+import { enqueueRenderedEmail } from "../email/outbox";
 import type { Prisma, ServiceInvitation } from "../generated/prisma/client";
 
-export const invitationLifetime = 7 * 86400_000;
+/** The team's invitations last 3 days (Decision Log, 16 December 2026). */
+export const invitationLifetime = 3 * 86400_000;
 
 /** An invitation still open past its expiry reads as expired; others keep their state. */
 export function invitationState(row: Pick<ServiceInvitation, "state" | "expiresAt">) {
-  return ["pending", "verifying"].includes(row.state) && row.expiresAt <= new Date()
-    ? "expired"
-    : row.state;
+  return row.state === "pending" && row.expiresAt <= new Date() ? "expired" : row.state;
 }
 export function normalizedEmail(value: string) {
   const email = value.trim().toLowerCase();
@@ -31,17 +30,15 @@ export async function queueInvitation(tx: Prisma.TransactionClient, invite: Serv
   const origin = new URL(publicOrigins(process.env).webOrigin);
   if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password)
     throw appError("service_unavailable");
-  const account = await tx.user.findUnique({
-    where: { email: invite.email },
-    select: { timeZone: true },
-  });
+  const inviter = invite.invitedById
+    ? await tx.user.findUnique({ where: { id: invite.invitedById }, select: { name: true } })
+    : null;
   const rendered = await renderServiceInvitation({
     role: invite.role as "admin" | "operator",
+    inviterName: inviter?.name,
     invitationUrl: new URL(`/invitations/accept#token=${token}`, origin).href,
-    expiresAt: invite.expiresAt,
     supportUrl: config.supportUrl,
     recipient: invite.email,
-    timeZone: account?.timeZone,
   });
   const mail = await enqueueRenderedEmail(tx, {
     secret: config.secret,
@@ -58,11 +55,10 @@ export async function cancelInvitations(
   where: Prisma.ServiceInvitationWhereInput,
 ) {
   const pending = await tx.serviceInvitation.findMany({
-    where: { AND: [{ state: { in: ["pending", "verifying"] } }, where] },
-    select: { id: true, deliveryId: true, version: true },
+    where: { AND: [{ state: "pending" }, where] },
+    select: { id: true, deliveryId: true },
   });
   if (!pending.length) return;
-  for (const row of pending) await clearInvitationCode(tx, row);
   await tx.emailOutbox.updateMany({
     where: {
       id: { in: pending.flatMap((i) => (i.deliveryId ? [i.deliveryId] : [])) },
@@ -85,8 +81,10 @@ export async function invalidateAccountInvitations(
   });
 }
 
-// Startup prepares one invitation; it never creates users or role grants. An
-// existing singleton prevents implicit re-grant/re-send on every app restart.
+// Startup prepares the admin's invitation to the ntumie. account's address; it never creates users
+// or role grants. It sends nothing while that account is an admin or its invitation waits, so a
+// restart doesn't re-send; one that lapsed unaccepted, or a bootstrap left from another address,
+// is replaced. Recovery (an operator's command, to any address) needs no active admin at all.
 export async function prepareAdminInvitation(
   prisma: PrismaService,
   address: string,
@@ -94,58 +92,60 @@ export async function prepareAdminInvitation(
   authority = "startup",
 ) {
   const email = normalizedEmail(address);
-  return prisma.withAuthority(async () => {
-    const bootstrap = await prisma.adminBootstrap.findUnique({ where: { id: 1 } });
-    if (bootstrap && !recovery) {
-      return { created: false, id: bootstrap.invitationId };
-    }
-    if (await prisma.adminGrant.count({ where: { user: { accountState: "active" } } })) {
-      if (recovery) throw appError("conflict");
-      return { created: false, id: null };
-    }
-    const user = await prisma.user.findUnique({ where: { email } });
-    if (user && user.accountState !== "active") throw appError("forbidden");
-    await cancelInvitations(prisma, { OR: [{ role: "admin" }, { email }] });
-    const invite = await prisma.serviceInvitation.create({
-      data: {
-        role: "admin",
-        email,
-        inviteeUserId: user?.id,
-        expiresAt: new Date(Date.now() + invitationLifetime),
-      },
-    });
-    await queueInvitation(prisma, invite);
-    await prisma.adminBootstrap.upsert({
-      where: { id: 1 },
-      create: { id: 1, invitationId: invite.id },
-      update: { invitationId: invite.id, claimedById: null, claimedAt: null },
-    });
-    await prisma.auditLog.create({
-      data: {
-        category: "operation",
-        actorKind: "deployment",
-        authority,
-        action: recovery ? "admin.recovery_invited" : "admin.bootstrap_invited",
-        invitationId: invite.id,
-        targetUserId: user?.id,
-        reason: "access_administration",
-        outcome: "success",
-      },
-    });
-    return { created: true, id: invite.id };
-  });
+  return prisma.withAuthority(() =>
+    prisma.$transaction(async (tx) => {
+      // Replicas start together: one prepares it, the next sees what it did.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('admin-bootstrap'))`;
+      const bootstrap = await tx.adminBootstrap.findUnique({ where: { id: 1 } });
+      if (recovery) {
+        if (await tx.adminGrant.count({ where: { user: { accountState: "active" } } }))
+          throw appError("conflict");
+      } else {
+        if (await tx.adminGrant.count({ where: { user: { email } } }))
+          return { created: false, id: bootstrap?.invitationId ?? null };
+        const sent =
+          bootstrap &&
+          !bootstrap.claimedAt &&
+          (await tx.serviceInvitation.findUnique({
+            where: { id: bootstrap.invitationId },
+            select: { email: true, state: true, expiresAt: true },
+          }));
+        if (sent && sent.email === email && invitationState(sent) === "pending")
+          return { created: false, id: bootstrap.invitationId };
+      }
+      const user = await tx.user.findUnique({ where: { email } });
+      if (user && user.accountState !== "active") throw appError("forbidden");
+      await cancelInvitations(tx, { OR: [{ role: "admin" }, { email }] });
+      const invite = await tx.serviceInvitation.create({
+        data: {
+          role: "admin",
+          email,
+          inviteeUserId: user?.id,
+          expiresAt: new Date(Date.now() + invitationLifetime),
+        },
+      });
+      await queueInvitation(tx, invite);
+      await tx.adminBootstrap.upsert({
+        where: { id: 1 },
+        create: { id: 1, invitationId: invite.id },
+        update: { invitationId: invite.id, claimedById: null, claimedAt: null },
+      });
+      await tx.auditLog.create({
+        data: {
+          category: "operation",
+          actorKind: "deployment",
+          authority,
+          action: recovery ? "admin.recovery_invited" : "admin.bootstrap_invited",
+          invitationId: invite.id,
+          targetUserId: user?.id,
+          reason: "access_administration",
+          outcome: "success",
+        },
+      });
+      return { created: true, id: invite.id };
+    }),
+  );
 }
 
-const invitationDigest = (token: string) =>
+export const invitationDigest = (token: string) =>
   createHash("sha256").update(`service-invitation:v1:${token}`).digest("hex");
-
-const invitationCodeIdentifier = (row: { id: string; version: number }) =>
-  `invitation-code:${row.id}:${row.version}`;
-export async function clearInvitationCode(
-  tx: Prisma.TransactionClient,
-  row: { id: string; version: number },
-) {
-  const identifier = invitationCodeIdentifier(row);
-  await tx.verification.deleteMany({ where: { identifier } });
-  await cancelQueuedEmails(tx, emailConfig().secret, [identifier]);
-}

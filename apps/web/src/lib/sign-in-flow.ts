@@ -18,6 +18,8 @@ export interface SignInFlow {
   issued: number;
   /** When another code may be sent. */
   retryAt?: number;
+  /** Names were given before the code (an invitation's card): set-up asks only how to sign in. */
+  named?: boolean;
 }
 const flowKey = (secret: string) => createHash("sha256").update(`web-sign-in:${secret}`).digest();
 export function sealSignInFlow(flow: object, secret: string) {

@@ -246,6 +246,31 @@ describe("sign-in routes", () => {
     );
   });
 
+  it("keeps names given before the code, so set-up doesn't ask again", async () => {
+    const email = address("invited");
+    const started = await request(server())
+      .post("/api/v1/auth/sign-up")
+      .send({ email, givenName: " Grace ", familyName: "Mushi" })
+      .expect(200);
+    const mail = (await (
+      await fetch(`${process.env.SIGNIN_URL}/_fake/mail?to=${encodeURIComponent(email)}`)
+    ).json()) as { kind: string; value: string }[];
+    const confirmed = await request(server())
+      .post("/api/v1/auth/code")
+      .set("Cookie", flowCookie(started) as string)
+      .send({ code: mail.findLast((m) => m.kind === "code")?.value })
+      .expect(200);
+    await request(server())
+      .post("/api/v1/auth/setup/password")
+      .set("Cookie", flowCookie(confirmed) as string)
+      .send({ password })
+      .expect(200);
+    expect(await prisma.user.findUniqueOrThrow({ where: { email } })).toMatchObject({
+      givenName: "Grace",
+      familyName: "Mushi",
+    });
+  });
+
   it("links a Ntumie person by their proved address, and their grants don't come across", async () => {
     const email = address("existing");
     const existing = await prisma.user.create({

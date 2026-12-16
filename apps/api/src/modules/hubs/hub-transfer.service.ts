@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { renderHubTransfer } from "@ntumie/email";
-import type { AcceptHubInvitationResult } from "@ntumie/types";
+import type { AcceptHubInvitationResult, InvitationPreview } from "@ntumie/types";
 import { PrismaService } from "src/database/prisma.service";
 import { recordAudit } from "../../common/audit";
 import { appError } from "../../common/errors/app-exception";
@@ -86,14 +86,39 @@ export class HubTransferService {
     });
   }
 
-  /** Whether a token is a waiting transfer's, to send the accept page down the transfer's path. */
-  async isTransferToken(token: string) {
-    return Boolean(
-      await this.prisma.hubTransfer.findUnique({
-        where: { tokenHash: hashHubToken(token) },
-        select: { hubId: true },
-      }),
-    );
+  /** What a transfer's card shows: only one its manager could still accept answers; else null. */
+  async preview(token: string): Promise<InvitationPreview | null> {
+    const transfer = await this.prisma.hubTransfer.findUnique({
+      where: { tokenHash: hashHubToken(token) },
+      include: {
+        hub: {
+          select: {
+            name: true,
+            ownerUserId: true,
+            deletedAt: true,
+            owner: { select: { accountState: true } },
+          },
+        },
+        from: { select: { name: true } },
+        to: { select: { email: true } },
+      },
+    });
+    if (
+      !transfer ||
+      transfer.fromUserId !== transfer.hub.ownerUserId ||
+      transfer.hub.deletedAt ||
+      transfer.hub.owner.accountState !== "active" ||
+      (await hubRole(this.prisma, transfer.toUserId, transfer.hubId)) !== "manager"
+    )
+      return null;
+    return {
+      kind: "transfer",
+      email: transfer.to.email,
+      role: "owner",
+      invitedBy: transfer.from.name || null,
+      hub: transfer.hub.name,
+      account: true,
+    };
   }
 
   /**

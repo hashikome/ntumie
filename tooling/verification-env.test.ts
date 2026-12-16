@@ -28,7 +28,6 @@ for (const mode of ["development", "test"]) {
         TRUSTED_PROXY_CIDRS: "192.0.2.1",
         WEB_TRUSTED_PROXY_CIDRS: "192.0.2.1",
         EMAIL_PROVIDER: "resend",
-        BOOTSTRAP_ADMIN_EMAIL: "sentinel@example.invalid",
         QUEUE_NAMESPACE: "persistent-queue",
         DATABASE_URL: "postgresql://sentinel@127.0.0.1:1/persistent_plain",
       };
@@ -95,7 +94,6 @@ for (const mode of ["development", "test"]) {
         telemetry: null,
         databaseFile: "",
         trustedProxies: "",
-        bootstrapAdmin: "",
       });
       expect(await probe("api-parent")).toEqual({
         authOrigin: env.BETTER_AUTH_URL,

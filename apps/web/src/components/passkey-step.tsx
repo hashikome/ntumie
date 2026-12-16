@@ -76,16 +76,22 @@ export function PasskeyStep({
         });
         await call("/passkey", { credential });
       } else {
-        // Without both names, the names form shows its own errors instead.
-        const form = document.getElementById(namesForm ?? "") as HTMLFormElement | null;
+        // Without both names, the names form shows its own errors instead. Without a names form
+        // (after an invitation's card), the names are already given.
+        const form = namesForm
+          ? (document.getElementById(namesForm) as HTMLFormElement | null)
+          : null;
         const fields = form ? new FormData(form) : null;
         const givenName = String(fields?.get("givenName") ?? "").trim();
         const familyName = String(fields?.get("familyName") ?? "").trim();
-        if (!givenName || !familyName) {
+        if (namesForm && (!givenName || !familyName)) {
           form?.requestSubmit();
           return;
         }
-        const begun = await call("/setup/passkey/options", { givenName, familyName });
+        const begun = await call(
+          "/setup/passkey/options",
+          namesForm ? { givenName, familyName } : {},
+        );
         const credential = await startRegistration({
           optionsJSON: begun.passkey as unknown as Parameters<
             typeof startRegistration

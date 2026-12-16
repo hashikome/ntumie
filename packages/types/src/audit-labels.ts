@@ -84,9 +84,7 @@ export const auditActionLabels = {
   "invitation.create": "Sent a team invitation",
   "invitation.resend": "Resent a team invitation",
   "invitation.cancel": "Cancelled a team invitation",
-  "invitation.accept_requested": "Asked to accept a team invitation",
-  "invitation.verified": "Verified a team invitation",
-  "invitation.decline": "Declined a team invitation",
+  "invitation.accepted": "Accepted a team invitation",
   "operator.revoke": "Removed someone from the team",
   "account.handover": "Handed over an account",
   "accounts.list": "Viewed accounts",
@@ -129,12 +127,10 @@ export const auditStateLabels: Record<string, string> = {
   held: "Held",
   clear: "No hold",
   pending: "Pending",
-  verifying: "Verifying",
   accepted: "Accepted",
   revoked: "Revoked",
   cancelled: "Cancelled",
   expired: "Expired",
-  declined: "Declined",
 };
 
 export const auditOutcomeLabels: Record<string, string> = {

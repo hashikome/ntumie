@@ -63,6 +63,7 @@ const messages: Record<string, string> = {
   "hub-removed": "Removed. What they added stays.",
   "hub-left": "You left the hub.",
   "hub-joined": "You're in. This is the hub's home now.",
+  "team-joined": "You're on the Ntumie team.",
   "hub-hidden": "Hidden. Only its people can open it and its collections.",
   "hub-shown": "Visible again.",
   "hub-deleted": `Deleted. It goes after ${hubDeletionDays} days; until then you can restore it.`,
@@ -128,7 +129,7 @@ const toasts = new Set([
   "comment-hidden",
   "comment-shown",
 ]);
-const info = new Set(["invitation-accepted", "declined", "signin"]);
+const info = new Set(["invitation-accepted", "signin"]);
 const errors = new Set([
   "link-invalid",
   "name-section",

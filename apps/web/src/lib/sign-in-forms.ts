@@ -80,10 +80,12 @@ const email = (form: URLSearchParams) => {
   const value = form.get("email")?.trim().toLowerCase() ?? "";
   return value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? value : null;
 };
-const names = (form: URLSearchParams) => ({
-  givenName: (form.get("givenName") ?? "").trim().slice(0, 200),
-  familyName: (form.get("familyName") ?? "").trim().slice(0, 200),
-});
+/** Both names from a card, or none: a set-up card after an invitation's asks for neither. */
+export const names = (form: URLSearchParams) => {
+  const givenName = (form.get("givenName") ?? "").trim().slice(0, 200);
+  const familyName = (form.get("familyName") ?? "").trim().slice(0, 200);
+  return givenName || familyName ? { givenName, familyName } : {};
+};
 
 async function step(
   request: Request,
@@ -111,10 +113,23 @@ async function start(request: Request, form: URLSearchParams, intent: SignInFlow
     purpose: await purposeOf(returnTo, form.get("purpose")),
     issued: Date.now(),
   };
+  return begin(request, flow, back);
+}
+
+/**
+ * Starts signing in or creating an account for a flow already decided (an invitation's card: the
+ * invited address, the names given there); a refusal goes back to `back`.
+ */
+export async function begin(
+  request: Request,
+  flow: SignInFlow,
+  back: string,
+  given: { givenName: string; familyName: string } | null = null,
+) {
   const result = await formPost<SignInAnswer>(
     request,
-    intent === "sign-up" ? "/api/v1/auth/sign-up" : "/api/v1/auth/sign-in",
-    { email: address },
+    flow.intent === "sign-up" ? "/api/v1/auth/sign-up" : "/api/v1/auth/sign-in",
+    { email: flow.email, ...given },
     false,
   );
   return result.ok ? next(request, flow, result) : refused(result, back, flow);

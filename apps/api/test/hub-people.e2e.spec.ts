@@ -118,10 +118,25 @@ describe("Hub people and roles (e2e)", () => {
     // Only a hash of the token is stored.
     expect(JSON.stringify(sent)).not.toContain(token);
 
-    // The accept page asks whether a token is a hub invitation's; nothing else is said.
-    await request(server()).post("/api/v1/hubs/invitations/check").send({ token }).expect(200);
+    // The invitation's card reads what it is; any other token is not found.
+    expect(
+      (await request(server()).post("/api/v1/invitations/preview").send({ token }).expect(200)).body
+        .data,
+    ).toEqual({
+      kind: "hub",
+      email: wanjiru.email,
+      role: "manager",
+      invitedBy: "amina",
+      hub: hub.name,
+      account: true,
+    });
+    const fresh = await tokenFor((await invitation(hub.id, newcomer)).id);
+    expect(
+      (await request(server()).post("/api/v1/invitations/preview").send({ token: fresh.token }))
+        .body.data,
+    ).toMatchObject({ kind: "hub", role: "editor", account: false });
     await request(server())
-      .post("/api/v1/hubs/invitations/check")
+      .post("/api/v1/invitations/preview")
       .send({ token: "x".repeat(43) })
       .expect(404);
 

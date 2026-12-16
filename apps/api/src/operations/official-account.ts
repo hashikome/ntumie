@@ -4,6 +4,7 @@ import { emitEvent } from "../common/observability/telemetry";
 import { PrismaService } from "../database/prisma.service";
 import { itemTags } from "../modules/resources/item-tags";
 import { usernameOwner } from "../modules/users/username";
+import { prepareAdminInvitation } from "./invitations";
 import { officialAccount, officialGuides, officialIds } from "./official-guides";
 
 export type OfficialOutcome = "created" | "present" | "conflict";
@@ -11,7 +12,7 @@ export type OfficialOutcome = "created" | "present" | "conflict";
 // The ntumie. account, its @ntumie hub and the five guides, created in one transaction when the
 // account's fixed ID is missing; present, nothing is touched (the admin edits them live). A name
 // someone else already holds is reported and skipped, never taken over. The account has no way in
-// until the sign-in slice sends its invitation.
+// until its admin invitation is accepted.
 export async function ensureOfficialAccount(
   prisma: PrismaService,
   webOrigin: string,
@@ -128,6 +129,9 @@ export class OfficialAccountStartup implements OnModuleInit {
         publicOrigins(process.env).webOrigin,
       );
       emitEvent("official_account.ensured", { outcome }, outcome === "conflict" ? "warn" : "info");
+      // The account is Ntumie's admin; its invitation sets up how it signs in, once, and again only
+      // if that one lapsed unaccepted.
+      if (outcome !== "conflict") await prepareAdminInvitation(this.prisma, officialAccount.email);
     } catch {
       emitEvent("official_account.failed", {}, "warn");
     }

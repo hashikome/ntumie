@@ -14,10 +14,6 @@ services:
       BETTER_AUTH_URL: https://${PUBLIC_HOST:?PUBLIC_HOST_required}
       WEB_ORIGIN: https://${PUBLIC_HOST}
       WEB_SOURCE_SECRET_FILE: /run/secrets/web_source
-      GOOGLE_AUTH_ENABLED: ${GOOGLE_AUTH_ENABLED:-false}
-      GOOGLE_CLIENT_ID_FILE: /run/secrets/google_client_id
-      GOOGLE_CLIENT_SECRET_FILE: /run/secrets/google_client_secret
-      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
       EMAIL_PROVIDER: resend
       EMAIL_SUPPORT_URL: ${EMAIL_SUPPORT_URL:?EMAIL_SUPPORT_URL_required}
       SUPPORT_EMAIL: ${SUPPORT_EMAIL:?SUPPORT_EMAIL_required}
@@ -29,8 +25,6 @@ services:
       - email_suppression
       - redis_url
       - web_source
-      - google_client_id
-      - google_client_secret
       - sentry_dsn
     networks:
       - ingress
@@ -193,12 +187,6 @@ secrets:
   web_source:
     external: true
     name: ${WEB_SOURCE_SECRET_NAME:?WEB_SOURCE_SECRET_NAME_required}
-  google_client_id:
-    external: true
-    name: ${GOOGLE_CLIENT_ID_SECRET:?GOOGLE_CLIENT_ID_SECRET_required}
-  google_client_secret:
-    external: true
-    name: ${GOOGLE_CLIENT_SECRET_NAME:?GOOGLE_CLIENT_SECRET_NAME_required}
   sentry_dsn:
     external: true
     name: ${SENTRY_DSN_SECRET:?SENTRY_DSN_SECRET_required}

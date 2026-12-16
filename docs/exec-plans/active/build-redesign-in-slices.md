@@ -466,6 +466,21 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
       and the browser's "signing in and creating an account" journeys are new. The tests of what step 3
       removed (service invitations and their administration, email change, recovery, Google) are
       deleted, for steps 4 and 5 to rebuild.
+  - [x] (2026-12-17) Step 4: invitations, all Ntumie's own (verify green: API 463; browser 133 pass, 2 skipped):
+    - API: `POST /api/v1/invitations/preview` (team, hub and transfer, replacing
+      `/hubs/invitations/check`) and `POST /api/v1/invitations/team/accept`
+      (`apps/api/src/modules/invitations/`, `apps/api/src/operations/team-invitations.ts`); team
+      invitations last 3 days; migration `20261217090000_team_invitation_states` ends `verifying`
+      and `declined` rows as cancelled and narrows the states.
+    - The admin's invitation goes to the ntumie. account's address at deploy, unless that account is
+      an admin or its invitation waits; `BOOTSTRAP_ADMIN_EMAIL` and the unused Google settings are
+      removed from the stack file, release file, `.env.example` and tooling.
+    - Sign-up takes the names given on an invitation's card, so set-up asks only how to sign in.
+    - Web: the prototype's one light card at `/invitations/accept/continue` (no longer works, another
+      account, Own a hub, Join a hub or the team), names, code and Choose how you'll sign in for a new
+      address, sign-in for an account; the role is given once the invited address is in. The old
+      hub and transfer resume pages are removed. Collection invitations keep `/c/invite`.
+    - The held better-auth drop also drops `verifications`.
   Sign-in service changes (relayed by auth, 14 December 2026; auth branch product-emails, contract
   workspace 0d8cf6c, unreleased): `invitations` takes optional `team`, `as`, `inviter` (wording only)
   and answers with `sub`; new `invitations/revoke {email}` (the link then answers expired); every

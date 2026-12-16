@@ -56,7 +56,7 @@ describe("notification center", () => {
     expect((await list()).map((item) => item.unread)).toEqual([false]);
 
     await Bun.sleep(10);
-    const second = await invite(user.email, "declined");
+    const second = await invite(user.email, "accepted");
     expect(await unread()).toBe(1);
     expect((await list()).map((item) => item.id)).toEqual([second.id, first.id]);
 

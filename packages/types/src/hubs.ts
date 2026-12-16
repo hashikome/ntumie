@@ -264,8 +264,22 @@ export interface TransferHubRequest {
 }
 
 /** What a token from an emailed link into a hub is: an invitation, or a transfer of ownership. */
-export interface HubTokenCheck {
-  kind: "hub" | "transfer";
+/**
+ * What an invitation's card shows (`POST /api/v1/invitations/preview`): the team's, a hub's, or a
+ * hub's transfer. Only an open invitation answers; any other token is not found.
+ */
+export interface InvitationPreview {
+  kind: "team" | "hub" | "transfer";
+  /** The invited address. */
+  email: string;
+  /** admin or operator (team), manager or editor (hub), owner (transfer). */
+  role: string;
+  /** Who invited, as Ntumie shows them; null when that account is gone. */
+  invitedBy: string | null;
+  /** The hub's name; null for the team. */
+  hub: string | null;
+  /** The address has a Ntumie account, which signs in; without one, the person makes it here. */
+  account: boolean;
 }
 
 /** Invite an address into the hub (the owner invites managers and editors; a manager, editors). */

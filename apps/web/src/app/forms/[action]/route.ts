@@ -22,12 +22,8 @@ import {
   accessVisibilityForm,
   collectionInviteOpenForm,
   collectionInviteResumeForm,
-  hubInviteResumeForm,
-  hubTransferResumeForm,
   inviteToken,
   linkResetForm,
-  openInvitation,
-  waitingOpenInvite,
 } from "../../../lib/access-forms";
 import { auditContinuation, auditQuery } from "../../../lib/audit-query";
 import type { CaptureDraft } from "../../../lib/capture-draft";
@@ -53,6 +49,8 @@ import {
   hubStateForm,
 } from "../../../lib/hub-forms";
 import { importForm } from "../../../lib/import-forms";
+import { acceptInvitation, openInvitation, waitingInvitation } from "../../../lib/invitation-forms";
+import { invitationCard } from "../../../lib/invitation-path";
 import { sealSearch } from "../../../lib/manage-search";
 import {
   accountFingerprint,
@@ -608,22 +606,24 @@ async function profileSaveForm(request: Request, form: URLSearchParams): Promise
   );
 }
 
-// `/invitations/accept`: an invitation into a hub, or a hub's transfer, is accepted at once (signed
-// out, after sign-in). Try again sends no token: it waits in its cookie.
+// `/invitations/accept`: the emailed token is read once, then the card shows what it is. Try again
+// sends no token: it waits in its cookie.
 async function invitationOpenForm(request: Request, form: URLSearchParams): Promise<Response> {
-  const token = form.has("token") ? inviteToken(form.get("token")) : await waitingOpenInvite();
-  if (!token) return redirectResponse("/invitations/accept?notice=invalid");
+  const token = form.has("token")
+    ? inviteToken(form.get("token"))
+    : ((await waitingInvitation())?.token ?? null);
+  if (!token) return redirectResponse(invitationCard);
   return openInvitation(request, token);
 }
 
-async function signOutForm(request: Request, _form: URLSearchParams): Promise<Response> {
+// Signing out from an invitation for another account goes back to its card, still waiting.
+async function signOutForm(request: Request, form: URLSearchParams): Promise<Response> {
   const result = await formPost(request, "/api/v1/auth/sign-out", {}, true);
   return result.ok
-    ? redirectResponse("/?notice=signed-out", [
-        ...(result.setCookies ?? []),
-        lastAccountCookie(null),
-        await pendingActionCookie(null),
-      ])
+    ? redirectResponse(
+        form.get("returnTo") === invitationCard ? invitationCard : "/?notice=signed-out",
+        [...(result.setCookies ?? []), lastAccountCookie(null), await pendingActionCookie(null)],
+      )
     : redirectResponse("/sign-in?notice=signout-failed");
 }
 
@@ -806,6 +806,5 @@ const formHandlers: Record<string, FormHandler> = {
   "hub-profile": hubProfileForm,
   "hub-people": hubPeopleForm,
   "hub-state": hubStateForm,
-  "hub-invite-resume": hubInviteResumeForm,
-  "hub-transfer-resume": hubTransferResumeForm,
+  "invitation-accept": acceptInvitation,
 };

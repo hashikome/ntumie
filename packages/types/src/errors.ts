@@ -45,10 +45,6 @@ export const apiErrors = {
     status: 403,
     message: "This private collection is read-only on the free plan.",
   },
-  invitation_session_mismatch: {
-    status: 403,
-    message: "Sign out before accepting an invitation for another account",
-  },
   recent_auth_required: { status: 403, message: "Sign in again to continue" },
   sign_in_not_recognised: {
     status: 401,

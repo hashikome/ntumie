@@ -16,7 +16,7 @@ import {
   signInCookie,
   signInFlow,
 } from "src/sessions/sessions";
-import type { Visitor } from "./client";
+import type { Names, Visitor } from "./client";
 import {
   CodeDto,
   EmailDto,
@@ -26,6 +26,7 @@ import {
   ResetCheckDto,
   ResetCompleteDto,
   SetupPasswordDto,
+  SignUpDto,
 } from "./dto";
 import {
   FLOW_SECONDS,
@@ -66,6 +67,17 @@ export class SignInController {
     private readonly signIn: SignInService,
     private readonly prisma: PrismaService,
   ) {}
+
+  /**
+   * Names for a new account: both from the card, or both given at sign-up (an invitation's card);
+   * a step without them is refused. Blank after trimming counts as not given.
+   */
+  private static namesOf(body: NamesDto, given?: Names | null): Names | null {
+    const givenName = body.givenName?.trim();
+    const familyName = body.familyName?.trim();
+    if (givenName && familyName) return { givenName, familyName };
+    return given ?? null;
+  }
 
   private flowOf(request: Request): FlowState {
     const flow = openFlow(signInFlow(request.headers.cookie));
@@ -150,11 +162,12 @@ export class SignInController {
   @Header("Cache-Control", "private, no-store")
   @ApiOperation({ summary: "Create an account: auth emails a code to the address" })
   async signUp(
-    @Body() body: EmailDto,
+    @Body() body: SignUpDto,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    return this.answer(res, await this.signIn.signUp(visitorOf(req), body.email));
+    const names = SignInController.namesOf(body);
+    return this.answer(res, await this.signIn.signUp(visitorOf(req), body.email, names));
   }
 
   @Post("code/resend")
@@ -186,10 +199,13 @@ export class SignInController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const names = { givenName: body.givenName.trim(), familyName: body.familyName.trim() };
+    const flow = this.flowOf(req);
+    const names = SignInController.namesOf(body, flow.names);
+    if (!names)
+      throw appError("validation_failed", { issues: [{ field: "givenName", rule: "required" }] });
     return this.answer(
       res,
-      await this.signIn.setupPassword(visitorOf(req), this.flowOf(req), names, body.password),
+      await this.signIn.setupPassword(visitorOf(req), flow, names, body.password),
     );
   }
 
@@ -201,11 +217,11 @@ export class SignInController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const names = { givenName: body.givenName.trim(), familyName: body.familyName.trim() };
-    return this.answer(
-      res,
-      await this.signIn.setupPasskeyOptions(visitorOf(req), this.flowOf(req), names),
-    );
+    const flow = this.flowOf(req);
+    const names = SignInController.namesOf(body, flow.names);
+    if (!names)
+      throw appError("validation_failed", { issues: [{ field: "givenName", rule: "required" }] });
+    return this.answer(res, await this.signIn.setupPasskeyOptions(visitorOf(req), flow, names));
   }
 
   @Post("setup/passkey")

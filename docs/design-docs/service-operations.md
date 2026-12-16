@@ -108,51 +108,27 @@ is no direct operator grant command or HTTP action. Multiple operators may
 serve concurrently; removing the last operator is allowed because admin
 management remains available. An operator cannot appoint another operator.
 
-At startup, an explicitly configured `BOOTSTRAP_ADMIN_EMAIL` records one admin
-invitation, encrypted delivery and audit. It creates **no user, hub or grant**.
-The email contains a random 256-bit token in the fragment of
-`/invitations/accept#token=...`; only its digest is stored on the invitation.
-GET and preview consume nothing. Repeat startup neither duplicates mail nor
-restores revoked authority. Changing the configured address does not replace
-an existing bootstrap invitation; recovery is an explicit operator command.
+At startup, after the ntumie. account is ensured, Ntumie records one admin
+invitation to its address (`admin@ntumie.link`), its encrypted delivery and an
+audit row. It creates **no grant**. The email contains a random 256-bit token in
+the fragment of `/invitations/accept#token=...`; only its digest is stored. A
+restart sends nothing while it waits or after it is claimed; one that lapsed
+unaccepted is replaced. Recovery is an explicit operator command.
 
-Both roles use the same email-entry journey, adapted from the reference project's ADR-0012:
+Both roles open the same card (`POST /api/v1/invitations/preview` reads what it
+is, consuming nothing), shared with hub invitations and transfers:
 
-- A new recipient enters their name and explicitly accepts. In one transaction,
-  better-auth's adapter creates the unverified account, the app-owned onboarding
-  hook assigns its username without creating a hub, and consent plus email-code delivery are recorded.
-- Existing recipients accept without entering a name. Existing names are never
-  overwritten. A different signed-in account must sign out first.
-- Every recipient, including a matching signed-in account, verifies a fresh email
-  OTP. Consent puts the invitation in `verifying`; no role exists yet. Successful
-  verification atomically creates the role, session and audit, completes the
-  invitation, and redirects to `/manage`. For protected accounts, the fresh
-  invitation-bound email code yields a pending challenge; only completed
-  TOTP/passkey/recovery proof grants the role and session. Ordinary Google or
-  passkey sign-in never substitutes for the invitation-bound email proof.
+- A new address gives both names on the card, then confirms an emailed code and
+  chooses how it signs in, as a sign-up does; an existing account signs in.
+- `POST /api/v1/invitations/team/accept` runs with the invited address's own
+  session: its proved email must be the invitation's, and the authority that sent
+  it must still stand (an active admin for a moderator's; the unclaimed bootstrap
+  and no active admin for the admin's). The grant, the bootstrap claim, the
+  accepted state and the audit row are written in one transaction under a row
+  lock. Any other token, or another account, is not found.
 
-Issuance, preview, expiry, cancellation, decline and abandonment before consent
-create no accounts. A forwarded token can record consent and create an unverified
-account, but cannot establish a session or role: the code goes only to the invited
-address. Codes are purpose-bound to the invitation and its version; ordinary
-login codes cannot activate invitations, and invitation codes cannot log in
-through the ordinary endpoint. Account invitation listings show status and direct
-recipients back to their email; IDs alone never authorize acceptance.
-With JavaScript disabled, recipients paste the emailed link into the native entry
-form. With JavaScript, its fragment is exchanged for an encrypted HttpOnly flow
-cookie and removed from browser history; raw tokens never enter HTTP URLs/logs.
-
-Tokens expire after seven days. Resend rotates the token and form version; cancel
-invalidates acceptance and outstanding codes. Preview, consent, resend and verification
-are exact-Origin POSTs, including
-anonymous requests, and reject bearer headers. Source/identity budgets apply.
-Consent and final verification recheck token, state, expiry, UUID/email binding and active
-inviter authority under the shared lock. Bootstrap also requires the current
-unclaimed singleton and zero active admins. Consent checks the form version.
-Account/username/consent/mail/audit commit together; proof/session/grant/audit commit
-together on verification. A failed enqueue or audit rolls back its transaction. Idempotent retries neither
-send another code nor restore a revoked role. Token consent is audited with an
-`invitee` actor kind, distinct from authenticated operator actions.
+Team invitations last 3 days. Resend rotates the token and cancels the previous
+email; cancel ends the invitation. Admins revoke moderator access from the team list.
 
 Admins see delivery states without message contents or credentials. Routine admin
 and operator mutations still require cookie verification within five minutes.
@@ -370,7 +346,7 @@ acceptance always requires its invitation-bound email proof.
 
 
 Invitation notifications are informational messages directing recipients to the
-emailed Review invitation button. Notification IDs never authorize acceptance.
+emailed Accept invitation button. Notification IDs never authorize acceptance.
 Invitation status routes remain readable but do not send people through another
 link-entry page. The manual emailed-link field is shown only without JavaScript,
 as an accessible fallback for fragment handling; normal email links open review

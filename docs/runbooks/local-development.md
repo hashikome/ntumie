@@ -219,11 +219,11 @@ short only by the isolated browser verification.
 
 ## Initial service admin
 
-Set `BOOTSTRAP_ADMIN_EMAIL` in the ignored API environment before startup. The
-application emails an invitation. New recipients enter their name and accept
-before account creation. Everyone, including signed-in recipients, then verifies
-a fresh emailed OTP to activate the role and reach `/manage`. Admins invite operators from
-there. See [service operations](service-operations.md) for delivery and recovery.
+Startup makes the ntumie. account (`admin@ntumie.link`) and emails it the admin's
+invitation, once; it is sent again only after one lapses unaccepted (3 days). Read
+it in the sign-in stand-in's or the email worker's local output, open its link, and
+set up how the account signs in: the admin role is given on acceptance. Admins
+invite moderators from `/manage`. See [service operations](service-operations.md).
 
 ### A newly added web route still returns 404
 

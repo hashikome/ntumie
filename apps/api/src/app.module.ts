@@ -13,6 +13,7 @@ import { HealthModule } from "./modules/health/health.module";
 import { HubsModule } from "./modules/hubs/hubs.module";
 import { ImportsModule } from "./modules/imports/imports.module";
 import { InterestModule } from "./modules/interest/interest.module";
+import { InvitationsModule } from "./modules/invitations/invitations.module";
 import { OperationsModule } from "./modules/operations/operations.module";
 import { RecoveryModule } from "./modules/recovery/recovery.controller";
 import { ResourcesModule } from "./modules/resources/resources.module";
@@ -38,6 +39,7 @@ import { SignInModule } from "./signin/sign-in.module";
     UsersModule,
     OperationsModule,
     CollectionsModule,
+    InvitationsModule,
     SearchModule,
     ResourcesModule,
     RecoveryModule,

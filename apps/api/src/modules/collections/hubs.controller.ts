@@ -12,14 +12,12 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
-import type { HubTokenCheck } from "@ntumie/types";
 import { CurrentUser } from "src/common/decorators/current-user.decorator";
 import { AuthGuard } from "src/common/guards/auth.guard";
 import { OptionalAuthGuard } from "src/common/guards/optional-auth.guard";
 import type { AuthUser } from "src/common/interfaces/auth-user.interface";
 import { apiOk } from "src/common/utils/response.util";
 import { CursorQueryDto } from "../../common/dto/cursor-query.dto";
-import { appError } from "../../common/errors/app-exception";
 import { HubLifecycleService } from "../hubs/hub-lifecycle.service";
 import { HubPeopleService } from "../hubs/hub-people.service";
 import { HubTransferService } from "../hubs/hub-transfer.service";
@@ -61,22 +59,11 @@ export class HubsController {
   }
 
   // Literal routes, declared before every :hubId route. The invited address's own session accepts an
-  // invitation into a hub; anyone holding a token may ask whether it is one (the accept page's path).
+  // invitation into a hub (its card reads `POST /api/v1/invitations/preview`).
   @UseGuards(AuthGuard)
   @Post("invitations/accept")
   async acceptInvitation(@CurrentUser() user: AuthUser, @Body() dto: AcceptInvitationDto) {
     return apiOk(await this.people.accept(user.userId, dto.token));
-  }
-
-  // A token from an emailed link into a hub: an invitation's or a transfer's (one accept page).
-  @Post("invitations/check")
-  @HttpCode(200)
-  async checkInvitation(@Body() dto: AcceptInvitationDto) {
-    if (await this.people.isInvitationToken(dto.token))
-      return apiOk({ kind: "hub" } satisfies HubTokenCheck);
-    if (await this.transfers.isTransferToken(dto.token))
-      return apiOk({ kind: "transfer" } satisfies HubTokenCheck);
-    throw appError("not_found");
   }
 
   // The manager a transfer names accepts it with their own session and becomes the owner.

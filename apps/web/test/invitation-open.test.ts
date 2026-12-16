@@ -1,7 +1,8 @@
 import { afterEach, expect, it, mock } from "bun:test";
+import type { InvitationPreview } from "@ntumie/types";
 import { failure } from "../src/lib/http";
 
-// The accept page's server actions, with the API's answers and the browser's cookies stood in.
+// The invitation card's server actions, with the API's answers and the browser's cookies stood in.
 process.env.WEB_SOURCE_SECRET ??= "invitation-open-test-secret-0123456789";
 const jar = new Map<string, string>();
 let answers: Record<string, () => unknown> = {};
@@ -14,13 +15,27 @@ mock.module("next/headers", () => ({
 mock.module("../src/lib/server-transport", () => ({
   serverSend: async (path: string) => answers[path]?.() ?? failure("not_found", 404),
 }));
-const { collectionInviteOpenForm, collectionInviteResumeForm, openInvitation, waitingOpenInvite } =
-  await import("../src/lib/access-forms");
+let session: { email: string } | null = null;
+mock.module("../src/lib/session", () => ({ readSession: async () => session }));
+const { collectionInviteOpenForm, collectionInviteResumeForm } = await import(
+  "../src/lib/access-forms"
+);
+const { acceptInvitation, openInvitation, waitingInvitation } = await import(
+  "../src/lib/invitation-forms"
+);
 
-const check = "/api/v1/hubs/invitations/check";
+const preview = "/api/v1/invitations/preview";
 const acceptHub = "/api/v1/hubs/invitations/accept";
 const acceptCollection = "/api/v1/collections/invitations/accept";
 const token = "t".repeat(43);
+const hub: InvitationPreview = {
+  kind: "hub",
+  email: "wanjiru@example.org",
+  role: "editor",
+  invitedBy: "Amina",
+  hub: "Kitchen garden notes",
+  account: true,
+};
 const request = () => new Request("http://localhost:3004/forms/invitation-open");
 /** Where the answer goes; its cookies are kept (or cleared), as a browser would. */
 const follow = (response: Response) => {
@@ -32,40 +47,61 @@ const follow = (response: Response) => {
   return response.headers.get("location");
 };
 const open = async (with_: string) => follow(await openInvitation(request(), with_));
+const accept = async (form = new URLSearchParams()) =>
+  follow(await acceptInvitation(request(), form));
 
 afterEach(() => {
   jar.clear();
   answers = {};
+  session = null;
 });
 
-it("keeps an invitation it couldn't check, and opens it once the API answers", async () => {
+it("keeps an invitation it couldn't read, and shows it once the API answers", async () => {
   for (const down of [failure("too_many_requests", 429), failure("service_unavailable", 503)]) {
-    answers = { [check]: () => down };
+    answers = { [preview]: () => down };
     expect(await open(token)).toBe("/invitations/accept/continue?notice=invite-retry");
-    expect(await waitingOpenInvite()).toBe(token);
-    answers = {
-      [check]: () => ({ ok: true, data: { kind: "hub" } }),
-      [acceptHub]: () => ({ ok: true, data: { hubId: "x" } }),
-    };
-    expect(await open((await waitingOpenInvite()) ?? "")).toBe("/home?notice=hub-joined");
-    expect(jar.size).toBe(0);
+    expect(await waitingInvitation()).toMatchObject({ token });
+    expect((await waitingInvitation())?.preview).toBeUndefined();
+    answers = { [preview]: () => ({ ok: true, data: hub }) };
+    expect(await open((await waitingInvitation())?.token ?? "")).toBe(
+      "/invitations/accept/continue",
+    );
+    expect((await waitingInvitation())?.preview).toEqual(hub);
+    jar.clear();
   }
-  // Not found is the API's answer: no hub's invitation has that token.
+  // Not found is the API's answer: no open invitation has that token.
   answers = {};
   expect(await open(token)).toBe("/invitations/accept/continue");
+  expect(jar.size).toBe(0);
 });
 
-it("keeps an invitation it couldn't accept, and drops one the API refuses", async () => {
-  answers = {
-    [check]: () => ({ ok: true, data: { kind: "hub" } }),
-    [acceptHub]: () => failure("internal_error", 500),
-  };
-  expect(await open(token)).toBe("/invitations/accept/continue?notice=invite-retry");
-  expect([...jar.keys()]).toEqual(["hub_invite_flow"]);
-  answers[acceptHub] = () => failure("not_found", 404);
-  expect(await open(token)).toBe("/invitations/accept/continue");
+it("accepts with the invited address's session, and drops one the API refuses", async () => {
+  answers = { [preview]: () => ({ ok: true, data: hub }) };
+  await open(token);
+  session = { email: hub.email };
+  answers[acceptHub] = () => failure("internal_error", 500);
+  expect(await accept()).toBe("/invitations/accept/continue?notice=invite-retry");
+  expect([...jar.keys()]).toEqual(["invitation_flow"]);
+  answers[acceptHub] = () => ({ ok: true, data: { hubId: "x" } });
+  expect(await accept()).toBe("/home?notice=hub-joined");
   expect(jar.size).toBe(0);
 
+  await open(token);
+  answers[acceptHub] = () => failure("not_found", 404);
+  expect(await accept()).toBe("/invitations/accept/continue");
+  expect(jar.size).toBe(0);
+});
+
+it("asks a new address for both names before anything else", async () => {
+  answers = { [preview]: () => ({ ok: true, data: { ...hub, account: false } }) };
+  await open(token);
+  expect(await accept(new URLSearchParams({ givenName: "Wanjiru", familyName: " " }))).toBe(
+    "/invitations/accept/continue?error=names",
+  );
+  expect([...jar.keys()]).toEqual(["invitation_flow"]);
+});
+
+it("keeps a collection's invitation it couldn't accept, and drops one the API refuses", async () => {
   answers = { [acceptCollection]: () => failure("too_many_requests", 429) };
   const form = new URLSearchParams({ token });
   expect(follow(await collectionInviteOpenForm(request(), form))).toBe(

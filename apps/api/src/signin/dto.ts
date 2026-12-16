@@ -37,14 +37,26 @@ export class PasskeyDto {
   name?: string;
 }
 
+/**
+ * Names, when the card asks for them. An invitation's card asks before the code, so sign-up
+ * carries them and the set-up card doesn't ask again.
+ */
 export class NamesDto {
+  @IsOptional()
   @IsString()
   @Length(1, 200)
-  givenName: string;
+  givenName?: string;
 
+  @IsOptional()
   @IsString()
   @Length(1, 200)
-  familyName: string;
+  familyName?: string;
+}
+
+export class SignUpDto extends NamesDto {
+  @IsEmail()
+  @MaxLength(254)
+  email: string;
 }
 
 export class SetupPasswordDto extends NamesDto {

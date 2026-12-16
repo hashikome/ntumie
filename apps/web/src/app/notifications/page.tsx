@@ -14,13 +14,9 @@ const roleName = (role: NotificationView["role"]) =>
 function detail(item: NotificationView) {
   switch (item.state) {
     case "pending":
-      return "Check your inbox for the invitation email. Use its Review invitation button to accept or decline.";
-    case "verifying":
-      return "Check your inbox and open the invitation email to finish verifying your acceptance.";
+      return "Check your inbox for the invitation email, and use its Accept invitation button.";
     case "accepted":
       return `You accepted. Your ${roleName(item.role)} access is active.`;
-    case "declined":
-      return "You declined this invitation. No role was granted.";
     case "cancelled":
       return "This invitation was cancelled by an admin.";
     default:

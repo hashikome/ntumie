@@ -16,20 +16,30 @@ export function InvitationEntry() {
   }, []);
   return (
     <>
-      <p>
-        Check your inbox for your invitation email. Use its Review invitation button to review,
-        accept or decline. If you don't see the email, check your spam folder.
+      <p className="au-lead">
+        One moment. If nothing happens, open the link in your invitation email again.
       </p>
       <AppForm ref={form} action="/forms/invitation-open" method="post" hidden>
         <input ref={token} type="hidden" name="token" />
       </AppForm>
       <noscript>
-        <p>JavaScript is off. Paste the full link from your invitation email to open it here.</p>
-        <AppForm action="/forms/invitation-open" method="post" className="action-form">
-          <label htmlFor="email-invitation">Invitation link</label>
-          <input id="email-invitation" name="token" required autoComplete="off" maxLength={2048} />
-          <button type="submit" className="button">
-            Review invitation
+        <p className="au-lead">
+          JavaScript is off. Paste the full link from your invitation email to open it here.
+        </p>
+        <AppForm action="/forms/invitation-open" method="post" className="au-form">
+          <label className="au-lbl" htmlFor="email-invitation">
+            Invitation link
+          </label>
+          <input
+            className="au-in"
+            id="email-invitation"
+            name="token"
+            required
+            autoComplete="off"
+            maxLength={2048}
+          />
+          <button type="submit" className="btn primary au-wide">
+            Open invitation
           </button>
         </AppForm>
       </noscript>

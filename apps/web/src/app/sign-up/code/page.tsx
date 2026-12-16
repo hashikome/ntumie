@@ -7,6 +7,7 @@ import { DraftSummary } from "../../../components/start-steps";
 import { readDraft } from "../../../lib/capture-server";
 import { readFlow } from "../../../lib/form-server";
 import { queryValue } from "../../../lib/http";
+import { invitationCard } from "../../../lib/invitation-path";
 import { signInError } from "../../../lib/sign-in-errors";
 import { draftId } from "../../../lib/validation";
 
@@ -22,9 +23,12 @@ export default async function Page({
   const [query, flow] = await Promise.all([searchParams, readFlow()]);
   if (!flow) redirect("/sign-up?error=flow-expired");
   const draft = draftId(flow.returnTo) ? await readDraft(draftId(flow.returnTo) ?? "") : null;
-  const first = draft?.start
-    ? `/sign-in?returnTo=${encodeURIComponent(flow.returnTo)}`
-    : `/sign-up?returnTo=${encodeURIComponent(flow.returnTo)}`;
+  // An invitation's address is fixed: Back returns to its card, with no Change.
+  const first = flow.named
+    ? invitationCard
+    : draft?.start
+      ? `/sign-in?returnTo=${encodeURIComponent(flow.returnTo)}`
+      : `/sign-up?returnTo=${encodeURIComponent(flow.returnTo)}`;
   const error = signInError(query)?.message ?? null;
   return (
     <AuthCard
@@ -34,7 +38,13 @@ export default async function Page({
     >
       {draft?.start && <DraftSummary draft={draft} />}
       <h1 id="au-h">Check your email</h1>
-      <SigningInAs email={flow.email} change={first} verb="We sent a code to" />
+      {flow.named ? (
+        <p className="au-lead">
+          We sent a code to <b>{flow.email}</b>.
+        </p>
+      ) : (
+        <SigningInAs email={flow.email} change={first} verb="We sent a code to" />
+      )}
       <NativeForm action="/forms/sign-up-code" className="au-form">
         <label className="au-lbl" htmlFor="au-code">
           Code from the email

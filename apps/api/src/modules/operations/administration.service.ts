@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Injectable, OnModuleInit } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import type { ServiceInvitationView } from "@ntumie/types";
 import type { CursorQueryDto } from "../../common/dto/cursor-query.dto";
 import { appError } from "../../common/errors/app-exception";
@@ -7,26 +7,20 @@ import { PrismaService } from "../../database/prisma.service";
 import type { ServiceInvitation } from "../../generated/prisma/client";
 import {
   cancelInvitations,
-  clearInvitationCode,
   invitationLifetime,
   invitationState,
   normalizedEmail,
-  prepareAdminInvitation,
   queueInvitation,
 } from "../../operations/invitations";
 import type { InviteCommandDto, InviteDto, VersionDto } from "./administration.dto";
 import { OperationsService, type OperatorRequest } from "./operations.service";
 
 @Injectable()
-export class AdministrationService implements OnModuleInit {
+export class AdministrationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ops: OperationsService,
   ) {}
-  async onModuleInit() {
-    const address = process.env.BOOTSTRAP_ADMIN_EMAIL?.trim();
-    if (address) await prepareAdminInvitation(this.prisma, address);
-  }
   private async view(row: ServiceInvitation): Promise<ServiceInvitationView> {
     const delivery = row.deliveryId
       ? await this.prisma.emailOutbox.findUnique({
@@ -124,7 +118,7 @@ export class AdministrationService implements OnModuleInit {
         await cancelInvitations(this.prisma, { email, expiresAt: { lte: new Date() } });
         if (
           await this.prisma.serviceInvitation.count({
-            where: { email, state: { in: ["pending", "verifying"] } },
+            where: { email, state: "pending" },
           })
         )
           throw appError("conflict");
@@ -168,7 +162,7 @@ export class AdministrationService implements OnModuleInit {
         const row = await this.prisma.serviceInvitation.findUnique({ where: { id } });
         if (row?.role !== "operator") throw appError("not_found");
         if (row.version !== dto.version) throw appError("version_conflict");
-        if (!["pending", "verifying"].includes(row.state)) throw appError("conflict");
+        if (row.state !== "pending") throw appError("conflict");
         if (dto.action === "cancel") await cancelInvitations(this.prisma, { id });
         else {
           const user = await this.prisma.user.findUnique({
@@ -183,7 +177,12 @@ export class AdministrationService implements OnModuleInit {
               (row.inviteeUserId && row.inviteeUserId !== user.id))
           )
             throw appError("conflict");
-          await clearInvitationCode(this.prisma, row);
+          // The earlier email, if it hasn't gone yet, never goes: its link stops working anyway.
+          if (row.deliveryId)
+            await this.prisma.emailOutbox.updateMany({
+              where: { id: row.deliveryId, state: "pending" },
+              data: { state: "cancelled", payload: null },
+            });
           const updated = await this.prisma.serviceInvitation.update({
             where: { id },
             data: {

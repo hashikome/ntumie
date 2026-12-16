@@ -26,9 +26,7 @@ const delivery: Record<string, string> = {
 };
 const state: Record<ServiceInvitationView["state"], string> = {
   pending: "Pending",
-  verifying: "Verifying",
   accepted: "Accepted",
-  declined: "Declined",
   cancelled: "Revoked",
   expired: "Expired",
 };
@@ -103,7 +101,7 @@ export function teamRows(items: OperatorAccount[]): ManageRow[] {
 
 export function invitationsRows(items: ServiceInvitationView[]): ManageRow[] {
   return items.map((i) => {
-    const open = i.role === "operator" && ["pending", "verifying", "expired"].includes(i.state);
+    const open = i.role === "operator" && ["pending", "expired"].includes(i.state);
     return {
       id: i.id,
       content: (

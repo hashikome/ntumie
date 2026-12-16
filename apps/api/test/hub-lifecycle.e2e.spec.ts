@@ -347,9 +347,16 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
       JSON.stringify(await prisma.hubTransfer.findUnique({ where: { hubId: hub.id } })),
     ).not.toContain(token);
     expect(
-      (await request(server()).post("/api/v1/hubs/invitations/check").send({ token }).expect(200))
-        .body.data,
-    ).toEqual({ kind: "transfer" });
+      (await request(server()).post("/api/v1/invitations/preview").send({ token }).expect(200)).body
+        .data,
+    ).toEqual({
+      kind: "transfer",
+      email: juma.email,
+      role: "owner",
+      invitedBy: "amina",
+      hub: hub.name,
+      account: true,
+    });
     // The owner's People and Overview show it waiting; nobody else's do.
     const owners = (await as(amina).get(`/api/v1/hubs/${hub.id}/people`).expect(200)).body
       .data as HubPeople;

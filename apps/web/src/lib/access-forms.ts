@@ -1,9 +1,7 @@
 import type {
   AcceptCollectionInvitationResult,
-  AcceptHubInvitationResult,
   CreateShareRequest,
   CreateShareResult,
-  HubTokenCheck,
   UpdateCollectionRequest,
   UpdateShareRequest,
 } from "@ntumie/types";
@@ -153,22 +151,6 @@ const invites = {
     refused: (code?: string) =>
       `/c/invite?notice=${code === "collection_read_only" || code === "collection_held" ? "invite-unavailable" : "invite-invalid"}`,
   },
-  // Accepted, the hub is the person's current hub: Your home opens on it.
-  hub: {
-    cookie: "hub_invite_flow",
-    api: "/api/v1/hubs/invitations/accept",
-    waiting: "/invitations/accept/continue",
-    joined: () => "/home?notice=hub-joined",
-    refused: () => "/invitations/accept/continue",
-  },
-  // A transfer of a hub's ownership, accepted by the manager it names: they land on its People.
-  transfer: {
-    cookie: "hub_transfer_flow",
-    api: "/api/v1/hubs/transfers/accept",
-    waiting: "/invitations/accept/continue",
-    joined: () => "/manage/people?notice=transfer-accepted",
-    refused: () => "/invitations/accept/continue?kind=transfer",
-  },
 } as const;
 type InviteKind = keyof typeof invites;
 const inviteCookie = (kind: InviteKind, value: string, maxAge = inviteLife) =>
@@ -183,11 +165,7 @@ const sealInvite = (token: string, returnTo: string) => {
 
 async function accept(kind: InviteKind, request: Request, token: string): Promise<Response> {
   const invite = invites[kind];
-  const result = await formPost<AcceptCollectionInvitationResult & AcceptHubInvitationResult>(
-    request,
-    invite.api,
-    { token },
-  );
+  const result = await formPost<AcceptCollectionInvitationResult>(request, invite.api, { token });
   if (result.ok) return redirectResponse(invite.joined(result.data), [inviteCookie(kind, "", 0)]);
   const outcome = inviteOutcome(result);
   if (outcome === "refused")
@@ -215,31 +193,3 @@ export async function collectionInviteOpenForm(request: Request, form: URLSearch
 export const collectionInviteResumeForm = (request: Request) => resume("collection", request);
 export const hasCollectionInvite = async () =>
   typeof (await readInvite("collection"))?.token === "string";
-
-// A token whose kind the API couldn't say just now waits here, for the same page's Try again.
-const openCookie = "invitation_open_flow";
-export async function waitingOpenInvite() {
-  const flow = (await readSealed(openCookie, inviteLife * 1000)) as { token?: unknown } | null;
-  return typeof flow?.token === "string" ? inviteToken(flow.token) : null;
-}
-
-/**
- * `/invitations/accept` serves invitations into a hub and transfers of a hub: a token the API knows
- * goes its way, one it doesn't is refused, and one it couldn't check is kept to try again.
- */
-export async function openInvitation(request: Request, token: string) {
-  const known = await formPost<HubTokenCheck>(request, "/api/v1/hubs/invitations/check", { token });
-  if (!known.ok && inviteOutcome(known) !== "refused")
-    return redirectResponse("/invitations/accept/continue?notice=invite-retry", [
-      serverCookie(openCookie, sealInvite(token, invites.hub.waiting), inviteLife),
-    ]);
-  const response = known.ok
-    ? await accept(known.data.kind, request, token)
-    : redirectResponse(invites.hub.refused());
-  response.headers.append("Set-Cookie", serverCookie(openCookie, "", 0));
-  return response;
-}
-export const hubInviteResumeForm = (request: Request) => resume("hub", request);
-export const hubTransferResumeForm = (request: Request) => resume("transfer", request);
-export const hasHubInvite = async () => typeof (await readInvite("hub"))?.token === "string";
-export const hasHubTransfer = async () => typeof (await readInvite("transfer"))?.token === "string";

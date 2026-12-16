@@ -10,73 +10,66 @@ import {
 const text = { fontSize: "16px", lineHeight: "24px", margin: "16px 0 0" };
 const small = { fontSize: "14px", lineHeight: "21px", margin: "12px 0 0" };
 
-const day = { weekday: "long", day: "numeric", month: "long", year: "numeric" } as const;
-
-// The date and time in the reader's own timezone when their account has one.
-// Otherwise (a new person, or Automatic, which only their device knows) the date
-// with a countdown, which stays right wherever they are. Readers never get UTC.
-export function expiryWhen(expiresAt: Date, timeZone?: string | null, now = new Date()) {
-  if (timeZone) {
-    try {
-      const when = new Intl.DateTimeFormat("en-GB", {
-        ...day,
-        timeZone,
-        hour: "2-digit",
-        minute: "2-digit",
-        timeZoneName: "short",
-      }).format(expiresAt);
-      return `on ${when}`;
-    } catch {
-      // A stored timezone this runtime doesn't know falls through to the countdown.
-    }
-  }
-  const date = new Intl.DateTimeFormat("en-GB", { ...day, timeZone: "UTC" }).format(expiresAt);
-  const days = Math.max(1, Math.ceil((expiresAt.getTime() - now.getTime()) / 86_400_000));
-  return `on ${date} (in ${days === 1 ? "1 day" : `${days} days`})`;
-}
-
+// The team's invitations, in the prototype's words (emails.html): a moderator's (`team-invite`, the
+// role the code calls operator), sent by an admin, and the admin's own (`admin-invite`), sent once to
+// the ntumie. account's address when the account is made, to set up how it signs in.
 export async function renderServiceInvitation(input: {
   role: "admin" | "operator";
+  /** Who sent a moderator's invitation, as Ntumie shows them. */
+  inviterName?: string | null;
   invitationUrl: string;
-  expiresAt: Date;
   supportUrl: string;
   recipient: string;
-  /** The reader's saved timezone, when they have an account with one. */
-  timeZone?: string | null;
 }): Promise<RenderedEmail> {
   const url = new URL(input.invitationUrl);
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password)
     throw new Error("Invalid invitation URL");
-  const role = input.role === "admin" ? "service admin" : "service operator";
-  const expiry = expiryWhen(input.expiresAt, input.timeZone);
-  const subject = `You're invited to be a Ntumie ${role}`;
-  // The HTML and plain text say the same thing in the same words.
-  const heading = `You have been invited to be a ${role}.`;
-  const steps =
-    "Review the invitation and accept if you want this role. If you are new, enter your name to create your account. Everyone must then verify a fresh email code before the role becomes active, including people who are already signed in. Opening this email or its link does not give you access.";
-  const expires = `This invitation expires ${expiry}. You can decline it or ignore it.`;
-  const signIn = "Sign in with the email address that received this invitation.";
+  const admin = input.role === "admin";
+  const who = input.inviterName?.trim() || "ntumie.";
+  const words = admin
+    ? {
+        subject: "Set up your sign-in: you're Ntumie's admin",
+        preview: "The ntumie. account is ready. Set up how you sign in.",
+        title: "You're Ntumie's admin",
+        lead: "The ntumie. account is ready: it runs the service and owns @ntumie, the official guides.",
+        para: "Set up how you sign in: confirm it's you, add a passkey, then a password and an authenticator app as a fallback. Until then, nobody can sign in to it.",
+        action: "Set up your sign-in",
+        reason: "because this address is Ntumie's admin account.",
+        note: "If you weren't expecting it, don't open the link, and tell whoever runs Ntumie's servers.",
+      }
+    : {
+        subject: "Join the Ntumie team as a moderator",
+        preview: `${who} invited you to work reports and holds.`,
+        title: "Join the Ntumie team",
+        lead: `${who}, Ntumie's admin, invited you to join the Ntumie team as a moderator.`,
+        para: "Moderators work the reports readers send, and hold public collections that break the rules. No one on the team can open private collections.",
+        action: "Accept invitation",
+        reason: "because Ntumie's admin invited this address to Ntumie's team.",
+        note: "If you weren't expecting it, ignore it: nothing changes unless you accept.",
+      };
+  const after = "It lasts 3 days.";
   const html = await render(
     <EmailLayout
       lang="en"
-      preview={subject}
+      preview={words.preview}
       footer={{
         recipient: input.recipient,
-        reason: `because you were invited to be a Ntumie ${role}.`,
+        reason: words.reason,
         supportUrl: input.supportUrl,
-        prompt: "Not expecting this invitation? You can ignore it; nothing changes.",
+        prompt: words.note,
       }}
     >
       <Text style={{ fontSize: "20px", lineHeight: "28px", fontWeight: 700, margin: "28px 0 0" }}>
-        {heading}
+        {words.title}
       </Text>
-      <Text style={text}>{steps}</Text>
+      <Text style={text}>{words.lead}</Text>
+      <Text style={text}>{words.para}</Text>
       <Button
         href={url.href}
         style={{
           backgroundColor: "#1e3fbf",
           color: "#ffffff",
-          borderRadius: "999px",
+          borderRadius: "8px",
           padding: "12px 22px",
           marginTop: "24px",
           fontSize: "16px",
@@ -84,15 +77,14 @@ export async function renderServiceInvitation(input: {
           textDecoration: "none",
         }}
       >
-        Review invitation
+        {words.action}
       </Button>
-      <Text style={{ ...small, marginTop: "24px" }}>{expires}</Text>
-      <Text style={small}>{signIn}</Text>
+      <Text style={{ ...small, marginTop: "16px" }}>{after}</Text>
     </EmailLayout>,
   );
   return {
-    subject,
+    subject: words.subject,
     html,
-    text: `${heading}\n\n${steps}\n\nReview invitation: ${url.href}\n\n${expires}\n${signIn}\n\nSent to ${input.recipient} because you were invited to be a Ntumie ${role}.\nNot expecting this invitation? You can ignore it; nothing changes.\n${supportLine(input.supportUrl)}\n\nntumie.\n${productSite(input.supportUrl)}\n${companyLine()}`,
+    text: `${words.title}\n\n${words.lead}\n\n${words.para}\n\n${words.action}: ${url.href}\n\n${after}\n\nSent to ${input.recipient} ${words.reason}\n${words.note}\n${supportLine(input.supportUrl)}\n\nntumie.\n${productSite(input.supportUrl)}\n${companyLine()}`,
   };
 }

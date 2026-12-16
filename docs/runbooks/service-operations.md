@@ -1,39 +1,35 @@
 # Service operations
 
-Service admins and operators use ordinary passwordless sign-in, enrolled
-protection and separate product grants. Invitation acceptance always requires
-a fresh invitation-bound email code. The contract is [service operations](../design-docs/service-operations.md).
-Apply all migrations before starting the API and email worker.
+Service admins and operators (moderators, in the product's words) sign in through
+the sign-in service like everyone else, and hold separate product grants given
+only by accepting a team invitation. The contract is
+[service operations](../design-docs/service-operations.md). Apply all migrations
+before starting the API and email worker.
 
 ## First admin
 
-1. Configure `BOOTSTRAP_ADMIN_EMAIL` in the API environment (locally, its ignored
-   `.env`). Set it to the intended admin's email. Configure the email provider,
-   sender, backend `BETTER_AUTH_URL` and public `WEB_ORIGIN` for reachable
-   invitation links on the web.
-2. Start the application (`bun run dev` locally). API startup atomically records
-   one admin invitation and queues its email. The email worker delivers it.
-   No user or role is created by startup; restarting does not repeatedly send it.
-3. The recipient uses the **Review invitation** button in the email and accepts.
-   Only new recipients enter a name; consent creates their account with a username, without a hub.
-   Everyone then enters a fresh email code, including recipients already signed
-   in. The role activates only after verification, then `/manage` opens. Existing
-   names stay unchanged. A wrong-account session must sign out first.
-4. Open **Manage → Invitations** to invite others. They follow the same
-   email-entry journey. Invites expire after seven days. Sending one creates only
-   the invitation and delivery records; abandoned invitations create no accounts.
+1. Deploy (or start locally). Startup makes the ntumie. account and queues the
+   admin's invitation to its address, `admin@ntumie.link`; the email worker
+   delivers it. No role is created by startup, and a restart sends nothing while
+   the invitation waits. One that lapses unaccepted (3 days) is replaced at the
+   next start.
+2. Open **Set up your sign-in** in the email. The card shows the invitation;
+   **Accept invitation** signs the account in (it confirms the address with a code
+   and chooses a passkey or password the first time), and the admin role is given
+   then. `/manage` opens.
+3. Open **Manage → Invitations** to invite moderators. Each opens the same card
+   from their email: a new address gives both names, confirms a code and chooses
+   how it signs in; an account signs in. Invitations last 3 days.
 
-Acceptance uses the private token in the emailed link, not the account's status
-listing. The link creates no session and GET consumes nothing. Without JavaScript,
-paste the email link into the invitation entry form. Existing recipient accounts
-are also pinned to immutable user IDs. Changing the configured bootstrap address
-does not create another admin.
+The token is only in the emailed link's fragment; the card reads it once, and
+opening the link grants nothing. A session for another account signs out from the
+card first. Without JavaScript, paste the link on the opening page.
 
 ## Invite and manage operators
 
 Only admins can open `/manage/invitations` to invite, resend or cancel operator
 invitations and inspect queued/sent/failed/suppressed delivery state. Resending
-extends expiry by seven days and invalidates the old token and form version. Multiple
+extends expiry by 3 days and invalidates the old token. Multiple
 operators are supported. There is no command to directly grant operator access.
 
 The `/manage/team` tab lists current admins and operators. Open an operator's

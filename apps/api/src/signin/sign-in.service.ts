@@ -33,6 +33,8 @@ export interface FlowState {
   method: SessionMethod | null;
   /** The sign-in began with a password reset: finishing it ends the person's other sessions. */
   reset?: boolean;
+  /** Names given before the code (an invitation's card), for the set-up step. */
+  names?: Names;
 }
 export const FLOW_SECONDS = 15 * 60;
 const FLOW_PURPOSE = "sign-in-flow";
@@ -311,9 +313,9 @@ export class SignInService {
   }
 
   // --- create an account: every address gets a code first, so no step says whether one exists
-  async signUp(v: Visitor, email: string): Promise<Outcome> {
+  async signUp(v: Visitor, email: string, names: Names | null): Promise<Outcome> {
     const { authorize, verifier } = this.started();
-    const step = await this.call((c) => c.signUpStart(v, authorize, email, null));
+    const step = await this.call((c) => c.signUpStart(v, authorize, email, names));
     const flow: FlowState = {
       flow: step.flow,
       verifier,
@@ -321,6 +323,7 @@ export class SignInService {
       next: "confirm-email",
       email: step.email,
       method: null,
+      ...(names ? { names } : {}),
     };
     return this.next(v, flow, step);
   }
