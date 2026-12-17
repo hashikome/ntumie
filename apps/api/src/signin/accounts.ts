@@ -28,10 +28,11 @@ export async function personFor(
   tx: Prisma.TransactionClient,
   signedIn: SignedIn,
 ): Promise<{ userId: string; created: boolean; accountState: string }> {
+  // Someone leaving Ntumie signs in to see their scheduled deletion and cancel it: "leaving".
   const email = signedIn.email.toLowerCase();
   const linked = await tx.user.findUnique({
     where: { authSubject: signedIn.sub },
-    select: { id: true, email: true, accountState: true },
+    select: { id: true, email: true, accountState: true, selfDeactivated: true },
   });
   if (linked) {
     // Auth holds the address and the names; an address changed there follows here, unless another
@@ -43,11 +44,11 @@ export async function personFor(
       where: { id: linked.id },
       data: { ...(taken ? {} : { email }), ...nameColumns(signedIn.names) },
     });
-    return { userId: linked.id, created: false, accountState: linked.accountState };
+    return { userId: linked.id, created: false, accountState: stateOf(linked) };
   }
   const byAddress = await tx.user.findUnique({
     where: { email },
-    select: { id: true, authSubject: true, accountState: true },
+    select: { id: true, authSubject: true, accountState: true, selfDeactivated: true },
   });
   if (byAddress) {
     // Linked to another account at auth already: an address there moved away from this person.
@@ -57,7 +58,7 @@ export async function personFor(
       data: { authSubject: signedIn.sub, emailVerified: true, ...nameColumns(signedIn.names) },
     });
     await tx.teamMember.deleteMany({ where: { userId: byAddress.id } });
-    return { userId: byAddress.id, created: false, accountState: byAddress.accountState };
+    return { userId: byAddress.id, created: false, accountState: stateOf(byAddress) };
   }
   const name = displayName(signedIn);
   const user = await tx.user.create({
@@ -79,3 +80,6 @@ export async function personFor(
 export function lostRace(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 }
+
+const stateOf = (user: { accountState: string; selfDeactivated: boolean }) =>
+  user.accountState === "inactive" && user.selfDeactivated ? "leaving" : user.accountState;

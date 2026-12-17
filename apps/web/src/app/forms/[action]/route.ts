@@ -13,8 +13,8 @@ import {
   interestFeatures,
   linkHostProblem,
   maxNoteLength,
+  maxReasonLength,
   operationActions,
-  operationReasons,
 } from "@ntumie/types";
 import {
   accessAddForm,
@@ -144,14 +144,26 @@ const commentLabels: Record<string, string> = {
   "comment-unpin": "unpin that comment",
 };
 const operationLabels: Record<OperationCommand["action"], string> = {
+  "sessions.revoke": "sign this account out of Ntumie",
   "account.suspend": "suspend this account",
+  "account.unsuspend": "lift this account's suspension",
   "account.deactivate": "deactivate this account",
-  "account.delete": "delete this account",
   "account.reactivate": "reactivate this account",
-  "sessions.revoke": "sign this account out everywhere",
   "collection.hold": "hold this collection",
   "collection.release": "release this collection",
   "collection.restrict_access": "set this collection to Only people with access",
+};
+
+// What each account action says once done; a hold or release says "done".
+const operationNotices: Record<OperationCommand["action"], string> = {
+  "sessions.revoke": "account-signed-out",
+  "account.suspend": "account-suspended",
+  "account.unsuspend": "account-unsuspended",
+  "account.deactivate": "account-deactivated",
+  "account.reactivate": "account-reactivated",
+  "collection.hold": "done",
+  "collection.release": "done",
+  "collection.restrict_access": "done",
 };
 
 // Malformed optional metadata still reaches the API sanitizer and warning response.
@@ -742,12 +754,15 @@ async function operationForm(
   form: URLSearchParams,
   _action: string,
 ): Promise<Response> {
+  const json = request.headers.get("accept")?.includes("application/json");
   const selectedAction = operationActions.find((value) => value === form.get("action"));
-  const reason = operationReasons.find((value) => value === form.get("reason"));
+  const reason = (form.get("reason") ?? "").trim().slice(0, maxReasonLength);
   const targetId = form.get("targetId") ?? "";
-  const operationId = form.get("operationId") ?? "";
+  const operationId = form.get("operationId") ?? crypto.randomUUID();
   if (!selectedAction || !reason || !isUuid(targetId) || !isUuid(operationId))
-    return redirectResponse("/manage?notice=invalid");
+    return json
+      ? formReply({ ok: false, code: "bad_request", status: 400 })
+      : redirectResponse("/manage?notice=invalid");
   const command = {
     action: selectedAction,
     targetId,
@@ -760,28 +775,22 @@ async function operationForm(
     `/manage/${command.action.startsWith("collection.") ? "collections" : "accounts"}/${command.targetId}`,
   );
   const result = await formPost(request, "/api/v1/operations/commands", command);
-  if (!result.ok && result.code === "recent_auth_required")
-    return confirmFirst({
-      path: "/api/v1/operations/commands",
-      body: command,
-      target,
-      label: operationLabels[command.action],
-      issued: Date.now(),
-    });
-  if (!result.ok && result.status === 401)
-    return resumeAfterSignIn({
-      path: "/api/v1/operations/commands",
-      body: command,
-      target,
-      label: operationLabels[command.action],
-      issued: Date.now(),
-    });
-  // A deleted account has no page left: back to the list.
-  const landing = result.ok && command.action === "account.delete" ? "/manage/accounts" : target;
+  if (json) return formReply(result);
+  const success = operationNotices[command.action];
+  const pending: PendingAction = {
+    path: "/api/v1/operations/commands",
+    body: command,
+    target,
+    label: operationLabels[command.action],
+    success,
+    issued: Date.now(),
+  };
+  if (!result.ok && result.code === "recent_auth_required") return confirmFirst(pending);
+  if (!result.ok && result.status === 401) return resumeAfterSignIn(pending);
   return redirectResponse(
     withQuery(
-      landing,
-      `notice=${result.ok ? "done" : noticeFor(result, { 409: "conflict", 403: "forbidden" })}`,
+      target,
+      `notice=${result.ok ? success : noticeFor(result, { 409: "conflict", 403: "forbidden" })}`,
     ),
   );
 }

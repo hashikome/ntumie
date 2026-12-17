@@ -291,8 +291,8 @@ export class AdministrationService {
       req,
       true,
       async (role) => {
-        const note = dto.reason.trim();
-        if (!note) throw appError("bad_request");
+        const reason = dto.reason.trim();
+        if (!reason) throw appError("bad_request");
         const { hash, result } = await this.replay(req, dto.operationId, [
           "team.remove",
           id,
@@ -314,7 +314,7 @@ export class AdministrationService {
           targetUserId: id,
           operationId: dto.operationId,
           payloadHash: hash,
-          note,
+          reason,
           beforeState: member.role,
           afterState: "removed",
           resultVersion: user.operationsVersion,

@@ -23,7 +23,7 @@ describe("worker events", () => {
     expect(safeProperties({ "rows.count": "3" })).toEqual({});
   });
   it("keeps the sign-in problems and the official account's outcome by name", () => {
-    for (const name of ["leave_failed", "remove_person_failed", "refused_other"])
+    for (const name of ["person_unavailable", "refused_other"])
       expect(safeProperties({ "signin.problem": name })).toEqual({ "signin.problem": name });
     expect(safeProperties({ "signin.problem": "someone@example.com" })).toEqual({});
     expect(eventNames.has("official_account.ensured")).toBe(true);

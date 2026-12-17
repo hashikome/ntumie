@@ -12,7 +12,8 @@ export interface SignInAnswer {
   /** After an email was sent: how long its code lasts, and when another may be sent. */
   sent: { expiresIn: number; resendAfter: number } | null;
   /** At `done`: who is now signed in, and whether the account was just made. */
-  done: { userId: string; created: boolean } | null;
+  /** `leaving`: they chose to leave; they land on their scheduled deletion, with Cancel deletion. */
+  done: { userId: string; created: boolean; leaving: boolean } | null;
 }
 export interface SignInEmailRequest {
   email: string;

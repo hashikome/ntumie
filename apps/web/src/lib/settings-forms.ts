@@ -238,7 +238,10 @@ async function passkeyRemove(request: Request, form: URLSearchParams) {
   return refused(result, "passkey-remove", "remove", kept(form));
 }
 
-/** Leave Ntumie: deleted here and at auth; the session's cookies go with the account. */
+/**
+ * Leave Ntumie: signed out at once, the deletion in 30 days; the page after says when, and that
+ * signing in before then cancels it.
+ */
 /** Why leaving was refused, by the card's error names: owned hubs to hand over, the admin's grant. */
 const leaveError: Record<string, string> = {
   hand_over_required: "hand-over",
@@ -246,9 +249,9 @@ const leaveError: Record<string, string> = {
 };
 
 async function leave(request: Request) {
-  const result = await formPost(request, "/api/v1/me/leave", {}, true);
+  const result = await formPost<{ deletionOn: string }>(request, "/api/v1/me/leave", {}, true);
   if (result.ok)
-    return redirectResponse("/left", [
+    return redirectResponse(`/left?${new URLSearchParams({ on: result.data.deletionOn })}`, [
       ...(result.setCookies ?? []),
       endTotpSetup(),
       lastAccountCookie(null),
@@ -300,7 +303,15 @@ const handlers: Record<string, (request: Request, form: URLSearchParams) => Prom
   "settings-authenticator": authenticator,
   "settings-passkey-remove": passkeyRemove,
   "settings-leave": (request) => leave(request),
+  "settings-cancel-deletion": (request) => cancelDeletion(request),
 };
+
+/** Cancel deletion: someone who chose to leave keeps their account, back as it was. */
+async function cancelDeletion(request: Request) {
+  const result = await formPost(request, "/api/v1/auth/deletion/cancel", {});
+  if (result.ok) return redirectResponse("/home?notice=deletion-cancelled");
+  return redirectResponse(`/sign-in?returnTo=${encodeURIComponent("/settings/leave")}`);
+}
 
 export async function settingsForm(action: string, request: Request, form: URLSearchParams) {
   if (Object.hasOwn(passkeyPaths, action)) return passkeyStep(action, request, form);

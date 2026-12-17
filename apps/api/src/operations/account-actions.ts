@@ -5,34 +5,39 @@ type Actor = { userId: string; role: TeamRole | null };
 
 /**
  * Whether this team member has the authority for this action on this account, whatever its state:
- * managers and the admin, only below their own role (on themselves, only signing out); deleting is
- * the admin's.
+ * managers and the admin, never on themselves and only below their own role; deactivating and
+ * reactivating are the admin's.
  */
 export function mayActOn(
   actor: Actor,
   account: Pick<OperatorAccount, "id" | "teamRole">,
   action: AccountOperationAction,
 ): boolean {
-  if (!holds(actor.role, "accounts")) return false;
-  if (account.id === actor.userId) return action === "sessions.revoke";
+  if (!holds(actor.role, "accounts") || account.id === actor.userId) return false;
   if (!outranks(actor.role, account.teamRole)) return false;
-  return action !== "account.delete" || holds(actor.role, "admin");
+  return (
+    !["account.deactivate", "account.reactivate"].includes(action) || holds(actor.role, "admin")
+  );
 }
 
-/** What this team member may do to this account now. */
+/** What each state allows, least to most severe: someone leaving is theirs alone to cancel. */
+const byState: Record<OperatorAccount["state"], AccountOperationAction[]> = {
+  active: ["sessions.revoke", "account.suspend", "account.deactivate"],
+  suspended: ["account.unsuspend", "account.deactivate"],
+  deactivated: ["account.reactivate"],
+  leaving: [],
+};
+
+/**
+ * What this team member may do to this account now. Deactivate is listed while hubs wait to be
+ * handed over (`handOver` says which), and refused until they are.
+ */
 export function availableAccountActions(
   account: Pick<OperatorAccount, "id" | "state" | "sessions" | "teamRole">,
-  actor?: Actor,
+  actor: Actor,
 ): AccountOperationAction[] {
-  if (!actor) return [];
-  const byState: AccountOperationAction[] = [
-    ...(account.sessions > 0 ? (["sessions.revoke"] as const) : []),
-    ...(account.state === "active"
-      ? (["account.deactivate", "account.suspend"] as const)
-      : account.state === "inactive"
-        ? (["account.reactivate", "account.suspend"] as const)
-        : (["account.reactivate"] as const)),
-    "account.delete",
-  ];
-  return byState.filter((action) => mayActOn(actor, account, action));
+  return byState[account.state].filter(
+    (action) =>
+      (action !== "sessions.revoke" || account.sessions > 0) && mayActOn(actor, account, action),
+  );
 }

@@ -40,12 +40,3 @@ export function TimeZoneProvider({
 export function useTimeZone() {
   return useContext(TimeZoneContext);
 }
-
-export function TimeZoneFallbackNote() {
-  const { ready } = useTimeZone();
-  return ready ? null : (
-    <noscript>
-      <p className="meta">Times shown in UTC.</p>
-    </noscript>
-  );
-}

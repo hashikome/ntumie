@@ -193,9 +193,9 @@ describe("team", () => {
     expect(
       await prisma.auditLog.findFirstOrThrow({
         where: { action: "team.remove", targetUserId: moderator.id },
-        select: { note: true, actorUserId: true },
+        select: { reason: true, actorUserId: true },
       }),
-    ).toEqual({ note: "No longer on the rota", actorUserId: manager.id });
+    ).toEqual({ reason: "No longer on the rota", actorUserId: manager.id });
 
     await remove(admin, peer, 201);
     // Removed, Team is no longer theirs.

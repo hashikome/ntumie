@@ -1,6 +1,7 @@
 import type { LeaveBlockers, SignInSettings } from "@ntumie/types";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { LocalTime } from "../../../components/local-time";
 import { NativeForm } from "../../../components/native-form";
 import { Confirm, ConfirmCode, settingsError } from "../../../components/settings-confirm";
 import { FlowFoot, SettingsDialog } from "../../../components/settings-dialog";
@@ -24,8 +25,12 @@ export default async function Page({
     serverRead<LeaveBlockers>("/api/v1/me/leave"),
     serverRead<SignInSettings>("/api/v1/me/sign-in"),
   ]);
-  if ((!blockers.ok && blockers.status === 401) || (!settings.ok && settings.status === 401))
+  if ((!blockers.ok && blockers.status === 401) || (!settings.ok && settings.status === 401)) {
+    // Someone who chose to leave: their session reads only the scheduled deletion.
+    const leaving = await serverRead<{ deletionOn: string }>("/api/v1/auth/deletion");
+    if (leaving.ok) return <Scheduled on={leaving.data.deletionOn} />;
     redirect("/sign-in?returnTo=%2Fsettings%2Fleave");
+  }
   if (!blockers.ok || !settings.ok)
     return (
       <>
@@ -96,29 +101,34 @@ export default async function Page({
           </p>
         </div>
         <p>
-          {owned.length ? (
-            <button className="btn danger" type="button" disabled aria-describedby="leave-why">
-              Leave Ntumie
-            </button>
-          ) : (
-            <a className="btn danger" href="/settings/leave?ask=1">
-              Leave Ntumie
-            </a>
-          )}
+          <a className="btn danger" href="/settings/leave?ask=1">
+            Leave Ntumie
+          </a>
         </p>
-        {owned.length > 0 && (
-          <p className="set-hint" id="leave-why">
-            First hand over or delete the hubs you own.
-          </p>
-        )}
       </section>
+      {ask && owned.length > 0 && (
+        <SettingsDialog title="Leave Ntumie" close="/settings/leave">
+          <p className="act-q">First hand over your hubs</p>
+          <p className="set-hint">
+            Before you leave, hand over or delete the hubs you own:{" "}
+            {owned.map((h) => h.name).join(", ")}.
+          </p>
+          <div className="sec-acts flow-foot">
+            <a className="btn sm primary" href="/settings/leave">
+              OK
+            </a>
+          </div>
+        </SettingsDialog>
+      )}
       {ask && owned.length === 0 && (
         <SettingsDialog title={fresh ? "Leave Ntumie" : "Confirm it's you"} close="/settings/leave">
           {fresh ? (
             <NativeForm action="/forms/settings-leave" className="cf-form">
               <p className="act-q">Leave Ntumie?</p>
               <p className="set-hint">
-                Your account is deleted, with your collections. You can't undo this.
+                You're signed out at once and your profile is gone; what you wrote in others' hubs
+                stays under your name, marked Deactivated. In 30 days your data is deleted, with how
+                you sign in. Changed your mind? Sign in before then and cancel it.
               </p>
               <FlowFoot close="/settings/leave" verb="Leave Ntumie" danger />
             </NativeForm>
@@ -136,6 +146,40 @@ export default async function Page({
           )}
         </SettingsDialog>
       )}
+    </>
+  );
+}
+
+// Signed in within the 30 days (prototype settings.js closeSection): the date, Cancel deletion, Sign out.
+function Scheduled({ on }: { on: string }) {
+  return (
+    <>
+      <h1 id="set-h">Your account is scheduled for deletion</h1>
+      <section className="card set-card">
+        <div>
+          <b>
+            Deleted on <LocalTime at={on} variant="day" />, in{" "}
+            {Math.max(1, Math.ceil((Date.parse(on) - Date.now()) / 86_400_000))} days
+          </b>
+          <p className="set-hint">
+            You're signed out everywhere and your profile is gone; what you wrote in others' hubs
+            shows your name, marked Deactivated. After that date your data is deleted, with how you
+            sign in, and can't be brought back.
+          </p>
+        </div>
+        <div className="set-acts">
+          <NativeForm action="/forms/settings-cancel-deletion">
+            <button className="btn primary" type="submit">
+              Cancel deletion
+            </button>
+          </NativeForm>
+          <NativeForm action="/forms/sign-out">
+            <button className="btn quiet" type="submit">
+              Sign out
+            </button>
+          </NativeForm>
+        </div>
+      </section>
     </>
   );
 }

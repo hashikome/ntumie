@@ -182,8 +182,8 @@ export class SignInSettingsController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    await this.settings.leave(user, visitorOf(req));
+    const left = await this.settings.leave(user, visitorOf(req));
     res.append("Set-Cookie", clearSessionCookie());
-    return apiOk({});
+    return apiOk(left);
   }
 }

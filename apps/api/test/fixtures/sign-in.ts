@@ -52,6 +52,8 @@ export function sessionFrom(response: { headers: Record<string, unknown> }): str
 export interface SignedIn {
   id: string;
   email: string;
+  /** They had chosen to leave: the session reads only their scheduled deletion. */
+  leaving: boolean;
   /** The session cookie's value; send it with `withSession`. */
   token: string;
 }
@@ -112,7 +114,12 @@ export async function signIn(
   if (givenName && !rest.length)
     await prisma.user.update({ where: { id }, data: { name: givenName } });
   if (options.plan) await setPlan(id, options.plan);
-  return { id, email: input.email.toLowerCase(), token };
+  return {
+    id,
+    email: input.email.toLowerCase(),
+    token,
+    leaving: done.body.data.done?.leaving === true,
+  };
 }
 
 // Explicit fixture for scenarios that start with an existing publishing hub.

@@ -1,4 +1,4 @@
-import { Body, Controller, Header, HttpCode, Post, Req, Res } from "@nestjs/common";
+import { Body, Controller, Get, Header, HttpCode, Post, Req, Res } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import type { Request, Response } from "express";
 import { appError } from "src/common/errors/app-exception";
@@ -247,13 +247,70 @@ export class SignInController {
     );
   }
 
+  /**
+   * The deletion someone leaving Ntumie scheduled, read with their session (which opens nothing
+   * else); 401 without one.
+   */
+  @Get("deletion")
+  @Header("Cache-Control", "private, no-store")
+  async deletion(@Req() req: Request) {
+    const leaving = await this.leaving(req);
+    return apiOk({ deletionOn: leaving.deletionOn.toISOString() });
+  }
+
+  /** Cancel deletion: the account is active again, as it was, and the session works everywhere. */
+  @Post("deletion/cancel")
+  @HttpCode(200)
+  async cancelDeletion(@Req() req: Request) {
+    const { userId } = await this.leaving(req);
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.user.updateMany({
+        where: { id: userId, accountState: "inactive", selfDeactivated: true },
+        data: {
+          accountState: "active",
+          selfDeactivated: false,
+          deletionScheduledFor: null,
+          operationsVersion: { increment: 1 },
+        },
+      });
+      if (!count) throw appError("unauthorized");
+      await tx.auditLog.create({
+        data: {
+          category: "authentication",
+          actorKind: "user",
+          actorUserId: userId,
+          targetUserId: userId,
+          action: "account.cancel_deletion",
+          outcome: "success",
+        },
+      });
+    });
+    return apiOk({});
+  }
+
+  private async leaving(req: Request) {
+    const token = sessionToken(req.headers.cookie);
+    const session = token ? await readSession(this.prisma, token, new Date(), "leaving") : null;
+    const user =
+      session &&
+      (await this.prisma.user.findUnique({
+        where: { id: session.userId },
+        select: { deletionScheduledFor: true },
+      }));
+    if (!session || !user?.deletionScheduledFor) throw appError("unauthorized");
+    return { userId: session.userId, deletionOn: user.deletionScheduledFor };
+  }
+
   /** Ends this session, and auth's with it. Answers the same with no session. */
   @Post("sign-out")
   @HttpCode(200)
   @Header("Cache-Control", "private, no-store")
   async signOut(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const token = sessionToken(req.headers.cookie);
-    const session = token ? await readSession(this.prisma, token) : null;
+    const session = token
+      ? ((await readSession(this.prisma, token)) ??
+        (await readSession(this.prisma, token, new Date(), "leaving")))
+      : null;
     if (session) {
       const authSession = await endSession(this.prisma, session.sessionId);
       if (authSession) await this.signIn.endAuthSession(authSession, visitorOf(req));

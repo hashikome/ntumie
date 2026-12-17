@@ -43,7 +43,7 @@ export async function serviceAdmin(server: App, prisma: PrismaService) {
         action,
         targetId,
         version,
-        reason: "owner_request",
+        reason: "Asked for by the test",
         operationId: randomUUID(),
       })
       .expect(201);

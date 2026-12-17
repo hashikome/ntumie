@@ -202,7 +202,7 @@ export function AuditEvents({
               on && row("On", on),
               row("Event", <code>{event.action}</code>),
               person && row("Person", person),
-              event.reason && row("Reason", event.reason.replaceAll("_", " ")),
+              event.reason && row("Reason", event.reason),
             ])}
             {changed && event.action !== "sessions.revoke" && (
               <section className="au-sec">

@@ -30,39 +30,52 @@ describe("account actions", () => {
   const person = { id: "p", state: "active" as const, sessions: 1, teamRole: null };
   const as = (role: "admin" | "manager" | "moderator", userId = "actor") => ({ userId, role });
 
-  it("lets managers deactivate and suspend, and only the admin delete", () => {
+  it("lets managers sign out and suspend, and only the admin deactivate", () => {
     expect(availableAccountActions(person, as("manager"))).toEqual([
       "sessions.revoke",
-      "account.deactivate",
       "account.suspend",
     ]);
-    expect(availableAccountActions(person, as("admin"))).toContain("account.delete");
+    expect(availableAccountActions(person, as("admin"))).toEqual([
+      "sessions.revoke",
+      "account.suspend",
+      "account.deactivate",
+    ]);
     expect(availableAccountActions(person, as("moderator"))).toEqual([]);
+  });
+
+  it("offers Sign out only to someone signed in", () => {
+    expect(availableAccountActions({ ...person, sessions: 0 }, as("manager"))).toEqual([
+      "account.suspend",
+    ]);
   });
 
   it("never reaches someone at or above the actor's role", () => {
     expect(availableAccountActions({ ...person, teamRole: "manager" }, as("manager"))).toEqual([]);
-    expect(availableAccountActions({ ...person, teamRole: "admin" }, as("manager"))).toEqual([]);
+    expect(availableAccountActions({ ...person, teamRole: "admin" }, as("admin"))).toEqual([]);
     expect(availableAccountActions({ ...person, teamRole: "moderator" }, as("manager"))).toContain(
       "account.suspend",
     );
   });
 
-  it("lets a member only sign themselves out", () => {
-    expect(availableAccountActions({ ...person, id: "actor" }, as("admin"))).toEqual([
-      "sessions.revoke",
-    ]);
-    expect(mayActOn(as("admin"), { id: "actor", teamRole: "admin" }, "account.suspend")).toBe(
+  it("never acts on the actor's own account", () => {
+    expect(availableAccountActions({ ...person, id: "actor" }, as("admin"))).toEqual([]);
+    expect(mayActOn(as("admin"), { id: "actor", teamRole: "admin" }, "sessions.revoke")).toBe(
       false,
     );
   });
 
-  it("offers Reactivate for a suspended or deactivated account", () => {
+  it("lifts a suspension for managers; only the admin reactivates; nobody acts on someone leaving", () => {
     expect(
       availableAccountActions({ ...person, state: "suspended", sessions: 0 }, as("manager")),
+    ).toEqual(["account.unsuspend"]);
+    expect(
+      availableAccountActions({ ...person, state: "deactivated", sessions: 0 }, as("manager")),
+    ).toEqual([]);
+    expect(
+      availableAccountActions({ ...person, state: "deactivated", sessions: 0 }, as("admin")),
     ).toEqual(["account.reactivate"]);
     expect(
-      availableAccountActions({ ...person, state: "inactive", sessions: 0 }, as("manager")),
-    ).toEqual(["account.reactivate", "account.suspend"]);
+      availableAccountActions({ ...person, state: "leaving", sessions: 0 }, as("admin")),
+    ).toEqual([]);
   });
 });

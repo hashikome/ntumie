@@ -1,20 +1,24 @@
 import type { OperationCommand } from "@ntumie/types";
+import { maxReasonLength, type OperationAction, operationActions } from "@ntumie/types";
 import {
-  type OperationAction,
-  type OperationReason,
-  operationActions,
-  operationReasons,
-} from "@ntumie/types";
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min } from "class-validator";
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+  Min,
+  MinLength,
+} from "class-validator";
 import { CursorQueryDto } from "../../common/dto/cursor-query.dto";
 export class OperationDto implements OperationCommand {
   @IsIn(operationActions) action!: OperationAction;
   @IsUUID() targetId!: string;
-  @IsIn(operationReasons) reason!: OperationReason;
+  @IsString() @MinLength(1) @MaxLength(maxReasonLength) reason!: string;
   @IsInt() @Min(0) version!: number;
   @IsUUID() operationId!: string;
 }
-// Accounts are found the way people know them: an email or a hub handle.
+// Accounts are found the way people know them: a name, username, email, hub handle or ID.
 export class AccountListQueryDto extends CursorQueryDto {
   @IsOptional() @IsString() @MaxLength(254) q?: string;
 }

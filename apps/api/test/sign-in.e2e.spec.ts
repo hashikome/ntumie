@@ -88,7 +88,7 @@ describe("sign-in routes", () => {
 
     // A second sign-in finds the person by their account at auth, and is a sign-in.
     const again = await withPassword(await startSignIn(email)).expect(200);
-    expect(again.body.data.done).toEqual({ userId: user.id, created: false });
+    expect(again.body.data.done).toEqual({ userId: user.id, created: false, leaving: false });
     expect(
       await prisma.auditLog.count({
         where: { actorUserId: user.id, action: "security.sign_in.password" },
@@ -284,7 +284,7 @@ describe("sign-in routes", () => {
     await joinTeam(prisma, existing.id, "manager");
     const sub = await account(email);
     const done = await withPassword(await startSignIn(email)).expect(200);
-    expect(done.body.data.done).toEqual({ userId: existing.id, created: false });
+    expect(done.body.data.done).toEqual({ userId: existing.id, created: false, leaving: false });
     expect((await prisma.user.findUniqueOrThrow({ where: { id: existing.id } })).authSubject).toBe(
       sub,
     );
@@ -319,11 +319,27 @@ describe("sign-in routes", () => {
     await prisma.userSession.deleteMany({ where: { userId: user.id } });
     await prisma.user.update({
       where: { id: user.id },
-      data: { accountState: "suspended", suspendedAt: new Date(), suspensionReason: "abuse" },
+      data: { accountState: "suspended", suspendedAt: new Date(), stateReason: "abuse" },
     });
     const refused = await withPassword(await startSignIn(email));
     expect(refused.status).toBe(403);
     expect(refused.body.error.code).toBe("sign_in_suspended");
+    expect(await prisma.userSession.count({ where: { userId: user.id } })).toBe(0);
+  });
+
+  it("gives a person the admin deactivated no session, and says so", async () => {
+    const email = address("deactivated");
+    await account(email);
+    await withPassword(await startSignIn(email)).expect(200);
+    const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+    await prisma.userSession.deleteMany({ where: { userId: user.id } });
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { accountState: "inactive", deletionScheduledFor: new Date(Date.now() + 86_400_000) },
+    });
+    const refused = await withPassword(await startSignIn(email));
+    expect(refused.status).toBe(403);
+    expect(refused.body.error.code).toBe("sign_in_deactivated");
     expect(await prisma.userSession.count({ where: { userId: user.id } })).toBe(0);
   });
 

@@ -99,6 +99,69 @@ export function ConfirmPopup({
   );
 }
 
+/**
+ * An action that can't be taken yet: the button looks as it always does, and pressing it says why
+ * and what to do first, with one OK. Never greyed out, never a hint under the row.
+ */
+export function BlockedPopup({
+  id,
+  opener,
+  openerClass,
+  question,
+  text,
+}: {
+  id: string;
+  opener: ReactNode;
+  openerClass: string;
+  question: string;
+  text: ReactNode;
+}) {
+  return (
+    <>
+      <button className={openerClass} type="button" popoverTarget={id}>
+        {opener}
+      </button>
+      <div
+        id={id}
+        className="share-pop access-pop"
+        popover="auto"
+        role="dialog"
+        aria-labelledby={`${id}-h`}
+      >
+        <div className="share-head act-head">
+          <h2 id={`${id}-h`} className="act-q">
+            {question}
+          </h2>
+          <button
+            className="btn quiet icon"
+            type="button"
+            popoverTarget={id}
+            popoverTargetAction="hide"
+            aria-label="Close"
+          >
+            <Icon name="x" />
+          </button>
+        </div>
+        <p className="act-t">{text}</p>
+        <div className="share-foot act-foot">
+          <span />
+          <span className="foot-end">
+            <button
+              className="btn primary"
+              type="button"
+              popoverTarget={id}
+              popoverTargetAction="hide"
+            >
+              OK
+            </button>
+          </span>
+        </div>
+      </div>
+      <FocusOnOpen popover={id} target=".act-foot button" />
+    </>
+  );
+}
+
 /** Show a refusal in the form (a popup's, or a plain one), where its error line waits. */
 export function sayInPopup(form: HTMLFormElement, text: string) {
   const error = form.querySelector<HTMLElement>(".act-err");

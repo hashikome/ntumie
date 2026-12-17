@@ -14,7 +14,7 @@ import { draftId } from "./validation";
 export async function completeSignIn(
   request: Request,
   flow: SignInFlow,
-  result: { setCookies?: string[] },
+  result: { setCookies?: string[]; data?: { done?: { leaving?: boolean } | null } },
 ) {
   const verified = result.setCookies?.length
     ? result.setCookies.map((cookie) => cookie.split(";")[0]).join("; ")
@@ -26,6 +26,8 @@ export async function completeSignIn(
     lastAccountCookie(flow.email),
     endTotpSetup(),
   ];
+  // Someone who chose to leave lands on their scheduled deletion, with Cancel deletion.
+  if (result.data?.done?.leaving) return redirectResponse("/settings/leave", done);
   // Signed in again: run the action that asked for it, with the new session.
   if (flow.purpose === "resume") {
     const pending = await readPendingAction();

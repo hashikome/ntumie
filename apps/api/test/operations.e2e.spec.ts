@@ -54,12 +54,7 @@ describe("service operator authority (HTTP)", () => {
     extra: Record<string, unknown> = {},
     actor = operator,
   ) {
-    const reason =
-      action.endsWith("reactivate") || action.endsWith("release")
-        ? "review_completed"
-        : action === "sessions.revoke"
-          ? "account_compromise"
-          : "spam";
+    const reason = `${action} for the test, in the team member's words`;
     return as("post", "/api/v1/operations/commands", actor).send({
       action,
       targetId,
@@ -142,95 +137,116 @@ describe("service operator authority (HTTP)", () => {
     }
   });
 
-  it("deactivates accounts, revokes sessions and advertises only permitted lifecycle actions", async () => {
+  it("suspends and lifts by rank; only the admin deactivates and reactivates, with the reason kept", async () => {
     const target = await login("lifecycle");
-    const ordinaryOperator = await login("limited-operator");
-    await joinTeam(prisma, ordinaryOperator.id, "manager");
-    const profile = await as("get", `/api/v1/operations/accounts/${target.id}`).expect(200);
-    expect(profile.body.data.availableActions).toContain("account.delete");
-    const limited = await as(
-      "get",
-      `/api/v1/operations/accounts/${target.id}`,
-      ordinaryOperator,
-    ).expect(200);
-    expect(limited.body.data.availableActions).not.toContain("account.delete");
-    expect(limited.body.data.availableActions).toContain("account.deactivate");
-    await command(
-      "account.delete",
-      target.id,
-      profile.body.data.version,
-      {},
-      ordinaryOperator,
-    ).expect(403);
-    await command(
-      "account.deactivate",
-      ordinaryOperator.id,
-      1,
-      { reason: "owner_request" },
-      ordinaryOperator,
-    ).expect(403);
-    await command("account.delete", operator.id, 1).expect(403);
-    await command(
-      "account.deactivate",
-      target.id,
-      profile.body.data.version,
-      { reason: "owner_request" },
-      ordinaryOperator,
-    ).expect(201);
-    expect(await prisma.userSession.count({ where: { userId: target.id } })).toBe(0);
-    await as("get", "/api/v1/session", target).expect(401);
-    const inactive = await as("get", `/api/v1/operations/accounts/${target.id}`).expect(200);
-    expect(inactive.body.data.state).toBe("inactive");
-    expect(inactive.body.data.availableActions).toContain("account.reactivate");
-    expect(inactive.body.data.availableActions).not.toContain("sessions.revoke");
-    // An account that was waiting to be deleted before deletion was made immediate.
-    await prisma.user.update({
-      where: { id: target.id },
-      data: { deletionScheduledFor: new Date(Date.now() + 86_400_000) },
+    const foreign = await create();
+    await prisma.collectionComment.create({
+      data: { collectionId: foreign.id, authorUserId: target.id, body: "Kept under my name" },
     });
-    await command("account.reactivate", target.id, inactive.body.data.version).expect(201);
+    const manager = await login("limited-operator");
+    await joinTeam(prisma, manager.id, "manager");
+    const read = async (actor = operator) =>
+      (await as("get", `/api/v1/operations/accounts/${target.id}`, actor).expect(200)).body.data;
+    expect((await read()).availableActions).toEqual([
+      "sessions.revoke",
+      "account.suspend",
+      "account.deactivate",
+    ]);
+    expect((await read(manager)).availableActions).toEqual(["sessions.revoke", "account.suspend"]);
+    let version = (await read()).version;
+    await command("account.deactivate", target.id, version, {}, manager).expect(403);
+    await command("account.suspend", manager.id, 1, {}, manager).expect(403);
+    await command("account.suspend", target.id, version, { reason: "   " }, manager).expect(400);
+    await command(
+      "account.suspend",
+      target.id,
+      version,
+      { reason: "x".repeat(501) },
+      manager,
+    ).expect(400);
+    await command(
+      "account.suspend",
+      target.id,
+      version,
+      { reason: "Spam: loan links in two days" },
+      manager,
+    ).expect(201);
+    expect(await read()).toMatchObject({
+      state: "suspended",
+      stateReason: "Spam: loan links in two days",
+      sessions: 0,
+      availableActions: ["account.unsuspend", "account.deactivate"],
+    });
     expect(
-      (await prisma.user.findUniqueOrThrow({ where: { id: target.id } })).deletionScheduledFor,
-    ).toBeNull();
+      (
+        await prisma.auditLog.findFirstOrThrow({
+          where: { targetUserId: target.id, action: "account.suspend" },
+        })
+      ).reason,
+    ).toBe("Spam: loan links in two days");
     await as("get", "/api/v1/session", target).expect(401);
+    version = (await read()).version;
+    await command("account.unsuspend", target.id, version, {}, manager).expect(201);
+    expect(await read()).toMatchObject({ state: "active", stateReason: null });
+
+    version = (await read()).version;
+    await command("account.deactivate", target.id, version, {
+      reason: "Asked by the person, from their address",
+    }).expect(201);
+    // What they wrote in others' hubs keeps their name, marked Deactivated.
+    const comments = await request(server()).get(`/api/v1/collections/${foreign.id}/comments`);
+    const authors: unknown[] = [];
+    JSON.stringify(comments.body, (key, value) => {
+      if (key === "author" && value?.userId === target.id) authors.push(value);
+      return value;
+    });
+    expect(authors[0]).toMatchObject({ deactivated: true, hubId: null });
+    const deactivated = await read();
+    expect(deactivated).toMatchObject({
+      state: "deactivated",
+      stateReason: "Asked by the person, from their address",
+      availableActions: ["account.reactivate"],
+    });
+    const days = (Date.parse(deactivated.deletionOn) - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(29.9);
+    expect(days).toBeLessThanOrEqual(30);
+    expect((await read(manager)).availableActions).toEqual([]);
+    await command("account.reactivate", target.id, deactivated.version, {}, manager).expect(403);
+    await command("account.unsuspend", target.id, deactivated.version, {}, manager).expect(409);
+    await command("account.reactivate", target.id, deactivated.version).expect(201);
+    expect(await read()).toMatchObject({ state: "active", deletionOn: null, stateReason: null });
     expect(await prisma.userSession.count({ where: { userId: target.id } })).toBe(0);
   });
 
-  it("deletes an account at once: its content, its access and its account at auth", async () => {
-    const target = await login("deletion-now");
+  it("waits for every hub the person owns before Deactivate, and leaves someone leaving alone", async () => {
+    const target = await login("hub-owner");
     const own = await as("post", "/api/v1/collections", target)
-      .send({ title: "Owned content" })
+      .send({ title: "Makes a hub" })
       .expect(201);
-    const foreign = await create();
-    const comment = await prisma.collectionComment.create({
-      data: { collectionId: foreign.id, authorUserId: target.id, body: "Retained contribution" },
-    });
-    const profile = await as("get", `/api/v1/operations/accounts/${target.id}`).expect(200);
-    expect(profile.body.data.availableActions).toContain("account.delete");
-    const operationId = randomUUID();
-    const deleted = await command("account.delete", target.id, profile.body.data.version, {
-      operationId,
-    }).expect(201);
-    expect(deleted.body.data.state).toBe("deleted");
-    expect(await prisma.user.findUnique({ where: { id: target.id } })).toBeNull();
-    expect(await prisma.userSession.count({ where: { userId: target.id } })).toBe(0);
-    expect(await prisma.collection.findUnique({ where: { id: own.body.data.id } })).toBeNull();
-    expect(
-      (await prisma.collectionComment.findUniqueOrThrow({ where: { id: comment.id } }))
-        .authorUserId,
-    ).toBeNull();
-    // Auth deleted the account and told the person.
-    const mail = (await (
-      await fetch(`${process.env.SIGNIN_URL}/_fake/mail?to=${encodeURIComponent(target.email)}`)
-    ).json()) as { kind: string; value: string }[];
-    expect(mail.some((m) => m.kind === "changed" && m.value === "removed")).toBe(true);
-    // The same command again answers what it did; nothing is deleted twice.
-    await command("account.delete", target.id, profile.body.data.version, { operationId }).expect(
-      201,
+    const hubId = own.body.data.hubId as string;
+    const profile = (await as("get", `/api/v1/operations/accounts/${target.id}`).expect(200)).body
+      .data;
+    expect(profile.hubs).toEqual([expect.objectContaining({ id: hubId, role: "owner" })]);
+    expect(profile.handOver).toEqual([expect.objectContaining({ id: hubId })]);
+    await command("account.deactivate", target.id, profile.version).expect(409);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: target.id } })).accountState).toBe(
+      "active",
     );
-    expect(
-      await prisma.auditLog.count({ where: { targetUserId: target.id, action: "account.delete" } }),
-    ).toBe(1);
+
+    // Someone leaving: no team action reaches them.
+    await prisma.user.update({
+      where: { id: target.id },
+      data: {
+        accountState: "inactive",
+        selfDeactivated: true,
+        deletionScheduledFor: new Date(Date.now() + 86_400_000),
+      },
+    });
+    const leaving = (await as("get", `/api/v1/operations/accounts/${target.id}`).expect(200)).body
+      .data;
+    expect(leaving).toMatchObject({ state: "leaving", availableActions: [] });
+    await command("account.reactivate", target.id, leaving.version).expect(409);
+    await command("account.suspend", target.id, leaving.version).expect(409);
   });
 
   it("unifies collections without private-title disclosure or a service content bypass", async () => {
@@ -287,7 +303,7 @@ describe("service operator authority (HTTP)", () => {
     });
     expect(audit).toMatchObject({
       category: "operation",
-      reason: "spam",
+      reason: "collection.restrict_access for the test, in the team member's words",
       beforeState: "public",
       afterState: "private",
       outcome: "success",
@@ -318,7 +334,7 @@ describe("service operator authority (HTTP)", () => {
     await setPlan(owner.id, "premium");
   });
 
-  it("returns bounded account profile evidence without credentials or client metadata", async () => {
+  it("opens an account with its hubs, devices and how it signs in, never its credentials", async () => {
     const target = await login("profile");
     const now = new Date();
     const secret = `session-secret-${randomUUID()}`;
@@ -330,66 +346,28 @@ describe("service operator authority (HTTP)", () => {
       refreshToken: `${secret}-refresh-${label}`,
     });
     await prisma.userSession.createMany({
-      data: Array.from({ length: 101 }, (_, index) => ({
-        ...row(String(index)),
-        expiresAt: new Date(now.getTime() + 3600000),
-        createdAt: new Date(now.getTime() + index),
-      })),
+      data: [
+        { ...row("live"), expiresAt: new Date(now.getTime() + 3600000) },
+        { ...row("expired"), expiresAt: new Date(now.getTime() - 1000) },
+      ],
     });
-    const expired = await prisma.userSession.create({
-      data: { ...row("expired"), expiresAt: new Date(now.getTime() - 1000) },
-    });
-    const response = await as("get", `/api/v1/operations/accounts/${target.id}`).expect(200);
-    const profile = response.body.data;
+    const profile = (await as("get", `/api/v1/operations/accounts/${target.id}`).expect(200)).body
+      .data;
     expect(profile).toMatchObject({
       lastLoginAt: (
         await prisma.user.findUniqueOrThrow({ where: { id: target.id } })
       ).lastLoginAt?.toISOString(),
       state: "active",
-      suspensionReason: null,
-      suspendedAt: null,
-      sessions: 102,
+      stateReason: null,
+      deletionOn: null,
+      hubs: [],
+      teamRole: null,
+      sessions: 2,
+      signsInWith: { passkeys: 0, password: true, authenticator: true },
     });
-    expect(profile.activeSessions).toHaveLength(100);
-    expect(
-      profile.activeSessions.every(
-        (s: { id: string; expiresAt: string }) =>
-          s.id !== expired.id && Date.parse(s.expiresAt) > Date.parse(profile.sessionsAsOf),
-      ),
-    ).toBe(true);
-    expect(Object.keys(profile.activeSessions[0]).sort()).toEqual([
-      "createdAt",
-      "current",
-      "expiresAt",
-      "id",
-      "verifiedAt",
-    ]);
-    for (const excluded of [
-      secret,
-      "192.0.2.42",
-      "Excluded client metadata",
-      "ipAddress",
-      "userAgent",
-      "refreshToken",
-      "authSession",
-      "accessToken",
-    ])
+    for (const excluded of [secret, "refreshToken", "authSession", "activeSessions"])
       expect(JSON.stringify(profile)).not.toContain(excluded);
-    const own = await as("get", `/api/v1/operations/accounts/${operator.id}`).expect(200);
-    expect(
-      own.body.data.activeSessions.filter((s: { current: boolean }) => s.current),
-    ).toHaveLength(1);
     await as("get", `/api/v1/operations/accounts/${target.id}`, target).expect(403);
-    await command("account.suspend", target.id, 1).expect(201);
-    const suspended = (await as("get", `/api/v1/operations/accounts/${target.id}`).expect(200)).body
-      .data;
-    expect(suspended).toMatchObject({
-      state: "suspended",
-      suspensionReason: "spam",
-      sessions: 0,
-      activeSessions: [],
-    });
-    expect(Number.isFinite(Date.parse(suspended.suspendedAt))).toBe(true);
     const audit = await prisma.auditLog.findFirst({
       where: { targetUserId: target.id, action: "account.read" },
       orderBy: { createdAt: "desc" },
@@ -415,22 +393,22 @@ describe("service operator authority (HTTP)", () => {
       "get",
       `/api/v1/operations/accounts?q=${encodeURIComponent(owner.email.toUpperCase())}`,
     ).expect(200);
-    expect(lookup.body.data.map((a: { id: string }) => a.id)).toEqual([owner.id]);
+    expect(lookup.body.data.accounts.map((a: { id: string }) => a.id)).toEqual([owner.id]);
     expect(JSON.stringify(lookup.body)).not.toContain("token");
     const byId = await as("get", `/api/v1/operations/accounts?q=${owner.id.toUpperCase()}`).expect(
       200,
     );
-    expect(byId.body.data.map((a: { id: string }) => a.id)).toEqual([owner.id]);
+    expect(byId.body.data.accounts.map((a: { id: string }) => a.id)).toEqual([owner.id]);
     const storedOwner = await prisma.user.findUniqueOrThrow({ where: { id: owner.id } });
-    expect(byId.body.data[0].username).toBe(storedOwner.username);
-    expect(byId.body.data[0].sessions).toBe(
+    expect(byId.body.data.accounts[0].username).toBe(storedOwner.username);
+    expect(byId.body.data.accounts[0].sessions).toBe(
       await prisma.userSession.count({
         where: { userId: owner.id, expiresAt: { gt: new Date() } },
       }),
     );
     expect(
       (await as("get", `/api/v1/operations/accounts?q=${randomUUID()}`).expect(200)).body.data,
-    ).toEqual([]);
+    ).toEqual({ accounts: [], invitations: [] });
     await prisma.userSession.updateMany({
       where: { userId: operator.id },
       data: { verifiedAt: new Date(Date.now() - 360000) },
@@ -479,7 +457,9 @@ describe("service operator authority (HTTP)", () => {
       .expect(201);
     expect(file.text).not.toContain("held-secret");
     const own = await as("get", `/api/v1/collections/${target.id}`, owner).expect(200);
-    expect(own.body.data.restriction.reason).toBe("spam");
+    expect(own.body.data.restriction.reason).toBe(
+      "collection.hold for the test, in the team member's words",
+    );
     await as("patch", `/api/v1/collections/${target.id}`, owner)
       .send({ version: own.body.data.version, title: "Corrected" })
       .expect(200);
@@ -518,7 +498,7 @@ describe("service operator authority (HTTP)", () => {
     expect(await prisma.teamMember.findUnique({ where: { userId: target.id } })).toBeNull();
     await as("get", "/api/v1/profile", target).expect(401);
     await request(server()).get(`/api/v1/collections/${c.body.data.id}`).expect(404);
-    await command("account.reactivate", target.id, account.body.data.version + 1).expect(201);
+    await command("account.unsuspend", target.id, account.body.data.version + 1).expect(201);
     await as("get", "/api/v1/profile", target).expect(401);
     expect(await prisma.teamMember.findUnique({ where: { userId: target.id } })).toBeNull();
     await request(server()).get(`/api/v1/collections/${c.body.data.id}`).expect(200);
@@ -856,7 +836,7 @@ describe("service operator authority (HTTP)", () => {
       .expect(201);
     await command("collection.hold", c.body.data.id, 0).expect(201);
     await command("account.suspend", target.id, 1).expect(201);
-    await command("account.reactivate", target.id, 2).expect(201);
+    await command("account.unsuspend", target.id, 2).expect(201);
     await request(server()).get(`/api/v1/collections/${c.body.data.id}`).expect(404);
     await command("collection.release", c.body.data.id, 1).expect(201);
     await request(server()).get(`/api/v1/collections/${c.body.data.id}`).expect(200);

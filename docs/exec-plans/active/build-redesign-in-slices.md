@@ -566,6 +566,16 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     A manager's moderator invitation names them as a manager. `admin:recover` re-sends only the
     ntumie. account's invitation, and the waiting admin invitation replaces `admin_bootstrap` (held
     drop). Fixed from step 1: a moderator without a hub opens on Collection review.
+  - [x] (2026-12-17) Step 3, Accounts: rows open in place at `/manage/accounts/<id>` with every hub
+    and its role, how they sign in (auth's `person`, outside the transaction), devices, the team
+    role, and invitations waiting for a searched address; one row of actions with free-text reasons:
+    Sign out, Suspend or Lift the suspension (managers and the admin, below their rank), Deactivate or
+    Reactivate (the admin). Every hub a person owns blocks Leave and Deactivate. Deactivate and Leave
+    wait 30 days (`deletion_scheduled_for`); a leaving person's session reads only their deletion,
+    Cancel deletion and sign-out; a deactivated one is refused sign-in by name. What they wrote in
+    others' hubs keeps their name, marked Deactivated. Reasons are free text everywhere (500 at most,
+    old fixed reasons converted to their words). The admin's immediate delete, `account/leave` and
+    the account detail page are gone; Verify identity waits for step 8.
   - [ ] Check recovery answers (a lost authenticator; Paul's choice of option (b), confirmed by him on
     17 December 2026). An operator
     action: support types the person's answers (join month and year, the name of one private
@@ -808,6 +818,15 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   records and history keep the name. A hub's sole owner can't leave or be deactivated until ownership
   passes or the hub is closed; a gone or abusive owner's hub is held by the admin, then handed over or
   closed, and a closed hub is deleted with its content after 30 days. Steps 3, 5 and 8 follow it.
+- Decision (Paul, 17 December 2026, asked at step 3, confirming the rule above): every hub a person owns
+  blocks Leave and Deactivate, alone or not: it is handed over or deleted first. During the 30 days
+  after Leave or Deactivate, what they wrote in others' hubs stays under their name, marked
+  "Deactivated"; their profile is gone. Suspension still hides a person's hubs.
+- Decision (Paul, 17 December 2026, every product; workspace brand/design-taste.md): a blocked action
+  still looks like a button and says why when pressed, in a popup with one OK; never greyed out, never
+  a hint line under the row. Under a row of actions stays at most one short standing note. Applied at
+  step 3 to Accounts' Deactivate and Settings' Leave Ntumie; Verify identity (step 8) and Manage › Hub's
+  Transfer (the hub slice) follow it when they're built.
 
 ## Outcomes & Retrospective
 

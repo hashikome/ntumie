@@ -130,17 +130,29 @@ export async function startSession(
   return { token, id: session.id };
 }
 
+/** Whose sessions count: an active account's, or one leaving Ntumie, which can only cancel or sign out. */
+const sessionOwners = {
+  active: { accountState: "active" },
+  leaving: { accountState: "inactive", selfDeactivated: true },
+} as const;
+
 /**
- * The active session a token names, renewed when a day has passed since it last was. Null for no session, an ended or expired one, or a person
- * whose account isn't active.
+ * The session a token names, renewed when a day has passed since it last was. Null for no session,
+ * an ended or expired one, or a person whose account isn't `owner` (active, unless asked for the
+ * session of someone leaving, which only cancelling the deletion and signing out read).
  */
-export async function readSession(db: Db, token: string, now = new Date()) {
+export async function readSession(
+  db: Db,
+  token: string,
+  now = new Date(),
+  owner: keyof typeof sessionOwners = "active",
+) {
   if (token.length > 128) return null;
   const session = await db.userSession.findFirst({
     where: {
       tokenHash: tokenHash(token),
       expiresAt: { gt: now },
-      user: { accountState: "active" },
+      user: sessionOwners[owner],
     },
     select: { id: true, userId: true, expiresAt: true },
   });

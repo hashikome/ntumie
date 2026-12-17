@@ -82,6 +82,7 @@ export const auditActionLabels = {
   "comment.answer_marked": "Marked an answer",
   "comment.answer_unmarked": "Unmarked an answer",
   "account.suspend": "Suspended an account",
+  "account.unsuspend": "Lifted an account's suspension",
   "account.deactivate": "Deactivated an account",
   "account.delete": "Deleted an account",
   "account.cancel_deletion": "Cancelled an account's deletion",

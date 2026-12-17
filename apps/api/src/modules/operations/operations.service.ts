@@ -7,14 +7,13 @@ import {
   type HubRole,
   type ManagedCollection,
   type ManagedCollectionAction,
-  type OperationAction,
   type OperationCommand,
-  type OperationReason,
   type OperationResult,
   type OperatorAccount,
   type OperatorAccountDetail,
   type OperatorCollection,
   type TeamRole,
+  type WaitingInvitation,
 } from "@ntumie/types";
 import { isUUID } from "class-validator";
 import { recheckSession } from "src/common/authority.interceptor";
@@ -37,7 +36,7 @@ import { authorityContext } from "../../database/authority-context";
 import { PrismaService } from "../../database/prisma.service";
 import { Prisma } from "../../generated/prisma/client";
 import { availableAccountActions, mayActOn } from "../../operations/account-actions";
-import { deleteAccountData } from "../../operations/account-deletion";
+import { deletionWaitMs } from "../../operations/account-deletion";
 import { holds, type TeamPower, teamRoleOf } from "../../operations/team-policy";
 import { revokeAccountAccess } from "../../sessions/revoke-account";
 import { sessionToken } from "../../sessions/sessions";
@@ -51,16 +50,6 @@ import { currentHub, hubRole, rolesInHub, runsHub } from "../hubs/current-hub";
 import type { AccountListQueryDto } from "./operations.dto";
 
 export type OperatorRequest = RequestWithId & { user: AuthUser };
-const reasons: Record<OperationAction, readonly OperationReason[]> = {
-  "account.suspend": ["spam", "harmful_content", "account_compromise", "owner_request"],
-  "account.deactivate": ["owner_request", "access_administration"],
-  "account.delete": ["owner_request", "spam", "harmful_content", "access_administration"],
-  "account.reactivate": ["mistake_corrected", "review_completed", "owner_request"],
-  "sessions.revoke": ["account_compromise", "owner_request", "access_administration"],
-  "collection.hold": ["spam", "harmful_content", "owner_request"],
-  "collection.release": ["mistake_corrected", "review_completed", "owner_request"],
-  "collection.restrict_access": ["spam", "harmful_content", "owner_request"],
-};
 @Injectable()
 export class OperationsService {
   constructor(
@@ -145,41 +134,51 @@ export class OperationsService {
       },
     });
   }
-  private accountSelect = {
-    id: true,
-    name: true,
-    username: true,
-    email: true,
-    emailVerified: true,
-    lastLoginAt: true,
-    createdAt: true,
-    accountState: true,
-    operationsVersion: true,
-    // An account's first hub stands for it in the operator's list.
-    ownedHubs: {
-      select: { id: true, handle: true, name: true },
-      orderBy: { createdAt: "asc" },
-      take: 1,
-    },
-    teamMember: { select: { role: true } },
-    _count: { select: { userSessions: { where: { expiresAt: { gt: new Date() } } } } },
-  } as const;
+  private accountSelect = (at: Date) =>
+    ({
+      id: true,
+      name: true,
+      username: true,
+      email: true,
+      emailVerified: true,
+      lastLoginAt: true,
+      createdAt: true,
+      accountState: true,
+      selfDeactivated: true,
+      stateReason: true,
+      deletionScheduledFor: true,
+      operationsVersion: true,
+      ownedHubs: {
+        where: { deletedAt: null },
+        select: { id: true, handle: true, name: true },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      },
+      hubMemberships: {
+        where: { hub: { deletedAt: null } },
+        select: { role: true, hub: { select: { id: true, handle: true, name: true } } },
+        orderBy: [{ createdAt: "asc" }, { hubId: "asc" }],
+      },
+      teamMember: { select: { role: true, since: true } },
+      _count: { select: { userSessions: { where: { expiresAt: { gt: at } } } } },
+    }) satisfies Prisma.UserSelect;
   async accounts(
     where: Prisma.UserWhereInput,
     take: number,
-    at = new Date(),
-    actor?: { userId: string; role: TeamRole | null },
+    actor: { userId: string; role: TeamRole | null },
   ): Promise<OperatorAccount[]> {
     const rows = await this.prisma.user.findMany({
       where,
-      select: {
-        ...this.accountSelect,
-        _count: { select: { userSessions: { where: { expiresAt: { gt: at } } } } },
-      },
+      select: this.accountSelect(new Date()),
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take,
     });
     return rows.map((u) => {
+      const state: OperatorAccount["state"] =
+        u.accountState === "inactive"
+          ? u.selfDeactivated
+            ? "leaving"
+            : "deactivated"
+          : (u.accountState as "active" | "suspended");
       const account = {
         id: u.id,
         name: u.name,
@@ -187,18 +186,26 @@ export class OperationsService {
         email: u.email,
         emailVerified: u.emailVerified,
         lastLoginAt: u.lastLoginAt?.toISOString() ?? null,
-        hub: u.ownedHubs[0] ?? null,
         createdAt: u.createdAt.toISOString(),
-        state: u.accountState as OperatorAccount["state"],
-        version: u.operationsVersion,
-        sessions: u._count.userSessions,
+        state,
+        stateReason: state === "suspended" || state === "deactivated" ? u.stateReason : null,
+        deletionOn: u.deletionScheduledFor?.toISOString() ?? null,
+        hubs: [
+          ...u.ownedHubs.map((hub) => ({ ...hub, role: "owner" as const })),
+          ...u.hubMemberships.map((m) => ({ ...m.hub, role: m.role as HubRole })),
+        ],
         teamRole: (u.teamMember?.role as TeamRole | undefined) ?? null,
+        teamSince: u.teamMember?.since.toISOString() ?? null,
+        sessions: u._count.userSessions,
+        handOver: u.ownedHubs.map(({ id, name }) => ({ id, name })),
+        version: u.operationsVersion,
       };
       return { ...account, availableActions: availableAccountActions(account, actor) };
     });
   }
-  // Exact user IDs, or username/email/hub handle fragments.
-  // The search text itself is never written to the audit.
+  // Exact user IDs, or name, username, email or hub handle fragments; with three letters or more,
+  // the invitations waiting for an address that contains them. The search text itself is never
+  // written to the audit.
   listAccounts(req: OperatorRequest, query: AccountListQueryDto) {
     return this.run(
       req,
@@ -206,18 +213,20 @@ export class OperationsService {
       async (role) => {
         const key = query.q?.trim().toLowerCase().replace(/^@/, "") ?? "";
         const page = this.page(query, `accounts:${key}`);
-        const match: Prisma.UserWhereInput = key
-          ? isUUID(key)
-            ? { id: key }
-            : {
+        const words = key.split(/\s+/).filter(Boolean);
+        const match: Prisma.UserWhereInput = isUUID(key)
+          ? { id: key }
+          : {
+              AND: words.map((word) => ({
                 OR: [
-                  { email: { contains: key, mode: "insensitive" } },
-                  { username: { contains: key } },
-                  { ownedHubs: { some: { handle: { contains: key } } } },
+                  { name: { contains: word, mode: "insensitive" as const } },
+                  { email: { contains: word, mode: "insensitive" as const } },
+                  { username: { contains: word } },
+                  { ownedHubs: { some: { handle: { contains: word } } } },
                 ],
-              }
-          : {};
-        const rows = await this.accounts({ AND: [page.where, match] }, page.limit + 1, new Date(), {
+              })),
+            };
+        const rows = await this.accounts({ AND: [page.where, match] }, page.limit + 1, {
           userId: req.user.userId,
           role,
         });
@@ -226,59 +235,108 @@ export class OperationsService {
           ...(key && rows.length === 1 ? { targetUserId: rows[0].id } : {}),
           outcome: !key || rows.length ? "success" : "no_match",
         });
-        return this.paged(rows, page);
+        const invitations = key.length >= 3 && !page.cursor ? await this.waiting(key) : [];
+        return { ...this.paged(rows, page), invitations };
       },
       "accounts",
     );
   }
-  account(req: OperatorRequest, id: string) {
-    return this.run(
+  /** Invitations waiting for an address that contains the search: to a hub, the team, a collection. */
+  private async waiting(key: string): Promise<WaitingInvitation[]> {
+    const now = new Date();
+    const email = { contains: key, mode: "insensitive" as const };
+    const [hubs, team, collections] = await Promise.all([
+      this.prisma.hubInvitation.findMany({
+        where: { email, expiresAt: { gt: now }, hub: { deletedAt: null } },
+        select: { email: true, role: true, sentAt: true, expiresAt: true, hub: true },
+        orderBy: { sentAt: "desc" },
+        take: 20,
+      }),
+      this.prisma.serviceInvitation.findMany({
+        where: { email, state: "pending", expiresAt: { gt: now }, role: { not: "admin" } },
+        select: { email: true, role: true, createdAt: true, expiresAt: true },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+      }),
+      this.prisma.collectionInvitation.findMany({
+        where: { email, expiresAt: { gt: now } },
+        select: {
+          email: true,
+          role: true,
+          createdAt: true,
+          expiresAt: true,
+          collection: { select: { id: true, title: true, hubId: true } },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+      }),
+    ]);
+    return [
+      ...hubs.map((v) => ({
+        email: v.email,
+        kind: "hub" as const,
+        role: v.role,
+        to: { id: v.hub.id, name: v.hub.name },
+        hubId: v.hub.id,
+        sentAt: v.sentAt.toISOString(),
+        expiresAt: v.expiresAt.toISOString(),
+      })),
+      ...team.map((v) => ({
+        email: v.email,
+        kind: "team" as const,
+        role: v.role,
+        to: null,
+        hubId: null,
+        sentAt: v.createdAt.toISOString(),
+        expiresAt: v.expiresAt.toISOString(),
+      })),
+      ...collections.map((v) => ({
+        email: v.email,
+        kind: "collection" as const,
+        role: v.role,
+        to: { id: v.collection.id, name: v.collection.title },
+        hubId: v.collection.hubId,
+        sentAt: v.createdAt.toISOString(),
+        expiresAt: v.expiresAt.toISOString(),
+      })),
+    ];
+  }
+  /** One account opened in place; how it signs in is read from the sign-in service after. */
+  async account(req: OperatorRequest, id: string): Promise<OperatorAccountDetail | null> {
+    const found = await this.run(
       req,
       false,
       async (role) => {
-        const at = new Date();
-        const [account] = await this.accounts({ id }, 1, at, { userId: req.user.userId, role });
-        const details =
-          account &&
-          (await this.prisma.user.findUniqueOrThrow({
-            where: { id },
-            select: {
-              image: true,
-              updatedAt: true,
-              suspensionReason: true,
-              suspendedAt: true,
-              userSessions: {
-                where: { expiresAt: { gt: at } },
-                orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-                take: 100,
-                select: { id: true, createdAt: true, expiresAt: true, verifiedAt: true },
-              },
-            },
-          }));
+        const [account] = await this.accounts({ id }, 1, { userId: req.user.userId, role });
+        const subject = account
+          ? (
+              await this.prisma.user.findUniqueOrThrow({
+                where: { id },
+                select: { authSubject: true },
+              })
+            ).authSubject
+          : null;
         await this.audit(req, {
           action: "account.read",
           targetUserId: account?.id,
           outcome: account ? "success" : "no_match",
         });
-        if (!account || !details) return null;
-        return {
-          ...account,
-          image: details.image,
-          updatedAt: details.updatedAt.toISOString(),
-          suspensionReason: details.suspensionReason,
-          suspendedAt: details.suspendedAt?.toISOString() ?? null,
-          sessionsAsOf: at.toISOString(),
-          activeSessions: details.userSessions.map((s) => ({
-            id: s.id,
-            createdAt: s.createdAt.toISOString(),
-            expiresAt: s.expiresAt.toISOString(),
-            verifiedAt: s.verifiedAt?.toISOString() ?? null,
-            current: s.id === req.user.sessionId,
-          })),
-        } satisfies OperatorAccountDetail;
+        return account ? { account, subject } : null;
       },
       "accounts",
     );
+    if (!found) return null;
+    return { ...found.account, signsInWith: await this.signsInWith(req, found.subject) };
+  }
+  private async signsInWith(req: OperatorRequest, subject: string | null) {
+    if (!this.signIn || !subject) return null;
+    try {
+      const p = await this.signIn.person(visitorOf(req), subject);
+      return { passkeys: p.passkeys, password: p.password, authenticator: p.totp };
+    } catch {
+      problem("person_unavailable", "warn");
+      return null;
+    }
   }
   // The team's collection review: public and held collections, found by ID or link. Search is
   // applied inside the authorized query, never used as evidence of access. A hub's own collections
@@ -377,15 +435,16 @@ export class OperationsService {
       held: c.hold?.active ?? false,
       visibility: wireToken(c.visibility, visibilities),
       version: c.hold?.version ?? 0,
-      reason: (c.hold?.reason as OperationReason) ?? null,
+      reason: c.hold?.reason ?? null,
       updatedAt: c.hold?.updatedAt.toISOString() ?? null,
     };
   }
   async command(req: OperatorRequest, command: OperationCommand) {
-    const removed: { subject: string | null } = { subject: null };
-    const result = await this.run(req, true, async (role) => {
-      const { action, targetId, reason, version, operationId } = command;
-      if (!reasons[action].includes(reason)) throw appError("bad_request");
+    return this.run(req, true, async (role) => {
+      const { action, targetId, version, operationId } = command;
+      // The team member's words, kept with the action and on the hold or account; never logged.
+      const reason = command.reason.trim();
+      if (!reason) throw appError("bad_request");
       const payloadHash = createHash("sha256")
         .update(JSON.stringify([action, targetId, reason, version]))
         .digest("hex");
@@ -456,67 +515,57 @@ export class OperationsService {
           }
         }
       } else {
-        // Accounts are managers' and the admin's, and only below their own role; deleting is the admin's.
-        const target = await this.prisma.user.findUnique({
-          where: { id: targetId },
-          include: { teamMember: { select: { role: true } } },
+        // Accounts are managers' and the admin's, only below their own role; Deactivate and
+        // Reactivate are the admin's. Someone leaving is theirs alone to cancel.
+        const tx = authorityContext.getStore();
+        if (!tx) throw new Error("Missing authority transaction");
+        const [account] = await this.accounts({ id: targetId }, 1, {
+          userId: req.user.userId,
+          role,
         });
-        if (!target) throw appError("not_found");
-        const teamRole = (target.teamMember?.role as TeamRole | undefined) ?? null;
-        if (
-          !mayActOn(
-            { userId: req.user.userId, role },
-            { id: target.id, teamRole },
-            action as AccountOperationAction,
-          )
-        )
+        if (!account) throw appError("not_found");
+        if (!mayActOn({ userId: req.user.userId, role }, account, action as AccountOperationAction))
           throw appError("forbidden");
-
-        if (target.operationsVersion !== version) throw appError("version_conflict");
-        beforeState = target.accountState;
+        if (account.version !== version) throw appError("version_conflict");
+        if (!account.availableActions.includes(action as AccountOperationAction))
+          throw appError("conflict");
+        if (action === "account.deactivate" && account.handOver.length)
+          throw appError("hand_over_required");
+        beforeState = account.state;
         state =
           action === "account.suspend"
             ? "suspended"
             : action === "account.deactivate"
-              ? "inactive"
-              : action === "account.delete"
-                ? "deleted"
-                : action === "account.reactivate"
-                  ? "active"
-                  : beforeState;
-        if (["account.suspend", "account.deactivate", "account.delete"].includes(action)) {
-          if (targetId === req.user.userId) throw appError("forbidden");
-        }
+              ? "deactivated"
+              : action === "sessions.revoke"
+                ? beforeState
+                : "active";
+        const target = await tx.user.findUniqueOrThrow({
+          where: { id: targetId },
+          select: { email: true },
+        });
         if (action === "sessions.revoke")
-          await this.prisma.userSession.deleteMany({ where: { userId: targetId } });
-        if (action === "account.delete") {
-          // Deleted at once: Ntumie's data now, the account at auth once this commits.
-          const tx = authorityContext.getStore();
-          if (!tx) throw new Error("Missing authority transaction");
-          removed.subject = (await deleteAccountData(tx, targetId)).authSubject;
-        } else if (["suspended", "inactive"].includes(state) && beforeState !== state) {
-          const tx = authorityContext.getStore();
-          if (!tx) throw new Error("Missing authority transaction");
+          await tx.userSession.deleteMany({ where: { userId: targetId } });
+        else if (state !== "active")
           await revokeAccountAccess(tx, targetId, target.email, serverSecret());
-        }
-        const changed = beforeState !== state || action === "sessions.revoke";
-        resultVersion = changed ? version + 1 : version;
-        if (changed && action !== "account.delete")
-          await this.prisma.user.update({
-            where: { id: targetId },
-            data: {
-              accountState: state,
-              operationsVersion: resultVersion,
-              ...(action === "sessions.revoke"
-                ? {}
-                : {
-                    suspensionReason: state === "suspended" ? reason : null,
-                    suspendedAt: state === "suspended" ? new Date() : null,
-                    // Brought back: no longer among the accounts that were waiting to be deleted.
-                    ...(state === "active" ? { deletionScheduledFor: null } : {}),
-                  }),
-            },
-          });
+        resultVersion = version + 1;
+        await tx.user.update({
+          where: { id: targetId },
+          data: {
+            operationsVersion: resultVersion,
+            ...(action === "sessions.revoke"
+              ? {}
+              : {
+                  accountState: state === "deactivated" ? "inactive" : state,
+                  selfDeactivated: false,
+                  stateReason: state === "active" ? null : reason,
+                  suspendedAt: state === "suspended" ? new Date() : null,
+                  // Deactivated: deleted in 30 days unless the admin reactivates it first.
+                  deletionScheduledFor:
+                    state === "deactivated" ? new Date(Date.now() + deletionWaitMs) : null,
+                }),
+          },
+        });
       }
       await this.audit(req, {
         action,
@@ -531,23 +580,8 @@ export class OperationsService {
       });
       return { action, targetId, state, version: resultVersion } satisfies OperationResult;
     });
-    if (removed.subject) await this.removeAtAuth(req, removed.subject);
-    return result;
   }
 
-  /**
-   * The account at auth, deleted once Ntumie's data is (auth tells the person). A failure leaves an
-   * account with nothing behind it here, which signing in would start afresh: it is reported, and
-   * not retried (tech-debt tracker).
-   */
-  private async removeAtAuth(req: OperatorRequest, subject: string) {
-    if (!this.signIn) return;
-    try {
-      await this.signIn.removePerson(visitorOf(req), subject);
-    } catch {
-      problem("remove_person_failed");
-    }
-  }
   async managedAudit(req: OperatorRequest, query: AuditLogQueryDto) {
     const result = await this.prisma.withAuthority(async () => {
       const userId = req.user.userId;

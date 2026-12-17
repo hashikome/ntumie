@@ -1,45 +1,12 @@
 import { randomUUID } from "node:crypto";
-import type { AccountOperationAction, OperationAction, OperationReason } from "@ntumie/types";
+import { maxReasonLength, type OperationAction } from "@ntumie/types";
 import { NativeForm } from "./native-form";
 
-const choices: Record<OperationAction, OperationReason[]> = {
-  "account.suspend": ["spam", "harmful_content", "account_compromise", "owner_request"],
-  "account.deactivate": ["owner_request", "access_administration"],
-  "account.delete": ["owner_request", "spam", "harmful_content", "access_administration"],
-  "account.reactivate": ["review_completed", "mistake_corrected", "owner_request"],
-  "sessions.revoke": ["account_compromise", "owner_request", "access_administration"],
-  "collection.hold": ["spam", "harmful_content", "owner_request"],
-  "collection.release": ["review_completed", "mistake_corrected", "owner_request"],
-  "collection.restrict_access": ["spam", "harmful_content", "owner_request"],
-};
-const labels: Record<OperationReason, string> = {
-  spam: "Spam",
-  harmful_content: "Harmful content",
-  account_compromise: "Account compromise",
-  owner_request: "Owner request",
-  mistake_corrected: "Mistake corrected",
-  review_completed: "Review completed",
-  access_administration: "Access administration",
-};
 const restrictive = (action: OperationAction) =>
-  [
-    "account.suspend",
-    "account.deactivate",
-    "account.delete",
-    "collection.hold",
-    "collection.restrict_access",
-  ].includes(action);
+  ["collection.hold", "collection.restrict_access"].includes(action);
 
-export const accountActionLabels: Record<AccountOperationAction, string> = {
-  "sessions.revoke": "Sign out everywhere",
-  "account.deactivate": "Deactivate",
-  "account.suspend": "Suspend",
-  "account.reactivate": "Reactivate",
-  "account.delete": "Delete account",
-};
-
-// The fields every operation submits. The required reason plus a clearly
-// labelled button is the deliberate step; there is no extra confirmation box.
+// The fields every operation submits. The required reason, in the team member's words, plus a
+// clearly labelled button is the deliberate step; there is no extra confirmation box.
 function OperationFields({
   action,
   targetId,
@@ -59,16 +26,7 @@ function OperationFields({
       <input type="hidden" name="version" value={version} />
       <input type="hidden" name="operationId" value={randomUUID()} />
       <label htmlFor={field}>Reason</label>
-      <select id={field} name="reason" required defaultValue="">
-        <option value="" disabled>
-          Select a reason
-        </option>
-        {choices[action].map((reason) => (
-          <option key={reason} value={reason}>
-            {labels[reason]}
-          </option>
-        ))}
-      </select>
+      <textarea id={field} name="reason" rows={3} required maxLength={maxReasonLength} />
       <button type="submit" className={`button ${restrictive(action) ? "danger" : ""}`}>
         {label}
       </button>

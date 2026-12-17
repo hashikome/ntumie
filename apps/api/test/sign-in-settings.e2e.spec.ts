@@ -274,34 +274,60 @@ describe("sign-in settings", () => {
     expect(await prisma.userSession.count({ where: { userId: musa.id } })).toBe(0);
   });
 
-  it("leaves only once no hub needs handing over, then deletes Ntumie's data and the account", async () => {
+  it("leaves only once every hub is handed over or deleted, then waits 30 days the person can cancel", async () => {
     const zawadi = await signIn(
       server(),
       { email: address("zawadi"), name: "Zawadi Ali" },
       { authenticator: true },
     );
     const hub = await ensurePersonalHub(prisma, zawadi.id);
-    const helper = await signIn(server(), { email: address("helper"), name: "Helper Person" });
-    await prisma.hubMember.create({ data: { hubId: hub.id, userId: helper.id, role: "manager" } });
+    // A hub with nobody else in it blocks too: its one owner deletes it first.
     const blockers = await as(zawadi.token).get("leave").expect(200);
     expect(blockers.body.data.hubs).toHaveLength(1);
     const refused = await as(zawadi.token).post("leave");
     expect(refused.body.error.code).toBe("hand_over_required");
-    expect(await prisma.user.findUnique({ where: { id: zawadi.id } })).not.toBeNull();
 
-    await prisma.hubMember.deleteMany({ where: { hubId: hub.id } });
+    await prisma.hub.update({
+      where: { id: hub.id },
+      data: { deletedAt: new Date(), deleteAfter: new Date(Date.now() + 30 * 86_400_000) },
+    });
     await as(zawadi.token).post("leave").expect(200);
-    expect(await prisma.user.findUnique({ where: { id: zawadi.id } })).toBeNull();
-    expect(await prisma.hub.findUnique({ where: { id: hub.id } })).toBeNull();
+    const left = await prisma.user.findUniqueOrThrow({ where: { id: zawadi.id } });
+    expect(left).toMatchObject({ accountState: "inactive", selfDeactivated: true });
+    const days = ((left.deletionScheduledFor?.getTime() ?? 0) - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(29.9);
     expect(await prisma.userSession.count({ where: { userId: zawadi.id } })).toBe(0);
     await as(zawadi.token).get("sign-in").expect(401);
-    // The account at auth is deleted and told.
-    expect(await mailTo(zawadi.email)).toContainEqual(
+    // Nothing at auth yet: the account there waits for the deletion.
+    expect(await mailTo(zawadi.email)).not.toContainEqual(
       expect.objectContaining({ kind: "changed", value: "left" }),
     );
     expect(
       await prisma.auditLog.count({ where: { targetUserId: zawadi.id, action: "account.left" } }),
     ).toBe(1);
+
+    // Signing in again lands on the scheduled deletion; the session opens nothing else.
+    const back = await signIn(server(), { email: zawadi.email, name: "Zawadi Ali" });
+    expect(back.leaving).toBe(true);
+    const deletion = await request(server())
+      .get("/api/v1/auth/deletion")
+      .set(withSession(back.token))
+      .expect(200);
+    expect(deletion.body.data.deletionOn).toBe(left.deletionScheduledFor?.toISOString());
+    await as(back.token).get("sign-in").expect(401);
+    await request(server()).get("/api/v1/session").set(withSession(back.token)).expect(401);
+
+    await request(server())
+      .post("/api/v1/auth/deletion/cancel")
+      .set(withSession(back.token))
+      .expect(200);
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: zawadi.id } })).toMatchObject({
+      accountState: "active",
+      selfDeactivated: false,
+      deletionScheduledFor: null,
+    });
+    await request(server()).get("/api/v1/session").set(withSession(back.token)).expect(200);
+    await request(server()).get("/api/v1/auth/deletion").set(withSession(back.token)).expect(401);
   });
 
   it("asks a password sign-in to confirm before leaving", async () => {

@@ -201,7 +201,7 @@ export class SignInService {
     const run = () =>
       this.prisma.$transaction(async (tx) => {
         const person = await personFor(tx, signedIn);
-        if (person.accountState !== "active") return { person, session: null };
+        if (!["active", "leaving"].includes(person.accountState)) return { person, session: null };
         const now = new Date();
         if (step.credentialId) {
           if (step.id)
@@ -251,9 +251,11 @@ export class SignInService {
       result = await run();
     }
     if (!result.session) {
-      // A suspended person gets no session; auth's ends too.
+      // A suspended or deactivated person gets no session; auth's ends too.
       await this.endAuthSession(authSession, v);
-      throw appError("sign_in_suspended");
+      throw appError(
+        result.person.accountState === "suspended" ? "sign_in_suspended" : "sign_in_deactivated",
+      );
     }
     // After a reset, again by the person's own ID: a session may have started while it waited for
     // its second step.
@@ -265,7 +267,11 @@ export class SignInService {
         email: signedIn.email,
         passkey: null,
         sent: null,
-        done: { userId: result.person.userId, created: result.person.created },
+        done: {
+          userId: result.person.userId,
+          created: result.person.created,
+          leaving: result.person.accountState === "leaving",
+        },
       },
       flow: null,
       session: { token: result.session.token },

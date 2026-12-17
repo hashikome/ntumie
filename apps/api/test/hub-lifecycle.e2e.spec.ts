@@ -598,12 +598,10 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
         await page(null, gone.id).expect(200);
       });
 
-  it("holds a transfer while its owner's account is stopped, and takes it up once they are back", async () => {
+  // Suspension only: a hub owner can't be deactivated while they own it.
+  it("holds a transfer while its owner is suspended, and takes it up once they are back", async () => {
     const operate = await serviceAdmin(server(), prisma);
-    for (const [stop, back] of [
-      ["account.suspend", ["account.reactivate"]],
-      ["account.deactivate", ["account.reactivate"]],
-    ] as const) {
+    for (const [stop, back] of [["account.suspend", ["account.unsuspend"]]] as const) {
       await prisma.requestBudget.deleteMany();
       const amina = await person("amina");
       const hub = await hubOf(amina);

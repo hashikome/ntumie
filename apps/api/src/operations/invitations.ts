@@ -138,7 +138,6 @@ export async function prepareAdminInvitation(
           action: recovery ? "admin.recovery_invited" : "admin.bootstrap_invited",
           invitationId: invite.id,
           targetUserId: user?.id,
-          reason: "access_administration",
           outcome: "success",
         },
       });

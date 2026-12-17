@@ -30,7 +30,7 @@ export interface Collection {
     /** For those who run the hub: whether its owner is on the premium plan (private needs it). */
     premiumHub?: boolean;
   };
-  restriction?: { reason: import("./operations.js").OperationReason; supportUrl: string };
+  restriction?: { reason: string; supportUrl: string };
   /** Listings (Discover, hub pages): how many sections and resources it holds. */
   sectionCount?: number;
   resourceCount?: number;

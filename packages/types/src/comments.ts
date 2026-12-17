@@ -5,6 +5,8 @@ import type { IsoTimestamp, PersonRef } from "./envelope.js";
 export interface CommentAuthor extends PersonRef {
   role: import("./operations.js").HubRole | "contributor" | null;
   hubId: string | null;
+  /** They left Ntumie or were deactivated: their name stays, marked, until their data is deleted. */
+  deactivated: boolean;
 }
 
 /** A section or item a comment is about; title null when it has none yet. */

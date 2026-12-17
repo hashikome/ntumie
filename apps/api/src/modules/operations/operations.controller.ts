@@ -26,7 +26,7 @@ export class OperationsController {
     @Query() query: AccountListQueryDto,
   ) {
     const result = await this.operations.listAccounts(req, query);
-    return apiOk(result.items, result.meta);
+    return apiOk({ accounts: result.items, invitations: result.invitations }, result.meta);
   }
   @Get("accounts/:id") async account(
     @Req() req: OperatorRequest,

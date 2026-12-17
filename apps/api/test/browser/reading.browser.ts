@@ -2149,20 +2149,18 @@ async function chooseAction(page: Page, action: string, scope = page.locator("bo
   }
 }
 async function submitOperation(page: Page, name: string, reason: string) {
-  const actions: Record<string, string> = {
-    "Suspend account": "account.suspend",
-    "Reactivate account": "account.reactivate",
-    "End all sessions": "sessions.revoke",
-    "Schedule account deletion": "account.delete",
-    "Cancel account deletion": "account.cancel_deletion",
-  };
-  if (actions[name] && !(await page.getByRole("heading", { name, exact: true }).count()))
-    await chooseAction(page, actions[name]);
   const section = page
     .locator(".operation-section")
     .filter({ has: page.getByRole("heading", { name, exact: true }) });
-  await section.getByLabel("Reason", { exact: true }).selectOption(reason);
+  await section.getByLabel("Reason", { exact: true }).fill(reason);
   await section.getByRole("button", { name, exact: true }).click();
+}
+// An account's action in Accounts: its button, then the popup's reason and verb.
+async function accountAction(page: Page, verb: string, reason: string) {
+  await page.locator(".op-acts").getByRole("button", { name: verb, exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/Reason/).fill(reason);
+  await dialog.getByRole("button", { name: verb, exact: true }).click();
 }
 
 it("appends filtered audit events, retains rows on retry and hides Load more at the end", async () => {
@@ -2277,35 +2275,39 @@ describe("management: production browser journey", () => {
           "aria-current",
           "page",
         );
-        await page
-          .getByLabel("User ID, username, email or hub handle", { exact: true })
-          .fill(targetEmail);
-        await page.getByRole("button", { name: "Search", exact: true }).click();
+        await page.getByLabel("Find an account", { exact: true }).fill(targetEmail);
+        await page.getByLabel("Find an account", { exact: true }).press("Enter");
         // The searched email never appears in the address.
+        await browserExpect(page.locator(".op-list > li")).toHaveCount(1);
         expect(page.url()).not.toContain(targetEmail);
-        const row = page.locator(".ops-table tbody tr");
-        await browserExpect(row).toHaveCount(1);
+        const row = page.locator(".op-list > li");
         await browserExpect(row).toContainText("Browser target");
-        await row.getByRole("button", { name: "Browser target", exact: true }).click();
-        await browserExpect(page.locator("h1")).toHaveText("Browser target");
-        await chooseAction(page, "account.suspend");
-        await submitOperation(page, "Suspend account", "spam");
+        // The row opens in place, at the account's own address.
+        await row.getByRole("link", { name: /^Browser target/ }).click();
+        await browserExpect(page).toHaveURL(new RegExp(`/manage/accounts/${target.id}`));
+        await browserExpect(row.locator(".au-exp")).toContainText("Hubs and activity");
+        await accountAction(page, "Suspend", "Spam: loan links in two days");
         await browserExpect(
-          page.getByText("The action is complete.", { exact: true }),
+          page.getByText("Suspended. They're signed out and can't use Ntumie.", { exact: true }),
         ).toBeVisible();
+        await browserExpect(page.locator(".au-exp")).toContainText(
+          "Reason: Spam: loan links in two days",
+        );
         expect(
           (await prisma.user.findUniqueOrThrow({ where: { id: target.id } })).accountState,
         ).toBe("suspended");
-        await submitOperation(page, "Reactivate account", "review_completed");
-        await browserExpect(page.getByRole("link", { name: "Suspend", exact: true })).toBeVisible();
+        await accountAction(page, "Lift the suspension", "Reviewed: a mistake");
+        await browserExpect(
+          page.locator(".op-acts").getByRole("button", { name: "Suspend", exact: true }),
+        ).toBeVisible();
         expect(
           (await prisma.user.findUniqueOrThrow({ where: { id: target.id } })).accountState,
         ).toBe("active");
         await signIn(app.getHttpServer(), { email: targetEmail });
         await ready(page, `/manage/accounts/${target.id}`);
-        await submitOperation(page, "End all sessions", "account_compromise");
+        await accountAction(page, "Sign out", "They asked, from their address");
         await browserExpect(
-          page.getByText("The action is complete.", { exact: true }),
+          page.getByText("Signed out of Ntumie. They can sign in again at once.", { exact: true }),
         ).toBeVisible();
         await tabs.getByRole("link", { name: "Collection review" }).click();
         await page.getByLabel("Collection ID or link", { exact: true }).fill(`${origin}/c/${id}`);
@@ -2313,7 +2315,7 @@ describe("management: production browser journey", () => {
         await browserExpect(page.locator(".ops-table tbody tr")).toHaveCount(1);
         await chooseAction(page, "hold", page.locator(".ops-table tbody tr"));
         await browserExpect(page).toHaveURL(new RegExp(`/manage/collections/${id}`));
-        await submitOperation(page, "Hold distribution", "harmful_content");
+        await submitOperation(page, "Hold distribution", "Harmful content");
         await browserExpect(
           page.getByRole("button", { name: "Release hold", exact: true }),
         ).toBeVisible();
@@ -2322,7 +2324,7 @@ describe("management: production browser journey", () => {
         await ready(page, "/manage/collections");
         const held = page.locator(".ops-table tbody tr").filter({ hasText: id });
         await chooseAction(page, "release", held);
-        await submitOperation(page, "Release hold", "review_completed");
+        await submitOperation(page, "Release hold", "Reviewed");
         await browserExpect(
           page.getByText("The action is complete.", { exact: true }),
         ).toBeVisible();
@@ -2398,23 +2400,27 @@ describe("management: production browser journey", () => {
         where: { userId: op.id },
         data: { verifiedAt: new Date(0) },
       });
-      await submitOperation(page, "End all sessions", "owner_request");
+      await accountAction(page, "Sign out", "They asked, from their address");
       await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
       await browserExpect(page.locator(".au-lead")).toHaveText(
-        "Sign in again to sign this account out everywhere. It continues once you're in.",
+        "Sign in again to sign this account out of Ntumie. It continues once you're in.",
       );
       await page.getByLabel("Email", { exact: true }).fill(op.email);
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       await signInWithPassword(page, totpSecret);
-      await browserExpect(page.locator("h1")).toHaveText("Stale target");
-      await browserExpect(page.getByText("The action is complete.", { exact: true })).toBeVisible();
+      await browserExpect(page.locator("h1")).toHaveText("Accounts");
+      await browserExpect(
+        page.getByText("Signed out of Ntumie. They can sign in again at once.", { exact: true }),
+      ).toBeVisible();
       expect(
         await prisma.userSession.count({
           where: { userId: member.id, expiresAt: { gt: new Date() } },
         }),
       ).toBe(0);
       await ready(page, `/manage/accounts/${op.id}`);
-      await browserExpect(page.locator("h1")).toHaveText("browser-recovery");
+      await browserExpect(page.locator(".au-exp")).toContainText(
+        "This is your own account: its sign-in and security are in Settings.",
+      );
       await prisma.teamMember.delete({ where: { userId: op.id } });
       await page.reload();
       // No longer staff: the menu's Manage goes (hub people reach theirs from Your home).
@@ -2862,39 +2868,57 @@ describe("account shell and appearance", () => {
     }
   }, 60000);
 
-  it("[settings] leaves Ntumie once no hub needs handing over", async () => {
+  it("[settings] leaves Ntumie once every hub is handed over or deleted, and cancels it by signing in", async () => {
     await prisma.requestBudget.deleteMany();
     const email = `settings-leave-${crypto.randomUUID()}@example.com`;
     const { page, close } = await freshPage();
     try {
       await browserSignIn(page, email, "/settings/account", { authenticator: true });
       const person = await prisma.user.findUniqueOrThrow({ where: { email } });
+      // A hub with nobody else in it waits too: its one owner deletes it first.
       const hub = await prisma.withAuthority(() => ensurePersonalHub(prisma, person.id));
-      const helper = await signIn(app.getHttpServer(), {
-        email: `helper-${crypto.randomUUID()}@example.com`,
-        name: "Helper Person",
-      });
-      await prisma.hubMember.create({
-        data: { hubId: hub.id, userId: helper.id, role: "manager" },
-      });
       await page.getByRole("link", { name: "Leave", exact: true }).click();
       await browserExpect(page.locator("h1")).toHaveText("Leave Ntumie");
-      await browserExpect(page.getByRole("button", { name: "Leave Ntumie" })).toBeDisabled();
-      await browserExpect(
-        page.getByText("First hand over or delete the hubs you own."),
-      ).toBeVisible();
+      // Leave looks as always; pressing it says which hubs come first.
+      await page.getByRole("link", { name: "Leave Ntumie" }).click();
+      await browserExpect(page.getByRole("dialog")).toContainText(
+        `Before you leave, hand over or delete the hubs you own: ${hub.name}.`,
+      );
+      await page.getByRole("dialog").getByRole("link", { name: "OK", exact: true }).click();
+      await browserExpect(page).toHaveURL(`${origin}/settings/leave`);
+      await browserExpect(page.getByRole("dialog")).toHaveCount(0);
 
-      await prisma.hubMember.deleteMany({ where: { hubId: hub.id } });
+      await prisma.hub.update({
+        where: { id: hub.id },
+        data: { deletedAt: new Date(), deleteAfter: new Date(Date.now() + 30 * 86_400_000) },
+      });
       await page.reload();
       await page.getByRole("link", { name: "Leave Ntumie" }).click();
       const dialog = page.getByRole("dialog");
-      await browserExpect(dialog).toContainText("Your account is deleted, with your collections.");
+      await browserExpect(dialog).toContainText("In 30 days your data is deleted");
       await dialog.getByRole("button", { name: "Leave Ntumie" }).click();
-      await browserExpect(page).toHaveURL(`${origin}/left`);
-      await browserExpect(page.locator("h1")).toHaveText("You've left Ntumie");
-      expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
+      await browserExpect(page).toHaveURL(/\/left\?on=/);
+      await browserExpect(page.locator("h1")).toHaveText("Your account is scheduled for deletion");
+      expect(await prisma.user.findUniqueOrThrow({ where: { email } })).toMatchObject({
+        accountState: "inactive",
+        selfDeactivated: true,
+      });
       await page.goto(`${origin}/settings/account`);
       await browserExpect(page).toHaveURL(/\/sign-in/);
+
+      // Signing in within the 30 days lands on the deletion, with Cancel deletion.
+      await browserSignIn(page, email, "/collections", { authenticator: true });
+      await browserExpect(page).toHaveURL(`${origin}/settings/leave`);
+      await browserExpect(page.locator("h1")).toHaveText("Your account is scheduled for deletion");
+      await page.getByRole("button", { name: "Cancel deletion", exact: true }).click();
+      await browserExpect(
+        page.getByText("Deletion cancelled. Everything is back as it was."),
+      ).toBeVisible();
+      expect(await prisma.user.findUniqueOrThrow({ where: { email } })).toMatchObject({
+        accountState: "active",
+        selfDeactivated: false,
+        deletionScheduledFor: null,
+      });
     } finally {
       await close();
     }
@@ -7004,18 +7028,25 @@ it("appends Manage table pages with fixed headers, retry and native fallback", a
   await prisma.collectionHold.createMany({
     data: collections.map((c) => ({ collectionId: c.id, actorUserId: op.id, reason: "spam" })),
   });
-  const paths = ["/manage/accounts", "/manage/collections", "/manage/collections"];
+  const paths = ["/manage/collections"];
   for (const js of [true, false]) {
     const { page, close } = await freshPage(js);
     try {
       await browserSignIn(page, op.email, "/manage/accounts");
+      // Accounts pages by 20, the search sealed out of the address.
+      await page.getByLabel("Find an account", { exact: true }).fill(prefix);
+      await page.getByLabel("Find an account", { exact: true }).press("Enter");
+      const people = page.locator(".op-list > li");
+      await browserExpect(people).toHaveCount(20);
+      expect(page.url()).not.toContain(prefix);
+      const firstPerson = await people.first().textContent();
+      await page.getByRole("link", { name: "More accounts", exact: true }).click();
+      await browserExpect(page).toHaveURL(/cursor=/);
+      await browserExpect(people).toHaveCount(20);
+      expect(await people.first().textContent()).not.toBe(firstPerson);
+      expect(page.url()).not.toContain(prefix);
       for (const path of paths) {
         await ready(page, path);
-        if (path === "/manage/accounts") {
-          await page.getByRole("searchbox").fill(prefix);
-          await page.getByRole("button", { name: "Search", exact: true }).click();
-          expect(page.url()).not.toContain(prefix);
-        }
         const rows = page.locator(".ops-table tbody tr");
         await browserExpect(rows).toHaveCount(20);
         // Hydration localizes timestamps; compare their stable values while
@@ -7061,22 +7092,7 @@ it("appends Manage table pages with fixed headers, retry and native fallback", a
           continue;
         }
         const address = page.url();
-        if (path === "/manage/accounts") {
-          await page.route(
-            "**/manage/accounts?**",
-            async (route) => {
-              if (route.request().headers()["next-action"]) await route.abort();
-              else await route.continue();
-            },
-            { times: 1 },
-          );
-          await load.click();
-          await browserExpect(
-            page.getByText("Couldn't load more. Your current results are still here."),
-          ).toBeVisible();
-          expect(await contents()).toEqual(first);
-          await page.getByRole("button", { name: "Try again", exact: true }).click();
-        } else await load.click();
+        await load.click();
         await browserExpect(rows).toHaveCount(40);
         expect((await contents()).slice(0, 20)).toEqual(first);
         expect(page.url()).toBe(address);
@@ -7092,7 +7108,7 @@ it("appends Manage table pages with fixed headers, retry and native fallback", a
         ).toBeAttached();
       }
       if (js) {
-        await ready(page, "/manage/accounts");
+        await ready(page, "/manage/collections");
         await page.context().clearCookies();
         await page.getByRole("link", { name: "Load more", exact: true }).click();
         await browserExpect(page).toHaveURL(/sign-in/);
@@ -7178,61 +7194,38 @@ it("normalizes hub and service audit identities with full ID copying and stable 
         0,
       );
       await page.screenshot({ path: `/tmp/audit-identities-hub-${js}.png` });
-      const actorId = op.id;
       await ready(page, "/manage/accounts");
-      await page
-        .getByRole("searchbox", { name: "User ID, username, email or hub handle", exact: true })
-        .fill(actorId);
-      await page.getByRole("button", { name: "Search", exact: true }).click();
-      await browserExpect(page.locator(".ops-table tbody tr")).toHaveCount(1);
-      await browserExpect(page.locator('td[data-label="Email"]')).toContainText(op.email);
-      await browserExpect(page.locator('td[data-label="Email"]')).not.toContainText("Verified");
-      await browserExpect(page.locator('td[data-label="Account"] .ops-primary')).toHaveText(
-        user.name,
-      );
-      await browserExpect(page.locator('td[data-label="Account"] .ops-secondary')).toHaveText(
-        user.username,
-      );
-      const accountRow = page.locator(".ops-table tbody tr").filter({ hasText: op.email });
-      const loggedIn = await prisma.user.findUniqueOrThrow({ where: { id: op.id } });
-      await browserExpect(accountRow.locator('td[data-label="Last login"] time')).toHaveAttribute(
-        "datetime",
-        loggedIn.lastLoginAt?.toISOString() ?? "missing-login",
-      );
-      await page.screenshot({ path: `/tmp/accounts-stable-id-${js}.png` });
+      await page.getByLabel("Find an account", { exact: true }).fill(op.id);
+      await page.getByLabel("Find an account", { exact: true }).press("Enter");
+      const accountRow = page.locator(".op-list > li");
+      await browserExpect(accountRow).toHaveCount(1);
+      await browserExpect(accountRow.locator(".op-who b")).toHaveText(user.name);
+      await browserExpect(accountRow.locator(".op-who small")).toContainText(`@${user.username}`);
       for (const width of [1280, 1024, 768, 390]) {
         await page.setViewportSize({ width, height: 844 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
           true,
         );
       }
-      await page.screenshot({ path: `/tmp/audit-identities-mobile-${js}.png`, fullPage: true });
-      await browserExpect(accountRow.locator('td[data-label="Member since"] time')).toHaveAttribute(
-        "datetime",
-        user.createdAt.toISOString(),
-      );
-      if (js) {
-        await page.setViewportSize({ width: 1280, height: 900 });
-        await accountRow.locator('td[data-label="Email"]').click();
-      } else await accountRow.getByRole("button", { name: user.name, exact: true }).click();
-      await browserExpect(page.locator(".account-details")).toContainText("Last login");
-      const currentUser = await prisma.user.findUniqueOrThrow({ where: { id: op.id } });
-      await browserExpect(
-        page
-          .locator(".account-details dt")
-          .filter({ hasText: /^Last login$/ })
-          .locator("+ dd time"),
-      ).toHaveAttribute("datetime", currentUser.lastLoginAt?.toISOString() ?? "missing-login");
-      await browserExpect(page.locator("details.action-menu")).toHaveCount(0);
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await accountRow.locator("a.op-line").click();
+      await browserExpect(page).toHaveURL(new RegExp(`/manage/accounts/${op.id}`));
+      const panel = accountRow.locator(".au-exp");
+      await browserExpect(panel).toContainText(`${op.email} · `);
+      await browserExpect(panel).toContainText(op.id);
+      await browserExpect(panel).toContainText("Last sign-in");
       // The username is plain text: there are no person profile pages.
-      await browserExpect(page.locator(".account-profile-heading")).toContainText(user.username);
-      await browserExpect(page.locator(".account-profile-heading a")).toHaveCount(0);
+      await browserExpect(panel.getByRole("link", { name: user.username })).toHaveCount(0);
+      await browserExpect(panel.getByRole("link", { name: hub.name, exact: true })).toHaveAttribute(
+        "href",
+        `/h/${hub.id}`,
+      );
       await browserExpect(
-        page.locator(".account-details").getByRole("link", { name: hub.name, exact: true }),
-      ).toHaveAttribute("href", `/h/${hub.id}`);
-      const sessions = page.getByRole("region", { name: "Active sessions", exact: true });
-      await browserExpect(sessions).toContainText("Your current session");
-      await browserExpect(sessions).toContainText("Last verified");
+        panel.getByRole("link", { name: "What the team did to this account" }),
+      ).toHaveAttribute("href", `/manage/audit?targetId=${op.id}`);
+      await browserExpect(panel).toContainText(
+        "This is your own account: its sign-in and security are in Settings.",
+      );
       await page.screenshot({ path: `/tmp/account-profile-${js}.png`, fullPage: true });
     } finally {
       await close();
@@ -9077,9 +9070,9 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
     expect(
       await prisma.auditLog.findFirst({
         where: { action: "team.remove", targetUserId: juma.id },
-        select: { note: true, beforeState: true },
+        select: { reason: true, beforeState: true },
       }),
-    ).toEqual({ note: "Left the moderation rota", beforeState: "manager" });
+    ).toEqual({ reason: "Left the moderation rota", beforeState: "manager" });
 
     // Revoke takes the invitation off the list.
     await pending.getByRole("button", { name: "Revoke", exact: true }).click();

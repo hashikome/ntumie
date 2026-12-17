@@ -315,8 +315,9 @@ export class CommentsService {
     if (!ids.length) return new Map<string, CommentAuthor>();
     const [users, roles, contributors, links] = await Promise.all([
       this.prisma.user.findMany({
-        where: { id: { in: ids }, accountState: "active" },
-        select: { id: true, username: true },
+        // A suspended author is hidden; one who left or was deactivated keeps their name, marked.
+        where: { id: { in: ids }, accountState: { in: ["active", "inactive"] } },
+        select: { id: true, username: true, accountState: true },
       }),
       rolesInHub(this.prisma, collection.hubId, ids),
       this.prisma.collectionShare.findMany({
@@ -336,7 +337,8 @@ export class CommentsService {
         {
           userId: person.id,
           username: person.username,
-          hubId: links.get(person.id) ?? null,
+          hubId: person.accountState === "active" ? (links.get(person.id) ?? null) : null,
+          deactivated: person.accountState === "inactive",
           role: roles.get(person.id) ?? (contributorIds.has(person.id) ? "contributor" : null),
         },
       ]),

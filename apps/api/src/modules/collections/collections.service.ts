@@ -11,7 +11,6 @@ import type {
   DiscoverOverview,
   HubCard,
   HubPage,
-  OperationReason,
   PopularTag,
   SavedCollection,
   ShareDescriptor,
@@ -1011,7 +1010,7 @@ export class CollectionsService {
         ...(reason
           ? {
               restriction: {
-                reason: reason as OperationReason,
+                reason,
                 supportUrl: emailConfig().supportUrl,
               },
             }

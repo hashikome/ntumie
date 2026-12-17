@@ -47,7 +47,8 @@ model User {
 
   accountState         String         @default("active") @map("account_state") @db.VarChar(16)
   operationsVersion    Int            @default(1) @map("operations_version")
-  suspensionReason     String?        @map("suspension_reason") @db.VarChar(32)
+  // Why the team suspended or deactivated the account, in the team member's words.
+  stateReason          String?        @map("state_reason") @db.VarChar(500)
   suspendedAt          DateTime?      @map("suspended_at") @db.Timestamptz(6)
   deletionScheduledFor DateTime?      @map("deletion_scheduled_for") @db.Timestamptz(6)
   operatorGrant        OperatorGrant?
@@ -504,7 +505,7 @@ model OperatorGrant {
 model CollectionHold {
   collectionId String     @id @map("collection_id") @db.Uuid
   active       Boolean    @default(true)
-  reason       String     @db.VarChar(32)
+  reason       String     @db.VarChar(500)
   actorUserId  String     @map("actor_user_id") @db.Uuid
   updatedAt    DateTime   @default(now()) @map("updated_at") @db.Timestamptz(6)
   version      Int        @default(1)
@@ -645,9 +646,8 @@ model AuditLog {
   invitationId  String?  @map("invitation_id") @db.Uuid
   action        String   @db.VarChar(48)
   role          String?  @db.VarChar(16)
-  reason        String?  @db.VarChar(32)
   /// A team action's free-text reason; never written to the application's logs.
-  note          String?  @db.VarChar(500)
+  reason        String?  @db.VarChar(500)
   outcome       String?  @db.VarChar(16)
   beforeState   String?  @map("before_state") @db.VarChar(48)
   afterState    String?  @map("after_state") @db.VarChar(48)

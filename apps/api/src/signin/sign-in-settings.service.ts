@@ -9,10 +9,12 @@ import type {
 } from "@ntumie/types";
 import { appError } from "../common/errors/app-exception";
 import type { AuthUser } from "../common/interfaces/auth-user.interface";
+import { serverSecret } from "../config/secret";
 import { PrismaService } from "../database/prisma.service";
 import type { Prisma } from "../generated/prisma/client";
 import { hubsToHandOver } from "../modules/hubs/hubs.service";
-import { deleteAccountData } from "../operations/account-deletion";
+import { deletionWaitMs } from "../operations/account-deletion";
+import { revokeAccountAccess } from "../sessions/revoke-account";
 import { CHANGE_FLOW, CHANGES_MS, seal, unseal } from "../sessions/sessions";
 import {
   type Credential,
@@ -481,43 +483,32 @@ export class SignInSettingsService {
   }
 
   /**
-   * Leaves Ntumie: after Ntumie's checks (no hub to hand over, not the service's admin), Ntumie's
-   * data is deleted, then the account at auth (`account/leave` on the fresh flow; if that fails,
-   * `people/remove`, so no account stays at auth with nothing behind it here).
+   * Leaves Ntumie: after Ntumie's checks (no hub to hand over, not the service's admin), the person
+   * is signed out and their deletion scheduled in 30 days; signing in before then shows it, with
+   * Cancel deletion. Their account at auth is untouched until the deletion.
    */
   async leave(actor: AuthUser, v: Visitor) {
     const session = await this.session(actor);
-    const flow = SignInSettingsService.freshFlow(session);
-    if (!flow) throw confirmFirst();
-    const subject = session.subject;
+    if (!SignInSettingsService.freshFlow(session)) throw confirmFirst();
+    const deletionOn = new Date(Date.now() + deletionWaitMs);
     await this.locked(actor, async (tx) => {
       if ((await hubsToHandOver(tx, actor.userId)).length) throw appError("hand_over_required");
       if (await tx.teamMember.count({ where: { userId: actor.userId, role: "admin" } }))
         throw appError("forbidden");
-      const gone = await deleteAccountData(tx, actor.userId);
-      await tx.auditLog.create({
+      await revokeAccountAccess(tx, actor.userId, session.user.email, serverSecret());
+      await tx.user.update({
+        where: { id: actor.userId },
         data: {
-          category: "authentication",
-          actorKind: "user",
-          actorUserId: actor.userId,
-          targetUserId: actor.userId,
-          action: "account.left",
-          outcome: "success",
-          beforeState: gone.accountState,
-          afterState: "deleted",
+          accountState: "inactive",
+          selfDeactivated: true,
+          stateReason: null,
+          deletionScheduledFor: deletionOn,
+          operationsVersion: { increment: 1 },
         },
       });
+      await this.audit(tx, actor, "account.left");
     });
-    const { client } = this.outside();
-    try {
-      await client.leave(v, flow);
-    } catch {
-      try {
-        await client.removePerson(v, subject);
-      } catch {
-        problem("leave_failed");
-      }
-    }
-    // The sessions went with the person; auth's own session ends with the account.
+    if (session.authSession) await this.signIn.endAuthSession(session.authSession, v);
+    return { deletionOn: deletionOn.toISOString() };
   }
 }

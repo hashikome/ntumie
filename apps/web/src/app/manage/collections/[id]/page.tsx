@@ -48,7 +48,7 @@ export default async function Page({
         {c.reason && (
           <>
             <dt>Last reason</dt>
-            <dd>{c.reason.replaceAll("_", " ")}</dd>
+            <dd>{c.reason}</dd>
           </>
         )}
       </dl>

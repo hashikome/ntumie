@@ -195,6 +195,7 @@ function Message({
       ) : (
         <b>Former member</b>
       )}
+      {author?.deactivated && <span className="who-gone">Deactivated</span>}
       {role && <span className="who-role">{role}</span>}
       <span className="who-time">
         <ShortTime at={comment.createdAt} />

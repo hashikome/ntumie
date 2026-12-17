@@ -1,21 +1,13 @@
 /** A role on the service's own team: one admin (the ntumie. account), managers, moderators. */
 export type TeamRole = "admin" | "manager" | "moderator";
-export const operationReasons = [
-  "spam",
-  "harmful_content",
-  "account_compromise",
-  "owner_request",
-  "mistake_corrected",
-  "review_completed",
-  "access_administration",
-] as const;
-export type OperationReason = (typeof operationReasons)[number];
+/** The longest reason a team member writes for an action. */
+export const maxReasonLength = 500;
 export const operationActions = [
-  "account.suspend",
-  "account.deactivate",
-  "account.delete",
-  "account.reactivate",
   "sessions.revoke",
+  "account.suspend",
+  "account.unsuspend",
+  "account.deactivate",
+  "account.reactivate",
   "collection.hold",
   "collection.release",
   "collection.restrict_access",
@@ -28,7 +20,8 @@ export type AccountOperationAction = Exclude<
 export interface OperationCommand {
   action: OperationAction;
   targetId: string;
-  reason: OperationReason;
+  /** Why, in the team member's words (at most maxReasonLength), kept with the action. */
+  reason: string;
   version: number;
   operationId: string;
 }
@@ -85,6 +78,10 @@ export interface SessionView {
    */
   newCollectionVisibility: import("./common.js").Visibility;
 }
+/**
+ * An account in Manage › Accounts. `deactivated` is the admin's Deactivate; `leaving` is the person's
+ * own Leave Ntumie, which only they cancel; both end on `deletionOn`.
+ */
 export interface OperatorAccount {
   id: string;
   name: string;
@@ -93,29 +90,37 @@ export interface OperatorAccount {
   emailVerified: boolean;
   /** Last completed sign-in; null for accounts without a recorded login. */
   lastLoginAt: string | null;
-  hub: { id: string; handle: string; name: string } | null;
   createdAt: string;
-  state: "active" | "inactive" | "suspended";
-  availableActions: AccountOperationAction[];
-  version: number;
-  sessions: number;
+  state: "active" | "suspended" | "deactivated" | "leaving";
+  /** Why the team suspended or deactivated it, in the team member's words. */
+  stateReason: string | null;
+  deletionOn: string | null;
+  /** Every hub the person has a role in: those they own first. */
+  hubs: { id: string; name: string; handle: string; role: HubRole }[];
   teamRole: TeamRole | null;
+  teamSince: string | null;
+  /** Devices signed in to Ntumie now. */
+  sessions: number;
+  availableActions: AccountOperationAction[];
+  /** Why Deactivate waits: the hubs they own, each handed over or deleted first. */
+  handOver: { id: string; name: string }[];
+  version: number;
 }
-export interface OperatorAccountSession {
-  id: string;
-  createdAt: string;
-  expiresAt: string;
-  verifiedAt: string | null;
-  current: boolean;
-}
+/** One account opened in place: how it signs in, as the sign-in service says (null if it can't). */
 export interface OperatorAccountDetail extends OperatorAccount {
-  image: string | null;
-  updatedAt: string;
-  suspensionReason: string | null;
-  suspendedAt: string | null;
-  /** Newest 100 unexpired sessions at sessionsAsOf; `sessions` is the total. */
-  activeSessions: OperatorAccountSession[];
-  sessionsAsOf: string;
+  signsInWith: { passkeys: number; password: boolean; authenticator: boolean } | null;
+}
+/** An invitation waiting for an address an Accounts search names, answered where it leads. */
+export interface WaitingInvitation {
+  email: string;
+  kind: "hub" | "team" | "collection";
+  /** The role it offers: a hub's editor or manager, the team's, or a collection's reader or contributor. */
+  role: string;
+  /** The hub, collection or team it is to; the hub for a collection's. */
+  to: { id: string; name: string } | null;
+  hubId: string | null;
+  sentAt: string;
+  expiresAt: string | null;
 }
 export interface OperatorCollection {
   id: string;
@@ -125,7 +130,7 @@ export interface OperatorCollection {
   /** Who can read it; the operator sees only collections public or on hold. */
   visibility: import("./common.js").Visibility;
   version: number;
-  reason: OperationReason | null;
+  reason: string | null;
   updatedAt: string | null;
 }
 /** Someone on the service's team, with what the reader may do to them. */
@@ -178,6 +183,7 @@ export const operatorAuditActions = [
   "admin.bootstrap_invited",
   "admin.recovery_invited",
   "account.suspend",
+  "account.unsuspend",
   "account.deactivate",
   "account.delete",
   "account.cancel_deletion",

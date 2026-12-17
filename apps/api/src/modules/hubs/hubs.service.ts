@@ -156,14 +156,13 @@ export class HubsService {
 }
 
 /**
- * The hubs this person owns that have managers or editors, not counting one being deleted: they
- * hand each over or delete it before their account is deactivated or deleted (ADR-0079), so the
- * people working in it don't lose it with them. Inactive ones count: the owner sees and removes them
- * in People.
+ * The hubs this person owns, not counting one being deleted: each hub has one owner, so they hand
+ * each over or delete it before they leave or are deactivated (ADR-0079), and a hub never outlives
+ * its owner's account.
  */
 export function hubsToHandOver(db: Pick<Prisma.TransactionClient, "hub">, userId: string) {
   return db.hub.findMany({
-    where: { ownerUserId: userId, deletedAt: null, members: { some: {} } },
+    where: { ownerUserId: userId, deletedAt: null },
     select: { id: true, name: true, handle: true },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });

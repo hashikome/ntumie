@@ -1,12 +1,11 @@
 "use server";
-import type { ManagedCollection, OperatorAccount } from "@ntumie/types";
-import { accountsRows, managedCollectionsRows } from "../../components/manage-rows";
+import type { ManagedCollection } from "@ntumie/types";
+import { managedCollectionsRows } from "../../components/manage-rows";
 import type { ManageRow } from "../../components/manage-table";
-import { type ApiPath, failure, type Result } from "../../lib/http";
-import { openSearch } from "../../lib/manage-search";
+import { failure, type Result } from "../../lib/http";
 import { serverRead } from "../../lib/server-api";
 
-type List = "managed-collections" | "accounts";
+type List = "managed-collections";
 
 // A continuation read returns server-rendered rows so operation forms retain
 // their server-generated IDs. Each request uses the current session and API policy;
@@ -28,15 +27,6 @@ export async function loadManageRows(
       const params = new URLSearchParams({ cursor, ...(sealed ? { q: sealed } : {}) });
       const result = await serverRead<ManagedCollection[]>(`/api/v1/manage/collections?${params}`);
       return result.ok ? { ...result, data: managedCollectionsRows(result.data) } : result;
-    }
-    case "accounts": {
-      const q = openSearch(sealed);
-      const params = new URLSearchParams({ cursor });
-      if (q) params.set("q", q);
-      const result = await serverRead<OperatorAccount[]>(
-        `/api/v1/operations/accounts?${params}` as ApiPath,
-      );
-      return result.ok ? { ...result, data: accountsRows(result.data) } : result;
     }
     default:
       return failure("not_found", 404);
