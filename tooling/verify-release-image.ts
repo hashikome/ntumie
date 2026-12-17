@@ -367,26 +367,26 @@ try {
     );
   }
 
-  // Exercise real issuance/consumption before starting capture delivery. Read
-  // only this synthetic fixture's encrypted intent inside the disposable API
-  // container; never replace a library challenge or print its secret/code.
+  // A person and session as a first sign-in through the sign-in service would make them (the
+  // rehearsal runs no sign-in service), then real API writes with the session cookie: a hub with
+  // its first collection, a read-setting change, and an invitation whose email the compiled worker
+  // must deliver. Nothing here prints a token or a message.
   const fixture = `
     const {PrismaClient}=await import('./dist/src/generated/prisma/client.js');
     const {PrismaPg}=await import('@prisma/adapter-pg');
     const {readSecret}=await import('./dist/src/config/secret.js');
-    const {emailKey,unseal}=await import('./dist/src/email/outbox.js');
+    const {startSession}=await import('./dist/src/sessions/sessions.js');
     const db=new PrismaClient({adapter:new PrismaPg({connectionString:readSecret('DATABASE_URL')})});
-    const root='http://api:4000/api/v1';const email='restore@example.com';
-    const sent=await fetch(root+'/auth/code/send',{method:'POST',headers:{'content-type':'application/json',origin:'https://ntumie.link'},body:JSON.stringify({email})});if(!sent.ok)throw new Error('Synthetic code send: HTTP '+sent.status);
-    const secret=readSecret('SERVER_SECRET');
-    const intent=await db.emailOutbox.findFirstOrThrow({where:{recipientKey:emailKey(readSecret('EMAIL_SUPPRESSION_SECRET'),'recipient',email),state:'pending'}});
-    const code=unseal(intent.payload,secret).text.match(/^\\d{6}$/m)[0];
-    const r=await fetch(root+'/auth/code/verify',{method:'POST',headers:{'content-type':'application/json',origin:'https://ntumie.link'},body:JSON.stringify({email,code,name:'Restore',createAccount:true})});if(!r.ok)throw new Error('Synthetic code verify: HTTP '+r.status);
-    const t=r.headers.get('set-auth-token');if(!t)throw new Error('Synthetic session missing');
-    const hub=await fetch(root+'/hubs',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+t},body:'{}'});if(!hub.ok)throw new Error('Synthetic hub: HTTP '+hub.status);
-    const c=await fetch(root+'/collections',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+t},body:JSON.stringify({title:'Restore check',visibility:'private'})});if(!c.ok)throw new Error('Synthetic collection: HTTP '+c.status);
-    const made=(await c.json()).data;
-    const v=await fetch(root+'/collections/'+made.id,{method:'PATCH',headers:{'content-type':'application/json',authorization:'Bearer '+t},body:JSON.stringify({visibility:'public',version:made.version})});if(!v.ok)throw new Error('Synthetic visibility change: HTTP '+v.status);
+    const root='http://api:4000/api/v1';
+    const person=await db.user.create({data:{username:'restore-check',name:'Restore Check',email:'restore@example.com',authSubject:'100000000000000001',givenName:'Restore',familyName:'Check'}});
+    const {token}=await startSession(db,{userId:person.id,method:'passkey',authSession:'rehearsal',refreshToken:'rehearsal',flow:'rehearsal'});
+    const h={'content-type':'application/json',origin:'https://ntumie.link',cookie:'__Host-session='+token};
+    const hub=await fetch(root+'/hubs',{method:'POST',headers:h,body:JSON.stringify({name:'Restore check',firstCollection:{url:'https://fixture-links.dev/restore',title:'Restore check',visibility:'link'}})});if(!hub.ok)throw new Error('Synthetic hub: HTTP '+hub.status+' '+((await hub.json().catch(()=>({}))).error?.code??''));
+    const started=(await hub.json()).data;
+    const read=await fetch(root+'/collections/'+started.collectionId,{headers:h});if(!read.ok)throw new Error('Synthetic collection: HTTP '+read.status+' '+((await read.json().catch(()=>({}))).error?.code??''));
+    const made=(await read.json()).data;
+    const v=await fetch(root+'/collections/'+made.id,{method:'PATCH',headers:h,body:JSON.stringify({visibility:'public',version:made.version})});if(!v.ok)throw new Error('Synthetic visibility change: HTTP '+v.status+' '+((await v.json().catch(()=>({}))).error?.code??''));
+    const invite=await fetch(root+'/hubs/'+started.hubId+'/invitations',{method:'POST',headers:h,body:JSON.stringify({email:'invitee@example.com',role:'editor'})});if(!invite.ok)throw new Error('Synthetic invitation: HTTP '+invite.status+' '+((await invite.json().catch(()=>({}))).error?.code??''));
     await db.$disconnect();`;
   await docker(["exec", api, "bun", "-e", fixture]);
   await start(worker, [
@@ -428,14 +428,33 @@ try {
       "-Atc",
       "SELECT count(*) FROM email_outbox WHERE state='sent' AND payload IS NULL",
     ]);
-    if (count.trim() === "1") {
+    // The startup's invitation to the official account's admin, and the hub invitation above.
+    if (count.trim() === "2") {
       delivered = true;
       break;
     }
     await Bun.sleep(500);
   }
-  if (!delivered) throw new Error("Compiled email worker did not capture delivery");
-  console.log("Compiled code issuance, queued capture delivery and credential cleanup passed.");
+  if (!delivered) {
+    const states = await docker([
+      "exec",
+      postgres,
+      "psql",
+      "-U",
+      "postgres",
+      "-d",
+      "rehearsal",
+      "-Atc",
+      "SELECT state || ':' || count(*) FROM email_outbox GROUP BY state",
+    ]);
+    const logs = await docker(["logs", worker]);
+    throw new Error(
+      `Compiled email worker did not capture delivery (outbox ${states.trim().replaceAll("\n", ", ") || "empty"}): ${logs.slice(-2000)}`,
+    );
+  }
+  console.log(
+    "Compiled session, API writes, queued capture delivery and credential cleanup passed.",
+  );
 
   const dump = Bun.spawn(
     [

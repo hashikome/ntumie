@@ -130,8 +130,9 @@ This escalation path is the decided design; only its trigger is pending.
   and also supports manual artifact rehearsal or promotion. It requires the full gate, then builds and rehearses an image
   before the publication job can run. Image acceptance is separate from local application
   development. See [release preparation](release.md) for evidence and live gates.
-- `bun run verify:release-image -- <image>` runs that additional Docker release
-  check locally when preparing deployment artifacts. The completed
+- `bun run verify:release-image -- release-check web-release-check` runs that additional Docker
+  release check locally when preparing deployment artifacts, on images built from the current tree
+  first ([release preparation](release.md)). The completed
   [auth-delivery plan](../exec-plans/completed/prove-auth-delivery-boundary.md)
   records source verification and the fresh image check deferred to deployment.
 - New behavior with route-shape or authorization consequences gets an e2e

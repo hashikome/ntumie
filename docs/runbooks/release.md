@@ -80,6 +80,10 @@ docker build -f apps/web/Dockerfile -t web-release-check .
 bun run verify:release-image -- release-check web-release-check
 ```
 
+The two names are local tags: build them from the current tree every time, as above. An older image
+under the same tag is rehearsed without complaint, and its failures (an API that no longer starts
+under today's settings) look like the current code's.
+
 The image rehearsal creates uniquely named containers, a private bridge
 network, a database volume, and synthetic secret files. It publishes no ports
 and cleans up only those resources. It applies every migration to an empty

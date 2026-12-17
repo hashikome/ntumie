@@ -104,6 +104,9 @@ summary of what changed after completed work has been promoted out of `ref/`.
   - The API's settings `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` are `SERVER_SECRET` and
     `API_PUBLIC_ORIGIN`; the API reaches the sign-in service on its own network with the
     `SIGNIN_*` settings and two new secrets (`docker-stack.yml`, `deploy/release.json`).
+  - The release-image rehearsal makes its person and session directly (it runs no sign-in
+    service), starts a hub through the API, and checks that the worker delivers a hub invitation
+    with the startup's admin invitation.
   - Settings is a side list of pages: Account, Sign-in and security, Notifications and On this
     device, at `/settings/<page>`; `/settings` opens Account and the `?section=` addresses are gone.
   - Account: the picture (Shuffle is a fake door), the display name and username saved as they are
