@@ -14,6 +14,7 @@ import {
   type OperatorAccount,
   type OperatorAccountDetail,
   type OperatorHub,
+  type ReportsView,
   type TeamRole,
   type WaitingInvitation,
 } from "@ntumie/types";
@@ -50,6 +51,7 @@ import { currentHub, hubRole, rolesInHub, runsHub } from "../hubs/current-hub";
 import { collectionIdIn } from "./collection-id";
 import { hubMatch, operatorHubs } from "./hub-operations";
 import type { AccountListQueryDto } from "./operations.dto";
+import { closeReports, reportGroups, reportsOn, waiting } from "./report-operations";
 
 export type OperatorRequest = RequestWithId & { user: AuthUser };
 @Injectable()
@@ -422,6 +424,27 @@ export class OperationsService {
       };
     });
   }
+  /**
+   * Manage › Reports, for everyone on the team: what's waiting, one group for each thing reported,
+   * and what closed in the last 30 days.
+   */
+  listReports(req: OperatorRequest): Promise<ReportsView> {
+    return this.run(req, false, async (role) => {
+      const [open, done] = await Promise.all([
+        reportGroups(this.prisma, waiting, role),
+        reportGroups(
+          this.prisma,
+          { closedAt: { gt: new Date(Date.now() - 30 * 86_400_000) } },
+          role,
+          100,
+        ),
+      ]);
+      await this.audit(req, { action: "reports.list", outcome: "success" });
+      // A thing reported again after it closed is listed as waiting only.
+      const waitingOn = new Set(open.map((g) => `${g.kind}:${g.targetId}`));
+      return { open, done: done.filter((g) => !waitingOn.has(`${g.kind}:${g.targetId}`)) };
+    });
+  }
   /** Manage › Hubs: hubs found by ID, name, handle or owner, newest first (managers and the admin). */
   listHubs(req: OperatorRequest, query: CursorQueryDto & { q?: string }) {
     return this.run(
@@ -518,7 +541,53 @@ export class OperationsService {
       let resultVersion: number;
       const collectionAction = action.startsWith("collection.");
       const hubAction = action.startsWith("hub.");
-      if (hubAction) {
+      const reportAction = action.startsWith("report.") || action === "comment.hide";
+      let reported: { hubId: string; collectionId: string | null } | null = null;
+      if (reportAction) {
+        // Everything waiting on one thing at once; its version is how many are waiting.
+        const [group] = await reportGroups(
+          this.prisma,
+          { AND: [reportsOn(targetId), waiting] },
+          role,
+        );
+        if (!group) throw appError("not_found");
+        reported = { hubId: group.hubId, collectionId: group.collectionId };
+        if (group.version !== version) throw appError("version_conflict");
+        if (!group.availableActions.includes(action)) throw appError("forbidden");
+        beforeState = group.status;
+        const next = {
+          "report.dismiss": "dismissed",
+          "report.pass_manager": "manager",
+          "report.pass_admin": "admin",
+          "comment.hide": "hidden",
+        } as const;
+        const outcome = next[action as keyof typeof next];
+        state = outcome;
+        const by = req.user.userId;
+        if (action === "comment.hide")
+          // Hidden for good: its hub's people still see it, marked, and can't show it again.
+          await this.prisma.collectionComment.update({
+            where: { id: targetId },
+            data: {
+              state: "hidden",
+              hiddenByUserId: by,
+              hiddenByTeam: true,
+              accepted: false,
+              pinnedAt: null,
+              version: { increment: 1 },
+            },
+          });
+        if (outcome === "manager" || outcome === "admin") {
+          await this.prisma.report.updateMany({
+            where: { AND: [reportsOn(targetId), waiting] },
+            data: { status: outcome },
+          });
+          resultVersion = version;
+        } else {
+          await closeReports(this.prisma, reportsOn(targetId), outcome, by);
+          resultVersion = 0;
+        }
+      } else if (hubAction) {
         // Hold and Release are managers' and the admin's; Hand over, Close and Reopen the admin's,
         // on a held hub (availableHubActions).
         const [hub] = await operatorHubs(this.prisma, { id: targetId }, 1, role);
@@ -546,6 +615,8 @@ export class OperationsService {
             const hold = await tx.hubHold.findUnique({ where: { hubId: targetId } });
             if ((hold?.version ?? 0) !== version) throw appError("version_conflict");
             const by = req.user.userId;
+            if (action === "hub.hold")
+              await closeReports(tx, { kind: "hub", hubId: targetId }, "held", by);
             if (action === "hub.hold" || action === "hub.release") {
               const row = await tx.hubHold.upsert({
                 where: { hubId: targetId },
@@ -636,6 +707,13 @@ export class OperationsService {
             where: { id: targetId },
             data: { version: { increment: 1 } },
           });
+          if (holding)
+            await closeReports(
+              this.prisma,
+              { kind: "collection", collectionId: targetId },
+              "held",
+              req.user.userId,
+            );
         }
       } else {
         // Accounts are managers' and the admin's, only below their own role; Deactivate and
@@ -694,11 +772,13 @@ export class OperationsService {
         action,
         reason,
         outcome: beforeState === state && action !== "sessions.revoke" ? "no_change" : "success",
-        ...(collectionAction
-          ? { collectionId: targetId }
-          : hubAction
-            ? { hubId: targetId, ...(command.toUserId ? { targetUserId: command.toUserId } : {}) }
-            : { targetUserId: targetId }),
+        ...(reported
+          ? { hubId: reported.hubId, collectionId: reported.collectionId ?? undefined }
+          : collectionAction
+            ? { collectionId: targetId }
+            : hubAction
+              ? { hubId: targetId, ...(command.toUserId ? { targetUserId: command.toUserId } : {}) }
+              : { targetUserId: targetId }),
         beforeState,
         afterState: state,
         operationId,

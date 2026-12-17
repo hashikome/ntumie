@@ -79,6 +79,8 @@ model User {
   accounts                  Account[]
   comments                  CollectionComment[]    @relation("CommentAuthor")
   hiddenComments            CollectionComment[]    @relation("CommentHider")
+  reportsMade               Report[]               @relation("ReportReporter")
+  reportsClosed             Report[]               @relation("ReportCloser")
   addedResources            Resource[]             @relation("ResourceAddedBy")
   featureInterest           FeatureInterest[]
 
@@ -122,6 +124,7 @@ model Hub {
   invitations              HubInvitation[]
   transfer                 HubTransfer?
   hold                     HubHold?
+  reports                  Report[]
   hiddenBy                 User?           @relation("HubHiddenBy", fields: [hiddenByUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   deletedBy                User?           @relation("HubDeletedBy", fields: [deletedByUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   firstCaptureCollectionId String?         @map("first_capture_collection_id") @db.Uuid
@@ -204,6 +207,7 @@ model Collection {
 
   firstCaptureHubs Hub[]                  @relation("FirstCapture")
   hold             CollectionHold?
+  reports          Report[]
   hub              Hub                    @relation(fields: [hubId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   creator          User?                  @relation("CollectionCreator", fields: [creatorUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   resources        Resource[]             @relation("CollectionResources")
@@ -630,6 +634,8 @@ model CollectionComment {
   state          String    @default("visible") @db.VarChar(16)
   accepted       Boolean   @default(false)
   hiddenByUserId String?   @map("hidden_by_user_id") @db.Uuid
+  // Hidden by the team: the hub's people can't show it again (checked in SQL: only while hidden).
+  hiddenByTeam   Boolean   @default(false) @map("hidden_by_team")
   // The one question the collection's owner pinned (a partial unique index and a CHECK in the
   // migration: one per collection, a visible question only).
   pinnedAt       DateTime? @map("pinned_at") @db.Timestamptz(6)
@@ -643,6 +649,7 @@ model CollectionComment {
   hiddenBy   User?               @relation("CommentHider", fields: [hiddenByUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   parent     CollectionComment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   replies    CollectionComment[] @relation("CommentReplies")
+  reports    Report[]
   section    Resource?           @relation("CommentSection", fields: [sectionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   item       Resource?           @relation("CommentItem", fields: [itemId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
@@ -881,4 +888,31 @@ model FeatureInterest {
 
   @@index([feature, createdAt], map: "idx_feature_interest_feature_created_at")
   @@map("feature_interest")
+}
+
+// What readers report, for the team's Reports (kind, reason, status and their shape are CHECKs, and
+// one open report per person on the same thing a partial unique index, in the migration).
+model Report {
+  id             String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  kind           String    @db.VarChar(16)
+  hubId          String    @map("hub_id") @db.Uuid
+  collectionId   String?   @map("collection_id") @db.Uuid
+  commentId      String?   @map("comment_id") @db.Uuid
+  reason         String    @db.VarChar(16)
+  details        String?   @db.VarChar(500)
+  reporterUserId String?   @map("reporter_user_id") @db.Uuid
+  status         String    @default("open") @db.VarChar(16)
+  closedAt       DateTime? @map("closed_at") @db.Timestamptz(6)
+  closedByUserId String?   @map("closed_by_user_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  hub        Hub                @relation(fields: [hubId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  collection Collection?        @relation(fields: [collectionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  comment    CollectionComment? @relation(fields: [commentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  reporter   User?              @relation("ReportReporter", fields: [reporterUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  closedBy   User?              @relation("ReportCloser", fields: [closedByUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([reporterUserId, createdAt], map: "reports_reporter_idx")
+  @@map("reports")
 }

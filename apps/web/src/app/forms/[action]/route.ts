@@ -10,11 +10,15 @@ import type {
   UpdateProfileRequest,
 } from "@ntumie/types";
 import {
+  type CreateReportRequest,
   interestFeatures,
   linkHostProblem,
   maxNoteLength,
   maxReasonLength,
+  maxReportDetails,
   operationActions,
+  type ReportResult,
+  reportReasons,
 } from "@ntumie/types";
 import {
   accessAddForm,
@@ -156,6 +160,10 @@ const operationLabels: Record<OperationCommand["action"], string> = {
   "hub.hand_over": "hand this hub over",
   "hub.close": "close this hub",
   "hub.reopen": "reopen this hub",
+  "report.dismiss": "dismiss these reports",
+  "report.pass_manager": "pass these reports to a manager",
+  "report.pass_admin": "pass these reports to an admin",
+  "comment.hide": "hide that comment",
 };
 
 // What each action says once done.
@@ -172,6 +180,10 @@ const operationNotices: Record<OperationCommand["action"], string> = {
   "hub.hand_over": "hub-handed",
   "hub.close": "hub-closed",
   "hub.reopen": "hub-reopened",
+  "report.dismiss": "reports-dismissed",
+  "report.pass_manager": "reports-passed-manager",
+  "report.pass_admin": "reports-passed-admin",
+  "comment.hide": "comment-hidden-team",
 };
 
 // Malformed optional metadata still reaches the API sanitizer and warning response.
@@ -784,7 +796,9 @@ async function operationForm(
     form.get("returnTo"),
     command.action.startsWith("collection.")
       ? "/manage/holds"
-      : `/manage/${command.action.startsWith("hub.") ? "hubs" : "accounts"}/${command.targetId}`,
+      : command.action.startsWith("report.") || command.action === "comment.hide"
+        ? "/manage/reports"
+        : `/manage/${command.action.startsWith("hub.") ? "hubs" : "accounts"}/${command.targetId}`,
   );
   const result = await formPost(request, "/api/v1/operations/commands", command);
   if (json) return formReply(result);
@@ -807,6 +821,38 @@ async function operationForm(
   );
 }
 
+// Report, from a reader: back where they were, saying it was sent, was already waiting, or can't be.
+async function reportForm(request: Request, form: URLSearchParams): Promise<Response> {
+  const back = new URL(safeReturn(form.get("returnTo")), "http://local.invalid");
+  const kind = (["collection", "hub", "comment"] as const).find((k) => k === form.get("kind"));
+  const reason = reportReasons.find((r) => r === form.get("reason"));
+  const targetId = form.get("targetId");
+  const details = (form.get("details") ?? "").trim().slice(0, maxReportDetails);
+  // A link reader reports with the collection's key, carried in the reader's own address.
+  const linkKey = back.searchParams.get("k");
+  const result =
+    kind && reason && isUuid(targetId)
+      ? await formPost<ReportResult>(request, "/api/v1/reports", {
+          kind,
+          targetId,
+          reason,
+          ...(details ? { details } : {}),
+          ...(linkKey ? { linkKey } : {}),
+        } satisfies CreateReportRequest & { linkKey?: string })
+      : null;
+  if (result && !result.ok && result.status === 401)
+    return redirectResponse(`/sign-in?returnTo=${encodeURIComponent(back.pathname + back.search)}`);
+  back.searchParams.set(
+    "notice",
+    result?.ok
+      ? result.data.status === "sent"
+        ? "report-sent"
+        : "report-waiting"
+      : "report-failed",
+  );
+  return redirectResponse(back.pathname + back.search + back.hash);
+}
+
 // One handler per form action. Comment actions share one handler by prefix.
 type FormHandler = (request: Request, form: URLSearchParams, action: string) => Promise<Response>;
 const formHandlers: Record<string, FormHandler> = {
@@ -815,6 +861,7 @@ const formHandlers: Record<string, FormHandler> = {
   "collection-save": collectionSaveForm,
   "collection-unsave": collectionUnsaveForm,
   interest: interestForm,
+  report: reportForm,
   "support-contact": supportContactForm,
   feedback: feedbackForm,
   "comment-draft": commentDraftForm,

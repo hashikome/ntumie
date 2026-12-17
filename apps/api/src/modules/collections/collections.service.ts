@@ -31,6 +31,7 @@ import { appError } from "../../common/errors/app-exception";
 import { invitationLifetime } from "../../common/invitations";
 import { wireToken } from "../../common/utils/wire-token";
 import { emailConfig } from "../../email/config";
+import { officialIds } from "../../operations/official-guides";
 import {
   availableCollections,
   hubInSight,
@@ -870,6 +871,8 @@ export class CollectionsService {
       },
       collections: collections.items,
       state: role ? await hubState(this.prisma, hub) : null,
+      // Anyone outside a hub may report it, except the product's own.
+      reportable: !role && hub.id !== officialIds.hub,
       meta: collections.meta,
     };
   }
@@ -1004,6 +1007,11 @@ export class CollectionsService {
         sectionCount: shown.get(collection.id) ?? 0,
         resourceCount: links,
         creator: creator ? { userId: creator.id, username: creator.username } : null,
+        // What anyone can read is reportable by those who don't keep it, never the product's own.
+        reportable:
+          !access.keeps &&
+          collection.visibility !== "private" &&
+          collection.hubId !== officialIds.hub,
         capabilities: {
           canManage: access.canManage,
           canDelete: access.canDelete,

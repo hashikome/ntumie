@@ -14,6 +14,7 @@ import { FormNotice } from "./form-notice";
 import { Icon } from "./icon";
 import { ShortTime } from "./local-time";
 import { PopupClose } from "./popup-close";
+import { ReportPopup } from "./report-popup";
 
 // The discussion beside a collection (prototype discussion, threadHtml, msgHtml). Every action is a
 // native form posting to /forms/comment-*, so it works without JavaScript; the API decides every
@@ -45,6 +46,9 @@ type Context = {
   returnTo: string;
   canComment: boolean;
   canPin: boolean;
+  /** Readers may report others' comments (the collection is readable by anyone). */
+  reportable: boolean;
+  signedIn: boolean;
   editing?: string;
   /** The question whose replies are being paged through (`?rt=`); they stay open. */
   replyTo?: string;
@@ -64,7 +68,8 @@ function Ref({ kind, scope }: { kind: "section" | "item"; scope: CommentScopeRef
 }
 
 // A comment's actions behind its ⋮ (a popover, so it opens without a script): Pin for the owner's
-// questions; Edit and Delete for its author; Hide or Show for those who keep the collection.
+// questions; Edit and Delete for its author; Hide or Show for those who keep the collection (never
+// Show for one the Ntumie team hid); Report for everyone else.
 function CommentMenu({
   comment,
   question,
@@ -76,8 +81,10 @@ function CommentMenu({
 }) {
   if (comment.state === "deleted") return null;
   const pin = question && ctx.canPin && comment.state === "visible";
-  const moderate = comment.canModerate && !comment.canEdit;
-  if (!pin && !comment.canEdit && !moderate) return null;
+  const moderate = comment.canModerate && !comment.canEdit && !comment.hiddenByTeam;
+  const report =
+    ctx.reportable && !comment.canEdit && !comment.canModerate && comment.state === "visible";
+  if (!pin && !comment.canEdit && !moderate && !report) return null;
   const menu = `comment-menu-${comment.id}`;
   const confirm = `comment-delete-${comment.id}`;
   const name = comment.author?.username ?? "this person";
@@ -131,6 +138,21 @@ function CommentMenu({
               {comment.state === "hidden" ? "Show to readers" : "Hide from readers"}
             </button>
           </ActionForm>
+        )}
+        {report && (
+          <ReportPopup
+            kind="comment"
+            targetId={comment.id}
+            returnTo={`${ctx.returnTo}#comment-${comment.id}`}
+            signedIn={ctx.signedIn}
+            openerClass="menu-item"
+            opener={
+              <>
+                <Icon name="flag" />
+                Report
+              </>
+            }
+          />
         )}
       </div>
       {comment.canEdit && (
@@ -262,7 +284,11 @@ function Message({
       {refs}
       <p className="msg-body">{comment.body}</p>
       {comment.state === "hidden" && (
-        <p className="msg-note">Hidden from readers. Only contributors see it.</p>
+        <p className="msg-note">
+          {comment.hiddenByTeam
+            ? "Hidden from readers by the Ntumie team. Only contributors see it."
+            : "Hidden from readers. Only contributors see it."}
+        </p>
       )}
     </div>
   );
@@ -408,6 +434,7 @@ export function Comments({
   editing,
   replyTo,
   ownerName,
+  reportable = false,
   draft,
 }: {
   collectionId: string;
@@ -428,6 +455,7 @@ export function Comments({
   replyTo?: string;
   /** Who pins: the collection's owner, named on the pinned question. */
   ownerName?: string;
+  reportable?: boolean;
   /** A comment written signed out, back in the box after signing in. */
   draft?: { body: string; refs: string[] };
 }) {
@@ -437,6 +465,8 @@ export function Comments({
     returnTo: answeredOnly ? withParams(returnTo, { answered: "1" }) : returnTo,
     canComment: Boolean(threads?.canComment),
     canPin: Boolean(threads?.canPin),
+    reportable,
+    signedIn,
     editing,
     replyTo,
   };

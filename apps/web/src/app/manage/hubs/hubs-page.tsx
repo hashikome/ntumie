@@ -174,6 +174,12 @@ function Panel({ hub: h, href }: { hub: OperatorHub; href: string }) {
       ) : (
         h.hidden && <p className="set-hint">Hidden by its owner.</p>
       )}
+      {h.openReports > 0 && (
+        <p className="set-hint">
+          {plural(h.openReports, "open report")} on this hub ·{" "}
+          <a href={`/manage/reports/hub/${h.id}`}>Open in Reports</a>
+        </p>
+      )}
       <div className="au-cols">
         <div>
           <section className="au-sec">

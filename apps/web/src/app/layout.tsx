@@ -1,12 +1,13 @@
 import { webServerConfig } from "@ntumie/config/web-server";
 import type { Metadata } from "next";
 import localFont from "next/font/local";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
 import { Analytics } from "../components/analytics";
 import { ApiOriginProvider } from "../components/api-origin";
 import { AppNavigation } from "../components/app-navigation";
 import { Bar } from "../components/bar";
 import { FocusMode } from "../components/focus-mode";
+import { ReportNotice } from "../components/report-popup";
 import { ResourceNavigationProvider } from "../components/resource-navigation";
 import { RouteCodePreload } from "../components/route-code-preload";
 import { TimeZoneProvider } from "../components/time-zone";
@@ -77,6 +78,9 @@ export default async function Layout({
                 <RouteCodePreload manifest={routeChunksUrl()} />
                 {children}
                 {modal}
+                <Suspense>
+                  <ReportNotice />
+                </Suspense>
               </main>
               {foot}
             </TimeZoneProvider>

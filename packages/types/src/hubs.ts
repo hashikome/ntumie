@@ -28,6 +28,8 @@ export interface HubPage {
    * hidden or deleting hub): hidden by its owner, or deleted and purged at `deleteAfter`.
    */
   state: HubState | null;
+  /** The viewer may report the hub: they're not in it, and it isn't the product's own. */
+  reportable: boolean;
 }
 
 /** A hub's own state, as its people see it. */

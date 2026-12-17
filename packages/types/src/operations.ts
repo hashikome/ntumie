@@ -1,4 +1,4 @@
-/** A role on the service's own team: one admin (the ntumie. account), managers, moderators. */
+/** A role on the service's own team: one admin, managers, moderators. */
 export type TeamRole = "admin" | "manager" | "moderator";
 /** The longest reason a team member writes for an action. */
 export const maxReasonLength = 500;
@@ -15,12 +15,18 @@ export const operationActions = [
   "hub.hand_over",
   "hub.close",
   "hub.reopen",
+  "report.dismiss",
+  "report.pass_manager",
+  "report.pass_admin",
+  "comment.hide",
 ] as const;
 export type OperationAction = (typeof operationActions)[number];
 export type HubOperationAction = Extract<OperationAction, `hub.${string}`>;
+/** What Reports does to everything open on one reported thing (its holds are the hub's and the collection's). */
+export type ReportOperationAction = Extract<OperationAction, `report.${string}` | "comment.hide">;
 export type AccountOperationAction = Exclude<
   OperationAction,
-  "collection.hold" | "collection.release" | HubOperationAction
+  "collection.hold" | "collection.release" | HubOperationAction | ReportOperationAction
 >;
 export interface OperationCommand {
   action: OperationAction;
@@ -179,6 +185,8 @@ export interface OperatorHub {
   publicCollections: number;
   /** How many of its public collections are held on their own. */
   heldCollections: number;
+  /** Reports on the hub itself still waiting in Reports. */
+  openReports: number;
   /** Its owner hid it, or deleted it (purged after `deleteAfter`). */
   hidden: boolean;
   deleteAfter: string | null;
@@ -255,6 +263,11 @@ export const operatorAuditActions = [
   "hub.hand_over",
   "hub.close",
   "hub.reopen",
+  "report.dismiss",
+  "report.pass_manager",
+  "report.pass_admin",
+  "comment.hide",
+  "reports.list",
   "hubs.list",
   "hub.inspect",
   "invitation.create",

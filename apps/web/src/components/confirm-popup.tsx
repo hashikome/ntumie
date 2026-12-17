@@ -12,6 +12,7 @@ export function ConfirmPopup({
   id,
   opener,
   openerClass,
+  openerProps,
   action,
   question,
   text,
@@ -25,6 +26,8 @@ export function ConfirmPopup({
   id: string;
   opener: ReactNode;
   openerClass: string;
+  /** An icon-only opener's name and tooltip. */
+  openerProps?: { "aria-label": string; title: string };
   action: string;
   question: string;
   text: ReactNode;
@@ -40,7 +43,7 @@ export function ConfirmPopup({
 }) {
   return (
     <>
-      <button className={openerClass} type="button" popoverTarget={id}>
+      <button className={openerClass} type="button" popoverTarget={id} {...openerProps}>
         {opener}
       </button>
       <div

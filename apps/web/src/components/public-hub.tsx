@@ -7,6 +7,7 @@ import { FormNotice } from "./form-notice";
 import { HubMark } from "./hub-mark";
 import { Icon } from "./icon";
 import { PaginatedList } from "./paginated-list";
+import { ReportPopup } from "./report-popup";
 import { SharePopup } from "./share-popup";
 import { SlashFocus } from "./slash-key";
 import { SortSelect } from "./sort-select";
@@ -135,6 +136,15 @@ export async function PublicHub({
                 Subscribe
               </FakeDoor>
               {share}
+              {data.reportable && (
+                <ReportPopup
+                  kind="hub"
+                  targetId={hub.id}
+                  returnTo={path}
+                  signedIn={Boolean(session)}
+                  openerClass="btn pill quiet icon"
+                />
+              )}
             </>
           )}
         </div>

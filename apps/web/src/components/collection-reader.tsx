@@ -172,6 +172,7 @@ export async function CollectionReader({
     editing: queryValue(query.edit),
     replyTo,
     ownerName: collection.hub?.owner?.username,
+    reportable: Boolean(collection.reportable),
     // Back from signing in to post: what they wrote, in the box again.
     draft: signedIn ? ((await readCommentDraft(id)) ?? undefined) : undefined,
   };
@@ -266,6 +267,7 @@ export async function CollectionReader({
             }
             saved={outline.saved}
             savable={outlineResult.ok}
+            reportable={Boolean(collection.reportable)}
             signedIn={Boolean(signedIn)}
           />
         </div>
@@ -354,6 +356,8 @@ type DiscussionProps = {
   editing?: string;
   replyTo?: string;
   ownerName?: string;
+  /** Its comments can be reported (anyone can read it). */
+  reportable: boolean;
   draft?: { body: string; refs: string[] };
 };
 
@@ -382,6 +386,7 @@ function DiscussionView({
   editing,
   replyTo,
   ownerName,
+  reportable,
   draft,
 }: DiscussionProps & {
   comments: Awaited<ReturnType<typeof serverRead<CommentThreads>>>;
@@ -409,6 +414,7 @@ function DiscussionView({
       editing={editing}
       replyTo={replyTo}
       ownerName={ownerName}
+      reportable={reportable}
       draft={draft}
     />
   );

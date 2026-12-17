@@ -171,6 +171,17 @@ export const auditKinds = {
       "hub.inspect",
     ],
   },
+  reports: {
+    label: "Reports",
+    category: "operation",
+    actions: [
+      "report.dismiss",
+      "report.pass_manager",
+      "report.pass_admin",
+      "comment.hide",
+      "reports.list",
+    ],
+  },
   staff: {
     label: "Team",
     category: "operation",

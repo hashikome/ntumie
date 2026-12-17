@@ -2,10 +2,11 @@ import { type ReaderView, readerHref } from "../lib/reader-view";
 import { AppForm } from "./app-form";
 import { FocusKeys } from "./focus-keys";
 import { Icon, type IconName } from "./icon";
+import { ReportPopup } from "./report-popup";
 import { ScriptOnly } from "./script-only";
 
 // The strip on the sheet (prototype toolbar and readerIcons). A reader's: the mode menu (Detailed,
-// Compact), then icons of one weight: Save, which fills once saved, and Focus. A keeper's: the
+// Compact), then icons of one weight: Save, which fills once saved, Report, and Focus. A keeper's: the
 // owner's actions at the left end (Manage access, Delete collection), then the mode menu with
 // Editing first, and Focus. The menu is a popover, so it opens without a script; Editing needs one,
 // so it is offered only once the page runs it.
@@ -18,6 +19,7 @@ export function ReaderToolbar({
   exportAction,
   saved,
   savable,
+  reportable,
   signedIn,
 }: {
   id: string;
@@ -31,6 +33,8 @@ export function ReaderToolbar({
   saved: boolean;
   /** Only a public collection can be saved, and only when whether it's saved could be read. */
   savable: boolean;
+  /** Anyone can read it and the reader doesn't keep it: Report, after Save. */
+  reportable: boolean;
   signedIn: boolean;
 }) {
   const here = readerHref(id, view);
@@ -134,6 +138,15 @@ export function ReaderToolbar({
           >
             <Icon name="bookmark" />
           </a>
+        )}
+        {reportable && (
+          <ReportPopup
+            kind="collection"
+            targetId={id}
+            returnTo={here}
+            signedIn={signedIn}
+            openerClass="btn quiet icon"
+          />
         )}
         {exportAction}
         <a

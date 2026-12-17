@@ -197,7 +197,7 @@ export class CommentsService {
     const replies = await this.prisma.$queryRaw<CollectionComment[]>(Prisma.sql`
       SELECT id, collection_id AS "collectionId", author_user_id AS "authorUserId",
         parent_id AS "parentId", section_id AS "sectionId", item_id AS "itemId",
-        body, state, accepted, hidden_by_user_id AS "hiddenByUserId",
+        body, state, accepted, hidden_by_user_id AS "hiddenByUserId", hidden_by_team AS "hiddenByTeam",
         version, edited_at AS "editedAt", created_at AS "createdAt", updated_at AS "updatedAt"
       FROM (
         SELECT *, ROW_NUMBER() OVER (PARTITION BY parent_id ORDER BY created_at, id) AS rank
@@ -253,6 +253,7 @@ export class CommentsService {
       item: (row.itemId && scopes.get(row.itemId)) || null,
       body: readable ? row.body : null,
       state: row.state as CommentView["state"],
+      hiddenByTeam: moderator && row.hiddenByTeam,
       accepted: row.accepted,
       pinned: Boolean(row.pinnedAt),
       author: row.authorUserId ? (authors.get(row.authorUserId) ?? null) : null,
@@ -461,6 +462,8 @@ export class CommentsService {
     const row = await this.comment(id);
     const collection = await this.requireModerator(row, user);
     if (row.state === "deleted") throw appError("conflict");
+    // One the Ntumie team hid stays hidden from readers.
+    if (row.hiddenByTeam) throw appError("forbidden");
     const updated = await this.prisma.collectionComment.update({
       where: { id },
       data: hidden

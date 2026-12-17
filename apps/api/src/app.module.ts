@@ -16,6 +16,7 @@ import { InterestModule } from "./modules/interest/interest.module";
 import { InvitationsModule } from "./modules/invitations/invitations.module";
 import { OperationsModule } from "./modules/operations/operations.module";
 import { RecoveryModule } from "./modules/recovery/recovery.controller";
+import { ReportsModule } from "./modules/reports/reports.module";
 import { ResourcesModule } from "./modules/resources/resources.module";
 import { SearchModule } from "./modules/search/search.module";
 import { SharingModule } from "./modules/sharing/sharing.module";
@@ -47,6 +48,7 @@ import { SignInModule } from "./signin/sign-in.module";
     CommentsModule,
     ImportsModule,
     InterestModule,
+    ReportsModule,
     SupportModule,
     ExportsModule,
     HealthModule,

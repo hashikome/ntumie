@@ -209,6 +209,11 @@ it("drops retired Manage scopes from sign-in returns", async () => {
   const { safeReturn } = await import("../src/lib/http");
   expect(safeReturn("/manage/holds?scope=hub&hubId=someone-else")).toBe("/manage/holds");
   expect(safeReturn("/manage/collections")).toBe("/");
+  expect(safeReturn("/manage/reports")).toBe("/manage/reports");
+  expect(safeReturn("/manage/reports/hub/019f0000-0000-7000-8000-000000000001")).toBe(
+    "/manage/reports/hub/019f0000-0000-7000-8000-000000000001",
+  );
+  expect(safeReturn("/manage/reports/user/019f0000-0000-7000-8000-000000000001")).toBe("/");
   expect(safeReturn("/manage/audit?scope=hub")).toBe("/manage/audit");
   expect(safeReturn("/manage/team?scope=hub")).toBe("/manage/team");
 });

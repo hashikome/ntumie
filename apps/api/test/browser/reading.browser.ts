@@ -6885,7 +6885,7 @@ it("frames Manage by role: the owner's side list, a page outside the role, and n
     await nav.getByText("Service", { exact: true }).click();
     await browserExpect(
       nav.locator("details", { hasText: "Service" }).locator(".nav-sub").getByRole("link"),
-    ).toHaveText(["Hubs", "Holds"]);
+    ).toHaveText(["Hubs", "Holds", "Reports"]);
     await nav.getByText("Platform", { exact: true }).click();
     await browserExpect(nav.locator(".nav-sub").last().getByRole("link")).toHaveText([
       "Team",
@@ -8967,6 +8967,81 @@ it("hands a held hub to its editor, then closes and reopens it, in Hubs", async 
     await second.close();
   }
   await prisma.teamMember.deleteMany({ where: { userId: admin.id } });
+}, 90000);
+
+it("reports a collection and a comment, and the team holds and hides them in Reports", async () => {
+  await prisma.requestBudget.deleteMany();
+  const moderator = await operatorFixture(`reports-${crypto.randomUUID().slice(0, 8)}`, {
+    role: "moderator",
+  });
+  const keeper = await hubPerson("Juma Seeds", true);
+  const reporter = await hubPerson("Neema Kweka");
+  const id = (
+    await request(app.getHttpServer())
+      .post("/api/v1/collections")
+      .set(withSession(keeper.token))
+      .send({ title: "Miracle seeds", visibility: "public" })
+      .expect(201)
+  ).body.data.id as string;
+  const comment = (
+    await request(app.getHttpServer())
+      .post(`/api/v1/collections/${id}/comments`)
+      .set(withSession(keeper.token))
+      .send({ body: "Order before they're gone" })
+      .expect(201)
+  ).body.data.id as string;
+  // A reader reports the collection from its toolbar, with a script, then the comment without one.
+  const reading = await freshPage(true);
+  try {
+    await browserSignIn(reading.page, reporter.email, `/c/${id}`);
+    await reading.page.getByRole("button", { name: "Report", exact: true }).click();
+    const dialog = reading.page.getByRole("dialog");
+    await dialog.getByLabel("Harmful or misleading link").check();
+    await dialog.getByLabel(/More about it/).fill("The seeds don't exist");
+    await dialog.getByRole("button", { name: "Report", exact: true }).click();
+    await browserExpect(
+      reading.page.getByText("Report sent. Thank you: the team will look at it.", { exact: true }),
+    ).toBeVisible();
+    await review(reading.page, "report-sent");
+  } finally {
+    await reading.close();
+  }
+  const plain = await freshPage(false);
+  try {
+    await browserSignIn(plain.page, reporter.email, `/c/${id}`);
+    await plain.page.getByRole("button", { name: /Actions for .*comment/ }).click();
+    await plain.page.locator(".comment-menu").getByRole("button", { name: "Report" }).click();
+    await plain.page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Report", exact: true })
+      .click();
+    await browserExpect(plain.page.getByText(/^Report sent/)).toBeVisible();
+  } finally {
+    await plain.close();
+  }
+  expect(await prisma.report.count({ where: { reporterUserId: reporter.id } })).toBe(2);
+  // The moderator holds the collection and hides the comment from Reports.
+  const team = await freshPage(true);
+  try {
+    await browserSignIn(team.page, moderator.email, "/manage/reports");
+    await team.page.getByRole("link", { name: "Miracle seeds, 1 report", exact: true }).click();
+    const panel = team.page.locator(`#rp-exp-${id}`);
+    await browserExpect(panel).toContainText("The seeds don't exist");
+    await review(team.page, "manage-reports-open");
+    await teamAction(team.page, panel, "Hold", "Selling seeds that don't exist");
+    await browserExpect(team.page.getByText(/^Held\./)).toBeVisible();
+    await team.page.getByRole("link", { name: /comment on Miracle seeds, 1 report/ }).click();
+    await teamAction(team.page, team.page.locator(`#rp-exp-${comment}`), "Hide comment", "Spam");
+    await browserExpect(team.page.getByText(/^Hidden\. Readers no longer see/)).toBeVisible();
+    await browserExpect(team.page.getByRole("heading", { name: "Done" })).toBeVisible();
+    await review(team.page, "manage-reports-done");
+  } finally {
+    await team.close();
+  }
+  expect(
+    (await prisma.report.findMany({ where: { reporterUserId: reporter.id } })).map((r) => r.status),
+  ).toEqual(expect.arrayContaining(["held", "hidden"]));
+  await prisma.teamMember.deleteMany({ where: { userId: moderator.id } });
 }, 90000);
 
 it("shows hub roles in Manage access, the discussion, the people menu and the switcher", async () => {

@@ -12,6 +12,7 @@ export * from "./hubs.js";
 export * from "./imports.js";
 export * from "./links.js";
 export * from "./operations.js";
+export * from "./reports.js";
 export * from "./resources.js";
 export * from "./search.js";
 export * from "./sharing.js";

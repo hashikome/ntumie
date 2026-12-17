@@ -8841,6 +8841,21 @@ main
 .act-form > .act-head + .act-t {
   margin: -0.625rem 0 0;
 }
+/* Report's reasons (prototype rp-reasons): a plain list, regular weight, no box per reason. */
+.tf-radios.rp-reasons {
+  gap: 0;
+}
+.tf-radios.rp-reasons label,
+.tf-radios.rp-reasons label:has(input:checked) {
+  padding: 0.5rem 0;
+  border: 0;
+  border-radius: 0;
+  font-weight: 400;
+}
+.tf-radios.rp-reasons input {
+  margin-top: 0.25rem;
+  accent-color: var(--color-link);
+}
 .tf-radios {
   display: grid;
   gap: 0.5rem;

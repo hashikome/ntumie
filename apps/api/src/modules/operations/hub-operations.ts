@@ -48,6 +48,7 @@ const hubSelect = {
   _count: {
     select: {
       collections: { where: { visibility: "public", hold: { is: { active: true } } } },
+      reports: { where: { kind: "hub", closedAt: null } },
     },
   },
 } satisfies Prisma.HubSelect;
@@ -139,6 +140,7 @@ export async function operatorHubs(
       members: h.members.map((m) => ({ ...m.user, role: m.role as "manager" | "editor" })),
       publicCollections: h.publicCollectionCount,
       heldCollections: h._count.collections,
+      openReports: h._count.reports,
       hidden: h.hiddenAt !== null,
       deleteAfter: h.deleteAfter?.toISOString() ?? null,
       closed: h.closedByTeam

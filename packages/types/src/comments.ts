@@ -25,6 +25,8 @@ export interface CommentView {
   // Null for hidden (to non-moderators) or deleted comments kept for their replies.
   body: string | null;
   state: "visible" | "hidden" | "deleted";
+  /** Hidden by the Ntumie team (shown to the collection's moderators): it can't be shown again. */
+  hiddenByTeam: boolean;
   // A reply marked as the answer to its question (by the question's author, the owner or a
   // contributor).
   accepted: boolean;

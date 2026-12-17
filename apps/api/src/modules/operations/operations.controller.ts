@@ -34,6 +34,9 @@ export class OperationsController {
   ) {
     return apiOk(await this.operations.account(req, id));
   }
+  @Get("reports") async reports(@Req() req: OperatorRequest) {
+    return apiOk(await this.operations.listReports(req));
+  }
   @Get("hubs") async hubs(@Req() req: OperatorRequest, @Query() query: HubsQueryDto) {
     const result = await this.operations.listHubs(req, query);
     return apiOk(result.items, result.meta);

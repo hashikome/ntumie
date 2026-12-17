@@ -599,6 +599,16 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     to someone on the team; both at an interactive terminal, the address typed again, audited.
     `admin:recover`, the fixed ntumie. account and its startup invitation are gone; the ntumie. hub
     is made for the admin (`official-hub.ts`). With no admin, the status route says so.
+  - [x] (2026-12-18) Step 6, Reports: a reader reports a collection, a hub or a comment that anyone
+    can read (the flag on the collection's toolbar and the hub's page, Report in a comment's menu;
+    never their own, a private collection or the ntumie. hub), one waiting report each, at most 20 a
+    day (`reports` table, `POST /api/v1/reports`). Manage › Service › Reports, for the whole team,
+    groups them by what was reported, waiting first then Done (30 days): Hold, Hold hub (managers and
+    the admin), Hide comment, Dismiss, Pass to a manager (a moderator, on a hub), Pass to an admin (a
+    manager), each with its reason and audited; holding in Hubs or Holds closes the reports it
+    answers, and a hub's panel shows its open reports. A comment the team hid stays hidden: its hub's
+    people see it marked and can't show it again (`hidden_by_team`). The reporter hears back in
+    slice 6.
   - [ ] Check recovery answers (a lost authenticator; Paul's choice of option (b), confirmed by him on
     17 December 2026). An operator
     action: support types the person's answers (join month and year, the name of one private
@@ -885,6 +895,14 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   someone on the team whose sign-in is set up; the old admin stays a manager, signed out. The admin
   role never moves in the interface. `admin:recover` folds into bootstrap-admin. `admin@ntumie.link`
   stays the live admin account; nothing changes for it.
+- Decision (Paul, 18 December 2026): Ntumie's admin stays `admin@ntumie.link`, the product's own
+  address; the move to a person's address is for products whose admin was a company `admin@`
+  address. Removing someone's last role ends their access and schedules their deletion for the team
+  only (a team member removed with no hub of their own); a hub role removed takes only that role,
+  since anyone may hold a Ntumie account without one. Built in step 8 with the deletion job.
+- Decision (Paul, 18 December 2026, at step 6): a comment the team hides stays hidden from readers;
+  the hub's people still see it, marked hidden by the Ntumie team, and can't show it again. A report
+  keeps its outcome; the reporter is told when slice 6 builds notifications as events.
 
 ## Outcomes & Retrospective
 

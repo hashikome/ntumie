@@ -31,6 +31,8 @@ export interface Collection {
     premiumHub?: boolean;
   };
   restriction?: { reason: string; supportUrl: string };
+  /** Single-collection reads: the viewer may report it (it's readable by anyone, and not theirs). */
+  reportable?: boolean;
   /** Listings (Discover, hub pages): how many sections and resources it holds. */
   sectionCount?: number;
   resourceCount?: number;

@@ -14,6 +14,7 @@ export type ManagePage =
   | "accounts"
   | "hubs"
   | "holds"
+  | "reports"
   | "team"
   | "analytics"
   | "audit";
@@ -56,6 +57,7 @@ const page = {
   accounts: { href: "/manage/accounts", label: "Accounts", icon: "person" },
   hubs: { href: "/manage/hubs", label: "Hubs", icon: "grid" },
   holds: { href: "/manage/holds", label: "Holds", icon: "eye" },
+  reports: { href: "/manage/reports", label: "Reports", icon: "flag" },
   team: { href: "/manage/team", label: "Team", icon: "people" },
   analytics: { href: "/manage/analytics", label: "Analytics", icon: "chart" },
   audit: { href: "/manage/audit", label: "Audit log", icon: "list" },
@@ -82,9 +84,10 @@ export function newCollectionHubFree(session: SessionView | null): boolean {
 export function managePages(session: SessionView): Set<ManagePage> {
   const role = currentRole(session);
   const pages = new Set<ManagePage>(role ? hubPages[role] : []);
-  // The team's: every role works content; managers and the admin, hubs, accounts and the team.
+  // The team's: every role works holds and reports; managers and the admin, hubs, accounts and
+  // the team.
   const team = session.teamRole;
-  if (team) for (const key of ["holds", "analytics", "audit"] as const) pages.add(key);
+  if (team) for (const key of ["holds", "reports", "analytics", "audit"] as const) pages.add(key);
   if (team === "admin" || team === "manager")
     for (const key of ["hubs", "accounts", "team"] as const) pages.add(key);
   return pages;
@@ -112,7 +115,7 @@ export function manageItems(session: SessionView): ManageItem[] {
     ...link("comments"),
     ...group("hub", "Hub", "grid", ["access", "people", "profile"]),
     ...group("import", "Import", "stack", ["import", "import-review"]),
-    ...group("service", "Service", "flag", ["hubs", "holds"]),
+    ...group("service", "Service", "flag", ["hubs", "holds", "reports"]),
     ...group("platform", "Platform", "stack", ["team", "accounts"]),
     ...link("analytics"),
     ...link("audit"),

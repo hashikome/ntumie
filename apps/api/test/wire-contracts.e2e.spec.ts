@@ -82,6 +82,7 @@ const collectionShape = {
   sectionCount: (v: unknown) => v === undefined || number(v),
   resourceCount: (v: unknown) => v === undefined || number(v),
   saveCount: (v: unknown) => v === undefined || number(v),
+  reportable: (v: unknown) => v === undefined || typeof v === "boolean",
 } satisfies Shape<Collection>;
 const profileShape = {
   id: uuid,
@@ -207,6 +208,7 @@ function shape(
     "sectionCount",
     "resourceCount",
     "saveCount",
+    "reportable",
   ],
 ) {
   expect(Object.keys(actual).sort()).toEqual(
