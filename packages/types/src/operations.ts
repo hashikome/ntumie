@@ -1,3 +1,5 @@
+/** A role on the service's own team: one admin (the ntumie. account), managers, moderators. */
+export type TeamRole = "admin" | "manager" | "moderator";
 export const operationReasons = [
   "spam",
   "harmful_content",
@@ -73,8 +75,8 @@ export interface SessionView {
   unreadNotifications: number;
   userId: string;
   name: string;
-  operator: boolean;
-  admin: boolean;
+  /** Their role on the service's team, or null (slice 5: one admin, managers, moderators). */
+  teamRole: TeamRole | null;
   /** The account's plan: Only people with access (private) is premium. */
   plan: "free" | "premium";
   /**
@@ -97,8 +99,7 @@ export interface OperatorAccount {
   availableActions: AccountOperationAction[];
   version: number;
   sessions: number;
-  operator: boolean;
-  admin: boolean;
+  teamRole: TeamRole | null;
 }
 export interface OperatorAccountSession {
   id: string;
@@ -129,7 +130,7 @@ export interface OperatorCollection {
 }
 export interface ServiceInvitationView {
   id: string;
-  role: "admin" | "operator";
+  role: TeamRole;
   email: string;
   state: "pending" | "accepted" | "cancelled" | "expired";
   version: number;

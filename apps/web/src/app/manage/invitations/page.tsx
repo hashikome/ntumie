@@ -37,7 +37,7 @@ export default async function Page({
         <input type="hidden" name="operationId" value={randomUUID()} />
         <div className="ops-filters">
           <label className="ops-search">
-            <span className="sr-only">Operator's email</span>
+            <span className="sr-only">Moderator's email</span>
             <input
               id="invite-email"
               name="email"
@@ -45,7 +45,7 @@ export default async function Page({
               autoComplete="email"
               required
               maxLength={254}
-              placeholder="Operator's email"
+              placeholder="Moderator's email"
             />
           </label>
           <button type="submit" className="button">

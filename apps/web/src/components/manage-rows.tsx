@@ -14,7 +14,8 @@ import { InvitationAction } from "./invitation-form";
 import { LocalTime } from "./local-time";
 import type { ManageRow } from "./manage-table";
 
-const role = (a: OperatorAccount) => (a.admin ? "Admin" : a.operator ? "Operator" : "Member");
+const teamRoles = { admin: "Admin", manager: "Manager", moderator: "Moderator" } as const;
+const role = (a: OperatorAccount) => (a.teamRole ? teamRoles[a.teamRole] : "Member");
 
 const delivery: Record<string, string> = {
   pending: "Queued",
@@ -80,9 +81,9 @@ export function teamRows(items: OperatorAccount[]): ManageRow[] {
           </a>
           <span className="ops-secondary">{a.email}</span>
         </td>
-        <td data-label="Role">{a.admin ? "Admin" : "Operator"}</td>
+        <td data-label="Role">{role(a)}</td>
         <td className="ops-actions">
-          {!a.admin && (
+          {a.teamRole !== "admin" && (
             <InvitationAction
               id={a.id}
               version={a.version}
@@ -100,14 +101,14 @@ export function teamRows(items: OperatorAccount[]): ManageRow[] {
 
 export function invitationsRows(items: ServiceInvitationView[]): ManageRow[] {
   return items.map((i) => {
-    const open = i.role === "operator" && ["pending", "expired"].includes(i.state);
+    const open = i.role !== "admin" && ["pending", "expired"].includes(i.state);
     return {
       id: i.id,
       content: (
         <tr key={i.id}>
           <td data-label="Email">
             <span className="ops-primary">{i.email}</span>
-            <span className="ops-secondary">{i.role === "admin" ? "Admin" : "Operator"}</span>
+            <span className="ops-secondary">{teamRoles[i.role]}</span>
           </td>
           <td data-label="Status">{state[i.state]}</td>
           <td data-label="Delivery">{delivery[i.delivery ?? ""] ?? "—"}</td>

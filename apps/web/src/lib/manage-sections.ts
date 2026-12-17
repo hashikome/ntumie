@@ -82,15 +82,17 @@ export function newCollectionHubFree(session: SessionView | null): boolean {
 export function managePages(session: SessionView): Set<ManagePage> {
   const role = currentRole(session);
   const pages = new Set<ManagePage>(role ? hubPages[role] : []);
-  if (session.operator)
-    for (const key of ["accounts", "review", "analytics", "audit"] as const) pages.add(key);
-  if (session.admin) for (const key of ["team", "invitations"] as const) pages.add(key);
+  // The team's (slice 5): every role works content; managers and the admin, accounts; the admin, the team.
+  const team = session.teamRole;
+  if (team) for (const key of ["review", "analytics", "audit"] as const) pages.add(key);
+  if (team === "admin" || team === "manager") pages.add("accounts");
+  if (team === "admin") for (const key of ["team", "invitations"] as const) pages.add(key);
   return pages;
 }
 
 /**
  * The side list (prototype manage.js render): the hub's everyday pages, then the Hub item with its
- * pages, Import with its steps, the team's pages as they are until slice 5, and the Audit log last.
+ * pages, Import with its steps, the team's Service and Platform groups, and the Audit log last.
  * A group with one page is that page.
  */
 export function manageItems(session: SessionView): ManageItem[] {
@@ -110,10 +112,8 @@ export function manageItems(session: SessionView): ManageItem[] {
     ...link("comments"),
     ...group("hub", "Hub", "grid", ["access", "people", "profile"]),
     ...group("import", "Import", "stack", ["import", "import-review"]),
-    ...link("accounts"),
-    ...link("review"),
-    ...link("team"),
-    ...link("invitations"),
+    ...group("service", "Service", "flag", ["review"]),
+    ...group("platform", "Platform", "stack", ["accounts", "team", "invitations"]),
     ...link("analytics"),
     ...link("audit"),
   ];

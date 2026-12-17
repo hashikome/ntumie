@@ -22,7 +22,7 @@ describe("notification center", () => {
   const invite = (email = user.email, state = "pending") =>
     prisma.serviceInvitation.create({
       data: {
-        role: "operator",
+        role: "moderator",
         state,
         email,
         inviteeUserId: email === user.email ? user.id : null,

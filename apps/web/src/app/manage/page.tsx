@@ -24,7 +24,7 @@ export default async function Page({
   const { allowed, hub, session, role } = await manageAccess("overview", "/manage");
   // An editor's Manage opens on Collections (prototype manage.js render).
   if (hub && role === "editor") redirect("/manage/content");
-  if (!hub && session.operator) {
+  if (!hub && session.teamRole) {
     const notice = queryValue((await searchParams).notice, 64);
     redirect(`/manage/accounts${notice ? `?${new URLSearchParams({ notice })}` : ""}`);
   }

@@ -6,6 +6,7 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
+import { joinTeam } from "./fixtures/operator";
 import { sessionFrom, withSession } from "./fixtures/sign-in";
 import { totpCode } from "./fixtures/signin-fake";
 
@@ -280,16 +281,14 @@ describe("sign-in routes", () => {
         username: `u${randomUUID().slice(0, 12).replace(/-/g, "")}`,
       },
     });
-    await prisma.operatorGrant.create({ data: { userId: existing.id, authority: "test" } });
-    await prisma.adminGrant.create({ data: { userId: existing.id, invitationId: randomUUID() } });
+    await joinTeam(prisma, existing.id, "manager");
     const sub = await account(email);
     const done = await withPassword(await startSignIn(email)).expect(200);
     expect(done.body.data.done).toEqual({ userId: existing.id, created: false });
     expect((await prisma.user.findUniqueOrThrow({ where: { id: existing.id } })).authSubject).toBe(
       sub,
     );
-    expect(await prisma.operatorGrant.findUnique({ where: { userId: existing.id } })).toBeNull();
-    expect(await prisma.adminGrant.findUnique({ where: { userId: existing.id } })).toBeNull();
+    expect(await prisma.teamMember.findUnique({ where: { userId: existing.id } })).toBeNull();
   });
 
   it("never moves a link to another account at auth", async () => {

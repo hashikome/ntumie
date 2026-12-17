@@ -7,6 +7,7 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
+import { joinTeam } from "./fixtures/operator";
 import { signIn, signInHubOwner, withSession } from "./fixtures/sign-in";
 
 // Manage across the hub: Access (everyone with access to the hub's collections, by
@@ -335,7 +336,7 @@ describe("Manage across the hub: Access, Comments and the Audit log (e2e)", () =
       id: signedIn.id as string,
       cookie: `session=${signedIn.token}`,
     };
-    await prisma.operatorGrant.create({ data: { userId: operator.id, authority: "test" } });
+    await joinTeam(prisma, operator.id, "moderator");
     const teamLog = async (query: string) =>
       (
         await request(server())

@@ -9,7 +9,7 @@ import { configureApp } from "../src/app.setup";
 import { RequestBudgetMaintenance } from "../src/common/request-budget-maintenance";
 import { PrismaService } from "../src/database/prisma.service";
 import { ensurePersonalHub } from "../src/modules/hubs/hub-onboarding";
-import { changeOperatorGrant } from "./fixtures/operator";
+import { joinTeam } from "./fixtures/operator";
 import { setPlan, signIn } from "./fixtures/sign-in";
 
 describe("service operator authority (HTTP)", () => {
@@ -76,15 +76,9 @@ describe("service operator authority (HTTP)", () => {
     await app.init();
     prisma = app.get(PrismaService);
     operator = await login("operator");
-    await prisma.adminGrant.create({ data: { userId: operator.id, invitationId: randomUUID() } });
+    await joinTeam(prisma, operator.id, "admin");
     owner = await login("owner");
     reader = await login("reader");
-    await changeOperatorGrant(prisma, {
-      userId: operator.id,
-      grant: true,
-      authority: "test-deployment",
-      version: 1,
-    });
   });
   beforeEach(async () => {
     await prisma.requestBudget.deleteMany();
@@ -128,12 +122,9 @@ describe("service operator authority (HTTP)", () => {
   });
 
   it("commits managed audit denials before returning cursor errors", async () => {
-    for (const role of ["operator", "admin"]) {
+    for (const role of ["moderator", "manager"] as const) {
       const actor = await login(`audit-denial-${role}`);
-      if (role === "operator")
-        await prisma.operatorGrant.create({ data: { userId: actor.id, authority: "test" } });
-      else
-        await prisma.adminGrant.create({ data: { userId: actor.id, invitationId: randomUUID() } });
+      await joinTeam(prisma, actor.id, role);
       const evidence = () =>
         prisma.auditLog.findMany({
           where: { actorUserId: actor.id, category: "operation" },
@@ -154,7 +145,7 @@ describe("service operator authority (HTTP)", () => {
   it("deactivates accounts, revokes sessions and advertises only permitted lifecycle actions", async () => {
     const target = await login("lifecycle");
     const ordinaryOperator = await login("limited-operator");
-    await prisma.operatorGrant.create({ data: { userId: ordinaryOperator.id, authority: "test" } });
+    await joinTeam(prisma, ordinaryOperator.id, "manager");
     const profile = await as("get", `/api/v1/operations/accounts/${target.id}`).expect(200);
     expect(profile.body.data.availableActions).toContain("account.delete");
     const limited = await as(
@@ -518,23 +509,18 @@ describe("service operator authority (HTTP)", () => {
   });
   it("suspends sessions and distribution atomically; reactivation requires fresh sign-in", async () => {
     const target = await login("suspended");
-    await changeOperatorGrant(prisma, {
-      userId: target.id,
-      grant: true,
-      authority: "test-deployment",
-      version: 1,
-    });
+    await joinTeam(prisma, target.id, "moderator");
     const c = await as("post", "/api/v1/collections", target)
       .send({ title: "Suspended fixture", visibility: "public" })
       .expect(201);
     const account = await as("get", `/api/v1/operations/accounts/${target.id}`).expect(200);
     await command("account.suspend", target.id, account.body.data.version).expect(201);
-    expect(await prisma.operatorGrant.findUnique({ where: { userId: target.id } })).toBeNull();
+    expect(await prisma.teamMember.findUnique({ where: { userId: target.id } })).toBeNull();
     await as("get", "/api/v1/profile", target).expect(401);
     await request(server()).get(`/api/v1/collections/${c.body.data.id}`).expect(404);
     await command("account.reactivate", target.id, account.body.data.version + 1).expect(201);
     await as("get", "/api/v1/profile", target).expect(401);
-    expect(await prisma.operatorGrant.findUnique({ where: { userId: target.id } })).toBeNull();
+    expect(await prisma.teamMember.findUnique({ where: { userId: target.id } })).toBeNull();
     await request(server()).get(`/api/v1/collections/${c.body.data.id}`).expect(200);
   });
   it("deduplicates action retries, rejects stale/conflicting submissions and protects self suspension", async () => {
@@ -878,13 +864,7 @@ describe("service operator authority (HTTP)", () => {
   it("serializes competing operator actions without propagating holds through references", async () => {
     const a = await login("race-a"),
       b = await login("race-b");
-    for (const actor of [a, b])
-      await changeOperatorGrant(prisma, {
-        userId: actor.id,
-        grant: true,
-        authority: "test-deployment",
-        version: 1,
-      });
+    for (const actor of [a, b]) await joinTeam(prisma, actor.id, "manager");
     const responses = await Promise.all([
       command("account.suspend", b.id, 2, {}, a),
       command("account.suspend", a.id, 2, {}, b),

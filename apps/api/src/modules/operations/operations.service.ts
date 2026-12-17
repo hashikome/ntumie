@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import {
+  type AccountOperationAction,
   type AuditLogEntry,
   auditKindOf,
   type HubRole,
@@ -13,6 +14,7 @@ import {
   type OperatorAccount,
   type OperatorAccountDetail,
   type OperatorCollection,
+  type TeamRole,
 } from "@ntumie/types";
 import { isUUID } from "class-validator";
 import { recheckSession } from "src/common/authority.interceptor";
@@ -34,8 +36,9 @@ import { serverSecret } from "../../config/secret";
 import { authorityContext } from "../../database/authority-context";
 import { PrismaService } from "../../database/prisma.service";
 import { Prisma } from "../../generated/prisma/client";
-import { availableAccountActions } from "../../operations/account-actions";
+import { availableAccountActions, mayActOn } from "../../operations/account-actions";
 import { deleteAccountData } from "../../operations/account-deletion";
+import { holds, type TeamPower, teamRoleOf } from "../../operations/team-policy";
 import { revokeAccountAccess } from "../../sessions/revoke-account";
 import { sessionToken } from "../../sessions/sessions";
 import type { SignInClient } from "../../signin/client";
@@ -66,13 +69,17 @@ export class OperationsService {
     @Inject(SIGN_IN_CLIENT) private readonly signIn: SignInClient | null,
   ) {}
 
+  /**
+   * Team work: the actor's role is read in the transaction on each request and must hold `power`;
+   * a cookie session only, recently proved for writes. `work` gets the role for its own checks.
+   */
   async run<T>(
     req: OperatorRequest,
     mutation: boolean,
-    work: () => Promise<T>,
-    capability: "operator" | "admin" = "operator",
+    work: (role: TeamRole) => Promise<T>,
+    power: TeamPower = "content",
   ): Promise<T> {
-    const result = await this.runWithOutcome(req, mutation, work, capability);
+    const result = await this.runWithOutcome(req, mutation, work, power);
     if ("error" in result) throw result.error;
     return result.value;
   }
@@ -82,8 +89,8 @@ export class OperationsService {
   private async runWithOutcome<T>(
     req: OperatorRequest,
     mutation: boolean,
-    work: () => Promise<T>,
-    capability: "operator" | "admin" = "operator",
+    work: (role: TeamRole) => Promise<T>,
+    power: TeamPower,
   ) {
     // Operations owns its transaction, including audited denials; its controllers
     // are marked @Authority("owns-transaction").
@@ -91,12 +98,10 @@ export class OperationsService {
       const actor = req.user;
       const session = await recheckSession(this.prisma, actor);
       if (!session) return { error: appError("unauthorized") };
-      const grant = await this.prisma.operatorGrant.findUnique({ where: { userId: actor.userId } });
-      const admin = await this.prisma.adminGrant.findUnique({ where: { userId: actor.userId } });
-      const authorized = capability === "admin" ? !!admin : !!admin || !!grant;
+      const role = await teamRoleOf(this.prisma, actor.userId);
       const cookie = sessionToken(req.headers.cookie) !== null;
       const error =
-        !authorized || !cookie || req.headers.authorization
+        !role || !holds(role, power) || !cookie || req.headers.authorization
           ? appError("forbidden")
           : mutation && (!session.verifiedAt || session.verifiedAt.getTime() < Date.now() - 300_000)
             ? appError("recent_auth_required")
@@ -107,7 +112,7 @@ export class OperationsService {
       }
       await this.prisma.$executeRawUnsafe("SAVEPOINT operator_work");
       try {
-        return { value: await work() };
+        return { value: await work(role as TeamRole) };
       } catch (error) {
         if (!(error instanceof AppException)) throw error;
         await this.prisma.$executeRawUnsafe("ROLLBACK TO SAVEPOINT operator_work");
@@ -156,15 +161,14 @@ export class OperationsService {
       orderBy: { createdAt: "asc" },
       take: 1,
     },
-    operatorGrant: { select: { userId: true } },
-    adminGrant: { select: { userId: true } },
+    teamMember: { select: { role: true } },
     _count: { select: { userSessions: { where: { expiresAt: { gt: new Date() } } } } },
   } as const;
   async accounts(
     where: Prisma.UserWhereInput,
     take: number,
     at = new Date(),
-    actor?: { userId: string; admin: boolean },
+    actor?: { userId: string; role: TeamRole | null },
   ): Promise<OperatorAccount[]> {
     const rows = await this.prisma.user.findMany({
       where,
@@ -188,8 +192,7 @@ export class OperationsService {
         state: u.accountState as OperatorAccount["state"],
         version: u.operationsVersion,
         sessions: u._count.userSessions,
-        operator: !!u.operatorGrant,
-        admin: !!u.adminGrant,
+        teamRole: (u.teamMember?.role as TeamRole | undefined) ?? null,
       };
       return { ...account, availableActions: availableAccountActions(account, actor) };
     });
@@ -197,81 +200,85 @@ export class OperationsService {
   // Exact user IDs, or username/email/hub handle fragments.
   // The search text itself is never written to the audit.
   listAccounts(req: OperatorRequest, query: AccountListQueryDto) {
-    return this.run(req, false, async () => {
-      const key = query.q?.trim().toLowerCase().replace(/^@/, "") ?? "";
-      const page = this.page(query, `accounts:${key}`);
-      const match: Prisma.UserWhereInput = key
-        ? isUUID(key)
-          ? { id: key }
-          : {
-              OR: [
-                { email: { contains: key, mode: "insensitive" } },
-                { username: { contains: key } },
-                { ownedHubs: { some: { handle: { contains: key } } } },
-              ],
-            }
-        : {};
-      const admin = !!(await this.prisma.adminGrant.findUnique({
-        where: { userId: req.user.userId },
-      }));
-      const rows = await this.accounts({ AND: [page.where, match] }, page.limit + 1, new Date(), {
-        userId: req.user.userId,
-        admin,
-      });
-      await this.audit(req, {
-        action: key ? "accounts.lookup" : "accounts.list",
-        ...(key && rows.length === 1 ? { targetUserId: rows[0].id } : {}),
-        outcome: !key || rows.length ? "success" : "no_match",
-      });
-      return this.paged(rows, page);
-    });
+    return this.run(
+      req,
+      false,
+      async (role) => {
+        const key = query.q?.trim().toLowerCase().replace(/^@/, "") ?? "";
+        const page = this.page(query, `accounts:${key}`);
+        const match: Prisma.UserWhereInput = key
+          ? isUUID(key)
+            ? { id: key }
+            : {
+                OR: [
+                  { email: { contains: key, mode: "insensitive" } },
+                  { username: { contains: key } },
+                  { ownedHubs: { some: { handle: { contains: key } } } },
+                ],
+              }
+          : {};
+        const rows = await this.accounts({ AND: [page.where, match] }, page.limit + 1, new Date(), {
+          userId: req.user.userId,
+          role,
+        });
+        await this.audit(req, {
+          action: key ? "accounts.lookup" : "accounts.list",
+          ...(key && rows.length === 1 ? { targetUserId: rows[0].id } : {}),
+          outcome: !key || rows.length ? "success" : "no_match",
+        });
+        return this.paged(rows, page);
+      },
+      "accounts",
+    );
   }
   account(req: OperatorRequest, id: string) {
-    return this.run(req, false, async () => {
-      const at = new Date();
-      const admin = !!(await this.prisma.adminGrant.findUnique({
-        where: { userId: req.user.userId },
-      }));
-      const [account] = await this.accounts({ id }, 1, at, { userId: req.user.userId, admin });
-      const details =
-        account &&
-        (await this.prisma.user.findUniqueOrThrow({
-          where: { id },
-          select: {
-            image: true,
-            updatedAt: true,
-            suspensionReason: true,
-            suspendedAt: true,
-            userSessions: {
-              where: { expiresAt: { gt: at } },
-              orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-              take: 100,
-              select: { id: true, createdAt: true, expiresAt: true, verifiedAt: true },
+    return this.run(
+      req,
+      false,
+      async (role) => {
+        const at = new Date();
+        const [account] = await this.accounts({ id }, 1, at, { userId: req.user.userId, role });
+        const details =
+          account &&
+          (await this.prisma.user.findUniqueOrThrow({
+            where: { id },
+            select: {
+              image: true,
+              updatedAt: true,
+              suspensionReason: true,
+              suspendedAt: true,
+              userSessions: {
+                where: { expiresAt: { gt: at } },
+                orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+                take: 100,
+                select: { id: true, createdAt: true, expiresAt: true, verifiedAt: true },
+              },
             },
-          },
-        }));
-      await this.audit(req, {
-        action: "account.read",
-        targetUserId: account?.id,
-        outcome: account ? "success" : "no_match",
-      });
-      if (!account || !details) return null;
-      return {
-        ...account,
-        image: details.image,
-        updatedAt: details.updatedAt.toISOString(),
-        suspensionReason: details.suspensionReason,
-        suspendedAt: details.suspendedAt?.toISOString() ?? null,
-        sessionsAsOf: at.toISOString(),
-        activeSessions: details.userSessions.map((s) => ({
-          id: s.id,
-          createdAt: s.createdAt.toISOString(),
-          expiresAt: s.expiresAt.toISOString(),
-          verifiedAt: s.verifiedAt?.toISOString() ?? null,
-          current: s.id === req.user.sessionId,
-        })),
-      } satisfies OperatorAccountDetail;
-    });
+          }));
+        await this.audit(req, {
+          action: "account.read",
+          targetUserId: account?.id,
+          outcome: account ? "success" : "no_match",
+        });
+        if (!account || !details) return null;
+        return {
+          ...account,
+          image: details.image,
+          updatedAt: details.updatedAt.toISOString(),
+          suspensionReason: details.suspensionReason,
+          suspendedAt: details.suspendedAt?.toISOString() ?? null,
+          sessionsAsOf: at.toISOString(),
+          activeSessions: details.userSessions.map((s) => ({
+            id: s.id,
+            createdAt: s.createdAt.toISOString(),
+            expiresAt: s.expiresAt.toISOString(),
+            verifiedAt: s.verifiedAt?.toISOString() ?? null,
+            current: s.id === req.user.sessionId,
+          })),
+        } satisfies OperatorAccountDetail;
+      },
+      "accounts",
+    );
   }
   // The team's collection review: public and held collections, found by ID or link. Search is
   // applied inside the authorized query, never used as evidence of access. A hub's own collections
@@ -376,7 +383,7 @@ export class OperationsService {
   }
   async command(req: OperatorRequest, command: OperationCommand) {
     const removed: { subject: string | null } = { subject: null };
-    const result = await this.run(req, true, async () => {
+    const result = await this.run(req, true, async (role) => {
       const { action, targetId, reason, version, operationId } = command;
       if (!reasons[action].includes(reason)) throw appError("bad_request");
       const payloadHash = createHash("sha256")
@@ -449,20 +456,19 @@ export class OperationsService {
           }
         }
       } else {
+        // Accounts are managers' and the admin's, and only below their own role; deleting is the admin's.
         const target = await this.prisma.user.findUnique({
           where: { id: targetId },
-          include: { operatorGrant: true, adminGrant: true },
+          include: { teamMember: { select: { role: true } } },
         });
         if (!target) throw appError("not_found");
-        const actorAdmin = await this.prisma.adminGrant.findUnique({
-          where: { userId: req.user.userId },
-        });
-        if (action === "account.delete" && !actorAdmin) throw appError("forbidden");
-        if (target.adminGrant && action !== "sessions.revoke") throw appError("forbidden");
+        const teamRole = (target.teamMember?.role as TeamRole | undefined) ?? null;
         if (
-          !actorAdmin &&
-          targetId !== req.user.userId &&
-          (target.adminGrant || target.operatorGrant)
+          !mayActOn(
+            { userId: req.user.userId, role },
+            { id: target.id, teamRole },
+            action as AccountOperationAction,
+          )
         )
           throw appError("forbidden");
 
@@ -545,10 +551,7 @@ export class OperationsService {
   async managedAudit(req: OperatorRequest, query: AuditLogQueryDto) {
     const result = await this.prisma.withAuthority(async () => {
       const userId = req.user.userId;
-      const operator = Boolean(
-        (await this.prisma.operatorGrant.findUnique({ where: { userId } })) ||
-          (await this.prisma.adminGrant.findUnique({ where: { userId } })),
-      );
+      const operator = (await teamRoleOf(this.prisma, userId)) !== null;
       const work = async () => {
         const hub = await currentHub(this.prisma, userId);
         // The current hub's own events: those who run it read everyone's in it, an
@@ -639,7 +642,7 @@ export class OperationsService {
         }));
         return auditResult(this.prisma, items, page, filters);
       };
-      return operator ? this.runWithOutcome(req, false, work) : { value: await work() };
+      return operator ? this.runWithOutcome(req, false, work, "content") : { value: await work() };
     });
     if ("error" in result) throw result.error;
     return result.value;

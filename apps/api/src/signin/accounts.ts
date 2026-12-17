@@ -56,8 +56,7 @@ export async function personFor(
       where: { id: byAddress.id },
       data: { authSubject: signedIn.sub, emailVerified: true, ...nameColumns(signedIn.names) },
     });
-    await tx.operatorGrant.deleteMany({ where: { userId: byAddress.id } });
-    await tx.adminGrant.deleteMany({ where: { userId: byAddress.id } });
+    await tx.teamMember.deleteMany({ where: { userId: byAddress.id } });
     return { userId: byAddress.id, created: false, accountState: byAddress.accountState };
   }
   const name = displayName(signedIn);

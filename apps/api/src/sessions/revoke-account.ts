@@ -15,8 +15,7 @@ export async function revokeAccountAccess(
   secret: string,
 ) {
   await tx.userSession.deleteMany({ where: { userId } });
-  await tx.operatorGrant.deleteMany({ where: { userId } });
-  await tx.adminGrant.deleteMany({ where: { userId } });
+  await tx.teamMember.deleteMany({ where: { userId } });
   await invalidateAccountInvitations(tx, userId, address);
   await cancelHubInvitationsFrom(tx, userId, secret);
   await cancelCollectionInvitationsFrom(tx, userId, secret);

@@ -302,7 +302,7 @@ export class SharingService {
         await this.operations.audit(req, { action: "sharing.analytics", outcome: "success" });
         return result;
       },
-      "operator",
+      "content",
     );
   }
 

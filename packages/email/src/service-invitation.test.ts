@@ -11,7 +11,7 @@ describe("team invitation emails", () => {
   it("invites a moderator in the approved words", async () => {
     const mail = await renderServiceInvitation({
       ...base,
-      role: "operator",
+      role: "moderator",
       inviterName: "ntumie.",
     });
     expect(mail.subject).toBe("Join the Ntumie team as a moderator");
@@ -28,6 +28,22 @@ describe("team invitation emails", () => {
     // A one-time link stays behind its button; the plain text writes it after its words.
     expect(mail.html).toContain('href="https://ntumie.link/invitations/accept#token=abc"');
     expect(mail.html).not.toContain(">https://ntumie.link/invitations/accept#token=abc</a>");
+  });
+
+  it("invites a manager in the approved words", async () => {
+    const mail = await renderServiceInvitation({
+      ...base,
+      role: "manager",
+      inviterName: "ntumie.",
+    });
+    expect(mail.subject).toBe("Join the Ntumie team as a manager");
+    for (const part of [
+      "ntumie., Ntumie's admin, invited you to join the Ntumie team as a manager.",
+      "Managers look after accounts and hubs, and invite and remove moderators, as well as working reports and holds.",
+      "No one on the team can open private collections.",
+      "It lasts 3 days.",
+    ])
+      expect(mail.text).toContain(part);
   });
 
   it("asks the ntumie. account to set up its sign-in", async () => {
@@ -49,7 +65,7 @@ describe("team invitation emails", () => {
 
   it("refuses a link that isn't http(s)", async () => {
     await expect(
-      renderServiceInvitation({ ...base, role: "operator", invitationUrl: "javascript:alert(1)" }),
+      renderServiceInvitation({ ...base, role: "moderator", invitationUrl: "javascript:alert(1)" }),
     ).rejects.toThrow();
   });
 });

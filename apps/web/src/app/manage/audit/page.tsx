@@ -44,7 +44,7 @@ export default async function Page({
       key === "signin" ||
       key === "security" ||
       (hub && hubKinds.includes(key)) ||
-      (session.operator && teamKinds.includes(key)),
+      (session.teamRole !== null && teamKinds.includes(key)),
   );
   // What this reader's log holds, as the prototype's line says it.
   const holds = [
@@ -54,9 +54,9 @@ export default async function Page({
         : "changes to your hub and collections"
       : "",
     "your sign-ins",
-    session.admin
+    session.teamRole === "admin"
       ? "everything the team does or is refused"
-      : session.operator
+      : session.teamRole
         ? "the team's actions"
         : "",
   ].filter(Boolean);
@@ -66,7 +66,7 @@ export default async function Page({
       <h1 id="mg-h">Audit log</h1>
       <p className="set-hint mg-sub">
         {line.charAt(0).toUpperCase() + line.slice(1)}. Never edited; sign-ins are kept for 90 days
-        {session.operator ? " and the team's events for a year" : ""}.
+        {session.teamRole ? " and the team's events for a year" : ""}.
       </p>
       <AuditFilters
         q={queryValue(query.q) ?? queryValue(query.actor) ?? queryValue(query.targetId) ?? ""}
@@ -82,7 +82,7 @@ export default async function Page({
         nextCursor={result.meta?.nextCursor}
         filters={next.toString()}
         hub={hub ? { id: hub.id, name: hub.name } : null}
-        operator={Boolean(session.operator)}
+        operator={session.teamRole !== null}
       />
     </div>
   );

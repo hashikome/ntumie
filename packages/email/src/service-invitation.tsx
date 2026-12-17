@@ -10,12 +10,12 @@ import {
 const text = { fontSize: "16px", lineHeight: "24px", margin: "16px 0 0" };
 const small = { fontSize: "14px", lineHeight: "21px", margin: "12px 0 0" };
 
-// The team's invitations, in the prototype's words (emails.html): a moderator's (`team-invite`, the
-// role the code calls operator), sent by an admin, and the admin's own (`admin-invite`), sent once to
-// the ntumie. account's address when the account is made, to set up how it signs in.
+// The team's invitations, in the prototype's words (emails.html): a moderator's (`team-invite`) and a
+// manager's (`team-invite-manager`), and the admin's own (`admin-invite`), sent once to the ntumie.
+// account's address when the account is made, to set up how it signs in.
 export async function renderServiceInvitation(input: {
-  role: "admin" | "operator";
-  /** Who sent a moderator's invitation, as Ntumie shows them. */
+  role: "admin" | "manager" | "moderator";
+  /** Who sent a manager's or moderator's invitation, as Ntumie shows them. */
   inviterName?: string | null;
   invitationUrl: string;
   supportUrl: string;
@@ -37,16 +37,27 @@ export async function renderServiceInvitation(input: {
         reason: "because this address is Ntumie's admin account.",
         note: "If you weren't expecting it, don't open the link, and tell whoever runs Ntumie's servers.",
       }
-    : {
-        subject: "Join the Ntumie team as a moderator",
-        preview: `${who} invited you to work reports and holds.`,
-        title: "Join the Ntumie team",
-        lead: `${who}, Ntumie's admin, invited you to join the Ntumie team as a moderator.`,
-        para: "Moderators work the reports readers send, and hold public collections that break the rules. No one on the team can open private collections.",
-        action: "Accept invitation",
-        reason: "because Ntumie's admin invited this address to Ntumie's team.",
-        note: "If you weren't expecting it, ignore it: nothing changes unless you accept.",
-      };
+    : input.role === "manager"
+      ? {
+          subject: "Join the Ntumie team as a manager",
+          preview: `${who} invited you to look after accounts, hubs and moderators.`,
+          title: "Join the Ntumie team",
+          lead: `${who}, Ntumie's admin, invited you to join the Ntumie team as a manager.`,
+          para: "Managers look after accounts and hubs, and invite and remove moderators, as well as working reports and holds. No one on the team can open private collections.",
+          action: "Accept invitation",
+          reason: "because Ntumie's admin invited this address to Ntumie's team.",
+          note: "If you weren't expecting it, ignore it: nothing changes unless you accept.",
+        }
+      : {
+          subject: "Join the Ntumie team as a moderator",
+          preview: `${who} invited you to work reports and holds.`,
+          title: "Join the Ntumie team",
+          lead: `${who}, Ntumie's admin, invited you to join the Ntumie team as a moderator.`,
+          para: "Moderators work the reports readers send, and hold public collections that break the rules. No one on the team can open private collections.",
+          action: "Accept invitation",
+          reason: "because Ntumie's admin invited this address to Ntumie's team.",
+          note: "If you weren't expecting it, ignore it: nothing changes unless you accept.",
+        };
   const after = "It lasts 3 days.";
   const html = await render(
     <EmailLayout

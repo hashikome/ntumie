@@ -6,6 +6,7 @@ import { App } from "supertest/types";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
+import { joinTeam } from "./fixtures/operator";
 import { signIn, withSession } from "./fixtures/sign-in";
 import { setVisibility } from "./fixtures/visibility";
 
@@ -146,7 +147,7 @@ describe("collaborators and single-item reads", () => {
       .get(`/api/v1/collections/${target}/resources/${item}`)
       .set(withSession(owner.token))
       .expect(404);
-    await db.operatorGrant.create({ data: { userId: viewer.id, authority: "test" } });
+    await joinTeam(db, viewer.id, "moderator");
     await api().delete(`${path()}/shares/${viewer.id}`).set(withSession(owner.token)).expect(200);
     await read().set(withSession(viewer.token)).expect(404);
   });

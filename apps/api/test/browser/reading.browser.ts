@@ -2109,7 +2109,10 @@ async function chooseReadSetting(popup: Locator, js: boolean, setting: Visibilit
   if (!js) await popup.locator(".share-general").getByRole("button", { name: "Save" }).click();
 }
 // The service's staff, without a hub of their own unless a test gives them one.
-async function operatorFixture(name: string, { hub = false } = {}) {
+async function operatorFixture(
+  name: string,
+  { hub = false, role = "manager" as "admin" | "manager" | "moderator" } = {},
+) {
   const email = `${name}-${crypto.randomUUID()}@example.com`;
   // Operator writes need a recent sign-in, which the authenticator proves.
   const signed = await (hub ? signInHubOwner : signIn)(
@@ -2117,13 +2120,8 @@ async function operatorFixture(name: string, { hub = false } = {}) {
     { email, name },
     { plan: "premium", authenticator: true },
   );
-  const { changeOperatorGrant } = await import("../fixtures/operator.js");
-  await changeOperatorGrant(prisma, {
-    userId: signed.id,
-    grant: true,
-    authority: "browser-fixture",
-    version: 1,
-  });
+  const { joinTeam } = await import("../fixtures/operator.js");
+  await joinTeam(prisma, signed.id, role);
   return { email, id: signed.id, token: signed.token as string };
 }
 async function chooseAction(page: Page, action: string, scope = page.locator("body")) {
@@ -2417,7 +2415,7 @@ describe("management: production browser journey", () => {
       ).toBe(0);
       await ready(page, `/manage/accounts/${op.id}`);
       await browserExpect(page.locator("h1")).toHaveText("browser-recovery");
-      await prisma.operatorGrant.delete({ where: { userId: op.id } });
+      await prisma.teamMember.delete({ where: { userId: op.id } });
       await page.reload();
       // No longer staff: the menu's Manage goes (hub people reach theirs from Your home).
       await page.getByRole("button", { name: /^Your account/ }).click();
@@ -2909,9 +2907,7 @@ describe("account shell and appearance", () => {
     try {
       await browserSignIn(page, email, "/settings/account", { authenticator: true });
       const person = await prisma.user.findUniqueOrThrow({ where: { email } });
-      await prisma.adminGrant.create({
-        data: { userId: person.id, invitationId: crypto.randomUUID() },
-      });
+      await (await import("../fixtures/operator.js")).joinTeam(prisma, person.id, "admin");
       await page.goto(`${origin}/settings/leave`);
       await page.getByRole("link", { name: "Leave Ntumie" }).click();
       await page.getByRole("dialog").getByRole("button", { name: "Leave Ntumie" }).click();
@@ -3217,7 +3213,7 @@ describe("account shell and appearance", () => {
         await browserExpect(page.locator("main")).toContainText("You're all caught up");
         const invitation = await prisma.serviceInvitation.create({
           data: {
-            role: "operator",
+            role: "moderator",
             email,
             inviteeUserId: account.id,
             invitedById: account.id,
@@ -6868,9 +6864,7 @@ it("frames Manage by role: the owner's side list, a page outside the role, and n
       await close();
     }
   }
-  await prisma.adminGrant.create({
-    data: { userId: signed.id, invitationId: crypto.randomUUID() },
-  });
+  await (await import("../fixtures/operator.js")).joinTeam(prisma, signed.id, "admin");
   const { page, close } = await freshPage(true);
   try {
     await browserSignIn(page, email);
@@ -6879,12 +6873,16 @@ it("frames Manage by role: the owner's side list, a page outside the role, and n
       "Overview",
       "Collections",
       "Comments",
-      "Accounts",
       "Collection review",
-      "Team",
-      "Invitations",
       "Analytics",
       "Audit log",
+    ]);
+    // The admin's Platform group holds the service's people.
+    await nav.getByText("Platform", { exact: true }).click();
+    await browserExpect(nav.locator(".nav-sub").last().getByRole("link")).toHaveText([
+      "Accounts",
+      "Team",
+      "Invitations",
     ]);
     // The team's review holds public and held collections; a hub's own stay in its Collections.
     await nav.getByRole("link", { name: "Collection review", exact: true }).click();
@@ -6986,9 +6984,7 @@ it("sizes discussion by its own content within the reader frame", async () => {
 
 it("appends Manage table pages with fixed headers, retry and native fallback", async () => {
   await prisma.requestBudget.deleteMany();
-  const op = await operatorFixture("manage-pagination", { hub: true });
-  await prisma.adminGrant.deleteMany();
-  await prisma.adminGrant.create({ data: { userId: op.id, invitationId: crypto.randomUUID() } });
+  const op = await operatorFixture("manage-pagination", { hub: true, role: "admin" });
   const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: op.id } });
   const prefix = `page-${crypto.randomUUID().slice(0, 8)}`;
   const people = await prisma.user.createManyAndReturn({
@@ -6998,8 +6994,8 @@ it("appends Manage table pages with fixed headers, retry and native fallback", a
       email: `${prefix}-${i}@example.com`,
     })),
   });
-  await prisma.operatorGrant.createMany({
-    data: people.map((p) => ({ userId: p.id, authority: "browser-pagination" })),
+  await prisma.teamMember.createMany({
+    data: people.map((p) => ({ userId: p.id, role: "moderator" })),
   });
   const collections = await prisma.collection.createManyAndReturn({
     data: Array.from({ length: 45 }, (_, i) => ({
@@ -7011,7 +7007,7 @@ it("appends Manage table pages with fixed headers, retry and native fallback", a
   });
   await prisma.serviceInvitation.createMany({
     data: people.map((p) => ({
-      role: "operator",
+      role: "moderator",
       email: p.email,
       invitedById: op.id,
       expiresAt: new Date(Date.now() + 86400000),
@@ -7133,7 +7129,7 @@ it("appends Manage table pages with fixed headers, retry and native fallback", a
       await close();
     }
   }
-  await prisma.adminGrant.deleteMany({ where: { userId: op.id } });
+  await prisma.teamMember.deleteMany({ where: { userId: op.id } });
 }, 60000);
 
 it("normalizes hub and service audit identities with full ID copying and stable actor filters", async () => {
@@ -7883,10 +7879,9 @@ it("shows sharing analytics to operators and admins and refreshes after copying 
     email: `analytics-admin-${crypto.randomUUID()}@example.com`,
     name: "Analytics admin",
   });
-  await prisma.operatorGrant.create({ data: { userId: operator.id, authority: "test" } });
-  await prisma.adminGrant.create({
-    data: { userId: admin.id, invitationId: crypto.randomUUID() },
-  });
+  const { joinTeam } = await import("../fixtures/operator.js");
+  await joinTeam(prisma, operator.id, "moderator");
+  await joinTeam(prisma, admin.id, "admin");
   const operatorBrowser = await freshPage();
   const adminBrowser = await freshPage(false);
   const recipient = await freshPage();
@@ -7971,7 +7966,7 @@ it("shows sharing analytics to operators and admins and refreshes after copying 
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
     await page.screenshot({ path: "/tmp/manage-analytics-dark-phone.png", fullPage: true });
-    await prisma.operatorGrant.delete({ where: { userId: operator.id } });
+    await prisma.teamMember.delete({ where: { userId: operator.id } });
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
     await browserExpect(page.locator("h1")).toHaveText("Not available");
     await ready(page, "/manage/collections");
@@ -8994,7 +8989,7 @@ it("lets the address an admin invited join the team from the card, after signing
     email: `team-admin-${crypto.randomUUID()}@example.com`,
     name: "Neema Juma",
   });
-  await prisma.adminGrant.create({ data: { userId: admin.id, invitationId: crypto.randomUUID() } });
+  await (await import("../fixtures/operator.js")).joinTeam(prisma, admin.id, "admin");
   const moderator = await signInHubOwner(app.getHttpServer(), {
     email: `team-moderator-${crypto.randomUUID()}@example.com`,
     name: "Grace Mushi",
@@ -9007,7 +9002,7 @@ it("lets the address an admin invited join the team from the card, after signing
     prisma,
     await prisma.serviceInvitation.create({
       data: {
-        role: "operator",
+        role: "moderator",
         email: moderator.email,
         invitedById: admin.id,
         expiresAt: new Date(Date.now() + 3 * 86_400_000),
@@ -9036,7 +9031,9 @@ it("lets the address an admin invited join the team from the card, after signing
     await page.getByRole("button", { name: "Accept invitation", exact: true }).click();
     await signInWithPassword(page);
     await page.waitForURL(`${origin}/manage?notice=team-joined`);
-    expect(await prisma.operatorGrant.count({ where: { userId: moderator.id } })).toBe(1);
+    expect(
+      await prisma.teamMember.count({ where: { userId: moderator.id, role: "moderator" } }),
+    ).toBe(1);
   } finally {
     await close();
   }

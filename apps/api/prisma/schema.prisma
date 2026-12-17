@@ -51,6 +51,7 @@ model User {
   suspendedAt          DateTime?      @map("suspended_at") @db.Timestamptz(6)
   deletionScheduledFor DateTime?      @map("deletion_scheduled_for") @db.Timestamptz(6)
   operatorGrant        OperatorGrant?
+  teamMember           TeamMember?
   adminGrant           AdminGrant?
 
   importDrafts              ImportDraft[]
@@ -479,6 +480,18 @@ model EmailSuppression {
   @@map("email_suppressions")
 }
 
+/// The service's team (slice 5): one row per member. Role CHECK (admin, manager, moderator) and the
+/// one-admin partial unique index live in the migration's SQL.
+model TeamMember {
+  userId       String   @id @map("user_id") @db.Uuid
+  role         String   @db.VarChar(16)
+  since        DateTime @default(now()) @db.Timestamptz(6)
+  invitationId String?  @map("invitation_id") @db.Uuid
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("team_members")
+}
+/// Read by nothing since slice 5 (team_members); dropped by a held migration.
 model OperatorGrant {
   userId    String   @id @map("user_id") @db.Uuid
   grantedAt DateTime @default(now()) @map("granted_at") @db.Timestamptz(6)
@@ -500,6 +513,7 @@ model CollectionHold {
   @@map("collection_holds")
 }
 
+/// Read by nothing since slice 5 (team_members); dropped by a held migration.
 model AdminGrant {
   userId       String   @id @map("user_id") @db.Uuid
   grantedAt    DateTime @default(now()) @map("granted_at") @db.Timestamptz(6)

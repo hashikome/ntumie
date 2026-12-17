@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { Injectable } from "@nestjs/common";
-import type { ServiceInvitationView } from "@ntumie/types";
+import type { ServiceInvitationView, TeamRole } from "@ntumie/types";
 import type { CursorQueryDto } from "../../common/dto/cursor-query.dto";
 import { appError } from "../../common/errors/app-exception";
 import { PrismaService } from "../../database/prisma.service";
@@ -30,7 +30,7 @@ export class AdministrationService {
       : null;
     return {
       id: row.id,
-      role: row.role as "admin" | "operator",
+      role: row.role as TeamRole,
       email: row.email,
       state: invitationState(row) as ServiceInvitationView["state"],
       version: row.version,
@@ -64,10 +64,7 @@ export class AdministrationService {
         const page = this.ops.page(query, "operators");
         const rows = await this.ops.accounts(
           {
-            AND: [
-              page.where,
-              { OR: [{ operatorGrant: { isNot: null } }, { adminGrant: { isNot: null } }] },
-            ],
+            AND: [page.where, { teamMember: { isNot: null } }],
           },
           page.limit + 1,
         );
@@ -111,10 +108,9 @@ export class AdministrationService {
         if (result) return result;
         const user = await this.prisma.user.findUnique({
           where: { email },
-          include: { adminGrant: true, operatorGrant: true },
+          include: { teamMember: true },
         });
-        if (user && (user.accountState !== "active" || user.adminGrant || user.operatorGrant))
-          throw appError("conflict");
+        if (user && (user.accountState !== "active" || user.teamMember)) throw appError("conflict");
         await cancelInvitations(this.prisma, { email, expiresAt: { lte: new Date() } });
         if (
           await this.prisma.serviceInvitation.count({
@@ -124,7 +120,7 @@ export class AdministrationService {
           throw appError("conflict");
         const invite = await this.prisma.serviceInvitation.create({
           data: {
-            role: "operator",
+            role: "moderator",
             email,
             inviteeUserId: user?.id,
             invitedById: req.user.userId,
@@ -160,20 +156,19 @@ export class AdministrationService {
         ]);
         if (result) return result;
         const row = await this.prisma.serviceInvitation.findUnique({ where: { id } });
-        if (row?.role !== "operator") throw appError("not_found");
+        if (row?.role !== "moderator") throw appError("not_found");
         if (row.version !== dto.version) throw appError("version_conflict");
         if (row.state !== "pending") throw appError("conflict");
         if (dto.action === "cancel") await cancelInvitations(this.prisma, { id });
         else {
           const user = await this.prisma.user.findUnique({
             where: { email: row.email },
-            include: { adminGrant: true, operatorGrant: true },
+            include: { teamMember: true },
           });
           if (
             user &&
             (user.accountState !== "active" ||
-              user.adminGrant ||
-              user.operatorGrant ||
+              user.teamMember ||
               (row.inviteeUserId && row.inviteeUserId !== user.id))
           )
             throw appError("conflict");
@@ -224,12 +219,12 @@ export class AdministrationService {
         if (result) return result;
         const user = await this.prisma.user.findUnique({
           where: { id },
-          include: { adminGrant: true },
+          include: { teamMember: true },
         });
         if (!user) throw appError("not_found");
-        if (user.adminGrant) throw appError("forbidden");
+        if (user.teamMember?.role === "admin") throw appError("forbidden");
         if (user.operationsVersion !== dto.version) throw appError("version_conflict");
-        await this.prisma.operatorGrant.deleteMany({ where: { userId: id } });
+        await this.prisma.teamMember.deleteMany({ where: { userId: id } });
         await cancelInvitations(this.prisma, {
           OR: [{ inviteeUserId: id }, { email: user.email }],
         });

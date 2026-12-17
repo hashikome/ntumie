@@ -492,7 +492,7 @@ export class SignInSettingsService {
     const subject = session.subject;
     await this.locked(actor, async (tx) => {
       if ((await hubsToHandOver(tx, actor.userId)).length) throw appError("hand_over_required");
-      if (await tx.adminGrant.count({ where: { userId: actor.userId } }))
+      if (await tx.teamMember.count({ where: { userId: actor.userId, role: "admin" } }))
         throw appError("forbidden");
       const gone = await deleteAccountData(tx, actor.userId);
       await tx.auditLog.create({

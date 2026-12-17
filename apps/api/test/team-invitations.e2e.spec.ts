@@ -9,6 +9,7 @@ import { PrismaService } from "../src/database/prisma.service";
 import { emailConfig } from "../src/email/config";
 import { unseal } from "../src/email/outbox";
 import { prepareAdminInvitation, queueInvitation } from "../src/operations/invitations";
+import { joinTeam } from "./fixtures/operator";
 import { signIn, withSession } from "./fixtures/sign-in";
 
 // The team's invitations (slice 4): an admin's to a moderator and the admin's own startup one, each
@@ -55,15 +56,19 @@ describe("team invitations", () => {
         emailVerified: true,
       },
     });
-    await prisma.adminGrant.create({ data: { userId: user.id, invitationId: randomUUID() } });
+    await joinTeam(prisma, user.id, "admin");
     return user;
   };
-  const inviteModerator = async (invitedById: string, email: string) =>
+  const inviteModerator = async (
+    invitedById: string,
+    email: string,
+    role: "manager" | "moderator" = "moderator",
+  ) =>
     queueInvitation(
       prisma,
       await prisma.serviceInvitation.create({
         data: {
-          role: "operator",
+          role,
           email,
           invitedById,
           expiresAt: new Date(Date.now() + 3 * 86_400_000),
@@ -83,7 +88,7 @@ describe("team invitations", () => {
     expect((await preview(token).expect(200)).body.data).toEqual({
       kind: "team",
       email,
-      role: "operator",
+      role: "moderator",
       invitedBy: "Neema",
       hub: null,
       account: false,
@@ -97,9 +102,10 @@ describe("team invitations", () => {
 
     const grace = await signIn(server(), { email, name: "Grace Mushi" });
     expect((await preview(token).expect(200)).body.data.account).toBe(true);
-    expect((await accept(grace.token, token).expect(200)).body.data).toEqual({ role: "operator" });
-    expect(await prisma.operatorGrant.findUnique({ where: { userId: grace.id } })).toMatchObject({
-      authority: `invitation:${invite.id}`,
+    expect((await accept(grace.token, token).expect(200)).body.data).toEqual({ role: "moderator" });
+    expect(await prisma.teamMember.findUnique({ where: { userId: grace.id } })).toMatchObject({
+      role: "moderator",
+      invitationId: invite.id,
     });
     expect(
       await prisma.serviceInvitation.findUniqueOrThrow({ where: { id: invite.id } }),
@@ -113,6 +119,19 @@ describe("team invitations", () => {
     // Spent: neither the card nor a second accept knows it.
     await preview(token).expect(404);
     await accept(grace.token, token).expect(404);
+  });
+
+  it("joins a manager in the manager's words", async () => {
+    const neema = await admin();
+    const email = address("zawadi");
+    const invite = await inviteModerator(neema.id, email, "manager");
+    const { token, mail } = await tokenOf(invite.id);
+    expect(mail.subject).toBe("Join the Ntumie team as a manager");
+    const zawadi = await signIn(server(), { email, name: "Zawadi Said" });
+    expect((await accept(zawadi.token, token).expect(200)).body.data).toEqual({ role: "manager" });
+    expect(await prisma.teamMember.findUnique({ where: { userId: zawadi.id } })).toMatchObject({
+      role: "manager",
+    });
   });
 
   it("answers no longer for one that lapsed, or whose admin is gone", async () => {
@@ -129,16 +148,16 @@ describe("team invitations", () => {
     const orphan = await inviteModerator(neema.id, email);
     const { token } = await tokenOf(orphan.id);
     await preview(token).expect(200);
-    await prisma.adminGrant.delete({ where: { userId: neema.id } });
+    await prisma.teamMember.delete({ where: { userId: neema.id } });
     await preview(token).expect(404);
     const juma = await signIn(server(), { email, name: "Juma Ali" });
     await accept(juma.token, token).expect(404);
-    expect(await prisma.operatorGrant.count({ where: { userId: juma.id } })).toBe(0);
+    expect(await prisma.teamMember.count({ where: { userId: juma.id } })).toBe(0);
   });
 
   it("sends the admin's startup invitation once, again only after it lapsed, and claims it", async () => {
     // Start with no admin and no startup invitation.
-    await prisma.adminGrant.deleteMany();
+    await prisma.teamMember.deleteMany({ where: { role: "admin" } });
     await prisma.adminBootstrap.deleteMany();
     const email = address("admin");
 
@@ -173,7 +192,7 @@ describe("team invitations", () => {
     });
     const person = await signIn(server(), { email, name: "Ntumie Admin" });
     expect((await accept(person.token, token).expect(200)).body.data).toEqual({ role: "admin" });
-    expect(await prisma.adminGrant.count({ where: { userId: person.id } })).toBe(1);
+    expect(await prisma.teamMember.count({ where: { userId: person.id, role: "admin" } })).toBe(1);
     expect(await prisma.adminBootstrap.findUnique({ where: { id: 1 } })).toMatchObject({
       claimedById: person.id,
     });
@@ -186,6 +205,8 @@ describe("team invitations", () => {
     await prisma.adminBootstrap.deleteMany();
     const earlier = await prepareAdminInvitation(prisma, address("earlier"));
     const neema = await admin();
+    // The move to the team carried no admin over but the ntumie. account.
+    await prisma.teamMember.delete({ where: { userId: neema.id } });
     await prisma.adminBootstrap.update({
       where: { id: 1 },
       data: { claimedById: neema.id, claimedAt: new Date() },

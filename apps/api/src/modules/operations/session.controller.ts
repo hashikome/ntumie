@@ -1,5 +1,5 @@
 import { Controller, Get, Req, UseGuards } from "@nestjs/common";
-import type { SessionView } from "@ntumie/types";
+import type { SessionView, TeamRole } from "@ntumie/types";
 import { AuthGuard } from "../../common/guards/auth.guard";
 import { apiOk } from "../../common/utils/response.util";
 import { wireToken } from "../../common/utils/wire-token";
@@ -24,8 +24,7 @@ export class SessionController {
         emailVerified: true,
         notificationsSeenAt: true,
         notificationsClearedAt: true,
-        operatorGrant: { select: { userId: true } },
-        adminGrant: { select: { userId: true } },
+        teamMember: { select: { role: true } },
         newCollectionVisibility: true,
         plan: true,
       },
@@ -59,8 +58,7 @@ export class SessionController {
       email: user.email,
       name: user.name,
       username: user.username,
-      operator: !!user.operatorGrant || !!user.adminGrant,
-      admin: !!user.adminGrant,
+      teamRole: (user.teamMember?.role as TeamRole | undefined) ?? null,
       plan: user.plan === "premium" ? "premium" : "free",
       newCollectionVisibility: wireToken(
         rememberedVisibility(user.newCollectionVisibility, user.plan),

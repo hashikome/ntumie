@@ -495,7 +495,10 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
       `account/leave` (or `people/remove`). Operator Delete account deletes at once; pending deletion,
       Cancel deletion and the prune are removed. Dropping `self_deactivated` and
       `deletion_scheduled_for`, and deleting the accounts still waiting, is held in
-      `ref/held-account-deletions/` for Paul's go.
+      `ref/held-account-deletions/` for Paul's go. **Reversed in slice 5** (Decision Log, 17 December
+      2026, each product runs its people's lifecycle): deleting waits 30 days through Leave (the
+      person can cancel) or the admin's Deactivate; `self_deactivated` and `deletion_scheduled_for`
+      stay, and that held folder is superseded. Slice 5 step 3 rebuilds it.
     - Web: `/settings/{account,security,notifications,device,leave}` and `/left`; each change a
       server-drawn dialog (`?change=`), upgraded to a modal; `lib/settings-forms.ts` handles the forms.
       Removed: `profile-editor.tsx`, the settings field and time zone components and the `(editor)`
@@ -553,8 +556,12 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   from Ntumie's address; the service answers "sent", never a code (Paul, 8 December 2026). Hub and
   moderator invitations stay Ntumie's.
 - [ ] Slice 5 Running the service.
-  - [ ] Check recovery answers (a lost authenticator; Paul's choice of option (b), relayed by the
-    workspace session on 13 December 2026 and to be confirmed with him before building). An operator
+  - [x] (2026-12-17) Step 1, the team model: `team_members` (one admin, managers, moderators; the
+    migration copies operators as moderators and only the ntumie. account's admin grant), the rank
+    rule in `team-policy.ts`, invitation role `moderator` and `manager`, `SessionView.teamRole`, the
+    side list's Service and Platform groups. The grant tables wait in `ref/held-team-grants/`.
+  - [ ] Check recovery answers (a lost authenticator; Paul's choice of option (b), confirmed by him on
+    17 December 2026). An operator
     action: support types the person's answers (join month and year, the name of one private
     collection, who they last shared with or the last link they saved); the API compares them with
     the account's records and returns only how many matched ("2 of 3 matched"; two must match).
@@ -755,6 +762,46 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   Also accepted: Shuffle is a fake door; the time zone finder is a datalist of every zone; Replace
   authenticator offers only Contact support; other sessions end on every credential change;
   `qrcode.react` 4.2.0.
+- Decision (Paul, 17 December 2026): slice 5's gap map questions, as recommended ("yes"). (1) Replaced
+  the same day, below: the admin's action is Deactivate, not Delete account. (2) Hold, suspension and removal reasons are free
+  text, required, at most 500 characters, stored on the hold or suspension and its audit row, shown
+  to the hub's people for holds, never logged. (3) Team events are kept 2 years with the session and a
+  rough country only, no raw IP or device. (4) Only what anyone can read can be reported; the API
+  refuses the rest; a comment the team hid is shown again only by the team. (5) The one Admin is the
+  official account; `admin:recover` only re-sends its invitation; admin grants on other accounts are
+  not carried over. (6) Slice 5 records each outcome durably (report status, holds, audit rows);
+  slice 6 turns them into notifications, with no interim notice or email. (7) A failed removal at the
+  sign-in service is retried: the worker retries `people/remove` until auth answers `{}`. (8) The
+  recovery check is built in Accounts for admins and managers (named Verify identity, below), at most
+  3 checks per account per day; accounts with no private collection need the other two to match.
+  (9) `restrict_access` goes; a manager team invitation email worded like the moderator's; a held hub
+  can't widen a read setting or add people; the hub's Subscribers row waits for slice 6; releasing a
+  handle reserves only the exact `hub-<id>` form; every team action needs a sign-in within 5 minutes.
+- Decision (Paul, 17 December 2026, reviewing the amended Accounts): each product runs its own people's
+  lifecycle (recorded for every product in the workspace's `plans/shared-identity/tasks/sign-in-service.md`).
+  Deleting waits 30 days, in two actions. Leave Ntumie (the person's own): their data is hidden and
+  they're signed out; they can still sign in within the 30 days, are told their account is scheduled
+  for deletion in N days, and can cancel it ("the data belongs to the person, not the admin"). The
+  admin's Deactivate (admin only, Leave's hand-over check first, a reason, a recent sign-in): their data
+  is hidden, they're signed out and can't sign in, and only the admin can reactivate them within the
+  30 days (account state `inactive`, kept). After 30 days, either way, Ntumie deletes its data and removes the account at auth with
+  `people/remove`, retried. Resetting a sign-in and
+  changing an email stay in auth's console; Ntumie's recovery action is Verify identity (a count of
+  matching answers). Account actions are one row of buttons with short labels: Sign out, Verify identity,
+  Suspend (or Lift the suspension), Deactivate. The gap map's "the `inactive` state goes" is reversed: it is Deactivate's state. A suspended person can't
+  sign in, so they can't Leave Ntumie: they write to support from the account's address, support
+  confirms it's them with Verify identity, and the admin deactivates the account, which deletes it in
+  30 days. Suspension itself deletes nothing and has no end date. This brings back the scheduled deletion slice 4 removed
+  (`deletion_scheduled_for`, Cancel deletion, the prune), so `ref/held-account-deletions/` is reworked to
+  keep `deletion_scheduled_for`.
+
+- Decision: deactivating ends access only, and a hub has its own lifecycle (Paul, 17 December 2026,
+  recorded in the workspace's shared-identity sign-in-service task). Deactivate signs out and refuses
+  sign-in but keeps the person's records under their name, marked deactivated; after 30 days, from
+  Leave or Deactivate, Ntumie deletes the person's own data and calls `people/remove`, while a hub's
+  records and history keep the name. A hub's sole owner can't leave or be deactivated until ownership
+  passes or the hub is closed; a gone or abusive owner's hub is held by the admin, then handed over or
+  closed, and a closed hub is deleted with its content after 30 days. Steps 3, 5 and 8 follow it.
 
 ## Outcomes & Retrospective
 
@@ -881,7 +928,8 @@ Removed in slice 2, each in the step that replaces it:
 
 Someone signs in with a passkey or a password (then the authenticator, if set up), creates an account
 with an emailed code and both names, resets a password by email, accepts an invitation, and changes
-their account in Settings; leaving deletes the account at once. Auth's sign-in service proves who they
+their account in Settings; leaving deletes the account at once (reversed in slice 5: deleting waits 30
+days). Auth's sign-in service proves who they
 are; Ntumie keeps its users (UUIDv7, every key unchanged, mapped to the Zitadel `sub`), its sessions and
 its grants. Built on `slice-4`; each step ends with `bun run verify`, the browser tests and a commit;
 finish-work closes the slice.
@@ -944,7 +992,8 @@ Removed in this slice, each on its own:
 - `email-registration.ts`, `account-recovery.ts`, `handover-proofs.ts`, `EmailChangeIntent` and its two
   email templates
 - deactivate, restore and cancel deletion: `account-lifecycle.ts`'s actions, `/account/*`, the
-  `/account` page, `users.self_deactivated` and `deletion_scheduled_for`, the deletion prune
+  `/account` page, `users.self_deactivated` and `deletion_scheduled_for`, the deletion prune (the
+  columns kept and the scheduled deletion rebuilt in slice 5, step 3)
 - the `/confirm` page (Confirm it's you is the change's popup)
 - the `bearer()` plugin and Swagger's bearer and better-auth cookie entries
 - the `better-auth.*` cookie names (the session cookie gets a product-neutral name)
@@ -952,6 +1001,70 @@ Removed in this slice, each on its own:
   neutral name, so link keys keep working)
 - the web's `security-forms.ts`, `passkey-button.tsx`'s better-auth paths, `google-sign-in.tsx`,
   `settings/security` as it is, `sign-in/factor`, `sign-in/google`, `sign-in/complete`, `sign-up/confirm`
+
+### Slice 5: Running the service
+
+The service's own team (one Admin, the ntumie. account; Managers; Moderators) keeps Ntumie running:
+reports from readers, holds on collections and hubs, accounts and the team itself, each action with a
+free-text reason in the Audit log. Nobody acts on someone at or above their own role; no role reads
+private content. Each product runs its own people's lifecycle (Decision Log, 17 December 2026). The
+gap map is `ref/slice-5-gap-map.md` (disposable); the prototype is the authority on screens. Each step
+deletes what it replaces, ends with `bun run verify` and a commit; the browser suite runs at steps 1,
+3, 6 and 8.
+
+1. **The team model.** `team_members` (one row per member: role admin, manager or moderator; one admin,
+   the official account, by a partial unique index), copied from the grants; a rank-aware
+   `team-policy.ts` (each role's powers and the rank rule, roles read inside the transaction on each request);
+   the operations gate, team acceptance, suspension, the first link and Leave read and write it;
+   `service_invitations.role` `operator` becomes `moderator`, and `manager` is allowed;
+   `SessionView.teamRole`; the side list's Service and Platform groups for the pages that exist.
+   Tests: each role against each team route (403 and the audited denial); the rank table.
+2. **Team.** Invite (an admin a manager or moderator, a manager a moderator), Resend, Revoke, Remove
+   below your rank; the role changed in place (admin only, Confirm it's you); lapsed invitations listed
+   30 days; the manager's invitation email; `admin:recover` only re-sends the ntumie. account's.
+3. **Accounts.** The row opens in place; every hub with its role; Signs in with (auth's `person`);
+   Invitations waiting; one row of actions: Sign out, Verify identity (step 8), Suspend or Lift the
+   suspension, Deactivate or Reactivate (admin, Confirm it's you); free-text reasons. Deactivate ends
+   access only: `inactive`, signed out, sign-in refused, records kept under the name, marked
+   deactivated; only the admin reactivates. Leave Ntumie: `inactive` with `self_deactivated`; the
+   person sees the scheduled deletion on sign-in and can cancel it within 30 days. A hub's sole owner
+   can neither leave nor be deactivated: ownership passes first, or the hub is closed.
+   `ref/held-account-deletions/` reworked.
+4. **Holds.** Find by link or ID (Public and open only); the hold's snapshot and reason; the held list;
+   Release; the owner's held note with the reason.
+5. **Hubs.** Hub search and facts; Hold hub and Release hub (`hub_holds`, through every hub read);
+   Release the handle (admin), reserving only the exact `hub-<id>` form, the owner's cooldown cleared.
+   A hub whose owner is gone or abusive: the admin holds it, then hands it to another member or
+   closes it; a closed hub is deleted with its content after 30 days.
+6. **Reports.** Reporting a collection, hub or comment anyone can read; the Reports page with Hold,
+   Hold hub, Hide comment, Dismiss, Pass to a manager, Pass to an admin; closing from Hubs and Holds.
+7. **Audit log.** Team events scoped by role, the team's own sign-ins only, owners see team actions on
+   what's theirs as "The Ntumie team"; a rough country only, no IP or device; team events kept 2 years.
+8. **The 30-day deletion and Verify identity.** The job that, 30 days after Leave or Deactivate,
+   deletes the person's own data (profile, contact details, settings, private items; a hub's records
+   and history keep the name) and calls `people/remove`, retried until auth answers; Verify identity (three answers, a count only, 3 a day,
+   audited).
+9. **Docs and close-out.** One ADR replacing 0013, 0009, 0023 and 0022, and ADR-0080 widened (deleting
+   waits 30 days; `people/remove` for both cases); `service-operations.md`, its runbook, `SECURITY.md`,
+   `ui-patterns.md`; CHANGELOG; finish-work.
+
+Removes, each in its step:
+- the `operator_grants`, `admin_grants` and `admin_bootstrap` reads (step 1; the tables in a held drop)
+- `SessionView.operator` and `SessionView.admin`, and `run`'s capability (step 1)
+- "operator" as a role name in API fields, types, labels and the email (steps 1 and 2)
+- `GET operations/operators`, `operations/operator-invitations`, `operators/:id/revoke` (step 2)
+- `/manage/invitations`, its page key, form branch and reader (step 2)
+- `admin:recover <any email>` (step 2)
+- the reason catalog: `operationReasons`, the `reasons` map, `IsIn(operationReasons)`, the web selects (step 3)
+- the account detail page `/manage/accounts/[id]` and its session table (step 3)
+- `availableAccountActions`' lifecycle set (step 3)
+- the admin's immediate `account.delete` and `removeAtAuth` (step 3)
+- Leave Ntumie's immediate deletion and `account/leave` (step 3)
+- `collection.restrict_access` (step 4)
+- `GET manage/collections`, `/manage/collections` and its `[id]` (step 4)
+- `GET operations/collections/:id` (step 4)
+- the operator-sees-every-sign-in branch of the audit (step 7)
+- ADR-0013, 0009, 0023, 0022 and the superseded parts of `service-operations.md` (step 9)
 
 ## Concrete Steps
 

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { publicOrigins } from "@ntumie/config/public-origins";
 import { renderServiceInvitation } from "@ntumie/email";
+import type { TeamRole } from "@ntumie/types";
 import { isEmail } from "class-validator";
 import { appError } from "../common/errors/app-exception";
 import type { PrismaService } from "../database/prisma.service";
@@ -34,7 +35,7 @@ export async function queueInvitation(tx: Prisma.TransactionClient, invite: Serv
     ? await tx.user.findUnique({ where: { id: invite.invitedById }, select: { name: true } })
     : null;
   const rendered = await renderServiceInvitation({
-    role: invite.role as "admin" | "operator",
+    role: invite.role as TeamRole,
     inviterName: inviter?.name,
     invitationUrl: new URL(`/invitations/accept#token=${token}`, origin).href,
     supportUrl: config.supportUrl,
@@ -98,10 +99,12 @@ export async function prepareAdminInvitation(
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('admin-bootstrap'))`;
       const bootstrap = await tx.adminBootstrap.findUnique({ where: { id: 1 } });
       if (recovery) {
-        if (await tx.adminGrant.count({ where: { user: { accountState: "active" } } }))
+        if (
+          await tx.teamMember.count({ where: { role: "admin", user: { accountState: "active" } } })
+        )
           throw appError("conflict");
       } else {
-        if (await tx.adminGrant.count({ where: { user: { email } } }))
+        if (await tx.teamMember.count({ where: { role: "admin", user: { email } } }))
           return { created: false, id: bootstrap?.invitationId ?? null };
         const sent =
           bootstrap &&

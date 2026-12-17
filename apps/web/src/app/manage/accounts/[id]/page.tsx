@@ -51,7 +51,11 @@ export default async function Page({
         <dt>Hub</dt>
         <dd>{a.hub ? <a href={`/h/${a.hub.id}`}>{a.hub.name}</a> : "No hub"}</dd>
         <dt>Role</dt>
-        <dd>{a.admin ? "Admin" : a.operator ? "Operator" : "Member"}</dd>
+        <dd>
+          {a.teamRole
+            ? { admin: "Admin", manager: "Manager", moderator: "Moderator" }[a.teamRole]
+            : "Member"}
+        </dd>
         <dt>Status</dt>
         <dd>{{ active: "Active", inactive: "Inactive", suspended: "Suspended" }[a.state]}</dd>
         {a.state === "suspended" && (
@@ -165,9 +169,9 @@ export default async function Page({
           />
         )}
       </section>
-      {session.ok && session.data.admin && a.operator && !a.admin && (
+      {session.ok && session.data.teamRole === "admin" && a.teamRole && a.teamRole !== "admin" && (
         <section className="operation-section">
-          <h2>Remove operator access</h2>
+          <h2>Remove from the team</h2>
           <p>
             The account stays active. Restoring this role requires a new invitation and acceptance.
           </p>
@@ -175,7 +179,7 @@ export default async function Page({
             id={id}
             version={a.version}
             action="revoke"
-            label="Remove operator access"
+            label="Remove from the team"
             returnTo={`/manage/accounts/${id}`}
           />
         </section>
@@ -198,12 +202,12 @@ const actionDetails: Record<AccountOperationAction, { label: string; consequence
   "account.suspend": {
     label: "Suspend account",
     consequence:
-      "Block sign-in, end all sessions and remove operator access. Hide the account's hub and shared content from others. Its records and settings are preserved.",
+      "Block sign-in, end all sessions and remove them from the team. Hide the account's hub and shared content from others. Its records and settings are preserved.",
   },
   "account.deactivate": {
     label: "Deactivate account",
     consequence:
-      "Make this account inactive, block sign-in, end all sessions and remove operator access. Its hub and shared content become unavailable to others. Reactivation requires an explicit action.",
+      "Make this account inactive, block sign-in, end all sessions and remove them from the team. Its hub and shared content become unavailable to others. Reactivation requires an explicit action.",
   },
   "account.reactivate": {
     label: "Reactivate account",

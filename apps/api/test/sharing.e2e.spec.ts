@@ -6,6 +6,7 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
+import { joinTeam } from "./fixtures/operator";
 import { signIn, withSession } from "./fixtures/sign-in";
 import { setVisibility } from "./fixtures/visibility";
 
@@ -57,8 +58,8 @@ describe("canonical sharing descriptors (HTTP)", () => {
     reader = await account();
     operator = await account();
     admin = await account();
-    await db.adminGrant.create({ data: { userId: admin.id, invitationId: randomUUID() } });
-    await db.operatorGrant.create({ data: { userId: operator.id, authority: "test" } });
+    await joinTeam(db, admin.id, "admin");
+    await joinTeam(db, operator.id, "moderator");
     for (const isPublic of [true, false]) {
       const c = (
         await api()
@@ -501,7 +502,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
     expect(
       await db.auditLog.count({ where: { action: "sharing.analytics", actorUserId: admin.id } }),
     ).toBeGreaterThan(0);
-    await db.adminGrant.delete({ where: { userId: admin.id } });
+    await db.teamMember.delete({ where: { userId: admin.id } });
     await api().get("/api/v1/share?scope=service").set("Cookie", admin.cookie).expect(403);
     await api()
       .get("/api/v1/share/analytics?scope=service")
@@ -510,12 +511,12 @@ describe("canonical sharing descriptors (HTTP)", () => {
     expect(
       await db.auditLog.count({ where: { action: "sharing.analytics", actorUserId: operator.id } }),
     ).toBeGreaterThan(0);
-    await db.operatorGrant.delete({ where: { userId: operator.id } });
+    await db.teamMember.delete({ where: { userId: operator.id } });
     await api()
       .get("/api/v1/share/analytics?scope=service")
       .set("Cookie", operator.cookie)
       .expect(403);
-    await db.operatorGrant.create({ data: { userId: operator.id, authority: "test" } });
+    await joinTeam(db, operator.id, "moderator");
   });
 
   it("never stores a link key or lets tracking IDs bypass a link reset", async () => {

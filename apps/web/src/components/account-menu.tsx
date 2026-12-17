@@ -135,7 +135,7 @@ export function AccountMenu({ session }: { session: SessionView }) {
               <Icon name="person" />
               <span>Your account</span>
             </a>
-            {(session.operator || session.admin) && (
+            {session.teamRole && (
               <a className="acct-row" href="/manage">
                 <Icon name="grid" />
                 <span>Manage</span>

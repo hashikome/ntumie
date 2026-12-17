@@ -1,15 +1,17 @@
-import type { InvitationPreview } from "@ntumie/types";
+import type { InvitationPreview, TeamRole } from "@ntumie/types";
 import { appError } from "../common/errors/app-exception";
 import type { PrismaService } from "../database/prisma.service";
 import type { Prisma, ServiceInvitation } from "../generated/prisma/client";
 import { cancelInvitations, invitationDigest } from "./invitations";
+import { outranks, teamRoleOf } from "./team-policy";
 
 type Db = Prisma.TransactionClient;
 
 /**
  * An open team invitation for this token, or null: pending and unexpired, for an address whose
  * account (if it has one) is active and is the one invited, and still backed by the authority that
- * sent it (the unclaimed bootstrap for the admin's, an active admin for an operator's).
+ * sent it (the unclaimed bootstrap for the admin's; for a manager's or moderator's, an inviter still
+ * above that role).
  */
 async function openInvitation(db: Db, token: string) {
   const row = await db.serviceInvitation.findUnique({
@@ -35,11 +37,9 @@ async function backed(db: Db, row: ServiceInvitation) {
     const bootstrap = await db.adminBootstrap.findUnique({ where: { id: 1 } });
     return bootstrap?.invitationId === row.id && !bootstrap.claimedAt;
   }
+  // A manager's or moderator's: its inviter is still on the team and above that role.
   return Boolean(
-    row.invitedById &&
-      (await db.adminGrant.findFirst({
-        where: { userId: row.invitedById, user: { accountState: "active" } },
-      })),
+    row.invitedById && outranks(await teamRoleOf(db, row.invitedById), row.role as TeamRole),
   );
 }
 
@@ -65,7 +65,7 @@ export async function previewTeamInvitation(
 
 /**
  * The invited address's own verified session accepts, and Ntumie gives the role: the admin's
- * startup invitation claims the bootstrap, an operator's an operator grant. Any other token, or
+ * startup invitation claims the bootstrap; each gives its role on the team. Any other token, or
  * another account, is not found; someone already on the team is a conflict.
  */
 export async function acceptTeamInvitation(prisma: PrismaService, userId: string, token: string) {
@@ -82,18 +82,16 @@ export async function acceptTeamInvitation(prisma: PrismaService, userId: string
       if (!open || !user.emailVerified || open.row.email !== user.email.toLowerCase())
         throw appError("not_found");
       const { row } = open;
-      if (
-        (await tx.operatorGrant.findUnique({ where: { userId } })) ||
-        (await tx.adminGrant.findUnique({ where: { userId } }))
-      )
+      if (await tx.teamMember.findUnique({ where: { userId } })) throw appError("conflict");
+      // There is one admin.
+      if (row.role === "admin" && (await tx.teamMember.count({ where: { role: "admin" } })))
         throw appError("conflict");
-      if (row.role === "admin") {
-        await tx.adminGrant.create({ data: { userId, invitationId: row.id } });
+      await tx.teamMember.create({ data: { userId, role: row.role, invitationId: row.id } });
+      if (row.role === "admin")
         await tx.adminBootstrap.update({
           where: { id: 1 },
           data: { claimedById: userId, claimedAt: new Date() },
         });
-      } else await tx.operatorGrant.create({ data: { userId, authority: `invitation:${row.id}` } });
       await tx.user.update({
         where: { id: userId },
         data: { operationsVersion: { increment: 1 } },
@@ -118,7 +116,7 @@ export async function acceptTeamInvitation(prisma: PrismaService, userId: string
           outcome: "success",
         },
       });
-      return { role: row.role as "admin" | "operator" };
+      return { role: row.role as TeamRole };
     }),
   );
 }
