@@ -4,11 +4,13 @@ import { hostname, userInfo } from "node:os";
 import { createInterface } from "node:readline/promises";
 import { ReadStream, WriteStream } from "node:tty";
 import { PrismaService } from "../database/prisma.service";
-import { normalizedEmail, prepareAdminInvitation } from "./invitations";
+import { prepareAdminInvitation } from "./invitations";
+import { officialAccount } from "./official-guides";
 
-// Emergency deployment recovery issues an invitation, never a direct grant.
+// Emergency recovery re-sends the ntumie. account's admin invitation, never a grant and never to
+// another address: the one admin is that account.
 async function main() {
-  const [address, ...extra] = process.argv.slice(2);
+  const extra = process.argv.slice(2);
   let input = process.stdin,
     output = process.stdout;
   let terminalInput: ReadStream | undefined, terminalOutput: WriteStream | undefined;
@@ -30,9 +32,9 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  if (!address || extra.length) {
+  if (extra.length) {
     process.stderr.write(
-      "Usage: bun run --filter @ntumie/api admin:recover <email> (interactive terminal required)\n",
+      "Usage: bun run --filter @ntumie/api admin:recover (interactive terminal required)\n",
     );
     terminalInput?.destroy();
     terminalOutput?.destroy();
@@ -42,25 +44,24 @@ async function main() {
   const prisma = new PrismaService();
   const prompt = createInterface({ input, output });
   try {
-    const email = normalizedEmail(address);
     output.write(
-      "Recovery is allowed only when no active admin exists. The recipient must verify their email and accept.\n",
+      `Recovery re-sends the admin invitation to the ntumie. account (${officialAccount.email}), only when no active admin exists.\n`,
     );
     if (
-      (await prompt.question("Retype the recipient email to confirm: ")).trim().toLowerCase() !==
-      email
+      (await prompt.question("Retype that address to confirm: ")).trim().toLowerCase() !==
+      officialAccount.email
     )
       throw new Error("Cancelled");
     await prepareAdminInvitation(
       prisma,
-      email,
+      officialAccount.email,
       true,
       `${userInfo().username}@${hostname()}`.slice(0, 128),
     );
     output.write("Admin invitation queued and audited.\n");
   } catch {
     process.stderr.write(
-      "Invitation not created. Check the email, confirmation, database and zero-active-admin requirement.\n",
+      "Invitation not created. Check the confirmation, the database and that no admin is active.\n",
     );
     process.exitCode = 1;
   } finally {

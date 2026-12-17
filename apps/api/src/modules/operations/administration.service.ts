@@ -1,10 +1,9 @@
 import { createHash } from "node:crypto";
 import { Injectable } from "@nestjs/common";
-import type { ServiceInvitationView, TeamRole } from "@ntumie/types";
-import type { CursorQueryDto } from "../../common/dto/cursor-query.dto";
+import type { TeamInvitationView, TeamPersonView, TeamRole, TeamView } from "@ntumie/types";
 import { appError } from "../../common/errors/app-exception";
 import { PrismaService } from "../../database/prisma.service";
-import type { ServiceInvitation } from "../../generated/prisma/client";
+import type { Prisma } from "../../generated/prisma/client";
 import {
   cancelInvitations,
   invitationLifetime,
@@ -12,68 +11,89 @@ import {
   normalizedEmail,
   queueInvitation,
 } from "../../operations/invitations";
-import type { InviteCommandDto, InviteDto, VersionDto } from "./administration.dto";
+import { holds, outranks } from "../../operations/team-policy";
+import type { InviteCommandDto, InviteDto, TeamRemoveDto, TeamRoleDto } from "./administration.dto";
 import { OperationsService, type OperatorRequest } from "./operations.service";
 
+/** Lapsed invitations stay on Team this long, so whoever sent one sees it lapsed. */
+const lapsedShown = 30 * 86_400_000;
+
+/**
+ * Manage › Team (docs/design-docs/service-operations.md): admins and managers read the team and its
+ * invitations. An admin invites managers and moderators, a manager moderators; each resends, revokes
+ * and removes only below their own role; only the admin changes a role, between Moderator and
+ * Manager. Nobody is made the admin here. Every write takes a recent sign-in (OperationsService).
+ */
 @Injectable()
 export class AdministrationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ops: OperationsService,
   ) {}
-  private async view(row: ServiceInvitation): Promise<ServiceInvitationView> {
-    const delivery = row.deliveryId
-      ? await this.prisma.emailOutbox.findUnique({
-          where: { id: row.deliveryId },
-          select: { state: true },
-        })
-      : null;
-    return {
-      id: row.id,
-      role: row.role as TeamRole,
-      email: row.email,
-      state: invitationState(row) as ServiceInvitationView["state"],
-      version: row.version,
-      createdAt: row.createdAt.toISOString(),
-      expiresAt: row.expiresAt.toISOString(),
-      delivery: delivery?.state ?? null,
-    };
-  }
-  list(req: OperatorRequest, query: CursorQueryDto) {
+
+  team(req: OperatorRequest): Promise<TeamView> {
     return this.ops.run(
       req,
       false,
-      async () => {
-        const page = this.ops.page(query, "admin-invitations");
-        const rows = await this.prisma.serviceInvitation.findMany({
-          where: page.where,
-          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-          take: page.limit + 1,
-        });
-        await this.ops.audit(req, { action: "invitations.list", outcome: "success" });
-        return this.ops.paged(await Promise.all(rows.map((row) => this.view(row))), page);
+      async (role) => {
+        const [members, invitations] = await Promise.all([
+          this.prisma.teamMember.findMany({
+            include: {
+              user: { select: { name: true, username: true, operationsVersion: true } },
+            },
+            orderBy: [{ since: "asc" }, { userId: "asc" }],
+          }),
+          this.prisma.serviceInvitation.findMany({
+            where: {
+              role: { not: "admin" },
+              state: "pending",
+              expiresAt: { gt: new Date(Date.now() - lapsedShown) },
+            },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          }),
+        ]);
+        await this.ops.audit(req, { action: "team.read", outcome: "success" });
+        const rank = { admin: 0, manager: 1, moderator: 2 } as const;
+        const people = members
+          .map((m): TeamPersonView => {
+            const memberRole = m.role as TeamRole;
+            const below = m.userId !== req.user.userId && outranks(role, memberRole);
+            return {
+              userId: m.userId,
+              name: m.user.name,
+              username: m.user.username,
+              role: memberRole,
+              since: m.since.toISOString(),
+              version: m.user.operationsVersion,
+              actions: [
+                ...(below && holds(role, "admin") ? (["role"] as const) : []),
+                ...(below ? (["remove"] as const) : []),
+              ],
+            };
+          })
+          .sort((a, b) => rank[a.role] - rank[b.role]);
+        return {
+          role,
+          people,
+          invitations: invitations.map((row): TeamInvitationView => {
+            const invited = row.role as TeamInvitationView["role"];
+            return {
+              id: row.id,
+              email: row.email,
+              role: invited,
+              sentAt: new Date(row.expiresAt.getTime() - invitationLifetime).toISOString(),
+              expiresAt: row.expiresAt.toISOString(),
+              lapsed: invitationState(row) === "expired",
+              version: row.version,
+              actions: outranks(role, invited) ? ["resend", "revoke"] : [],
+            };
+          }),
+        };
       },
-      "admin",
+      "accounts",
     );
   }
-  operators(req: OperatorRequest, query: CursorQueryDto) {
-    return this.ops.run(
-      req,
-      false,
-      async () => {
-        const page = this.ops.page(query, "operators");
-        const rows = await this.ops.accounts(
-          {
-            AND: [page.where, { teamMember: { isNot: null } }],
-          },
-          page.limit + 1,
-        );
-        await this.ops.audit(req, { action: "operators.list", outcome: "success" });
-        return this.ops.paged(rows, page);
-      },
-      "admin",
-    );
-  }
+
   private async replay(req: OperatorRequest, operationId: string, payload: unknown) {
     const hash = createHash("sha256").update(JSON.stringify(payload)).digest("hex");
     const previous = await this.prisma.auditLog.findUnique({
@@ -95,32 +115,39 @@ export class AdministrationService {
         : null,
     };
   }
-  create(req: OperatorRequest, dto: InviteDto) {
+
+  /** Refused with `already_on_team` or `already_invited`, as People's invite is. */
+  private async inviteable(email: string, inviteeUserId?: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+      include: { teamMember: true },
+    });
+    if (user?.teamMember) throw appError("already_on_team");
+    if (user && (user.accountState !== "active" || (inviteeUserId && inviteeUserId !== user.id)))
+      throw appError("conflict");
+    return user;
+  }
+
+  invite(req: OperatorRequest, dto: InviteDto) {
     return this.ops.run(
       req,
       true,
-      async () => {
+      async (role) => {
+        if (!outranks(role, dto.role)) throw appError("forbidden");
         const email = normalizedEmail(dto.email);
         const { hash, result } = await this.replay(req, dto.operationId, [
           "invitation.create",
           email,
+          dto.role,
         ]);
         if (result) return result;
-        const user = await this.prisma.user.findUnique({
-          where: { email },
-          include: { teamMember: true },
-        });
-        if (user && (user.accountState !== "active" || user.teamMember)) throw appError("conflict");
+        const user = await this.inviteable(email);
         await cancelInvitations(this.prisma, { email, expiresAt: { lte: new Date() } });
-        if (
-          await this.prisma.serviceInvitation.count({
-            where: { email, state: "pending" },
-          })
-        )
-          throw appError("conflict");
+        if (await this.prisma.serviceInvitation.count({ where: { email, state: "pending" } }))
+          throw appError("already_invited");
         const invite = await this.prisma.serviceInvitation.create({
           data: {
-            role: "moderator",
+            role: dto.role,
             email,
             inviteeUserId: user?.id,
             invitedById: req.user.userId,
@@ -140,14 +167,16 @@ export class AdministrationService {
         });
         return { id: invite.id, state: invite.state, version: invite.version };
       },
-      "admin",
+      "accounts",
     );
   }
-  change(req: OperatorRequest, id: string, dto: InviteCommandDto) {
+
+  /** Resend (a new link for 3 days, the old one dead) or Revoke, below the reader's role. */
+  changeInvitation(req: OperatorRequest, id: string, dto: InviteCommandDto) {
     return this.ops.run(
       req,
       true,
-      async () => {
+      async (role) => {
         const { hash, result } = await this.replay(req, dto.operationId, [
           "invitation.change",
           id,
@@ -156,22 +185,12 @@ export class AdministrationService {
         ]);
         if (result) return result;
         const row = await this.prisma.serviceInvitation.findUnique({ where: { id } });
-        if (row?.role !== "moderator") throw appError("not_found");
+        if (!row || row.role === "admin" || row.state !== "pending") throw appError("not_found");
+        if (!outranks(role, row.role as TeamRole)) throw appError("forbidden");
         if (row.version !== dto.version) throw appError("version_conflict");
-        if (row.state !== "pending") throw appError("conflict");
         if (dto.action === "cancel") await cancelInvitations(this.prisma, { id });
         else {
-          const user = await this.prisma.user.findUnique({
-            where: { email: row.email },
-            include: { teamMember: true },
-          });
-          if (
-            user &&
-            (user.accountState !== "active" ||
-              user.teamMember ||
-              (row.inviteeUserId && row.inviteeUserId !== user.id))
-          )
-            throw appError("conflict");
+          const user = await this.inviteable(row.email, row.inviteeUserId ?? undefined);
           // The earlier email, if it hasn't gone yet, never goes: its link stops working anyway.
           if (row.deliveryId)
             await this.prisma.emailOutbox.updateMany({
@@ -181,7 +200,6 @@ export class AdministrationService {
           const updated = await this.prisma.serviceInvitation.update({
             where: { id },
             data: {
-              state: "pending",
               invitedById: req.user.userId,
               inviteeUserId: row.inviteeUserId ?? user?.id,
               expiresAt: new Date(Date.now() + invitationLifetime),
@@ -203,48 +221,108 @@ export class AdministrationService {
         });
         return { id, state: updated.state, version: updated.version };
       },
-      "admin",
+      "accounts",
     );
   }
-  revoke(req: OperatorRequest, id: string, dto: VersionDto) {
+
+  /** A member below the reader, read under their row's version (never the reader, never the admin). */
+  private async below(id: string, role: TeamRole, req: OperatorRequest, version: number) {
+    const member = await this.prisma.teamMember.findUnique({
+      where: { userId: id },
+      include: { user: { select: { email: true, operationsVersion: true } } },
+    });
+    if (!member) throw appError("not_found");
+    if (id === req.user.userId || !outranks(role, member.role as TeamRole))
+      throw appError("forbidden");
+    if (member.user.operationsVersion !== version) throw appError("version_conflict");
+    return member;
+  }
+
+  /** Invitations someone sent stop when they can no longer back them (TeamInvitations.backed). */
+  private cancelSentBy(userId: string, where: Prisma.ServiceInvitationWhereInput = {}) {
+    return cancelInvitations(this.prisma, { invitedById: userId, ...where });
+  }
+
+  /** The admin's role menu: Moderator or Manager, changed at once. */
+  changeRole(req: OperatorRequest, id: string, dto: TeamRoleDto) {
     return this.ops.run(
       req,
       true,
-      async () => {
+      async (role) => {
         const { hash, result } = await this.replay(req, dto.operationId, [
-          "operator.revoke",
+          "team.role",
           id,
+          dto.role,
           dto.version,
         ]);
         if (result) return result;
-        const user = await this.prisma.user.findUnique({
-          where: { id },
-          include: { teamMember: true },
-        });
-        if (!user) throw appError("not_found");
-        if (user.teamMember?.role === "admin") throw appError("forbidden");
-        if (user.operationsVersion !== dto.version) throw appError("version_conflict");
-        await this.prisma.teamMember.deleteMany({ where: { userId: id } });
-        await cancelInvitations(this.prisma, {
-          OR: [{ inviteeUserId: id }, { email: user.email }],
-        });
-        await this.prisma.user.update({
+        const member = await this.below(id, role, req, dto.version);
+        if (member.role !== dto.role) {
+          await this.prisma.teamMember.update({
+            where: { userId: id },
+            data: { role: dto.role, since: new Date() },
+          });
+          // A moderator can't back the moderators' invitations a manager sent.
+          if (dto.role === "moderator") await this.cancelSentBy(id);
+        }
+        const user = await this.prisma.user.update({
           where: { id },
           data: { operationsVersion: { increment: 1 } },
         });
         await this.ops.audit(req, {
-          action: "operator.revoke",
+          action: "team.role",
           targetUserId: id,
           operationId: dto.operationId,
           payloadHash: hash,
-          afterState: "revoked",
-          resultVersion: dto.version + 1,
-          outcome: "success",
-          reason: "access_administration",
+          beforeState: member.role,
+          afterState: dto.role,
+          resultVersion: user.operationsVersion,
+          outcome: member.role === dto.role ? "no_change" : "success",
         });
-        return { id, state: "revoked", version: dto.version + 1 };
+        return { id, state: dto.role, version: user.operationsVersion };
       },
       "admin",
+    );
+  }
+
+  /** Remove from the team: they keep their account; only a new invitation brings them back. */
+  remove(req: OperatorRequest, id: string, dto: TeamRemoveDto) {
+    return this.ops.run(
+      req,
+      true,
+      async (role) => {
+        const note = dto.reason.trim();
+        if (!note) throw appError("bad_request");
+        const { hash, result } = await this.replay(req, dto.operationId, [
+          "team.remove",
+          id,
+          dto.version,
+        ]);
+        if (result) return result;
+        const member = await this.below(id, role, req, dto.version);
+        await this.prisma.teamMember.delete({ where: { userId: id } });
+        await cancelInvitations(this.prisma, {
+          OR: [{ inviteeUserId: id }, { email: member.user.email }],
+        });
+        await this.cancelSentBy(id);
+        const user = await this.prisma.user.update({
+          where: { id },
+          data: { operationsVersion: { increment: 1 } },
+        });
+        await this.ops.audit(req, {
+          action: "team.remove",
+          targetUserId: id,
+          operationId: dto.operationId,
+          payloadHash: hash,
+          note,
+          beforeState: member.role,
+          afterState: "removed",
+          resultVersion: user.operationsVersion,
+          outcome: "success",
+        });
+        return { id, state: "removed", version: user.operationsVersion };
+      },
+      "accounts",
     );
   }
 }

@@ -158,7 +158,10 @@ describe("team invitations", () => {
   it("sends the admin's startup invitation once, again only after it lapsed, and claims it", async () => {
     // Start with no admin and no startup invitation.
     await prisma.teamMember.deleteMany({ where: { role: "admin" } });
-    await prisma.adminBootstrap.deleteMany();
+    await prisma.serviceInvitation.updateMany({
+      where: { role: "admin", state: "pending" },
+      data: { state: "cancelled" },
+    });
     const email = address("admin");
 
     const first = await prepareAdminInvitation(prisma, email);
@@ -193,32 +196,32 @@ describe("team invitations", () => {
     const person = await signIn(server(), { email, name: "Ntumie Admin" });
     expect((await accept(person.token, token).expect(200)).body.data).toEqual({ role: "admin" });
     expect(await prisma.teamMember.count({ where: { userId: person.id, role: "admin" } })).toBe(1);
-    expect(await prisma.adminBootstrap.findUnique({ where: { id: 1 } })).toMatchObject({
-      claimedById: person.id,
-    });
+    // Spent: its link no longer opens anything.
+    await preview(token).expect(404);
     // Claimed: later starts send nothing.
     expect((await prepareAdminInvitation(prisma, email)).created).toBe(false);
   });
 
-  it("invites the ntumie. account even when a bootstrap from another address was claimed", async () => {
-    // As production holds it before this release: an earlier admin, by another address.
-    await prisma.adminBootstrap.deleteMany();
+  it("replaces an admin invitation waiting for another address, and stands only while no one is admin", async () => {
+    // As production may hold it before this release: one sent to an earlier address.
+    await prisma.teamMember.deleteMany({ where: { role: "admin" } });
     const earlier = await prepareAdminInvitation(prisma, address("earlier"));
-    const neema = await admin();
-    // The move to the team carried no admin over but the ntumie. account.
-    await prisma.teamMember.delete({ where: { userId: neema.id } });
-    await prisma.adminBootstrap.update({
-      where: { id: 1 },
-      data: { claimedById: neema.id, claimedAt: new Date() },
-    });
+    const stale = await tokenOf(earlier.id ?? "");
     const email = address("official");
     const fresh = await prepareAdminInvitation(prisma, email);
     expect(fresh.created).toBe(true);
-    expect(fresh.id).not.toBe(earlier.id);
+    await preview(stale.token).expect(404);
     const { token } = await tokenOf(fresh.id ?? "");
+
+    // Someone else became the admin meanwhile: the invitation no longer stands.
+    const neema = await admin();
+    await preview(token).expect(404);
+    await prisma.teamMember.delete({ where: { userId: neema.id } });
+
+    await preview(token).expect(200);
     const person = await signIn(server(), { email, name: "Ntumie Official" });
     expect((await accept(person.token, token).expect(200)).body.data).toEqual({ role: "admin" });
-    // Once that account is an admin, starts send nothing.
+    // Once that account is the admin, starts send nothing.
     expect((await prepareAdminInvitation(prisma, email)).created).toBe(false);
   });
 });

@@ -6882,7 +6882,6 @@ it("frames Manage by role: the owner's side list, a page outside the role, and n
     await browserExpect(nav.locator(".nav-sub").last().getByRole("link")).toHaveText([
       "Accounts",
       "Team",
-      "Invitations",
     ]);
     // The team's review holds public and held collections; a hub's own stay in its Collections.
     await nav.getByRole("link", { name: "Collection review", exact: true }).click();
@@ -6987,15 +6986,12 @@ it("appends Manage table pages with fixed headers, retry and native fallback", a
   const op = await operatorFixture("manage-pagination", { hub: true, role: "admin" });
   const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: op.id } });
   const prefix = `page-${crypto.randomUUID().slice(0, 8)}`;
-  const people = await prisma.user.createManyAndReturn({
+  await prisma.user.createMany({
     data: Array.from({ length: 45 }, (_, i) => ({
       name: `${prefix} Person ${i}`,
       username: `${prefix}-${i}`,
       email: `${prefix}-${i}@example.com`,
     })),
-  });
-  await prisma.teamMember.createMany({
-    data: people.map((p) => ({ userId: p.id, role: "moderator" })),
   });
   const collections = await prisma.collection.createManyAndReturn({
     data: Array.from({ length: 45 }, (_, i) => ({
@@ -7005,24 +7001,10 @@ it("appends Manage table pages with fixed headers, retry and native fallback", a
       creatorUserId: op.id,
     })),
   });
-  await prisma.serviceInvitation.createMany({
-    data: people.map((p) => ({
-      role: "moderator",
-      email: p.email,
-      invitedById: op.id,
-      expiresAt: new Date(Date.now() + 86400000),
-    })),
-  });
   await prisma.collectionHold.createMany({
     data: collections.map((c) => ({ collectionId: c.id, actorUserId: op.id, reason: "spam" })),
   });
-  const paths = [
-    "/manage/accounts",
-    "/manage/collections",
-    "/manage/collections",
-    "/manage/team",
-    "/manage/invitations",
-  ];
+  const paths = ["/manage/accounts", "/manage/collections", "/manage/collections"];
   for (const js of [true, false]) {
     const { page, close } = await freshPage(js);
     try {
@@ -7108,16 +7090,6 @@ it("appends Manage table pages with fixed headers, retry and native fallback", a
         await browserExpect(
           page.getByRole("status").filter({ hasText: "All rows loaded." }),
         ).toBeAttached();
-        if (path === "/manage/team") {
-          const removable = rows
-            .filter({ has: page.getByRole("button", { name: "Remove", exact: true }) })
-            .last();
-          await removable.getByRole("button", { name: "Remove", exact: true }).focus();
-          await browserExpect(removable.locator('input[name="operationId"]')).toHaveAttribute(
-            "value",
-            /^[a-f0-9-]{36}$/,
-          );
-        }
       }
       if (js) {
         await ready(page, "/manage/accounts");
@@ -9038,6 +9010,127 @@ it("lets the address an admin invited join the team from the card, after signing
     await close();
   }
 }, 60000);
+
+it("runs Team by rank: invite, a role changed in place, Remove with its reason, Revoke", async () => {
+  await prisma.requestBudget.deleteMany();
+  const { joinTeam } = await import("../fixtures/operator.js");
+  const admin = await operatorFixture(`team-page-admin-${crypto.randomUUID().slice(0, 8)}`, {
+    role: "admin",
+  });
+  const juma = await signIn(app.getHttpServer(), {
+    email: `team-juma-${crypto.randomUUID()}@example.com`,
+    name: "Juma Ali",
+  });
+  await joinTeam(prisma, juma.id, "moderator");
+  const invited = `team-new-${crypto.randomUUID().slice(0, 8)}@example.com`;
+  const { page, close } = await freshPage(true);
+  try {
+    await browserSignIn(page, admin.email, "/manage/team", { authenticator: true });
+    await browserExpect(page.locator("h1")).toHaveText("Team");
+    const people = page.getByRole("region", { name: "People" });
+    await browserExpect(people.getByText("(you)")).toBeVisible();
+
+    // Invite a manager: the admin chooses the role.
+    await page.getByRole("button", { name: "Invite people", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Invite people" });
+    await dialog.getByLabel("Email", { exact: true }).fill(invited);
+    await dialog.getByLabel(/Manager/).check();
+    await dialog.getByRole("button", { name: "Send invitation", exact: true }).click();
+    await browserExpect(page.getByText("Invitation sent. It lasts 3 days.")).toBeVisible();
+    // Other cases leave invitations of their own: this one is found by its address.
+    const pending = page
+      .getByRole("region", { name: "Pending invitations" })
+      .getByRole("listitem")
+      .filter({ hasText: invited });
+    await browserExpect(pending).toContainText("Manager");
+    // Again: the address already has one waiting. The page has just reloaded with its notice.
+    await browserExpect(async () => {
+      await page.getByRole("button", { name: "Invite people", exact: true }).click();
+      await browserExpect(dialog).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    await dialog.getByLabel("Email", { exact: true }).fill(invited);
+    await dialog.getByRole("button", { name: "Send invitation", exact: true }).click();
+    await browserExpect(dialog.getByRole("alert")).toHaveText(
+      "That address already has an invitation waiting.",
+    );
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+
+    // A role changed in place, at once.
+    await people.getByLabel("Role for Juma Ali", { exact: true }).selectOption("manager");
+    await browserExpect(page.getByText("Role changed.")).toBeVisible();
+    expect((await prisma.teamMember.findUniqueOrThrow({ where: { userId: juma.id } })).role).toBe(
+      "manager",
+    );
+
+    // Remove asks for the reason, which is kept with the action.
+    const row = people.getByRole("listitem").filter({ hasText: "Juma Ali" });
+    await row.getByRole("button", { name: "Remove", exact: true }).click();
+    const confirm = page.getByRole("dialog", { name: "Remove Juma Ali from the team?" });
+    await confirm.getByRole("button", { name: "Remove", exact: true }).click();
+    await browserExpect(confirm.getByRole("textbox")).toBeFocused();
+    await confirm.getByLabel(/Reason/).fill("Left the moderation rota");
+    await confirm.getByRole("button", { name: "Remove", exact: true }).click();
+    await browserExpect(
+      page.getByText("Removed from the team. They keep their account."),
+    ).toBeVisible();
+    expect(await prisma.teamMember.count({ where: { userId: juma.id } })).toBe(0);
+    expect(
+      await prisma.auditLog.findFirst({
+        where: { action: "team.remove", targetUserId: juma.id },
+        select: { note: true, beforeState: true },
+      }),
+    ).toEqual({ note: "Left the moderation rota", beforeState: "manager" });
+
+    // Revoke takes the invitation off the list.
+    await pending.getByRole("button", { name: "Revoke", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: `Revoke the invitation to ${invited}?` })
+      .getByRole("button", { name: "Revoke", exact: true })
+      .click();
+    await browserExpect(
+      page.getByText("Invitation revoked. The link in their email no longer works."),
+    ).toBeVisible();
+    await browserExpect(page.getByText(invited)).toHaveCount(0);
+  } finally {
+    await close();
+  }
+
+  // A manager invites moderators only, changes no role and never touches the admin.
+  const manager = await operatorFixture(`team-page-manager-${crypto.randomUUID().slice(0, 8)}`);
+  const asManager = await freshPage(true);
+  try {
+    await browserSignIn(asManager.page, manager.email, "/manage/team", { authenticator: true });
+    const people = asManager.page.getByRole("region", { name: "People" });
+    await browserExpect(
+      asManager.page.getByRole("button", { name: "Invite a moderator", exact: true }),
+    ).toBeVisible();
+    await browserExpect(people.getByRole("combobox")).toHaveCount(0);
+    await browserExpect(
+      people
+        .getByRole("listitem")
+        .filter({ hasText: "Admin since" })
+        .getByRole("button", { name: "Remove" }),
+    ).toHaveCount(0);
+  } finally {
+    await asManager.close();
+  }
+
+  // A moderator without a hub opens Manage on Collection review; Team isn't theirs.
+  const moderator = await operatorFixture(`team-page-mod-${crypto.randomUUID().slice(0, 8)}`, {
+    role: "moderator",
+  });
+  const asModerator = await freshPage(true);
+  try {
+    await browserSignIn(asModerator.page, moderator.email, "/manage");
+    await browserExpect(asModerator.page).toHaveURL(`${origin}/manage/collections`);
+    await ready(asModerator.page, "/manage/team");
+    await browserExpect(asModerator.page.locator("main")).toContainText(
+      "This page isn't part of your role here.",
+    );
+  } finally {
+    await asModerator.close();
+  }
+}, 90000);
 
 it("shows hub roles in Manage access, the discussion, the people menu and the switcher", async () => {
   await prisma.requestBudget.deleteMany();

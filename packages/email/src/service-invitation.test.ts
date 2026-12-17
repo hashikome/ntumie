@@ -30,6 +30,19 @@ describe("team invitation emails", () => {
     expect(mail.html).not.toContain(">https://ntumie.link/invitations/accept#token=abc</a>");
   });
 
+  it("names a manager who sent a moderator's invitation", async () => {
+    const mail = await renderServiceInvitation({
+      ...base,
+      role: "moderator",
+      inviterName: "Zawadi Said",
+      inviterIsManager: true,
+    });
+    expect(mail.text).toContain(
+      "Zawadi Said, a manager on the Ntumie team, invited you to join the Ntumie team as a moderator.",
+    );
+    expect(mail.text).toContain("because a manager on Ntumie's team invited this address");
+  });
+
   it("invites a manager in the approved words", async () => {
     const mail = await renderServiceInvitation({
       ...base,

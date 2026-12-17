@@ -560,6 +560,12 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     migration copies operators as moderators and only the ntumie. account's admin grant), the rank
     rule in `team-policy.ts`, invitation role `moderator` and `manager`, `SessionView.teamRole`, the
     side list's Service and Platform groups. The grant tables wait in `ref/held-team-grants/`.
+  - [x] (2026-12-17) Step 2, Team: one page for admins and managers (People's form), with its
+    invitations waiting or lapsed in the last 30 days; invite by rank, Resend, Revoke, Remove with a
+    free-text reason (`audit_logs.note`), the admin's role menu; each row says what the reader may do.
+    A manager's moderator invitation names them as a manager. `admin:recover` re-sends only the
+    ntumie. account's invitation, and the waiting admin invitation replaces `admin_bootstrap` (held
+    drop). Fixed from step 1: a moderator without a hub opens on Collection review.
   - [ ] Check recovery answers (a lost authenticator; Paul's choice of option (b), confirmed by him on
     17 December 2026). An operator
     action: support types the person's answers (join month and year, the name of one private

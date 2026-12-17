@@ -17,6 +17,8 @@ export async function renderServiceInvitation(input: {
   role: "admin" | "manager" | "moderator";
   /** Who sent a manager's or moderator's invitation, as Ntumie shows them. */
   inviterName?: string | null;
+  /** A manager sent it (a moderator's invitation); otherwise the admin did. */
+  inviterIsManager?: boolean;
   invitationUrl: string;
   supportUrl: string;
   recipient: string;
@@ -26,6 +28,9 @@ export async function renderServiceInvitation(input: {
     throw new Error("Invalid invitation URL");
   const admin = input.role === "admin";
   const who = input.inviterName?.trim() || "ntumie.";
+  const sender = input.inviterIsManager
+    ? { as: "a manager on the Ntumie team", reason: "a manager on Ntumie's team" }
+    : { as: "Ntumie's admin", reason: "Ntumie's admin" };
   const words = admin
     ? {
         subject: "Set up your sign-in: you're Ntumie's admin",
@@ -52,10 +57,10 @@ export async function renderServiceInvitation(input: {
           subject: "Join the Ntumie team as a moderator",
           preview: `${who} invited you to work reports and holds.`,
           title: "Join the Ntumie team",
-          lead: `${who}, Ntumie's admin, invited you to join the Ntumie team as a moderator.`,
+          lead: `${who}, ${sender.as}, invited you to join the Ntumie team as a moderator.`,
           para: "Moderators work the reports readers send, and hold public collections that break the rules. No one on the team can open private collections.",
           action: "Accept invitation",
-          reason: "because Ntumie's admin invited this address to Ntumie's team.",
+          reason: `because ${sender.reason} invited this address to Ntumie's team.`,
           note: "If you weren't expecting it, ignore it: nothing changes unless you accept.",
         };
   const after = "It lasts 3 days.";

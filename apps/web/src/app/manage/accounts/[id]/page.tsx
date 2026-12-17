@@ -1,14 +1,12 @@
-import type { AccountOperationAction, OperatorAccountDetail, SessionView } from "@ntumie/types";
+import type { AccountOperationAction, OperatorAccountDetail } from "@ntumie/types";
 import type { Metadata } from "next";
 import { FormNotice } from "../../../../components/form-notice";
-import { InvitationAction } from "../../../../components/invitation-form";
 import { LocalTime } from "../../../../components/local-time";
 import { OperatorFailure } from "../../../../components/operator-failure";
 import { accountActionLabels, OperationForm } from "../../../../components/operator-ui";
 import { TimeZoneFallbackNote } from "../../../../components/time-zone";
 import { failure, queryValue } from "../../../../lib/http";
 import { operatorRead } from "../../../../lib/operator-read";
-import { serverRead } from "../../../../lib/server-api";
 import { isUuid } from "../../../../lib/validation";
 export const metadata: Metadata = { title: "Account details" };
 export const dynamic = "force-dynamic";
@@ -28,8 +26,7 @@ export default async function Page({
   );
   if (!result.ok) return <OperatorFailure error={result} />;
   if (!result.data) return <OperatorFailure error={failure("not_found", 404)} />;
-  const a = result.data,
-    session = await serverRead<SessionView>("/api/v1/session");
+  const a = result.data;
   const requestedAction = queryValue(query.action) as AccountOperationAction | undefined;
   const selectedAction =
     requestedAction && a.availableActions.includes(requestedAction) ? requestedAction : undefined;
@@ -169,21 +166,6 @@ export default async function Page({
           />
         )}
       </section>
-      {session.ok && session.data.teamRole === "admin" && a.teamRole && a.teamRole !== "admin" && (
-        <section className="operation-section">
-          <h2>Remove from the team</h2>
-          <p>
-            The account stays active. Restoring this role requires a new invitation and acceptance.
-          </p>
-          <InvitationAction
-            id={id}
-            version={a.version}
-            action="revoke"
-            label="Remove from the team"
-            returnTo={`/manage/accounts/${id}`}
-          />
-        </section>
-      )}
       <p className="account-history">
         <a href={`/manage/audit?${new URLSearchParams({ targetId: id })}`}>
           View this account's audit history

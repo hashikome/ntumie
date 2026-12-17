@@ -128,23 +128,42 @@ export interface OperatorCollection {
   reason: OperationReason | null;
   updatedAt: string | null;
 }
-export interface ServiceInvitationView {
-  id: string;
+/** Someone on the service's team, with what the reader may do to them. */
+export interface TeamPersonView {
+  userId: string;
+  name: string;
+  username: string;
   role: TeamRole;
-  email: string;
-  state: "pending" | "accepted" | "cancelled" | "expired";
+  since: string;
   version: number;
-  createdAt: string;
+  /** `role`: the admin's menu between Moderator and Manager; `remove`: someone below the reader. */
+  actions: ("role" | "remove")[];
+}
+/** A team invitation waiting, or lapsed within the last 30 days. */
+export interface TeamInvitationView {
+  id: string;
+  email: string;
+  role: Exclude<TeamRole, "admin">;
+  sentAt: string;
   expiresAt: string;
-  delivery: string | null;
+  lapsed: boolean;
+  version: number;
+  /** Resend and Revoke, for an invitation to a role below the reader's. */
+  actions: ("resend" | "revoke")[];
+}
+/** Manage › Team: the reader's role, the team, and its invitations. */
+export interface TeamView {
+  role: TeamRole;
+  people: TeamPersonView[];
+  invitations: TeamInvitationView[];
 }
 // Notification center item. Today every notification is a service invitation;
 // newest first with unread items leading.
 export interface NotificationView {
   id: string;
   kind: "service_invitation";
-  role: ServiceInvitationView["role"];
-  state: ServiceInvitationView["state"];
+  role: TeamRole;
+  state: "pending" | "accepted" | "cancelled" | "expired";
   createdAt: string;
   unread: boolean;
 }
@@ -173,15 +192,15 @@ export const operatorAuditActions = [
   "invitation.resend",
   "invitation.cancel",
   "invitation.accepted",
-  "operator.revoke",
+  "team.remove",
+  "team.role",
   "account.handover",
   "accounts.list",
   "accounts.lookup",
   "collections.list",
   "account.read",
   "collection.inspect",
-  "operators.list",
-  "invitations.list",
+  "team.read",
   "sharing.list",
   "sharing.read",
   "sharing.analytics",

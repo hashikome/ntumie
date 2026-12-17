@@ -523,6 +523,7 @@ model AdminGrant {
   @@map("admin_grants")
 }
 
+/// Read by nothing since slice 5 (the waiting admin invitation); dropped by a held migration.
 model AdminBootstrap {
   id           Int       @id
   invitationId String    @map("invitation_id") @db.Uuid
@@ -645,6 +646,8 @@ model AuditLog {
   action        String   @db.VarChar(48)
   role          String?  @db.VarChar(16)
   reason        String?  @db.VarChar(32)
+  /// A team action's free-text reason; never written to the application's logs.
+  note          String?  @db.VarChar(500)
   outcome       String?  @db.VarChar(16)
   beforeState   String?  @map("before_state") @db.VarChar(48)
   afterState    String?  @map("after_state") @db.VarChar(48)

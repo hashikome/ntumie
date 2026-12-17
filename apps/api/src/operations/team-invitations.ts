@@ -32,10 +32,11 @@ async function openInvitation(db: Db, token: string) {
 
 async function backed(db: Db, row: ServiceInvitation) {
   if (row.role === "admin") {
-    // Only the current startup (or recovery) invitation, unclaimed: it goes only to the ntumie.
-    // account's address, or, by recovery, to one an operator typed with no active admin.
-    const bootstrap = await db.adminBootstrap.findUnique({ where: { id: 1 } });
-    return bootstrap?.invitationId === row.id && !bootstrap.claimedAt;
+    // Startup and recovery send it only to the ntumie. account's address, each cancelling the
+    // earlier ones; it stands while nobody is the admin.
+    return !(await db.teamMember.count({
+      where: { role: "admin", user: { accountState: "active" } },
+    }));
   }
   // A manager's or moderator's: its inviter is still on the team and above that role.
   return Boolean(
@@ -87,11 +88,6 @@ export async function acceptTeamInvitation(prisma: PrismaService, userId: string
       if (row.role === "admin" && (await tx.teamMember.count({ where: { role: "admin" } })))
         throw appError("conflict");
       await tx.teamMember.create({ data: { userId, role: row.role, invitationId: row.id } });
-      if (row.role === "admin")
-        await tx.adminBootstrap.update({
-          where: { id: 1 },
-          data: { claimedById: userId, claimedAt: new Date() },
-        });
       await tx.user.update({
         where: { id: userId },
         data: { operationsVersion: { increment: 1 } },

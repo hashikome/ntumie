@@ -59,8 +59,7 @@ export const auditReadActions = [
   "account.read",
   "collections.list",
   "collection.inspect",
-  "operators.list",
-  "invitations.list",
+  "team.read",
   "sharing.list",
   "sharing.read",
   "sharing.analytics",
@@ -162,7 +161,7 @@ export const auditKinds = {
   staff: {
     label: "Team",
     category: "operation",
-    actions: ["invitation.*", "operator.*", "admin.*", "operators.list", "invitations.list"],
+    actions: ["invitation.*", "team.*", "admin.*"],
   },
 } as const satisfies Record<
   string,

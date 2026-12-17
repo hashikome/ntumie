@@ -48,14 +48,15 @@ Reactivation never restores service authority.
 ## Emergency admin recovery
 
 If the initial invitation expired, was declined, or no active admin remains,
-use a trusted interactive deployment terminal to issue a replacement invitation:
+use a trusted interactive deployment terminal to re-send the ntumie. account's admin invitation
+(the one admin is that account; recovery never invites another address):
 
 ```bash
-bun run --filter @ntumie/api admin:recover person@example.com
+bun run --filter @ntumie/api admin:recover
 ```
 
 In a compiled deployment workspace use `admin:recover:prod`. Run with the normal
-database/mail secret inputs. Retype the email to confirm. Bun filters pipe package streams, so the command
+database/mail secret inputs. Retype the ntumie. account's address to confirm. Bun filters pipe package streams, so the command
 uses the controlling terminal for this prompt; unattended input is rejected. The command refuses
 while an active admin exists, cancels older pending bootstrap invitations and
 records the deployment authority. It never grants a role directly: the recipient

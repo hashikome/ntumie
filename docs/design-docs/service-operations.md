@@ -143,7 +143,7 @@ another operator/admin's sessions. Admins can revoke operator roles; operators
 cannot remove admins.
 
 If no active admin remains, a trusted interactive deployment `admin:recover`
-command may issue a new admin invitation. It confirms the selected address,
+command re-sends the admin invitation to the ntumie. account's address, which it confirms,
 invalidates previous pending bootstrap mail, and records deployment authority.
 It never directly grants any role; the recipient must accept from the email, signed in as the
 invited address. Recovery is refused while an active admin

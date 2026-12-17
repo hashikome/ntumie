@@ -2951,12 +2951,6 @@ main .ops-filters select {
   margin-block: 1rem 0.5rem;
   max-width: 34rem;
 }
-.invitation-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 0.5rem;
-}
 
 /* Collection history: one line per change, newest first; time on the right. */
 

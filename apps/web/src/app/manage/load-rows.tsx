@@ -1,17 +1,12 @@
 "use server";
-import type { ManagedCollection, OperatorAccount, ServiceInvitationView } from "@ntumie/types";
-import {
-  accountsRows,
-  invitationsRows,
-  managedCollectionsRows,
-  teamRows,
-} from "../../components/manage-rows";
+import type { ManagedCollection, OperatorAccount } from "@ntumie/types";
+import { accountsRows, managedCollectionsRows } from "../../components/manage-rows";
 import type { ManageRow } from "../../components/manage-table";
-import { type ApiPath, failure, type Result, withCursor } from "../../lib/http";
+import { type ApiPath, failure, type Result } from "../../lib/http";
 import { openSearch } from "../../lib/manage-search";
 import { serverRead } from "../../lib/server-api";
 
-type List = "managed-collections" | "accounts" | "team" | "invitations";
+type List = "managed-collections" | "accounts";
 
 // A continuation read returns server-rendered rows so operation forms retain
 // their server-generated IDs. Each request uses the current session and API policy;
@@ -42,18 +37,6 @@ export async function loadManageRows(
         `/api/v1/operations/accounts?${params}` as ApiPath,
       );
       return result.ok ? { ...result, data: accountsRows(result.data) } : result;
-    }
-    case "team": {
-      const result = await serverRead<OperatorAccount[]>(
-        withCursor("/api/v1/operations/operators", cursor),
-      );
-      return result.ok ? { ...result, data: teamRows(result.data) } : result;
-    }
-    case "invitations": {
-      const result = await serverRead<ServiceInvitationView[]>(
-        withCursor("/api/v1/operations/operator-invitations", cursor),
-      );
-      return result.ok ? { ...result, data: invitationsRows(result.data) } : result;
     }
     default:
       return failure("not_found", 404);

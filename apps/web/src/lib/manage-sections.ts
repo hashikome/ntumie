@@ -14,7 +14,6 @@ export type ManagePage =
   | "accounts"
   | "review"
   | "team"
-  | "invitations"
   | "analytics"
   | "audit";
 
@@ -56,7 +55,6 @@ const page = {
   accounts: { href: "/manage/accounts", label: "Accounts", icon: "person" },
   review: { href: "/manage/collections", label: "Collection review", icon: "flag" },
   team: { href: "/manage/team", label: "Team", icon: "people" },
-  invitations: { href: "/manage/invitations", label: "Invitations", icon: "email" },
   analytics: { href: "/manage/analytics", label: "Analytics", icon: "chart" },
   audit: { href: "/manage/audit", label: "Audit log", icon: "list" },
 } satisfies Record<ManagePage, Omit<ManageLink, "page">>;
@@ -82,11 +80,11 @@ export function newCollectionHubFree(session: SessionView | null): boolean {
 export function managePages(session: SessionView): Set<ManagePage> {
   const role = currentRole(session);
   const pages = new Set<ManagePage>(role ? hubPages[role] : []);
-  // The team's (slice 5): every role works content; managers and the admin, accounts; the admin, the team.
+  // The team's: every role works content; managers and the admin, accounts and the team.
   const team = session.teamRole;
   if (team) for (const key of ["review", "analytics", "audit"] as const) pages.add(key);
-  if (team === "admin" || team === "manager") pages.add("accounts");
-  if (team === "admin") for (const key of ["team", "invitations"] as const) pages.add(key);
+  if (team === "admin" || team === "manager")
+    for (const key of ["accounts", "team"] as const) pages.add(key);
   return pages;
 }
 
@@ -113,7 +111,7 @@ export function manageItems(session: SessionView): ManageItem[] {
     ...group("hub", "Hub", "grid", ["access", "people", "profile"]),
     ...group("import", "Import", "stack", ["import", "import-review"]),
     ...group("service", "Service", "flag", ["review"]),
-    ...group("platform", "Platform", "stack", ["accounts", "team", "invitations"]),
+    ...group("platform", "Platform", "stack", ["accounts", "team"]),
     ...link("analytics"),
     ...link("audit"),
   ];

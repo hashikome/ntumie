@@ -1,51 +1,29 @@
-import type { OperatorAccount } from "@ntumie/types";
+import type { TeamView } from "@ntumie/types";
 import type { Metadata } from "next";
 import { FormNotice } from "../../../components/form-notice";
 import { NotInRole } from "../../../components/manage-refusals";
-import { teamRows } from "../../../components/manage-rows";
-import { ManageTable } from "../../../components/manage-table";
 import { OperatorFailure } from "../../../components/operator-failure";
-import { queryValue, withCursor } from "../../../lib/http";
+import { TeamList } from "../../../components/team-list";
+import { queryValue } from "../../../lib/http";
 import { manageAccess } from "../../../lib/manage-access";
 import { operatorRead } from "../../../lib/operator-read";
-import { loadManageRows } from "../load-rows";
 export const metadata: Metadata = { title: "Team · Manage" };
 export const dynamic = "force-dynamic";
 
+// Manage › Platform › Team (prototype service.js staff): admins and managers; the API checks again.
 export default async function Page({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  if (!(await manageAccess("team", "/manage/team")).allowed) return <NotInRole />;
-  const query = await searchParams;
-  const team = await operatorRead<OperatorAccount[]>(
-    withCursor("/api/v1/operations/operators", queryValue(query.cursor)),
-    "/manage/team",
-  );
-  if (!team.ok) return <OperatorFailure error={team} />;
+  const { allowed, session } = await manageAccess("team", "/manage/team");
+  if (!allowed) return <NotInRole />;
+  const team = await operatorRead<TeamView>("/api/v1/operations/team", "/manage/team");
+  if (!team.ok) return <OperatorFailure error={team} returnTo="/manage/team" />;
   return (
-    <section className="reader ops-page ops-list-page">
-      <h1>Team</h1>
-      <p className="meta">Admins and operators who run the service.</p>
-      <FormNotice code={queryValue(query.notice)} />
-      <ManageTable
-        label="Operators"
-        headers={
-          <tr>
-            <th scope="col">Member</th>
-            <th scope="col">Role</th>
-            <th scope="col">
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        }
-        initial={teamRows(team.data)}
-        nextCursor={team.meta?.nextCursor}
-        href="/manage/team"
-        empty={<p className="empty">No operators yet.</p>}
-        loadMore={loadManageRows.bind(null, "team", "")}
-      />
-    </section>
+    <div className="mg-page">
+      <FormNotice code={queryValue((await searchParams).notice, 64)} />
+      <TeamList team={team.data} viewerId={session.userId} />
+    </div>
   );
 }

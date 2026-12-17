@@ -32,11 +32,15 @@ export async function queueInvitation(tx: Prisma.TransactionClient, invite: Serv
   if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password)
     throw appError("service_unavailable");
   const inviter = invite.invitedById
-    ? await tx.user.findUnique({ where: { id: invite.invitedById }, select: { name: true } })
+    ? await tx.user.findUnique({
+        where: { id: invite.invitedById },
+        select: { name: true, teamMember: { select: { role: true } } },
+      })
     : null;
   const rendered = await renderServiceInvitation({
     role: invite.role as TeamRole,
     inviterName: inviter?.name,
+    inviterIsManager: inviter?.teamMember?.role === "manager",
     invitationUrl: new URL(`/invitations/accept#token=${token}`, origin).href,
     supportUrl: config.supportUrl,
     recipient: invite.email,
@@ -85,7 +89,7 @@ export async function invalidateAccountInvitations(
 // Startup prepares the admin's invitation to the ntumie. account's address; it never creates users
 // or role grants. It sends nothing while that account is an admin or its invitation waits, so a
 // restart doesn't re-send; one that lapsed unaccepted, or a bootstrap left from another address,
-// is replaced. Recovery (an operator's command, to any address) needs no active admin at all.
+// is replaced. Recovery (`admin:recover`, the same address) needs no active admin at all.
 export async function prepareAdminInvitation(
   prisma: PrismaService,
   address: string,
@@ -97,7 +101,12 @@ export async function prepareAdminInvitation(
     prisma.$transaction(async (tx) => {
       // Replicas start together: one prepares it, the next sees what it did.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('admin-bootstrap'))`;
-      const bootstrap = await tx.adminBootstrap.findUnique({ where: { id: 1 } });
+      // The admin's invitation waiting, if any: each new one cancels the earlier ones.
+      const waiting = await tx.serviceInvitation.findFirst({
+        where: { role: "admin", state: "pending" },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, email: true, state: true, expiresAt: true },
+      });
       if (recovery) {
         if (
           await tx.teamMember.count({ where: { role: "admin", user: { accountState: "active" } } })
@@ -105,16 +114,9 @@ export async function prepareAdminInvitation(
           throw appError("conflict");
       } else {
         if (await tx.teamMember.count({ where: { role: "admin", user: { email } } }))
-          return { created: false, id: bootstrap?.invitationId ?? null };
-        const sent =
-          bootstrap &&
-          !bootstrap.claimedAt &&
-          (await tx.serviceInvitation.findUnique({
-            where: { id: bootstrap.invitationId },
-            select: { email: true, state: true, expiresAt: true },
-          }));
-        if (sent && sent.email === email && invitationState(sent) === "pending")
-          return { created: false, id: bootstrap.invitationId };
+          return { created: false, id: null };
+        if (waiting && waiting.email === email && invitationState(waiting) === "pending")
+          return { created: false, id: waiting.id };
       }
       const user = await tx.user.findUnique({ where: { email } });
       if (user && user.accountState !== "active") throw appError("forbidden");
@@ -128,11 +130,6 @@ export async function prepareAdminInvitation(
         },
       });
       await queueInvitation(tx, invite);
-      await tx.adminBootstrap.upsert({
-        where: { id: 1 },
-        create: { id: 1, invitationId: invite.id },
-        update: { invitationId: invite.id, claimedById: null, claimedAt: null },
-      });
       await tx.auditLog.create({
         data: {
           category: "operation",

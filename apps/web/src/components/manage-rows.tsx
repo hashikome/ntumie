@@ -1,36 +1,15 @@
-import type {
-  ManagedCollection,
-  ManagedCollectionAction,
-  OperatorAccount,
-  ServiceInvitationView,
-} from "@ntumie/types";
+import type { ManagedCollection, ManagedCollectionAction, OperatorAccount } from "@ntumie/types";
 import { collectionActionPath } from "../lib/collection-action-path";
 import { readSettings } from "../lib/read-settings";
 import { shortIds } from "../lib/short-id";
+import { teamRoleLabel } from "../lib/team-roles";
 import { ActionPicker } from "./action-picker";
 import { AppForm } from "./app-form";
 import { AuditIdValue } from "./audit-identity";
-import { InvitationAction } from "./invitation-form";
 import { LocalTime } from "./local-time";
 import type { ManageRow } from "./manage-table";
 
-const teamRoles = { admin: "Admin", manager: "Manager", moderator: "Moderator" } as const;
-const role = (a: OperatorAccount) => (a.teamRole ? teamRoles[a.teamRole] : "Member");
-
-const delivery: Record<string, string> = {
-  pending: "Queued",
-  sent: "Sent",
-  failed: "Failed",
-  suppressed: "Suppressed",
-  cancelled: "Cancelled",
-  expired: "Expired",
-};
-const state: Record<ServiceInvitationView["state"], string> = {
-  pending: "Pending",
-  accepted: "Accepted",
-  cancelled: "Revoked",
-  expired: "Expired",
-};
+const role = (a: OperatorAccount) => (a.teamRole ? teamRoleLabel[a.teamRole] : "Member");
 
 export function accountsRows(items: OperatorAccount[]): ManageRow[] {
   return items.map((a) => ({
@@ -68,79 +47,6 @@ export function accountsRows(items: OperatorAccount[]): ManageRow[] {
       </tr>
     ),
   }));
-}
-
-export function teamRows(items: OperatorAccount[]): ManageRow[] {
-  return items.map((a) => ({
-    id: a.id,
-    content: (
-      <tr key={a.id}>
-        <td data-label="Member">
-          <a href={`/manage/accounts/${a.id}`} className="ops-primary">
-            {a.name || a.email}
-          </a>
-          <span className="ops-secondary">{a.email}</span>
-        </td>
-        <td data-label="Role">{role(a)}</td>
-        <td className="ops-actions">
-          {a.teamRole !== "admin" && (
-            <InvitationAction
-              id={a.id}
-              version={a.version}
-              action="revoke"
-              label="Remove"
-              returnTo="/manage/team"
-              compact
-            />
-          )}
-        </td>
-      </tr>
-    ),
-  }));
-}
-
-export function invitationsRows(items: ServiceInvitationView[]): ManageRow[] {
-  return items.map((i) => {
-    const open = i.role !== "admin" && ["pending", "expired"].includes(i.state);
-    return {
-      id: i.id,
-      content: (
-        <tr key={i.id}>
-          <td data-label="Email">
-            <span className="ops-primary">{i.email}</span>
-            <span className="ops-secondary">{teamRoles[i.role]}</span>
-          </td>
-          <td data-label="Status">{state[i.state]}</td>
-          <td data-label="Delivery">{delivery[i.delivery ?? ""] ?? "—"}</td>
-          <td data-label="Expires">
-            <LocalTime at={i.expiresAt} />
-          </td>
-          <td className="ops-actions">
-            {open && (
-              <>
-                <InvitationAction
-                  id={i.id}
-                  version={i.version}
-                  action="resend"
-                  label="Resend"
-                  returnTo="/manage/invitations"
-                  compact
-                />
-                <InvitationAction
-                  id={i.id}
-                  version={i.version}
-                  action="cancel"
-                  label="Revoke"
-                  returnTo="/manage/invitations"
-                  compact
-                />
-              </>
-            )}
-          </td>
-        </tr>
-      ),
-    };
-  });
 }
 
 const collectionActionLabels: Record<ManagedCollectionAction, string> = {

@@ -36,6 +36,7 @@ import { formNavigationResponse } from "../../../lib/form-navigation";
 import { formData, formPost, redirectResponse } from "../../../lib/form-server";
 import {
   type ApiPath,
+  formReply,
   safeDocumentReturn,
   safeReturn,
   sessionCookie,
@@ -674,57 +675,65 @@ async function manageSearchForm(_request: Request, form: URLSearchParams): Promi
   return redirectResponse(`/manage/accounts${query.size ? `?${query}` : ""}`);
 }
 
-async function operatorInvitationForm(
-  request: Request,
+// Manage › Team: invite, resend, revoke, a role changed and Remove (TeamList). With a script the
+// answer comes as JSON; without one, back to Team with a notice. Every team write needs a recent
+// sign-in: without one, the person signs in again and the action continues (confirmFirst).
+const teamOps = {
+  invite: ["invite this person", "team-invited"],
+  resend: ["resend this invitation", "team-resent"],
+  revoke: ["revoke this invitation", "team-revoked"],
+  role: ["change this role", "team-role-changed"],
+  remove: ["remove them from the team", "team-removed"],
+} as const;
+function teamRequest(
+  op: keyof typeof teamOps,
   form: URLSearchParams,
-  action: string,
-): Promise<Response> {
-  const id = form.get("id"),
-    verb = form.get("action"),
-    operationId = form.get("operationId");
-  if (
-    !isUuid(operationId ?? "") ||
-    (action === "invitation-action" &&
-      (!isUuid(id ?? "") || !["resend", "cancel", "revoke"].includes(verb ?? "")))
-  )
-    return redirectResponse(`/manage/${verb === "revoke" ? "team" : "invitations"}?notice=invalid`);
-  // Actions return to the page they were taken from (a table row or detail).
-  const target = opsReturn(
-    form.get("returnTo"),
-    verb === "revoke" ? "/manage/team" : "/manage/invitations",
-  );
-  const path =
-    action === "invitation-create"
-      ? "/api/v1/operations/operator-invitations"
-      : verb === "revoke"
-        ? (`/api/v1/operations/operators/${id}/revoke` as const)
-        : (`/api/v1/operations/operator-invitations/${id}` as const);
-  const body =
-    action === "invitation-create"
-      ? { email: form.get("email"), operationId }
-      : {
-          operationId,
-          version: Number(form.get("version")),
-          ...(verb === "revoke" ? {} : { action: verb }),
-        };
-  const teamLabel =
-    action === "invitation-create"
-      ? "invite this operator"
-      : verb === "resend"
-        ? "resend this invitation"
-        : verb === "cancel"
-          ? "revoke this invitation"
-          : "remove this operator";
-  const result = await formPost(request, path, body);
-  if (!result.ok && result.code === "recent_auth_required")
-    return confirmFirst({ path, body, target, label: teamLabel, issued: Date.now() });
-  if (!result.ok && result.status === 401)
-    return resumeAfterSignIn({ path, body, target, label: teamLabel, issued: Date.now() });
+): Pick<PendingAction, "path" | "body" | "method"> | null {
+  const operationId = form.get("operationId") ?? crypto.randomUUID();
+  const role = form.get("role");
+  const version = Number(form.get("version"));
+  const id = form.get("id") ?? "";
+  if (!isUuid(operationId)) return null;
+  if (op === "invite") {
+    const email = (form.get("email") ?? "").trim().toLowerCase().slice(0, 254);
+    if (!looksLikeEmail(email) || (role !== "manager" && role !== "moderator")) return null;
+    return { path: "/api/v1/operations/team/invitations", body: { operationId, email, role } };
+  }
+  if (!isUuid(id) || !Number.isInteger(version) || version < 0) return null;
+  if (op === "resend" || op === "revoke")
+    return {
+      path: `/api/v1/operations/team/invitations/${id}`,
+      body: { operationId, version, action: op === "resend" ? "resend" : "cancel" },
+    };
+  if (op === "role")
+    return role === "manager" || role === "moderator"
+      ? {
+          path: `/api/v1/operations/team/${id}`,
+          body: { operationId, version, role },
+          method: "PATCH",
+        }
+      : null;
+  const reason = (form.get("reason") ?? "").trim().slice(0, 500);
+  return reason
+    ? { path: `/api/v1/operations/team/${id}/remove`, body: { operationId, version, reason } }
+    : null;
+}
+async function teamForm(request: Request, form: URLSearchParams): Promise<Response> {
+  const json = request.headers.get("accept")?.includes("application/json");
+  const op = form.get("op") ?? "";
+  const target = Object.hasOwn(teamOps, op) ? teamRequest(op as keyof typeof teamOps, form) : null;
+  if (!target)
+    return json
+      ? formReply({ ok: false, code: "bad_request", status: 400 })
+      : redirectResponse("/manage/team?notice=invalid");
+  const [label, done] = teamOps[op as keyof typeof teamOps];
+  const result = await formPost(request, target.path, target.body, false, target.method);
+  if (json) return formReply(result);
+  const pending = { ...target, target: "/manage/team", label, success: done, issued: Date.now() };
+  if (!result.ok && result.code === "recent_auth_required") return confirmFirst(pending);
+  if (!result.ok && result.status === 401) return resumeAfterSignIn(pending);
   return redirectResponse(
-    withQuery(
-      target,
-      `notice=${result.ok ? "done" : noticeFor(result, { 409: "conflict", 403: "forbidden", 400: "invalid" })}`,
-    ),
+    `/manage/team?notice=${result.ok ? done : noticeFor(result, { 409: "conflict", 403: "forbidden", 400: "invalid" })}`,
   );
 }
 
@@ -798,8 +807,7 @@ const formHandlers: Record<string, FormHandler> = {
   "invitation-open": invitationOpenForm,
   "sign-out": signOutForm,
   "manage-search": manageSearchForm,
-  "invitation-create": operatorInvitationForm,
-  "invitation-action": operatorInvitationForm,
+  team: teamForm,
   operation: operationForm,
   "access-add": accessAddForm,
   "access-role": accessRoleForm,
