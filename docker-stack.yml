@@ -50,8 +50,9 @@ services:
           memory: 512M
         reservations:
           memory: 128M
+      # A long-running service restarts after any exit, a clean one included.
       restart_policy:
-        condition: on-failure
+        condition: any
         delay: 5s
       # A failed update rolls back to the previous tasks (ADR-0073).
       update_config:
@@ -98,7 +99,7 @@ services:
       resources:
         limits: { cpus: '1.0', memory: 512M }
         reservations: { memory: 128M }
-      restart_policy: { condition: on-failure, delay: 5s }
+      restart_policy: { condition: any, delay: 5s }
       update_config:
         parallelism: 1
         order: start-first

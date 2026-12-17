@@ -52,6 +52,12 @@ test("web has only attribution credentials and no direct data-service network", 
   expect(web.environment?.API_INTERNAL_ORIGIN).toBe("http://ntumie-api:4000");
 });
 
+// Swarm leaves a service stopped after a clean exit under on-failure; only one-shot jobs may stop.
+test("every long-running service restarts after any exit", () => {
+  for (const [name, service] of Object.entries(stack.services))
+    expect([undefined, "any"], name).toContain(service.deploy.restart_policy?.condition);
+});
+
 test("a failed update rolls back to the previous tasks (ADR-0073)", () => {
   for (const name of ["ntumie-api", "ntumie-web", "ntumie-worker"]) {
     expect(stack.services[name].deploy.update_config?.failure_action).toBe("rollback");
