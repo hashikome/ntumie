@@ -437,12 +437,19 @@ export class CollectionsService {
         invitation.email !== account.email.toLowerCase()
       )
         throw appError("not_found");
-      // A hold stops new people joining, an accepted invitation included.
-      const held = await tx.collectionHold.findUnique({
-        where: { collectionId: invitation.collectionId },
-        select: { active: true },
-      });
-      if (held?.active) throw appError("collection_held");
+      // A hold, on the collection or its hub, stops new people joining, an accepted invitation
+      // included.
+      const [held, hubHeld] = await Promise.all([
+        tx.collectionHold.findUnique({
+          where: { collectionId: invitation.collectionId },
+          select: { active: true },
+        }),
+        tx.hubHold.findUnique({
+          where: { hubId: invitation.collection.hubId },
+          select: { active: true },
+        }),
+      ]);
+      if (held?.active || hubHeld?.active) throw appError("collection_held");
       // Nor does a read-only collection take anyone new; the invitation waits for it to unlock.
       await requireUnlocked(tx, invitation.collectionId);
       // The hub's people already have the collection; a share is for everyone else.
@@ -862,7 +869,7 @@ export class CollectionsService {
         updatedAt: hub.updatedAt.toISOString(),
       },
       collections: collections.items,
-      state: role ? hubState(hub) : null,
+      state: role ? await hubState(this.prisma, hub) : null,
       meta: collections.meta,
     };
   }

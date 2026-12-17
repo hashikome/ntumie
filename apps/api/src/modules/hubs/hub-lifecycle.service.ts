@@ -11,10 +11,21 @@ import { endTransfer } from "./hub-transfer";
 
 type Tx = Prisma.TransactionClient;
 
-export const hubState = (hub: Pick<Hub, "hiddenAt" | "deleteAfter">): HubState => ({
-  hidden: hub.hiddenAt !== null,
-  deleteAfter: hub.deleteAfter?.toISOString() ?? null,
-});
+/** Where a hub stands, as its people see it: hidden, held by the team (and why), deleting. */
+export async function hubState(
+  db: Pick<Tx, "hubHold">,
+  hub: Pick<Hub, "id" | "hiddenAt" | "deleteAfter">,
+): Promise<HubState> {
+  const hold = await db.hubHold.findFirst({
+    where: { hubId: hub.id, active: true },
+    select: { reason: true },
+  });
+  return {
+    hidden: hub.hiddenAt !== null,
+    held: hold,
+    deleteAfter: hub.deleteAfter?.toISOString() ?? null,
+  };
+}
 
 /**
  * A hub's life after it starts (ADR-0079), its owner's alone: Hide and Show, Delete (30 days,
@@ -75,11 +86,10 @@ export class HubLifecycleService {
   }
 
   private async asOwner(hubId: string, userId: string, work: (tx: Tx, hub: Hub) => Promise<Hub>) {
-    const hub = await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       const { hub } = await lockHubAs(tx, hubId, userId, ownsHub);
-      return work(tx, hub);
+      return hubState(tx, await work(tx, hub));
     });
-    return hubState(hub);
   }
 }
 

@@ -354,13 +354,18 @@ function audit(
 
 // While the owner's account is suspended or deactivated, the hub's people keep working in it (ADR-0079)
 // but it takes in no one new: a new member would see collections the team has hidden from everyone
-// outside the hub. A deleted hub takes no one either: only its owner opens it until it goes.
+// outside the hub. A hub the service's team holds takes no one new, for the same reason. A deleted
+// hub takes no one either: only its owner opens it until it goes.
 async function openToNewPeople(tx: Tx, hubId: string) {
   const hub = await tx.hub.findUniqueOrThrow({
     where: { id: hubId },
-    select: { deletedAt: true, owner: { select: { accountState: true } } },
+    select: {
+      deletedAt: true,
+      owner: { select: { accountState: true } },
+      hold: { select: { active: true } },
+    },
   });
-  return hub.owner.accountState === "active" && !hub.deletedAt;
+  return hub.owner.accountState === "active" && !hub.deletedAt && !hub.hold?.active;
 }
 async function requireOpenToNewPeople(tx: Tx, hubId: string) {
   if (!(await openToNewPeople(tx, hubId))) throw appError("forbidden");

@@ -8,6 +8,7 @@ import { ConfirmPopup, sayInPopup } from "./confirm-popup";
 
 const failures: Partial<Record<string, string>> = {
   forbidden: "Only someone above them on the team can do that.",
+  bad_request: "Choose who it goes to.",
   hand_over_required: "They first hand over or delete the hubs they own.",
   conflict: "That changed since you opened it. Reload the page.",
   not_found: "That changed since you opened it. Reload the page.",
@@ -16,8 +17,8 @@ const failures: Partial<Record<string, string>> = {
 const failure = (code = "") => failures[code] ?? "That didn't work. Try again in a moment.";
 
 /**
- * One of the team's actions (an account's or a hold's): it asks first, with a required reason kept
- * in the Audit log. A plain form to /forms/operation, so it works without a script; with one it
+ * One of the team's actions (an account's, a hub's or a hold's): it asks first, with any choice it
+ * needs (`choice`, such as Hand over's new owner) and a required reason kept in the Audit log. A plain form to /forms/operation, so it works without a script; with one it
  * answers in place. A write that needs a recent sign-in goes as the plain form, so the person
  * confirms it's them and the action continues.
  */
@@ -32,6 +33,7 @@ export function OperationPopup({
   question,
   text,
   danger = false,
+  choice,
 }: {
   action: OperationAction;
   targetId: string;
@@ -44,6 +46,8 @@ export function OperationPopup({
   question: string;
   text: ReactNode;
   danger?: boolean;
+  /** Fields asked before the reason; a `toUserId` among them goes with the command. */
+  choice?: ReactNode;
 }) {
   const [enhanced, setEnhanced] = useState(false);
   useEffect(() => setEnhanced(true), []);
@@ -52,12 +56,18 @@ export function OperationPopup({
     if (!enhanced) return;
     event.preventDefault();
     const form = event.currentTarget;
-    const reason = new FormData(form).get("reason");
+    const data = new FormData(form);
+    const reason = data.get("reason");
     if (typeof reason !== "string" || !reason.trim())
       return sayInPopup(form, "Write the reason: it's kept with the action in the Audit log.");
+    const to = data.get("toUserId");
     const result = await submitForm<unknown>(
       "/forms/operation",
-      new URLSearchParams({ ...fields, reason }),
+      new URLSearchParams({
+        ...fields,
+        reason,
+        ...(typeof to === "string" ? { toUserId: to } : {}),
+      }),
     );
     if (result.ok)
       return navigateInApp(`${href}${href.includes("?") ? "&" : "?"}notice=${notice}`, true);
@@ -78,6 +88,7 @@ export function OperationPopup({
       focus="textarea[name=reason]"
       onSubmit={submit}
     >
+      {choice}
       <label className="act-field">
         <span>
           Reason <small>(kept in the Audit log)</small>

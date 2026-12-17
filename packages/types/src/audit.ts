@@ -158,6 +158,19 @@ export const auditKinds = {
       "collection.inspect",
     ],
   },
+  hubs: {
+    label: "Hubs",
+    category: "operation",
+    actions: [
+      "hub.hold",
+      "hub.release",
+      "hub.hand_over",
+      "hub.close",
+      "hub.reopen",
+      "hubs.list",
+      "hub.inspect",
+    ],
+  },
   staff: {
     label: "Team",
     category: "operation",

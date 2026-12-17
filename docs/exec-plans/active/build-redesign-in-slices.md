@@ -584,6 +584,16 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     "restrict" action, `GET manage/collections`, `GET operations/collections/:id`, Collection review
     (`/manage/collections` and its `[id]`) and the shared Manage table it was the last user of. Paul's
     live notes 61 and 62: Service reads Hubs, Holds, Reports; Platform reads Team, Accounts.
+  - [x] (2026-12-18) Step 5, Hubs (managers and the admin): find a hub by name, handle, owner or ID
+    (bare or `hub-<id>`); rows open in place at `/manage/hubs/<id>` with its facts, people and public
+    collections. Hold hub and Release hub (migration `20261218010000_hub_holds`: `hub_holds`, one row a
+    hub, its version the hub's). A held hub is out of sight for everyone outside it (`openHub`,
+    `openHubJoin`), takes no one new (invite, resend, accept, a collection's invitation), can't widen a
+    read setting, reset a link or share; its people see the reason on the hub's page. On a held hub the
+    admin also hands it to one of its managers or editors (the old owner leaves it; with none, a
+    blocked popup says to close it) or closes it (`hubs.closed_by_team`: deleted like a hub, out of
+    sight for its owner too, purged after 30 days unless the admin reopens it, still held). Every hub
+    action is audited with the hub's ID. A moderator has no hub commands.
   - [ ] Check recovery answers (a lost authenticator; Paul's choice of option (b), confirmed by him on
     17 December 2026). An operator
     action: support types the person's answers (join month and year, the name of one private
@@ -857,6 +867,15 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   team, invited you…"). Existing audit rows are converted once, by migration: the team's actions take
   their new names and the old fixed reasons the words they showed, so the log reads in one vocabulary;
   nothing is dropped, and rows are never edited after that.
+- Decision (Paul, 18 December 2026, at step 5): no Release the handle. A hold already hides an
+  impersonating hub, and the admin hands it over or closes it; a forced neutral handle added a trigger
+  change and a reserved `hub-<id>` form for little gain. The prototype, API, database and tests lose
+  it. Hand over, Close hub and Reopen hub are built as the prototype draws them.
+- Decision (Paul, 18 December 2026, after step 5): the admin's address comes from an env setting
+  (production value `admin@ntumie.link`) instead of code. Startup still creates the ntumie. account,
+  hub and guides when missing and sends the first-admin invitation only while no admin exists; a
+  deliberate command, typed twice, moves the account to an address whose sign-in is set up; the old
+  address's sign-in stops reaching it. `admin:recover` reads the setting. Built as its own small step.
 
 ## Outcomes & Retrospective
 

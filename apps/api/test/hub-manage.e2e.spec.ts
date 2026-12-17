@@ -52,7 +52,7 @@ describe("Manage › Hub: profile, overview and collections (e2e)", () => {
       pictureSeed: 0,
       handleChangeAvailableAt: null,
       role: "owner",
-      state: { hidden: false, deleteAfter: null },
+      state: { hidden: false, held: null, deleteAfter: null },
       collectionCount: 0,
     });
     const handle = `garden-${randomUUID().slice(0, 8)}`;

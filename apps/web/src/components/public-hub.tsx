@@ -67,6 +67,16 @@ export async function PublicHub({
   return (
     <div className="hub-visit">
       <FormNotice code={notice} />
+      {state?.held && (
+        <p className="held-note" role="status">
+          <Icon name="lock" />
+          <span>
+            <b>Held by the Ntumie team.</b> {state.held.reason} This hub and its public collections
+            are hidden from everyone else until it's released.{" "}
+            <a href="/support">Contact support</a>
+          </span>
+        </p>
+      )}
       {/* A div, not a paragraph: it holds the owner's form. */}
       {state?.deleteAfter ? (
         <div className="held-note" role="status">

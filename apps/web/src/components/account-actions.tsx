@@ -1,5 +1,6 @@
 "use client";
 import type { AccountOperationAction, OperatorAccount } from "@ntumie/types";
+import { longDate } from "../lib/time";
 import { BlockedPopup } from "./confirm-popup";
 import { OperationPopup } from "./operation-popup";
 
@@ -10,14 +11,6 @@ const notices: Record<AccountOperationAction, string> = {
   "account.deactivate": "account-deactivated",
   "account.reactivate": "account-reactivated",
 };
-
-/** The day a deactivation made now is deleted on, as the popup says it. */
-const inThirtyDays = () =>
-  new Date(Date.now() + 30 * 86_400_000).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
 
 /**
  * An account's one row of actions (prototype service.js ACTIONS), least to most severe: Sign out,
@@ -93,7 +86,7 @@ export function AccountActions({ account, href }: { account: OperatorAccount; hr
             "Deactivate",
             "btn sm mg-danger",
             `Deactivate ${who}?`,
-            `${account.state === "suspended" ? "Suspended people can't sign in to leave: if they asked support to delete their account, verify it's them first. " : ""}They're signed out and can't sign in. What they wrote in others' hubs stays under their name, marked Deactivated. You can reactivate them until ${inThirtyDays()}; then their data on Ntumie and their account in the sign-in service are deleted.`,
+            `${account.state === "suspended" ? "Suspended people can't sign in to leave: if they asked support to delete their account, verify it's them first. " : ""}They're signed out and can't sign in. What they wrote in others' hubs stays under their name, marked Deactivated. You can reactivate them until ${longDate(Date.now() + 30 * 86_400_000)}; then their data on Ntumie and their account in the sign-in service are deleted.`,
             true,
           )
         ))}

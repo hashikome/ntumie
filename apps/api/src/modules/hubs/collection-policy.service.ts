@@ -172,11 +172,16 @@ export class CollectionPolicyService {
     return readable;
   }
 
+  /** Why the team holds this collection, on its own or with its whole hub; null when it doesn't. */
   async holdReason(collection: Collection): Promise<string | null> {
-    const hold = await this.prisma.collectionHold.findUnique({
-      where: { collectionId: collection.id },
-    });
-    return hold?.active ? hold.reason : null;
+    // One statement: the collection's own hold first, else its hub's.
+    const [row] = await this.prisma.$queryRaw<{ reason: string }[]>`
+      SELECT reason FROM (
+        SELECT reason, 0 AS rank FROM collection_holds WHERE collection_id = ${collection.id}::uuid AND active
+        UNION ALL
+        SELECT reason, 1 FROM hub_holds WHERE hub_id = ${collection.hubId}::uuid AND active
+      ) holds ORDER BY rank LIMIT 1`;
+    return row?.reason ?? null;
   }
 
   async requireUnrestricted(collection: Collection): Promise<void> {

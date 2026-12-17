@@ -151,6 +151,11 @@ const operationLabels: Record<OperationCommand["action"], string> = {
   "account.reactivate": "reactivate this account",
   "collection.hold": "hold this collection",
   "collection.release": "release this collection",
+  "hub.hold": "hold this hub",
+  "hub.release": "release this hub",
+  "hub.hand_over": "hand this hub over",
+  "hub.close": "close this hub",
+  "hub.reopen": "reopen this hub",
 };
 
 // What each action says once done.
@@ -162,6 +167,11 @@ const operationNotices: Record<OperationCommand["action"], string> = {
   "account.reactivate": "account-reactivated",
   "collection.hold": "hold-placed",
   "collection.release": "hold-released",
+  "hub.hold": "hub-held",
+  "hub.release": "hub-released",
+  "hub.hand_over": "hub-handed",
+  "hub.close": "hub-closed",
+  "hub.reopen": "hub-reopened",
 };
 
 // Malformed optional metadata still reaches the API sanitizer and warning response.
@@ -757,6 +767,7 @@ async function operationForm(
   const reason = (form.get("reason") ?? "").trim().slice(0, maxReasonLength);
   const targetId = form.get("targetId") ?? "";
   const operationId = form.get("operationId") ?? crypto.randomUUID();
+  const toUserId = form.get("toUserId");
   if (!selectedAction || !reason || !isUuid(targetId) || !isUuid(operationId))
     return json
       ? formReply({ ok: false, code: "bad_request", status: 400 })
@@ -767,12 +778,13 @@ async function operationForm(
     reason,
     version: Number(form.get("version")),
     operationId,
+    ...(toUserId && isUuid(toUserId) ? { toUserId } : {}),
   } satisfies OperationCommand;
   const target = opsReturn(
     form.get("returnTo"),
     command.action.startsWith("collection.")
       ? "/manage/holds"
-      : `/manage/accounts/${command.targetId}`,
+      : `/manage/${command.action.startsWith("hub.") ? "hubs" : "accounts"}/${command.targetId}`,
   );
   const result = await formPost(request, "/api/v1/operations/commands", command);
   if (json) return formReply(result);

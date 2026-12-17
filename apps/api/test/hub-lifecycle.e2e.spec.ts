@@ -144,6 +144,7 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
     await as(editor).post(`/api/v1/hubs/${hub.id}/hide`).expect(403);
     expect((await as(amina).post(`/api/v1/hubs/${hub.id}/hide`).expect(200)).body.data).toEqual({
       hidden: true,
+      held: null,
       deleteAfter: null,
     });
     expect(await audited(hub.id, "hub.hidden")).toBe(1);
@@ -174,7 +175,7 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
 
     // Its people see it, with its state, and keep working.
     const seen = (await page(editor, hub.id).expect(200)).body.data as HubPage;
-    expect(seen.state).toEqual({ hidden: true, deleteAfter: null });
+    expect(seen.state).toEqual({ hidden: true, held: null, deleteAfter: null });
     expect(seen.collections.map((c) => c.id)).toContain(open.id);
     await as(editor)
       .post(`/api/v1/collections/${open.id}/resources/external`, {

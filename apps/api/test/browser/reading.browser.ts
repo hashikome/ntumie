@@ -2240,7 +2240,10 @@ describe("management: production browser journey", () => {
       const id = collection.body.data.id;
       const { page, close } = await freshPage(js);
       try {
+        // A team member with no hub lands on Hubs; Accounts is a link away.
         await browserSignIn(page, op.email);
+        await browserExpect(page.locator("h1")).toHaveText("Hubs");
+        await ready(page, "/manage/accounts");
         await browserExpect(page.locator("h1")).toHaveText("Accounts");
         const tabs = page.getByRole("navigation", { name: "Manage" });
         await browserExpect(tabs.getByRole("link", { name: "Accounts" })).toHaveAttribute(
@@ -2281,6 +2284,7 @@ describe("management: production browser journey", () => {
         await browserExpect(
           page.getByText("Signed out of Ntumie. They can sign in again at once.", { exact: true }),
         ).toBeVisible();
+        await tabs.getByText("Service", { exact: true }).click();
         await tabs.getByRole("link", { name: "Holds" }).click();
         await page.getByLabel("Link or collection ID", { exact: true }).fill(`${origin}/c/${id}`);
         await page.getByRole("button", { name: "Find", exact: true }).click();
@@ -6874,17 +6878,21 @@ it("frames Manage by role: the owner's side list, a page outside the role, and n
       "Overview",
       "Collections",
       "Comments",
-      "Holds",
       "Analytics",
       "Audit log",
     ]);
-    // The admin's Platform group holds the service's people.
+    // The admin's Service group holds Hubs and Holds, and Platform the service's people.
+    await nav.getByText("Service", { exact: true }).click();
+    await browserExpect(
+      nav.locator("details", { hasText: "Service" }).locator(".nav-sub").getByRole("link"),
+    ).toHaveText(["Hubs", "Holds"]);
     await nav.getByText("Platform", { exact: true }).click();
     await browserExpect(nav.locator(".nav-sub").last().getByRole("link")).toHaveText([
       "Team",
       "Accounts",
     ]);
     // Holds lists only held collections; a hub's own stay in its Collections.
+    await nav.getByText("Service", { exact: true }).click();
     await nav.getByRole("link", { name: "Holds", exact: true }).click();
     await browserExpect(page.locator("h1")).toHaveText("Holds");
     await browserExpect(page.locator("main")).not.toContainText("My private managed collection");
@@ -6892,13 +6900,13 @@ it("frames Manage by role: the owner's side list, a page outside the role, and n
   } finally {
     await close();
   }
-  // Staff without a hub open Manage on Accounts, and the hub's pages aren't theirs.
+  // Staff without a hub open Manage on Hubs, and the hub's pages aren't theirs.
   const op = await operatorFixture(`manage-staff-${crypto.randomUUID().slice(0, 8)}`);
   const staff = await freshPage(true);
   try {
     await browserSignIn(staff.page, op.email);
-    await browserExpect(staff.page).toHaveURL(`${origin}/manage/accounts`);
-    await browserExpect(staff.page.locator("h1")).toHaveText("Accounts");
+    await browserExpect(staff.page).toHaveURL(`${origin}/manage/hubs`);
+    await browserExpect(staff.page.locator("h1")).toHaveText("Hubs");
     await ready(staff.page, "/manage/hub");
     await browserExpect(staff.page.locator("main")).toContainText(
       "This page isn't part of your role here.",
@@ -8837,6 +8845,128 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
   } finally {
     await asModerator.close();
   }
+}, 90000);
+
+it("runs Hubs: find a hub, hold it with its reason shown to its people, release it", async () => {
+  await prisma.requestBudget.deleteMany();
+  const admin = await operatorFixture(`hubs-admin-${crypto.randomUUID().slice(0, 8)}`, {
+    role: "admin",
+  });
+  const owner = await signInHubOwner(app.getHttpServer(), {
+    email: `hubs-owner-${crypto.randomUUID()}@example.com`,
+    name: "Neema Seeds",
+  });
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
+  const reason = "Impersonating a seed company";
+  for (const js of [true, false]) {
+    const { page, close } = await freshPage(js);
+    try {
+      // The admin, with no hub of their own, opens Manage on Hubs.
+      await browserSignIn(page, admin.email, "/manage");
+      await browserExpect(page).toHaveURL(`${origin}/manage/hubs`);
+      await page.getByLabel("Find a hub", { exact: true }).fill(hub.handle);
+      await page.getByLabel("Find a hub", { exact: true }).press("Enter");
+      await browserExpect(page).toHaveURL(/q=/);
+      const row = page.locator(".op-list > li").filter({ hasText: `@${hub.handle}` });
+      await row.locator(".au-line").click();
+      await browserExpect(page).toHaveURL(new RegExp(`/manage/hubs/${hub.id}`));
+      const panel = page.locator(`#hb-exp-${hub.id}`);
+      await browserExpect(panel).toContainText("Neema Seeds");
+      await teamAction(page, panel, "Hold hub", reason);
+      await browserExpect(
+        page.getByText("Held. The hub is out of sight until released.", { exact: true }),
+      ).toBeVisible();
+      await browserExpect(panel).toContainText(reason);
+      if (js) await review(page, "manage-hubs-held");
+      await request(app.getHttpServer()).get(`/api/v1/hubs/${hub.id}`).expect(404);
+      if (js) {
+        // Its people see why, on the hub's page.
+        const mine = await signedPage(true, owner);
+        try {
+          await ready(mine.page, `/h/${hub.id}`);
+          await browserExpect(mine.page.locator(".held-note").first()).toContainText(
+            `Held by the Ntumie team. ${reason}`,
+          );
+        } finally {
+          await mine.close();
+        }
+      }
+      await teamAction(page, page.locator(`#hb-exp-${hub.id}`), "Release hub", "Reviewed");
+      await browserExpect(
+        page.getByText("Released. The hub is back as it was.", { exact: true }),
+      ).toBeVisible();
+      await request(app.getHttpServer()).get(`/api/v1/hubs/${hub.id}`).expect(200);
+    } finally {
+      await close();
+    }
+  }
+  await prisma.teamMember.deleteMany({ where: { userId: admin.id } });
+}, 90000);
+
+it("hands a held hub to its editor, then closes and reopens it, in Hubs", async () => {
+  await prisma.requestBudget.deleteMany();
+  const admin = await operatorFixture(`hubs-close-${crypto.randomUUID().slice(0, 8)}`, {
+    role: "admin",
+  });
+  const owner = await hubPerson("Juma Seeds", true);
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
+  const editor = await hubPerson("Zawadi Ally");
+  await joinHub(owner, hub.id, editor, "editor");
+  await prisma.hubHold.create({
+    data: { hubId: hub.id, reason: "Owner gone", actorUserId: admin.id, version: 1 },
+  });
+  const open = async (js: boolean) => {
+    const opened = await freshPage(js);
+    await browserSignIn(opened.page, admin.email, `/manage/hubs/${hub.id}`);
+    return { ...opened, panel: opened.page.locator(`#hb-exp-${hub.id}`) };
+  };
+  // With a script: Hand over, choosing the new owner in the popup.
+  const first = await open(true);
+  try {
+    await first.panel.getByRole("button", { name: "Hand over", exact: true }).click();
+    const dialog = first.page.getByRole("dialog");
+    await dialog.getByLabel(/Zawadi Ally/).check();
+    await dialog.getByLabel(/Reason/).fill("Owner gone for a year");
+    await dialog.getByRole("button", { name: "Hand over", exact: true }).click();
+    await browserExpect(
+      first.page.getByText("Handed over. The hub has its new owner.", { exact: true }),
+    ).toBeVisible();
+    await browserExpect(first.panel).toContainText("Zawadi Ally");
+    await review(first.page, "manage-hubs-handed");
+  } finally {
+    await first.close();
+  }
+  expect((await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).ownerUserId).toBe(
+    editor.id,
+  );
+  // Without one: Close hub, then Reopen hub.
+  const second = await open(false);
+  try {
+    await teamAction(second.page, second.panel, "Close hub", "Spam hub");
+    await browserExpect(
+      second.page.getByText("Closed. The hub is deleted in 30 days unless it's reopened.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    const closed = second.page.locator(`#hb-exp-${hub.id}`);
+    await browserExpect(closed).toContainText("Spam hub");
+    await review(second.page, "manage-hubs-closed");
+    await request(app.getHttpServer())
+      .get(`/api/v1/hubs/${hub.id}`)
+      .set(withSession(editor.token))
+      .expect(404);
+    await teamAction(second.page, closed, "Reopen hub", "Appeal upheld");
+    await browserExpect(
+      second.page.getByText("Reopened. The hub stays held until it's released.", { exact: true }),
+    ).toBeVisible();
+    await request(app.getHttpServer())
+      .get(`/api/v1/hubs/${hub.id}`)
+      .set(withSession(editor.token))
+      .expect(200);
+  } finally {
+    await second.close();
+  }
+  await prisma.teamMember.deleteMany({ where: { userId: admin.id } });
 }, 90000);
 
 it("shows hub roles in Manage access, the discussion, the people menu and the switcher", async () => {

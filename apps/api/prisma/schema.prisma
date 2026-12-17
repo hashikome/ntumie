@@ -108,6 +108,9 @@ model Hub {
   deletedAt             DateTime? @map("deleted_at") @db.Timestamptz(6)
   deleteAfter           DateTime? @map("delete_after") @db.Timestamptz(6)
   deletedByUserId       String?   @map("deleted_by_user_id") @db.Uuid
+  // Closed by the team's admin: deleted, and out of sight for its owner too (checked in SQL: only
+  // while deleted).
+  closedByTeam          Boolean   @default(false) @map("closed_by_team")
   createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
 
@@ -118,6 +121,7 @@ model Hub {
   members                  HubMember[]
   invitations              HubInvitation[]
   transfer                 HubTransfer?
+  hold                     HubHold?
   hiddenBy                 User?           @relation("HubHiddenBy", fields: [hiddenByUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   deletedBy                User?           @relation("HubDeletedBy", fields: [deletedByUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   firstCaptureCollectionId String?         @map("first_capture_collection_id") @db.Uuid
@@ -500,6 +504,19 @@ model OperatorGrant {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@map("operator_grants")
+}
+
+// A hub held by the service's team (Manage › Hubs); updated_at is when it was last held or released.
+model HubHold {
+  hubId       String   @id @map("hub_id") @db.Uuid
+  active      Boolean  @default(true)
+  reason      String   @db.VarChar(500)
+  actorUserId String   @map("actor_user_id") @db.Uuid
+  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  version     Int      @default(1)
+  hub         Hub      @relation(fields: [hubId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("hub_holds")
 }
 
 model CollectionHold {

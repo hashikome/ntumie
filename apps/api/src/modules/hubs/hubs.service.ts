@@ -134,7 +134,7 @@ export class HubsService {
   }
 
   private async toProfile(
-    db: Pick<Prisma.TransactionClient, "collection" | "$queryRaw">,
+    db: Pick<Prisma.TransactionClient, "collection" | "hubHold" | "$queryRaw">,
     hub: Hub,
     userId: string,
     role: HubProfile["role"],
@@ -147,7 +147,7 @@ export class HubsService {
       pictureSeed: hub.pictureSeed,
       handleChangeAvailableAt: handleChangeAvailableAt(hub.handleChangedAt),
       role,
-      state: hubState(hub),
+      state: await hubState(db, hub),
       collectionCount: await db.collection.count({
         where: await hubCollectionsFor(db, hub.id, userId),
       }),

@@ -33,6 +33,8 @@ export interface HubPage {
 /** A hub's own state, as its people see it. */
 export interface HubState {
   hidden: boolean;
+  /** Held by the service's team, with its reason: out of sight for everyone outside the hub. */
+  held: { reason: string } | null;
   /** Set while the hub is deleted and restorable (only its owner sees it then). */
   deleteAfter: IsoTimestamp | null;
 }

@@ -7,6 +7,7 @@ import { appError } from "../../common/errors/app-exception";
 import { spendSharingEmails } from "../../common/sharing-emails";
 import { emailConfig } from "../../email/config";
 import { enqueueRenderedEmail } from "../../email/outbox";
+import { officialIds } from "../../operations/official-guides";
 import { hubRole, lockHubAs, ownsHub } from "./current-hub";
 import { hashHubToken, hubAcceptUrl, newHubToken } from "./hub-email-link";
 import { endTransfer, transferMail } from "./hub-transfer";
@@ -29,6 +30,8 @@ export class HubTransferService {
     return this.prisma.$transaction(async (tx) => {
       const { hub } = await lockHubAs(tx, hubId, userId, ownsHub);
       if (hub.deletedAt) throw appError("conflict");
+      // The ntumie. hub goes with the admin's account, moved only at a terminal (transfer-admin).
+      if (hub.id === officialIds.hub) throw appError("forbidden");
       const member = await tx.hubMember.findUnique({
         where: { hubId_userId: { hubId, userId: toUserId } },
         include: { user: { select: { email: true, accountState: true } } },

@@ -6,11 +6,14 @@ import {
   auditKindOf,
   type HoldCandidate,
   type HoldsView,
+  type HubOperationAction,
   type HubRole,
+  hubDeletionDays,
   type OperationCommand,
   type OperationResult,
   type OperatorAccount,
   type OperatorAccountDetail,
+  type OperatorHub,
   type TeamRole,
   type WaitingInvitation,
 } from "@ntumie/types";
@@ -45,6 +48,7 @@ import { heldFromMember, hubCollectionsFor } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { currentHub, hubRole, rolesInHub, runsHub } from "../hubs/current-hub";
 import { collectionIdIn } from "./collection-id";
+import { hubMatch, operatorHubs } from "./hub-operations";
 import type { AccountListQueryDto } from "./operations.dto";
 
 export type OperatorRequest = RequestWithId & { user: AuthUser };
@@ -113,14 +117,16 @@ export class OperationsService {
     data: Omit<Prisma.AuditLogUncheckedCreateInput, "actorKind" | "actorUserId">,
   ) {
     // Capture context now; never reconstruct past hub ownership on reads.
-    const hubId = data.collectionId
-      ? (
-          await this.prisma.collection.findUnique({
-            where: { id: data.collectionId },
-            select: { hubId: true },
-          })
-        )?.hubId
-      : undefined;
+    const hubId =
+      data.hubId ??
+      (data.collectionId
+        ? (
+            await this.prisma.collection.findUnique({
+              where: { id: data.collectionId },
+              select: { hubId: true },
+            })
+          )?.hubId
+        : undefined);
     return this.prisma.auditLog.create({
       data: {
         category: "operation",
@@ -416,6 +422,53 @@ export class OperationsService {
       };
     });
   }
+  /** Manage › Hubs: hubs found by ID, name, handle or owner, newest first (managers and the admin). */
+  listHubs(req: OperatorRequest, query: CursorQueryDto & { q?: string }) {
+    return this.run(
+      req,
+      false,
+      async (role) => {
+        const key = query.q?.trim().toLowerCase() ?? "";
+        const page = this.page(query, `hubs:${key}`);
+        const rows = await operatorHubs(
+          this.prisma,
+          { AND: [page.where, key ? hubMatch(key) : {}] },
+          page.limit + 1,
+          role,
+        );
+        await this.audit(req, {
+          action: "hubs.list",
+          ...(key && rows.length === 1 ? { hubId: rows[0].id } : {}),
+          outcome: !key || rows.length ? "success" : "no_match",
+        });
+        const result = this.paged(rows, page);
+        return {
+          items: result.items.map(({ createdAt: _, ...hub }) => hub),
+          meta: result.meta,
+        };
+      },
+      "accounts",
+    );
+  }
+  /** One hub opened in place. */
+  hub(req: OperatorRequest, id: string): Promise<OperatorHub | null> {
+    return this.run(
+      req,
+      false,
+      async (role) => {
+        const [found] = await operatorHubs(this.prisma, { id }, 1, role);
+        await this.audit(req, {
+          action: "hub.inspect",
+          hubId: found?.id,
+          outcome: found ? "success" : "no_match",
+        });
+        if (!found) return null;
+        const { createdAt: _, ...hub } = found;
+        return hub;
+      },
+      "accounts",
+    );
+  }
   /** A collection as the team may hold it: public and open to everyone, or held already. */
   private async holdable(id: string) {
     const c = await this.prisma.collection.findUnique({
@@ -446,7 +499,7 @@ export class OperationsService {
       const reason = command.reason.trim();
       if (!reason) throw appError("bad_request");
       const payloadHash = createHash("sha256")
-        .update(JSON.stringify([action, targetId, reason, version]))
+        .update(JSON.stringify([action, targetId, reason, version, command.toUserId ?? null]))
         .digest("hex");
       const previous = await this.prisma.auditLog.findUnique({
         where: { actorUserId_operationId: { actorUserId: req.user.userId, operationId } },
@@ -464,7 +517,91 @@ export class OperationsService {
       let state: string;
       let resultVersion: number;
       const collectionAction = action.startsWith("collection.");
-      if (collectionAction) {
+      const hubAction = action.startsWith("hub.");
+      if (hubAction) {
+        // Hold and Release are managers' and the admin's; Hand over, Close and Reopen the admin's,
+        // on a held hub (availableHubActions).
+        const [hub] = await operatorHubs(this.prisma, { id: targetId }, 1, role);
+        if (!hub) throw appError("not_found");
+        if (!hub.availableActions.length) throw appError("forbidden");
+        if (hub.version !== version) throw appError("version_conflict");
+        const now = hub.closed ? "closed" : hub.hold ? "held" : "clear";
+        beforeState = action === "hub.hand_over" ? hub.owner.id : now;
+        state =
+          action === "hub.hand_over"
+            ? (command.toUserId ?? "")
+            : {
+                "hub.hold": "held",
+                "hub.release": "clear",
+                "hub.close": "closed",
+                "hub.reopen": "held",
+              }[action as "hub.hold"];
+        resultVersion = version;
+        if (beforeState !== state) {
+          if (!hub.availableActions.includes(action as HubOperationAction))
+            throw appError("conflict");
+          resultVersion = await this.prisma.$transaction(async (tx) => {
+            // Under the hub's lock, the hold's version is the hub's: every action moves it on.
+            await tx.$queryRaw`SELECT 1 FROM hubs WHERE id = ${targetId}::uuid FOR UPDATE`;
+            const hold = await tx.hubHold.findUnique({ where: { hubId: targetId } });
+            if ((hold?.version ?? 0) !== version) throw appError("version_conflict");
+            const by = req.user.userId;
+            if (action === "hub.hold" || action === "hub.release") {
+              const row = await tx.hubHold.upsert({
+                where: { hubId: targetId },
+                create: { hubId: targetId, reason, actorUserId: by },
+                update: {
+                  active: state === "held",
+                  reason,
+                  actorUserId: by,
+                  version: { increment: 1 },
+                },
+              });
+              return row.version;
+            }
+            if (action === "hub.hand_over") {
+              // To one of its managers or editors, whose account is active; the old owner leaves.
+              const toUserId = command.toUserId ?? "";
+              const member = await tx.hubMember.findUnique({
+                where: { hubId_userId: { hubId: targetId, userId: toUserId } },
+                include: { user: { select: { accountState: true } } },
+              });
+              if (!member) throw appError("bad_request");
+              if (member.user.accountState !== "active") throw appError("conflict");
+              await tx.hubTransfer.deleteMany({ where: { hubId: targetId } });
+              await tx.hubMember.delete({
+                where: { hubId_userId: { hubId: targetId, userId: toUserId } },
+              });
+              await tx.hub.update({ where: { id: targetId }, data: { ownerUserId: toUserId } });
+            } else {
+              // Closed: deleted with its content after the hub's 30 days, unless reopened.
+              const closing = action === "hub.close";
+              if (closing) await tx.hubTransfer.deleteMany({ where: { hubId: targetId } });
+              await tx.hub.update({
+                where: { id: targetId },
+                data: closing
+                  ? {
+                      deletedAt: new Date(),
+                      deleteAfter: new Date(Date.now() + hubDeletionDays * 86_400_000),
+                      deletedByUserId: by,
+                      closedByTeam: true,
+                    }
+                  : {
+                      deletedAt: null,
+                      deleteAfter: null,
+                      deletedByUserId: null,
+                      closedByTeam: false,
+                    },
+              });
+            }
+            const row = await tx.hubHold.update({
+              where: { hubId: targetId },
+              data: { version: { increment: 1 } },
+            });
+            return row.version;
+          });
+        }
+      } else if (collectionAction) {
         const current = await this.holdable(targetId);
         if (!current) throw appError("not_found");
         if (current.candidate.version !== version) throw appError("version_conflict");
@@ -557,7 +694,11 @@ export class OperationsService {
         action,
         reason,
         outcome: beforeState === state && action !== "sessions.revoke" ? "no_change" : "success",
-        ...(collectionAction ? { collectionId: targetId } : { targetUserId: targetId }),
+        ...(collectionAction
+          ? { collectionId: targetId }
+          : hubAction
+            ? { hubId: targetId, ...(command.toUserId ? { targetUserId: command.toUserId } : {}) }
+            : { targetUserId: targetId }),
         beforeState,
         afterState: state,
         operationId,

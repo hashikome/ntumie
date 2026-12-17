@@ -10,11 +10,17 @@ export const operationActions = [
   "account.reactivate",
   "collection.hold",
   "collection.release",
+  "hub.hold",
+  "hub.release",
+  "hub.hand_over",
+  "hub.close",
+  "hub.reopen",
 ] as const;
 export type OperationAction = (typeof operationActions)[number];
+export type HubOperationAction = Extract<OperationAction, `hub.${string}`>;
 export type AccountOperationAction = Exclude<
   OperationAction,
-  "collection.hold" | "collection.release"
+  "collection.hold" | "collection.release" | HubOperationAction
 >;
 export interface OperationCommand {
   action: OperationAction;
@@ -23,6 +29,8 @@ export interface OperationCommand {
   reason: string;
   version: number;
   operationId: string;
+  /** Hand over: the hub's manager or editor who becomes its owner. */
+  toUserId?: string;
 }
 export interface OperationResult {
   action: OperationAction;
@@ -150,6 +158,37 @@ export interface HoldsView {
   total: number;
   held: HeldCollection[];
 }
+/** A hub as the team sees it in Manage › Hubs: its facts, its hold, and what the reader may do. */
+export interface OperatorHub {
+  id: string;
+  name: string;
+  handle: string;
+  /** Handles it had before, newest first: retired, never reused. */
+  earlierHandles: string[];
+  pictureSeed: number;
+  owner: {
+    id: string;
+    name: string;
+    username: string;
+    state: "active" | "suspended" | "deactivated" | "leaving";
+  };
+  managers: number;
+  editors: number;
+  /** Its managers and editors, whom Hand over picks from. */
+  members: { id: string; name: string; username: string; role: "manager" | "editor" }[];
+  publicCollections: number;
+  /** How many of its public collections are held on their own. */
+  heldCollections: number;
+  /** Its owner hid it, or deleted it (purged after `deleteAfter`). */
+  hidden: boolean;
+  deleteAfter: string | null;
+  /** Closed by the team's admin: out of sight for everyone, purged after `deleteAfter`. */
+  closed: { by: string | null; reason: string } | null;
+  hold: { reason: string; heldBy: string | null; heldAt: string } | null;
+  availableActions: HubOperationAction[];
+  /** The hold's version, for the command (0 before its first hold). */
+  version: number;
+}
 /** Someone on the service's team, with what the reader may do to them. */
 export interface TeamPersonView {
   userId: string;
@@ -211,6 +250,13 @@ export const operatorAuditActions = [
   "collection.hold",
   "collection.release",
   "collection.restrict_access",
+  "hub.hold",
+  "hub.release",
+  "hub.hand_over",
+  "hub.close",
+  "hub.reopen",
+  "hubs.list",
+  "hub.inspect",
   "invitation.create",
   "invitation.resend",
   "invitation.cancel",

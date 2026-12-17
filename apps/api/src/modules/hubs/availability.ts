@@ -5,8 +5,9 @@ type Db = Pick<Prisma.TransactionClient, "$queryRaw">;
 
 // What is out of sight, in one place for the policy, the hub's page, Discover, search and name
 // links (ADR-0079). A hub is open to everyone while its owner's account is active and it is neither
-// hidden nor deleted. Otherwise only its people see it: its owner, managers and editors while it is
-// hidden or its owner is stopped, its owner alone while it is deleted (inHubOf leaves out the members
+// hidden, held by the service's team nor deleted. Otherwise only its people see it: its owner,
+// managers and editors while it is hidden, held or its owner is stopped, its owner alone while it is
+// deleted (inHubOf leaves out the members
 // of a deleted hub). A hold keeps a collection out of sight for everyone outside its hub,
 // and for a manager or editor who joined after it was placed: joining is no way around it.
 
@@ -15,6 +16,7 @@ export const openHub: Prisma.HubWhereInput = {
   owner: { accountState: "active" },
   hiddenAt: null,
   deletedAt: null,
+  OR: [{ hold: { is: null } }, { hold: { is: { active: false } } }],
 };
 
 /**
@@ -22,7 +24,8 @@ export const openHub: Prisma.HubWhereInput = {
  * (Discover, search): `FROM hubs h ${openHubJoin}`.
  */
 export const openHubJoin = Prisma.sql`JOIN users u ON u.id = h.owner_user_id
-  AND u.account_state = 'active' AND h.hidden_at IS NULL AND h.deleted_at IS NULL`;
+  AND u.account_state = 'active' AND h.hidden_at IS NULL AND h.deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM hub_holds hh WHERE hh.hub_id = h.id AND hh.active)`;
 
 /** Hubs this viewer may see: open ones, and the ones they are in. */
 export function hubInSight(viewerId?: string): Prisma.HubWhereInput {
