@@ -16,7 +16,7 @@ the same change, with his words and the date, and says so; a pattern is updated,
 
 | Piece | Reference | Notes |
 | --- | --- | --- |
-| Side list with sections | Manage (`#amina-manage`) | Pigfarm's sections: chevron items, one open, the current one bold, pages along a rule; a phone shows tabs |
+| Side list with sections | Manage (`#amina-manage`) | A client product's sections: chevron items, one open, the current one bold, pages along a rule; a phone shows tabs |
 | A page's width | Your home, Manage, Settings, a hub's page | One centred measure, 60rem, beside the side list or alone, so the list stays put between pages (Paul, 15 December 2026; workspace design-taste.md); only wide tables and things side by side take the full width |
 | Side list, plain | Settings (`#amina-settings`) | Icons and names, the current page tinted |
 | Bar with search in the middle | Discover (`#amina-discover`), Help | The product's one search field and dropdown |

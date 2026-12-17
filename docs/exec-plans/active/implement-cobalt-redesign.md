@@ -446,7 +446,7 @@ communities (opt-in), and private-collection allowances (monetization).
   deletes their hubs before deleting their account. The hub is the public face: its banner reads
   "@handle", with no owner's name (the "show your name" switch of the same day is withdrawn).
 - Decision (owner, 7 December 2026): people switch between the hubs they run from their picture's
-  menu ("Your hubs", with their role; "Start a new hub"), as Pigfarm's workspaces; the logo opens the
+  menu ("Your hubs", with their role; "Start a new hub"), as a client product's workspaces; the logo opens the
   hub used last (with none, their own page). A hub's page looks to its owner and managers as it does
   to visitors (Share only); its left list keeps the person's Shared with me, Saved and Subscriptions
   beside the hub's collections, then Manage for those who run it. Manage is the hub's studio
@@ -486,7 +486,7 @@ communities (opt-in), and private-collection allowances (monetization).
   (every account, never "Users"), Team (the service's staff), People (one hub's members). Hubs stay
   Ntumie's when accounts move to auth: Service › Hubs (admins and managers) finds a hub and holds or
   releases it whole (its page and public collections), and admins release a handle; Service holds the
-  content (Reports, Hubs, Holds): a hub here is published content, not a customer as Pigfarm's
+  content (Reports, Hubs, Holds): a hub here is published content, not a customer as a client product's
   businesses are (it would move out only if hubs became paying customers); Accounts and Team are items of
   their own, grouped under Platform › (Accounts, Team), as HashiNet's; the Audit log stays the list's
   last item, since everyone has one. Holding a whole hub is a manager's or an admin's; a moderator dismisses a hub's reports or
@@ -573,11 +573,11 @@ communities (opt-in), and private-collection allowances (monetization).
   role), then Hub › Access, People and Profile (owner, 7 December: who's in the hub and how it looks) (Profile: the hub's picture, name, description, handle, was
   "Customization"; People) and Tools (Import, Export; the Audit log is the list's last item). People takes Team's layout (invite at
   the top right, the people, pending invitations, ownership). Groups in a side list are sections as
-  Pigfarm's, never headings or labels: an item with a chevron, one open at a time (the one holding the
+  a client product's, never headings or labels: an item with a chevron, one open at a time (the one holding the
   current page, until another is opened), its name bold while you're in it, its pages indented along
   a rule; on a phone their pages sit in the row of tabs.
 - Decision (owner, 6 December 2026, later the same day): sign-in follows the company's sign-in pattern
-  (Pigfarm, HashiNet): no site header, one card centred, the wordmark large and faint at the foot, the
+  (a client product, HashiNet): no site header, one card centred, the wordmark large and faint at the foot, the
   footer strip, at their scale (a 26rem card, 40px controls in H's control shape); email and
   "Continue" only (Continue with Google removed, owner, 7 December), then for every address, as
   HashiNet, "Choose how to sign in" (Use a passkey, or Email me a code; "Signing in as … Change"; a
@@ -604,7 +604,7 @@ communities (opt-in), and private-collection allowances (monetization).
   (its own deeper cobalt in dark), chosen over the cobalt band, H's bar over a full-width blue hero,
   and no blue at all. Sign-in, sign-up and Start sit in H's card. Signed in, the public pages follow
   sign-in (H's bar with the person's picture). The footer is one slim strip (HashiNet's and
-  Pigfarm's). Start a collection asks for the first link only (the name optional, who can read it
+  a client product's). Start a collection asks for the first link only (the name optional, who can read it
   one line, Public by default). This replaces the 28 November cobalt band header and the 30 November
   "light presentation" baseline for the public pages. Docs to reconcile: web-product-experience.md,
   web-interface-system.md (header), DESIGN.md at lock.
