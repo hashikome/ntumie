@@ -843,6 +843,12 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   - passkey buttons (`passkey-step.tsx`, `settings-passkey.tsx`), greyed where passkeys aren't supported;
   - Send feedback (`feedback.tsx`), greyed for its countdown;
   - Import review (`import-review.tsx`): row selection greyed at 50, Save greyed while a row is edited.
+- Decision (Paul, 17 December 2026, at step 3's review): the prototype's lifecycle amendments stand
+  (the hub blocker, the Deactivated mark, the Deactivate wording, blocked actions as popups). A
+  manager's team invitation email is worded like the moderator's ("Zawadi Said, a manager on the Ntumie
+  team, invited you…"). Existing audit rows are converted once, by migration: the team's actions take
+  their new names and the old fixed reasons the words they showed, so the log reads in one vocabulary;
+  nothing is dropped, and rows are never edited after that.
 
 ## Outcomes & Retrospective
 
