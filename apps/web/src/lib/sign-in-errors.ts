@@ -32,3 +32,11 @@ export function signInError(
   const shown = rename[name] ?? name;
   return { name, message: words[shown] ?? words.unavailable };
 }
+
+/** The API's codes as the error names cards and Settings' dialogs word. */
+export function errorOf(code: string) {
+  if (code.startsWith("sign_in_")) return code.slice("sign_in_".length).replaceAll("_", "-");
+  if (code === "email_conflict") return "email-conflict";
+  if (code === "validation_failed" || code === "bad_request") return "invalid";
+  return code === "too_many_requests" ? "too-many" : "unavailable";
+}

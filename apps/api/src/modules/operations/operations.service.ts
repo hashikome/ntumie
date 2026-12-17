@@ -28,10 +28,9 @@ import type { CursorQueryDto } from "../../common/dto/cursor-query.dto";
 import { AppException, appError } from "../../common/errors/app-exception";
 import type { AuthUser } from "../../common/interfaces/auth-user.interface";
 import type { RequestWithId } from "../../common/middleware/request-id";
-import { emitEvent } from "../../common/observability/telemetry";
 import { decodeCursor, encodeCursor } from "../../common/utils/cursor.util";
 import { wireToken } from "../../common/utils/wire-token";
-import { readSecret } from "../../config/secret";
+import { serverSecret } from "../../config/secret";
 import { authorityContext } from "../../database/authority-context";
 import { PrismaService } from "../../database/prisma.service";
 import { Prisma } from "../../generated/prisma/client";
@@ -40,7 +39,7 @@ import { deleteAccountData } from "../../operations/account-deletion";
 import { revokeAccountAccess } from "../../sessions/revoke-account";
 import { sessionToken } from "../../sessions/sessions";
 import type { SignInClient } from "../../signin/client";
-import { SIGN_IN_CLIENT } from "../../signin/sign-in.service";
+import { problem, SIGN_IN_CLIENT } from "../../signin/sign-in.service";
 import { visitorOf } from "../../signin/visitor";
 import { visibilities } from "../collections/dto/visibility";
 import { heldFromMember, hubCollectionsFor, openCollections } from "../hubs/availability";
@@ -492,12 +491,7 @@ export class OperationsService {
         } else if (["suspended", "inactive"].includes(state) && beforeState !== state) {
           const tx = authorityContext.getStore();
           if (!tx) throw new Error("Missing authority transaction");
-          await revokeAccountAccess(
-            tx,
-            targetId,
-            target.email,
-            readSecret("BETTER_AUTH_SECRET") ?? "dev-better-auth-secret",
-          );
+          await revokeAccountAccess(tx, targetId, target.email, serverSecret());
         }
         const changed = beforeState !== state || action === "sessions.revoke";
         resultVersion = changed ? version + 1 : version;
@@ -512,6 +506,8 @@ export class OperationsService {
                 : {
                     suspensionReason: state === "suspended" ? reason : null,
                     suspendedAt: state === "suspended" ? new Date() : null,
+                    // Brought back: no longer among the accounts that were waiting to be deleted.
+                    ...(state === "active" ? { deletionScheduledFor: null } : {}),
                   }),
             },
           });
@@ -535,15 +531,15 @@ export class OperationsService {
 
   /**
    * The account at auth, deleted once Ntumie's data is (auth tells the person). A failure leaves an
-   * account with nothing behind it here, which signing in would start afresh: reported, and retried
-   * by the same command, which finds the person already gone.
+   * account with nothing behind it here, which signing in would start afresh: it is reported, and
+   * not retried (tech-debt tracker).
    */
   private async removeAtAuth(req: OperatorRequest, subject: string) {
     if (!this.signIn) return;
     try {
       await this.signIn.removePerson(visitorOf(req), subject);
     } catch {
-      emitEvent("auth.diagnostic", { "signin.problem": "remove_person_failed" }, "error");
+      problem("remove_person_failed");
     }
   }
   async managedAudit(req: OperatorRequest, query: AuditLogQueryDto) {

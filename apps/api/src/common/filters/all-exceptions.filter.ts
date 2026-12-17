@@ -65,6 +65,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
         "http.route": requestRoute(request),
         "http.status_code": result.status,
       });
+    if (exception instanceof AppException && exception.retryAfter)
+      response.setHeader("Retry-After", String(exception.retryAfter));
     response.status(result.status).json(result.body);
   }
 }

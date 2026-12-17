@@ -8,7 +8,7 @@ import { App } from "supertest/types";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { requestBudgetKey } from "../src/common/middleware/request-budget";
-import { readSecret } from "../src/config/secret";
+import { serverSecret } from "../src/config/secret";
 import { PrismaService } from "../src/database/prisma.service";
 import { emailConfig } from "../src/email/config";
 import { emailKey, unseal } from "../src/email/outbox";
@@ -574,11 +574,7 @@ describe("Collection invitations (e2e)", () => {
   describe("daily invitation emails", () => {
     const today = () => new Date().toISOString().slice(0, 10);
     const budgetKey = (userId: string, day = today()) =>
-      requestBudgetKey(
-        "invitation-emails",
-        `${userId}:${day}`,
-        readSecret("BETTER_AUTH_SECRET") ?? "dev-better-auth-secret",
-      ).slice(0, 80);
+      requestBudgetKey("invitation-emails", `${userId}:${day}`, serverSecret()).slice(0, 80);
     const budget = (userId: string, day = today()) =>
       prisma.requestBudget.findUnique({ where: { key: budgetKey(userId, day) } });
 

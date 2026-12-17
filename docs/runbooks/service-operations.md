@@ -129,7 +129,7 @@ the configured mailbox, for example `Ntumie <no-reply@your-domain.example>`.
 The subject and body come from the Ntumie templates; the sender name comes
 from this setting. Keep deployment/local sender configuration consistent.
 
-API and web must share backend `BETTER_AUTH_URL`, browser `WEB_ORIGIN`,
+API and web must share backend `API_PUBLIC_ORIGIN`, browser `WEB_ORIGIN`,
 and the independent `WEB_SOURCE_SECRET`. Local origins use the same hostname
 and scheme with API port 4004 and web port 3004; production ingress serves
 both paths on one public origin. Never trust arbitrary forwarding

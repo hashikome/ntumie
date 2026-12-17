@@ -43,7 +43,7 @@ Paul accepted the prototype's model on 13 December 2026 ("proceed as recommended
 1. **Store the key encrypted beside its hash** (re-displayable, verified by hash). Rejected: two secrets
    to keep in step, and a stored ciphertext beside the data it protects.
 2. **Derive the key** (chosen): nothing re-displayable is stored, a database copy alone yields no key,
-   and Reset is one column. Trade-off: rotating the server secret (`BETTER_AUTH_SECRET`) retires every
+   and Reset is one column. Trade-off: rotating the server secret (`SERVER_SECRET`) retires every
    link-only address at once; that is accepted and is the documented way to revoke them all.
 3. **Keep the hashed show-once token.** Rejected: the prototype shows the link again and restores it on
    Undo.

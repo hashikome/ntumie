@@ -1,4 +1,4 @@
-import { readSecret } from "../config/secret";
+import { serverSecret } from "../config/secret";
 import type { Prisma } from "../generated/prisma/client";
 import { appError } from "./errors/app-exception";
 import { requestBudgetKey } from "./middleware/request-budget";
@@ -15,7 +15,7 @@ export async function spendDailyBudget(
   refusal: "invitation_limit" | "hub_limit",
 ) {
   if (amount <= 0) return;
-  const secret = readSecret("BETTER_AUTH_SECRET") ?? "dev-better-auth-secret";
+  const secret = serverSecret();
   const day = new Date().toISOString().slice(0, 10);
   const key = requestBudgetKey(scope, `${userId}:${day}`, secret).slice(0, 80);
   const [row] = await tx.$queryRaw<{ count: number }[]>`

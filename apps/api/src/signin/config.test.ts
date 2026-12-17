@@ -7,7 +7,7 @@ const full = {
   SIGNIN_ISSUER: "https://auth.example.com",
   SIGNIN_CLIENT_ID: "123",
   SIGNIN_CLIENT_SECRET: "secret",
-  BETTER_AUTH_URL: "https://ntumie.example",
+  API_PUBLIC_ORIGIN: "https://ntumie.example",
 };
 
 describe("signInConfig", () => {

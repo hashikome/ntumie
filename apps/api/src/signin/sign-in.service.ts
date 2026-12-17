@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { SignInAnswer, SignInStep } from "@ntumie/types";
-import { appError } from "../common/errors/app-exception";
+import { AppException, appError } from "../common/errors/app-exception";
 import { emitEvent } from "../common/observability/telemetry";
 import { PrismaService } from "../database/prisma.service";
 import type { Prisma } from "../generated/prisma/client";
@@ -74,7 +74,7 @@ export function refused(error: unknown): never {
       case "expired":
         throw appError("sign_in_expired");
       case "too-many":
-        throw appError("sign_in_too_many");
+        throw new AppException("sign_in_too_many", {}, error.retryAfter);
       case "weak-password":
         throw appError("sign_in_weak_password");
       case "name-required":
@@ -88,6 +88,9 @@ export function refused(error: unknown): never {
       case "invalid":
         throw appError("bad_request");
       default:
+        // Nothing the person can do about it (a used flow, a product not set up at auth): told
+        // as unavailable, reported by name so it is seen.
+        problem(`refused_${error.reason}`);
         throw appError("sign_in_unavailable");
     }
   }
@@ -96,18 +99,17 @@ export function refused(error: unknown): never {
 
 const SHOWN: readonly string[] = ["choose", "totp", "confirm-email", "set-up"];
 
+/** Reports a problem with the sign-in service by name only: no address, token or message. */
+export function problem(name: string, level: "warn" | "error" = "error") {
+  emitEvent("auth.diagnostic", { "signin.problem": name }, level);
+}
+
 /**
  * Signing in, creating an account and resetting a password through auth's sign-in service (the
  * workspace's contract). Auth proves who the person is; at `done` this API exchanges the code
  * itself, links or makes the person (accounts.ts) and starts Ntumie's own session. The code never
  * passes through the browser.
  */
-
-/** Reports a problem with the sign-in service by name only: no address, token or message. */
-export function problem(name: string, level: "warn" | "error" = "error") {
-  emitEvent("auth.diagnostic", { "signin.problem": name }, level);
-}
-
 @Injectable()
 export class SignInService {
   constructor(
@@ -142,7 +144,7 @@ export class SignInService {
   /** The step auth answered, shown as Ntumie's: a code is sent when auth asks to confirm the address. */
   private async next(v: Visitor, flow: FlowState, step: Step): Promise<Outcome> {
     let shown = step;
-    if (shown.next === "done") return this.finish(flow, shown);
+    if (shown.next === "done") return this.finish(v, flow, shown);
     if (shown.next === "confirm-email" && !shown.sent)
       shown = await this.call((c) => c.sendCode(v, step.flow));
     if (!SHOWN.includes(shown.next)) {
@@ -168,7 +170,7 @@ export class SignInService {
   }
 
   /** `done`: the code exchanged here, the person linked or made, and Ntumie's session started. */
-  private async finish(flow: FlowState, step: Step): Promise<Outcome> {
+  private async finish(v: Visitor, flow: FlowState, step: Step): Promise<Outcome> {
     const { oidc } = this.outside();
     const method = flow.method;
     if (!method || !step.callbackUrl || !step.session || !oidc.isOwnCallback(step.callbackUrl)) {
@@ -242,13 +244,13 @@ export class SignInService {
     }
     if (!result.session) {
       // A suspended person gets no session; auth's ends too.
-      await this.endAuthSession(authSession);
+      await this.endAuthSession(authSession, v);
       throw appError("sign_in_suspended");
     }
     // After a reset, again by the person's own ID: a session may have started while it waited for
     // its second step.
     if (flow.reset)
-      await this.endSessionsOf({ userId: result.person.userId, id: { not: result.session.id } });
+      await this.endSessionsOf({ userId: result.person.userId, id: { not: result.session.id } }, v);
     return {
       answer: {
         step: "done",
@@ -263,7 +265,7 @@ export class SignInService {
   }
 
   /** Ends the sessions that match, here and at auth. */
-  async endSessionsOf(where: Prisma.UserSessionWhereInput, v?: Visitor) {
+  async endSessionsOf(where: Prisma.UserSessionWhereInput, v: Visitor) {
     const ended = await this.prisma.$transaction(async (tx) => {
       const sessions = await tx.userSession.findMany({ where, select: { authSession: true } });
       await tx.userSession.deleteMany({ where });
@@ -272,7 +274,7 @@ export class SignInService {
     for (const { authSession } of ended) if (authSession) await this.endAuthSession(authSession, v);
   }
 
-  async endAuthSession(authSession: string, v: Visitor = { ip: "127.0.0.1", agent: "" }) {
+  async endAuthSession(authSession: string, v: Visitor) {
     if (!this.client) return;
     try {
       await this.client.signOut(v, authSession);

@@ -107,16 +107,17 @@ describe("the ntumie. account on deploy", () => {
     const { currentHubId } = (
       await request(app.getHttpServer()).get("/api/v1/session").set(withSession(token)).expect(200)
     ).body.data;
-    for (const [path, value] of [
-      ["profile/username-availability?username=ntumie", "ntumie"],
-      ["profile/username-availability?username=ntu-mie", "ntu-mie"],
-      [`hubs/${currentHubId}/handle-availability?handle=ntumie`, "ntumie"],
-    ]) {
+    for (const username of ["ntumie", "ntu-mie"]) {
       const res = await request(app.getHttpServer())
-        .get(`/api/v1/${path}`)
+        .patch("/api/v1/profile")
         .set(withSession(token))
-        .expect(200);
-      expect(res.body.data.status, value).toBe("reserved");
+        .send({ username });
+      expect(res.body.error?.code, username).toBe("username_reserved");
     }
+    const handle = await request(app.getHttpServer())
+      .get(`/api/v1/hubs/${currentHubId}/handle-availability?handle=ntumie`)
+      .set(withSession(token))
+      .expect(200);
+    expect(handle.body.data.status).toBe("reserved");
   });
 });

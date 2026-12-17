@@ -228,7 +228,7 @@ beforeAll(async () => {
     });
     publicApiOrigin = `http://localhost:${directApi.port}`;
   }
-  process.env.BETTER_AUTH_URL = publicApiOrigin;
+  process.env.API_PUBLIC_ORIGIN = publicApiOrigin;
   process.env.WEB_ORIGIN = origin;
   // The stand-in for auth's sign-in service, registered with this run's callback (the fixture's
   // own stand-in is made before the origins exist).
@@ -1452,7 +1452,7 @@ describe("explore to resource: production browser journey", () => {
 
   it("isolates SSR client budgets and refuses forged source attribution", async () => {
     const key = (source: string) =>
-      requestBudgetKey("read", source, process.env.BETTER_AUTH_SECRET ?? "");
+      requestBudgetKey("read", source, process.env.SERVER_SECRET ?? "");
     const first = "127.0.0.2";
     const second = "127.0.0.3";
     expect(await documentFrom(first)).toContain("collection-item");
@@ -1982,6 +1982,13 @@ async function authAccount(
   if (!added.ok) throw new Error(`The stand-in refused the account: ${added.status}`);
   return ((await added.json()) as { totpSecret: string | null }).totpSecret;
 }
+/** Has the stand-in for auth refuse the next call to `path` once, as auth would. */
+async function authRefuses(path: string, error: string, retryAfter?: number) {
+  await fetch(`${process.env.SIGNIN_URL}/_fake/refuse`, {
+    method: "POST",
+    body: JSON.stringify({ path, error, retryAfter }),
+  });
+}
 /** The latest email auth sent the address: a sign-up code, or a reset link's token. */
 async function authMail(email: string, kind: "code" | "reset" = "code") {
   const response = await fetch(
@@ -2427,7 +2434,7 @@ describe("management: production browser journey", () => {
 });
 
 it("keeps native form budgets source-bound and rejects forged form origins", async () => {
-  const secret = process.env.BETTER_AUTH_SECRET ?? "dev-better-auth-secret";
+  const secret = process.env.SERVER_SECRET ?? "dev-server-secret";
   await prisma.requestBudget.create({
     data: {
       key: requestBudgetKey("auth", "127.0.0.2", secret),
@@ -2890,6 +2897,28 @@ describe("account shell and appearance", () => {
       expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
       await page.goto(`${origin}/settings/account`);
       await browserExpect(page).toHaveURL(/\/sign-in/);
+    } finally {
+      await close();
+    }
+  }, 60000);
+
+  it("[settings] tells the service's admin to hand admin over before leaving", async () => {
+    await prisma.requestBudget.deleteMany();
+    const email = `settings-admin-leave-${crypto.randomUUID()}@example.com`;
+    const { page, close } = await freshPage();
+    try {
+      await browserSignIn(page, email, "/settings/account", { authenticator: true });
+      const person = await prisma.user.findUniqueOrThrow({ where: { email } });
+      await prisma.adminGrant.create({
+        data: { userId: person.id, invitationId: crypto.randomUUID() },
+      });
+      await page.goto(`${origin}/settings/leave`);
+      await page.getByRole("link", { name: "Leave Ntumie" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Leave Ntumie" }).click();
+      await browserExpect(
+        page.getByText("The service's admin can't leave. Hand admin to someone else first."),
+      ).toBeVisible();
+      expect(await prisma.user.findUnique({ where: { email } })).not.toBeNull();
     } finally {
       await close();
     }
@@ -3441,6 +3470,43 @@ describe("account shell and appearance", () => {
     }
   }, 20000);
 });
+
+it("keeps Start's card through a refused email step, and a refused resend's wait", async () => {
+  await prisma.requestBudget.deleteMany();
+  const email = `start-refused-${crypto.randomUUID()}@example.com`;
+  const { page, close } = await freshPage();
+  try {
+    await startDraft(page, `https://fixture-links.dev/refused-${crypto.randomUUID()}`);
+    await authRefuses("sign-up/start", "too-many", 60);
+    await page.getByLabel("Email", { exact: true }).fill(email);
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    // Back on Start's own card, the waiting collection with it.
+    await browserExpect(page.locator("h1")).toHaveText("Your email");
+    await browserExpect(page.locator(".au-stepof")).toHaveText("Step 2 of 3");
+    await browserExpect(page.locator(".au-draft")).toBeVisible();
+    await browserExpect(
+      page.getByText("Too many tries. Wait a moment and try again."),
+    ).toBeVisible();
+    await page.getByLabel("Email", { exact: true }).fill(email);
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await browserExpect(page.locator("h1")).toHaveText("Check your email");
+    // A resend auth refuses holds the countdown for the wait it asks (2 minutes here, not 30 s).
+    await authRefuses("email/send-code", "too-many", 120);
+    await page.evaluate(() => {
+      const form = document.createElement("form");
+      form.method = "post";
+      form.action = "/forms/sign-up-resend";
+      document.body.append(form);
+      form.submit();
+    });
+    await browserExpect(
+      page.getByText("Too many tries. Wait a moment and try again."),
+    ).toBeVisible();
+    await browserExpect(page.getByText(/Send another code in [12]:\d\d/)).toBeVisible();
+  } finally {
+    await close();
+  }
+}, 60000);
 
 it("[critical] saves a first link-only link through email, preserves retries, then adds another without requiring JavaScript", async () => {
   for (const js of [true, false]) {
@@ -8883,6 +8949,14 @@ it("lets a new address invited to a hub give its names, confirm a code, choose a
     );
     await page.getByLabel("First name", { exact: true }).fill("Wanjiru");
     await page.getByLabel("Last name", { exact: true }).fill("Kamau");
+    // A refusal at auth comes back to the card, worded.
+    await authRefuses("sign-up/start", "too-many", 60);
+    await page.getByRole("button", { name: "Accept invitation", exact: true }).click();
+    await browserExpect(page.locator("#au-accept-err")).toHaveText(
+      "Too many tries. Wait a moment and try again.",
+    );
+    await page.getByLabel("First name", { exact: true }).fill("Wanjiru");
+    await page.getByLabel("Last name", { exact: true }).fill("Kamau");
     await page.getByRole("button", { name: "Accept invitation", exact: true }).click();
     await enterSignUpCode(page, invitee);
     await browserExpect(page.locator("h1")).toHaveText("Choose how you'll sign in");
@@ -10784,7 +10858,7 @@ it("resumes submitted import corrections after sign-in with and without JavaScri
 }, 90000);
 
 it("keeps slow import uploads attributed to their visitors after proof expiry", async () => {
-  const secret = process.env.BETTER_AUTH_SECRET ?? "dev-better-auth-secret";
+  const secret = process.env.SERVER_SECRET ?? "dev-server-secret";
   const signed = await signInHubOwner(app.getHttpServer(), {
     email: `slow-import-${crypto.randomUUID()}@example.com`,
     name: "Importer",

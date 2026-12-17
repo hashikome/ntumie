@@ -157,6 +157,8 @@ export class SignInFake {
   private readonly resets = new Map<string, { sub: string; until: number }>();
   /** Zitadel sessions the service ended (`sign-out`). */
   readonly signedOut = new Set<string>();
+  /** Refusals queued by a test for the next call to a path (`/_fake/refuse`). */
+  private readonly refusals = new Map<string, { error: string; retryAfter: number | null }>();
   private server: ReturnType<typeof Bun.serve> | undefined;
   private privateKey!: CryptoKey;
   private publicJwk!: JWK;
@@ -245,6 +247,12 @@ export class SignInFake {
       const account = known ?? this.addAccount(body);
       return json(200, { sub: account.sub, totpSecret: account.totpSecret });
     }
+    if (request.method === "POST" && url.pathname === "/_fake/refuse") {
+      // The next call to `path` is refused with `error` (and `retryAfter`), once.
+      const body = (await request.json()) as { path: string; error: string; retryAfter?: number };
+      this.refusals.set(body.path, { error: body.error, retryAfter: body.retryAfter ?? null });
+      return json(200, {});
+    }
     if (request.method === "GET" && url.pathname === "/.well-known/openid-configuration")
       return json(200, {
         issuer: this.url,
@@ -276,6 +284,11 @@ export class SignInFake {
       return json(401, { error: "not-allowed" });
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     const visitor = request.headers.get("x-visitor-ip")?.trim();
+    const queued = this.refusals.get(url.pathname.slice(4));
+    if (queued) {
+      this.refusals.delete(url.pathname.slice(4));
+      return json(ERRORS[queued.error] ?? 400, queued);
+    }
     const run = this.endpoints[url.pathname.slice(4)];
     if (!run || !body || typeof body !== "object" || Array.isArray(body) || !visitor)
       return json(400, { error: "invalid" });

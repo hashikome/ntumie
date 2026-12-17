@@ -117,7 +117,7 @@ describe("Export (e2e)", () => {
     expect(content).not.toContain(`## section-${sfx}`);
     expect(content).not.toContain(`https://fixture-links.dev/sec-${sfx}`);
     const webOrigin =
-      process.env.WEB_ORIGIN || process.env.BETTER_AUTH_URL || "http://localhost:3004";
+      process.env.WEB_ORIGIN || process.env.API_PUBLIC_ORIGIN || "http://localhost:3004";
     expect(content).toContain(`[section-${sfx}](<${webOrigin}/c/${section}>)`);
   });
 

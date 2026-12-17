@@ -16,7 +16,7 @@ describe("service operator authority (HTTP)", () => {
   let app: INestApplication, prisma: PrismaService;
   type Actor = { id: string; cookie: string; token: string; email: string };
   let operator: Actor, owner: Actor, reader: Actor;
-  const origin = process.env.BETTER_AUTH_URL ?? "http://localhost:4004";
+  const origin = process.env.API_PUBLIC_ORIGIN ?? "http://localhost:4004";
   const server = () => app.getHttpServer();
   async function login(name: string): Promise<Actor> {
     const email = `ops-${name}-${randomUUID()}@example.com`;
@@ -192,7 +192,15 @@ describe("service operator authority (HTTP)", () => {
     expect(inactive.body.data.state).toBe("inactive");
     expect(inactive.body.data.availableActions).toContain("account.reactivate");
     expect(inactive.body.data.availableActions).not.toContain("sessions.revoke");
+    // An account that was waiting to be deleted before deletion was made immediate.
+    await prisma.user.update({
+      where: { id: target.id },
+      data: { deletionScheduledFor: new Date(Date.now() + 86_400_000) },
+    });
     await command("account.reactivate", target.id, inactive.body.data.version).expect(201);
+    expect(
+      (await prisma.user.findUniqueOrThrow({ where: { id: target.id } })).deletionScheduledFor,
+    ).toBeNull();
     await as("get", "/api/v1/session", target).expect(401);
     expect(await prisma.userSession.count({ where: { userId: target.id } })).toBe(0);
   });

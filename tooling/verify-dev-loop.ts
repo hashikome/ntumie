@@ -38,7 +38,7 @@ await withTestDatabase(async ({ url }) => {
     PORT: String(apiPort),
     WEB_PORT: String(webPort),
     EMAIL_PROVIDER: "capture",
-    BETTER_AUTH_SECRET: "dev-loop-check-secret-synthetic-only",
+    SERVER_SECRET: "dev-loop-check-secret-synthetic-only",
     EMAIL_SUPPRESSION_SECRET: "dev-loop-check-suppression-independent",
     QUEUE_NAMESPACE: `dev-loop-${crypto.randomUUID()}`,
     REDIS_URL: process.env.TEST_REDIS_URL ?? "redis://127.0.0.1:6383",

@@ -93,6 +93,17 @@ summary of what changed after completed work has been promoted out of `ref/`.
     `PATCH profile` and `profile/handle-availability`.
 - The redesign's fourth slice, Sign-in on the sign-in service (built on `slice-4`, released with the
   complete version):
+  - Signing in and creating an account go through Hashikome's sign-in service (ADR-0080): a passkey
+    first, or a password with an optional authenticator; a new account confirms its address with a
+    code and chooses how it will sign in. Ntumie keeps its own sessions (`user_sessions`, the
+    `session` cookie), which last 7 days from their last use; people are linked to the service by
+    its subject. The earlier sign-in (email codes, Google, its tables and routes) is removed; its
+    tables are dropped by a migration held for release, and everyone signs in again once then.
+  - An invitation to a hub, to own one, or to the Ntumie team opens one card: the invited address
+    gives its names if it is new, accepts, and signs in or creates its account from there.
+  - The API's settings `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` are `SERVER_SECRET` and
+    `API_PUBLIC_ORIGIN`; the API reaches the sign-in service on its own network with the
+    `SIGNIN_*` settings and two new secrets (`docker-stack.yml`, `deploy/release.json`).
   - Settings is a side list of pages: Account, Sign-in and security, Notifications and On this
     device, at `/settings/<page>`; `/settings` opens Account and the `?section=` addresses are gone.
   - Account: the picture (Shuffle is a fake door), the display name and username saved as they are

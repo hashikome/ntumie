@@ -12,6 +12,8 @@ export class AppException extends HttpException {
   constructor(
     readonly code: ApiErrorCode,
     readonly details: ApiErrorDetails<ApiErrorCode>,
+    /** Seconds before trying again is worth it, sent as `Retry-After`. */
+    readonly retryAfter: number | null = null,
   ) {
     super(apiErrors[code].message, apiErrors[code].status);
   }

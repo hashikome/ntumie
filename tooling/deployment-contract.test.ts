@@ -33,7 +33,7 @@ test("first deployment serves nothing until migrations have been accepted", () =
 test("host-only sessions use one public origin and API routing wins", () => {
   const { "ntumie-api": api, "ntumie-web": web } = stack.services;
   expect(api.environment?.WEB_ORIGIN).toBe(web.environment?.WEB_ORIGIN);
-  expect(web.environment?.WEB_ORIGIN).toBe(web.environment?.BETTER_AUTH_URL);
+  expect(web.environment?.WEB_ORIGIN).toBe(web.environment?.API_PUBLIC_ORIGIN);
   expect(api.deploy.labels?.["traefik.http.routers.ntumie-api.rule"]).toContain(
     "PathPrefix(`/api/`)",
   );
@@ -48,7 +48,7 @@ test("web has only attribution credentials and no direct data-service network", 
   expect(stack.networks.frontend.internal).toBe(true);
   expect(web.environment?.WEB_SOURCE_SECRET_FILE).toBe(api.environment?.WEB_SOURCE_SECRET_FILE);
   expect(web.environment?.DATABASE_URL_FILE).toBeUndefined();
-  expect(web.environment?.BETTER_AUTH_SECRET_FILE).toBeUndefined();
+  expect(web.environment?.SERVER_SECRET_FILE).toBeUndefined();
   expect(web.environment?.API_INTERNAL_ORIGIN).toBe("http://ntumie-api:4000");
 });
 

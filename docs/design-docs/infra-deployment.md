@@ -59,9 +59,9 @@ all other paths to the web. Development follows the reference project's direct A
 API 4004, web 3004, with no Next rewrite. Exact-origin credentialed CORS admits
 only WEB_ORIGIN; cookie mutation checks remain independent (ADR-0036).
 
-`BETTER_AUTH_URL` identifies the public API and Google callback destination.
+`API_PUBLIC_ORIGIN` identifies the public API and Google callback destination.
 `WEB_ORIGIN` identifies web redirects, public links and the passkey origin.
-It defaults to an explicitly configured BETTER_AUTH_URL in single-origin
+It defaults to an explicitly configured API_PUBLIC_ORIGIN in single-origin
 production. Both must share a hostname and scheme for host-only cookies.
 The development launcher sets both from PORT and WEB_PORT. Public browser
 requests use the validated API origin rendered into the document at runtime;

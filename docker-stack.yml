@@ -7,11 +7,11 @@ services:
       NODE_ENV: production
       PORT: '4000'
       DATABASE_URL_FILE: /run/secrets/database_url
-      BETTER_AUTH_SECRET_FILE: /run/secrets/auth_secret
+      SERVER_SECRET_FILE: /run/secrets/auth_secret
       EMAIL_SUPPRESSION_SECRET_FILE: /run/secrets/email_suppression
       REDIS_URL_FILE: /run/secrets/redis_url
       SENTRY_DSN_FILE: /run/secrets/sentry_dsn
-      BETTER_AUTH_URL: https://${PUBLIC_HOST:?PUBLIC_HOST_required}
+      API_PUBLIC_ORIGIN: https://${PUBLIC_HOST:?PUBLIC_HOST_required}
       WEB_ORIGIN: https://${PUBLIC_HOST}
       WEB_SOURCE_SECRET_FILE: /run/secrets/web_source
       EMAIL_PROVIDER: resend
@@ -80,7 +80,7 @@ services:
       NODE_ENV: production
       WEB_HOST: 0.0.0.0
       WEB_PORT: '3000'
-      BETTER_AUTH_URL: https://${PUBLIC_HOST}
+      API_PUBLIC_ORIGIN: https://${PUBLIC_HOST}
       WEB_ORIGIN: https://${PUBLIC_HOST}
       API_INTERNAL_ORIGIN: http://ntumie-api:4000
       WEB_SOURCE_SECRET_FILE: /run/secrets/web_source
@@ -123,7 +123,7 @@ services:
     environment:
       NODE_ENV: production
       DATABASE_URL_FILE: /run/secrets/database_url
-      BETTER_AUTH_SECRET_FILE: /run/secrets/auth_secret
+      SERVER_SECRET_FILE: /run/secrets/auth_secret
       EMAIL_SUPPRESSION_SECRET_FILE: /run/secrets/email_suppression
       REDIS_URL_FILE: /run/secrets/redis_url
       RESEND_API_KEY_FILE: /run/secrets/resend_key

@@ -8,6 +8,7 @@ import {
   pendingActionCookie,
   readPendingAction,
 } from "./pending-action";
+import { endTotpSetup } from "./settings-forms";
 import type { SignInFlow } from "./sign-in-flow";
 import { draftId } from "./validation";
 export async function completeSignIn(
@@ -18,10 +19,16 @@ export async function completeSignIn(
   const verified = result.setCookies?.length
     ? result.setCookies.map((cookie) => cookie.split(";")[0]).join("; ")
     : authCookies(request.headers.get("cookie") ?? "");
+  // The new session, the flow ended, and nothing left half set up by whoever was here before.
+  const done = [
+    ...(result.setCookies ?? []),
+    flowCookie("", 0),
+    lastAccountCookie(flow.email),
+    endTotpSetup(),
+  ];
   // Signed in again: run the action that asked for it, with the new session.
   if (flow.purpose === "resume") {
     const pending = await readPendingAction();
-    const done = [...(result.setCookies ?? []), flowCookie("", 0), lastAccountCookie(flow.email)];
     // Keep shared recovery data until replay returns, including if this request
     // is interrupted before the API command can run.
     const finish = async (target: string) =>
@@ -62,16 +69,8 @@ export async function completeSignIn(
     if (draft) {
       const headers = new Headers(request.headers);
       headers.set("cookie", verified);
-      return saveDraft(new Request(request.url, { headers }), draft, [
-        ...(result.setCookies ?? []),
-        flowCookie("", 0),
-        lastAccountCookie(flow.email),
-      ]);
+      return saveDraft(new Request(request.url, { headers }), draft, done);
     }
   }
-  return redirectResponse(flow.returnTo, [
-    ...(result.setCookies ?? []),
-    flowCookie("", 0),
-    lastAccountCookie(flow.email),
-  ]);
+  return redirectResponse(flow.returnTo, done);
 }

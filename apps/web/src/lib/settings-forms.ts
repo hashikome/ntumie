@@ -1,3 +1,4 @@
+import { errorOf } from "./sign-in-errors";
 import "server-only";
 import { webServerConfig } from "@ntumie/config/web-server";
 import type { AuthenticatorSetup, ConfirmAnswer } from "@ntumie/types";
@@ -55,12 +56,6 @@ const changeOf = (form: URLSearchParams): Change | null => {
   const value = form.get("change") as Change | null;
   return value && changes.includes(value) ? value : null;
 };
-/** The API's codes as the dialogs' error names (settings-errors.ts words them). */
-function errorOf(code: string) {
-  if (code.startsWith("sign_in_")) return code.slice("sign_in_".length).replaceAll("_", "-");
-  if (code === "validation_failed" || code === "bad_request") return "invalid";
-  return code === "too_many_requests" ? "too-many" : "unavailable";
-}
 const code = (form: URLSearchParams) => (form.get("code") ?? "").replace(/\s/g, "").slice(0, 12);
 
 /** The authenticator being set up: its uri and key, kept sealed for its scan step only. */
@@ -71,6 +66,8 @@ function keepTotp(setup: AuthenticatorSetup | null) {
   const sealed = sealSignInFlow({ ...setup, issued: Date.now() }, webServerConfig().sourceSecret);
   return serverCookie(totpCookie, sealed, totpLifetime / 1000);
 }
+/** Clears an authenticator half set up, whenever the person in this browser may change. */
+export const endTotpSetup = () => keepTotp(null);
 export async function readTotpSetup(): Promise<AuthenticatorSetup | null> {
   const opened = await readSealed(totpCookie, totpLifetime);
   return opened && typeof opened.uri === "string" && typeof opened.secret === "string"
@@ -242,11 +239,18 @@ async function passkeyRemove(request: Request, form: URLSearchParams) {
 }
 
 /** Leave Ntumie: deleted here and at auth; the session's cookies go with the account. */
+/** Why leaving was refused, by the card's error names: owned hubs to hand over, the admin's grant. */
+const leaveError: Record<string, string> = {
+  hand_over_required: "hand-over",
+  forbidden: "forbidden",
+};
+
 async function leave(request: Request) {
   const result = await formPost(request, "/api/v1/me/leave", {}, true);
   if (result.ok)
     return redirectResponse("/left", [
       ...(result.setCookies ?? []),
+      endTotpSetup(),
       lastAccountCookie(null),
       await pendingActionCookie(null),
     ]);
@@ -254,7 +258,7 @@ async function leave(request: Request) {
     return redirectResponse(`/sign-in?returnTo=${encodeURIComponent("/settings/leave")}`);
   if (result.code === "confirm_required") return redirectResponse(at({ change: "leave" }));
   return redirectResponse(
-    `/settings/leave?error=${result.code === "hand_over_required" ? "hand-over" : errorOf(result.code)}`,
+    `/settings/leave?error=${leaveError[result.code] ?? errorOf(result.code)}`,
   );
 }
 
@@ -299,7 +303,7 @@ const handlers: Record<string, (request: Request, form: URLSearchParams) => Prom
 };
 
 export async function settingsForm(action: string, request: Request, form: URLSearchParams) {
-  if (action in passkeyPaths) return passkeyStep(action, request, form);
+  if (Object.hasOwn(passkeyPaths, action)) return passkeyStep(action, request, form);
   const handler = handlers[action];
   return handler ? handler(request, form) : null;
 }

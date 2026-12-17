@@ -54,6 +54,15 @@ function confirmAnswer(step: Step): ConfirmAnswer {
  * token refreshed just now. Ntumie keeps the names, the address, each passkey's name and dates and
  * when the password changed, so the page shows them without a fresh flow.
  */
+/** Auth failing as Ntumie's code: the service down is reported, a refusal mapped (refused). */
+function fromAuth(error: unknown): never {
+  if (error instanceof SignInUnavailable) {
+    problem("unavailable");
+    throw appError("sign_in_unavailable");
+  }
+  return refused(error);
+}
+
 @Injectable()
 export class SignInSettingsService {
   constructor(
@@ -74,11 +83,7 @@ export class SignInSettingsService {
     try {
       return await run(client);
     } catch (error) {
-      if (error instanceof SignInUnavailable) {
-        problem("unavailable");
-        throw appError("sign_in_unavailable");
-      }
-      return refused(error);
+      return fromAuth(error);
     }
   }
 
@@ -109,12 +114,13 @@ export class SignInSettingsService {
     return { ...session, subject: session.user.authSubject };
   }
 
-  private static fresh(session: { changeFlow: string | null; changesUntil: Date | null }) {
-    return (
+  /** The session's change flow while its window is open, else null. */
+  private static freshFlow(session: { changeFlow: string | null; changesUntil: Date | null }) {
+    const open =
       session.changeFlow !== null &&
       session.changesUntil !== null &&
-      session.changesUntil.getTime() > Date.now()
-    );
+      session.changesUntil.getTime() > Date.now();
+    return open && session.changeFlow ? unseal(CHANGE_FLOW, session.changeFlow) : null;
   }
 
   /** Writes under the authority lock, with the session rechecked inside it. */
@@ -150,8 +156,7 @@ export class SignInSettingsService {
     refusal?: (error: SignInRefused) => void,
   ): Promise<T> {
     const session = await this.session(actor);
-    const sealed = SignInSettingsService.fresh(session) ? session.changeFlow : null;
-    const flow = sealed ? unseal(CHANGE_FLOW, sealed) : null;
+    const flow = SignInSettingsService.freshFlow(session);
     if (!flow) throw confirmFirst();
     try {
       return await run(this.outside().client, flow);
@@ -164,11 +169,7 @@ export class SignInSettingsService {
         throw confirmFirst();
       }
       if (error instanceof SignInRefused) refusal?.(error);
-      if (error instanceof SignInUnavailable) {
-        problem("unavailable");
-        throw appError("sign_in_unavailable");
-      }
-      return refused(error);
+      return fromAuth(error);
     }
   }
 
@@ -177,15 +178,10 @@ export class SignInSettingsService {
     return this.signIn.endSessionsOf({ userId: actor.userId, id: { not: actor.sessionId } }, v);
   }
 
-  // --- the page
-
   async view(actor: AuthUser, v: Visitor): Promise<SignInSettings> {
     const session = await this.session(actor);
     const person = await this.call((c) => c.person(v, session.subject));
-    const flow =
-      SignInSettingsService.fresh(session) && session.changeFlow
-        ? unseal(CHANGE_FLOW, session.changeFlow)
-        : null;
+    const flow = SignInSettingsService.freshFlow(session);
     // A fresh flow may read the ways in: the passkeys' names and the password's date follow auth.
     // A flow auth has let go is expected here; the service failing is reported.
     const methods = flow
@@ -241,10 +237,7 @@ export class SignInSettingsService {
         changedAt: person.password ? (user.passwordChangedAt?.toISOString() ?? null) : null,
       },
       authenticator: person.totp,
-      changesUntil:
-        SignInSettingsService.fresh(session) && session.changesUntil
-          ? session.changesUntil.toISOString()
-          : null,
+      changesUntil: flow && session.changesUntil ? session.changesUntil.toISOString() : null,
     };
   }
 
@@ -265,8 +258,6 @@ export class SignInSettingsService {
         update: { name: p.name },
       });
   }
-
-  // --- Confirm it's you
 
   /** Starts Confirm it's you with an ID token refreshed now; a refused refresh signs them out. */
   async confirmStart(actor: AuthUser, v: Visitor): Promise<ConfirmAnswer> {
@@ -292,11 +283,7 @@ export class SignInSettingsService {
         await this.signIn.endSessionsOf({ id: session.id }, v);
         throw appError("unauthorized");
       }
-      if (error instanceof SignInUnavailable) {
-        problem("unavailable");
-        throw appError("sign_in_unavailable");
-      }
-      return refused(error);
+      return fromAuth(error);
     }
     await this.prisma.userSession.updateMany({
       where: { id: session.id },
@@ -318,14 +305,12 @@ export class SignInSettingsService {
       answered = await run(this.outside().client, flow);
     } catch (error) {
       if (error instanceof SignInRefused && error.reason === "flow-expired") throw confirmFirst();
-      if (error instanceof SignInUnavailable) {
-        problem("unavailable");
-        throw appError("sign_in_unavailable");
-      }
-      return refused(error);
+      return fromAuth(error);
     }
     const now = new Date();
-    const confirmed = answered.next === "confirmed";
+    // Only the first `confirmed` after Confirm it's you starts the window: a flow auth already
+    // confirmed never extends it without a new proof (confirmStart begins again).
+    const confirmed = answered.next === "confirmed" && session.changesUntil === null;
     await this.locked(actor, async (tx) => {
       await tx.userSession.update({
         where: { id: session.id },
@@ -364,8 +349,6 @@ export class SignInSettingsService {
   confirmCode(actor: AuthUser, v: Visitor, code: string) {
     return this.confirmStep(actor, (c, flow) => c.confirmEmail(v, flow, code));
   }
-
-  // --- changes
 
   async setName(actor: AuthUser, v: Visitor, names: Names) {
     await this.change(actor, (c, flow) => c.setName(v, flow, names));
@@ -421,7 +404,7 @@ export class SignInSettingsService {
     await this.locked(actor, async (tx) => {
       await tx.signInPasskey.upsert({
         where: { userId_passkeyId: { userId: actor.userId, passkeyId: id } },
-        create: { userId: actor.userId, passkeyId: id, credentialId: credentialId ?? "", name },
+        create: { userId: actor.userId, passkeyId: id, credentialId, name },
         update: { name, ...(credentialId ? { credentialId } : {}) },
       });
       await this.audit(tx, actor, "security.passkey_added");
@@ -492,8 +475,6 @@ export class SignInSettingsService {
     await this.endOtherSessions(actor, v);
   }
 
-  // --- leaving
-
   /** What stops the person leaving: the hubs they own that have managers or editors. */
   async leaveBlockers(actor: AuthUser): Promise<LeaveBlockers> {
     return { hubs: await hubsToHandOver(this.prisma, actor.userId) };
@@ -506,10 +487,7 @@ export class SignInSettingsService {
    */
   async leave(actor: AuthUser, v: Visitor) {
     const session = await this.session(actor);
-    const flow =
-      SignInSettingsService.fresh(session) && session.changeFlow
-        ? unseal(CHANGE_FLOW, session.changeFlow)
-        : null;
+    const flow = SignInSettingsService.freshFlow(session);
     if (!flow) throw confirmFirst();
     const subject = session.subject;
     await this.locked(actor, async (tx) => {

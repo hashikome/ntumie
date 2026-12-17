@@ -26,7 +26,7 @@ export class UsersService {
     return this.toProfile(user);
   }
 
-  async usernameAvailability(actor: AuthUser, raw: string): Promise<UsernameAvailability> {
+  private async usernameAvailability(actor: AuthUser, raw: string): Promise<UsernameAvailability> {
     const username = normalizeUsername(raw);
     if (!hasValidUsernameFormat(username)) {
       const suggestion = await suggestUsername(this.prisma, username, actor.userId);

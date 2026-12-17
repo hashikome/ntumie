@@ -356,24 +356,25 @@ describe("sign-in routes", () => {
     await request(server()).get("/api/v1/session").set(withSession(next)).expect(401);
   });
 
-  it("renews a session once a day while it is used", async () => {
+  it("renews a session once a day while it is used, the row deciding and not the cookie", async () => {
     const email = address("renew");
     await account(email);
-    const token = sessionFrom(await withPassword(await startSignIn(email)).expect(200)) as string;
-    const fresh = await request(server())
-      .get("/api/v1/session")
-      .set(withSession(token))
-      .expect(200);
-    expect(sessionFrom(fresh)).toBeNull();
+    const signedIn = await withPassword(await startSignIn(email)).expect(200);
+    const token = sessionFrom(signedIn) as string;
+    // The cookie outlives the row: a renewal mostly happens on the web server's reads, whose
+    // answers never reach the browser, so the browser must keep the cookie past 7 days.
+    const set = [signedIn.headers["set-cookie"] ?? []].flat().find((c) => c.includes(token));
+    expect(Number(/Max-Age=(\d+)/.exec(set ?? "")?.[1])).toBeGreaterThan(7 * 86_400);
     const user = await prisma.user.findUniqueOrThrow({ where: { email } });
     const aged = new Date(Date.now() + 5 * 86_400_000);
     await prisma.userSession.updateMany({ where: { userId: user.id }, data: { expiresAt: aged } });
-    const renewed = await request(server())
-      .get("/api/v1/session")
-      .set(withSession(token))
-      .expect(200);
-    expect(sessionFrom(renewed)).toBe(token);
+    await request(server()).get("/api/v1/session").set(withSession(token)).expect(200);
     const row = await prisma.userSession.findFirstOrThrow({ where: { userId: user.id } });
     expect(row.expiresAt.getTime()).toBeGreaterThan(aged.getTime());
+    await prisma.userSession.updateMany({
+      where: { userId: user.id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    await request(server()).get("/api/v1/session").set(withSession(token)).expect(401);
   });
 });

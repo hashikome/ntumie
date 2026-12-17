@@ -62,7 +62,7 @@ import {
 import { visibilityFrom } from "../../../lib/read-settings";
 import { serverRead } from "../../../lib/server-api";
 import { readOwnProfile, readSession } from "../../../lib/session";
-import { settingsForm } from "../../../lib/settings-forms";
+import { endTotpSetup, settingsForm } from "../../../lib/settings-forms";
 import { signInForm } from "../../../lib/sign-in-forms";
 import { looksLikeEmail, maxSupportMessage, supportSentCookie } from "../../../lib/support";
 import { appearanceCookie } from "../../../lib/theme";
@@ -552,8 +552,7 @@ async function devicePreferencesForm(request: Request, form: URLSearchParams): P
 }
 
 async function themeForm(request: Request, form: URLSearchParams): Promise<Response> {
-  if (!(await readSession()))
-    return redirectResponse("/sign-in?returnTo=%2Fsettings%3Fsection%3Ddevice");
+  if (!(await readSession())) return redirectResponse("/sign-in?returnTo=%2Fsettings%2Fdevice");
   const theme = form.get("theme");
   if (theme !== "light" && theme !== "dark" && theme !== "system")
     return new Response("Invalid appearance", { status: 400 });
@@ -624,7 +623,12 @@ async function signOutForm(request: Request, form: URLSearchParams): Promise<Res
   return result.ok
     ? redirectResponse(
         form.get("returnTo") === invitationCard ? invitationCard : "/?notice=signed-out",
-        [...(result.setCookies ?? []), lastAccountCookie(null), await pendingActionCookie(null)],
+        [
+          ...(result.setCookies ?? []),
+          lastAccountCookie(null),
+          await pendingActionCookie(null),
+          endTotpSetup(),
+        ],
       )
     : redirectResponse("/sign-in?notice=signout-failed");
 }

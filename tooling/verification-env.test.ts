@@ -17,7 +17,7 @@ for (const mode of ["development", "test"]) {
       const overrides = {
         DATABASE_URL_FILE: secretFile,
         REDIS_URL_FILE: secretFile,
-        BETTER_AUTH_SECRET_FILE: secretFile,
+        SERVER_SECRET_FILE: secretFile,
         EMAIL_SUPPRESSION_SECRET_FILE: secretFile,
         API_INTERNAL_ORIGIN_FILE: secretFile,
         WEB_SOURCE_SECRET_FILE: secretFile,
@@ -57,11 +57,11 @@ for (const mode of ["development", "test"]) {
         NODE_ENV: mode,
         DATABASE_URL: "postgresql://test@127.0.0.1:1/test_owned",
         REDIS_URL: "redis://127.0.0.1:6383",
-        BETTER_AUTH_SECRET: "synthetic-test-auth-secret-only",
+        SERVER_SECRET: "synthetic-test-auth-secret-only",
         EMAIL_SUPPRESSION_SECRET: "synthetic-test-suppression-secret-independent",
         WEB_SOURCE_SECRET: "synthetic-test-source-secret-independent",
         API_INTERNAL_ORIGIN: "http://127.0.0.1:4100",
-        BETTER_AUTH_URL: "http://localhost:3100",
+        API_PUBLIC_ORIGIN: "http://localhost:3100",
         EMAIL_PROVIDER: "capture",
         QUEUE_NAMESPACE: "test-isolated-queue",
       });
@@ -85,7 +85,7 @@ for (const mode of ["development", "test"]) {
         database: env.DATABASE_URL,
         workerDatabase: env.DATABASE_URL,
         redis: env.REDIS_URL,
-        auth: env.BETTER_AUTH_SECRET,
+        auth: env.SERVER_SECRET,
         suppression: env.EMAIL_SUPPRESSION_SECRET,
         provider: "capture",
         queue: env.QUEUE_NAMESPACE,
@@ -96,9 +96,9 @@ for (const mode of ["development", "test"]) {
         trustedProxies: "",
       });
       expect(await probe("api-parent")).toEqual({
-        authOrigin: env.BETTER_AUTH_URL,
+        authOrigin: env.API_PUBLIC_ORIGIN,
         apiOrigin: env.API_INTERNAL_ORIGIN,
-        publicOrigin: env.BETTER_AUTH_URL,
+        publicOrigin: env.API_PUBLIC_ORIGIN,
         sourceSecret: env.WEB_SOURCE_SECRET,
         trustedProxies: [],
       });

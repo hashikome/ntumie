@@ -23,3 +23,10 @@ export function readSecret(
   const value = env[name]?.trim();
   return value === "" ? undefined : value;
 }
+
+/** Local development's server secret: public, and refused in production (env.validation.ts). */
+export const DEV_SERVER_SECRET = "dev-server-secret";
+/** The server's own secret: it seals what the API keeps and keys its HMACs. */
+export function serverSecret(): string {
+  return readSecret("SERVER_SECRET") ?? DEV_SERVER_SECRET;
+}

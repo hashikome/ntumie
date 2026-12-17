@@ -1,4 +1,4 @@
-import { readSecret } from "../config/secret";
+import { serverSecret } from "../config/secret";
 import type { Prisma } from "../generated/prisma/client";
 import { revokeAccountAccess } from "../sessions/revoke-account";
 
@@ -14,12 +14,7 @@ export async function deleteAccountData(tx: Prisma.TransactionClient, userId: st
     where: { id: userId },
     select: { email: true, authSubject: true, accountState: true, operationsVersion: true },
   });
-  await revokeAccountAccess(
-    tx,
-    userId,
-    account.email,
-    readSecret("BETTER_AUTH_SECRET") ?? "dev-better-auth-secret",
-  );
+  await revokeAccountAccess(tx, userId, account.email, serverSecret());
   await tx.user.delete({ where: { id: userId } });
   return account;
 }

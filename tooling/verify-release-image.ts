@@ -249,13 +249,13 @@ try {
     "-e",
     "DATABASE_URL_FILE=/run/secrets/database_url",
     "-e",
-    "BETTER_AUTH_SECRET_FILE=/run/secrets/auth_secret",
+    "SERVER_SECRET_FILE=/run/secrets/auth_secret",
     "-e",
     "EMAIL_SUPPRESSION_SECRET_FILE=/run/secrets/email_suppression",
     "-e",
     "REDIS_URL_FILE=/run/secrets/redis_url",
     "-e",
-    "BETTER_AUTH_URL=https://ntumie.link",
+    "API_PUBLIC_ORIGIN=https://ntumie.link",
     "-e",
     "WEB_SOURCE_SECRET_FILE=/run/secrets/web_source",
     "-e",
@@ -324,7 +324,7 @@ try {
       "-e",
       "API_INTERNAL_ORIGIN=http://api:4000",
       "-e",
-      "BETTER_AUTH_URL=https://ntumie.link",
+      "API_PUBLIC_ORIGIN=https://ntumie.link",
       "-e",
       "WEB_ORIGIN=https://ntumie.link",
       webImage,
@@ -378,7 +378,7 @@ try {
     const db=new PrismaClient({adapter:new PrismaPg({connectionString:readSecret('DATABASE_URL')})});
     const root='http://api:4000/api/v1';const email='restore@example.com';
     const sent=await fetch(root+'/auth/code/send',{method:'POST',headers:{'content-type':'application/json',origin:'https://ntumie.link'},body:JSON.stringify({email})});if(!sent.ok)throw new Error('Synthetic code send: HTTP '+sent.status);
-    const secret=readSecret('BETTER_AUTH_SECRET');
+    const secret=readSecret('SERVER_SECRET');
     const intent=await db.emailOutbox.findFirstOrThrow({where:{recipientKey:emailKey(readSecret('EMAIL_SUPPRESSION_SECRET'),'recipient',email),state:'pending'}});
     const code=unseal(intent.payload,secret).text.match(/^\\d{6}$/m)[0];
     const r=await fetch(root+'/auth/code/verify',{method:'POST',headers:{'content-type':'application/json',origin:'https://ntumie.link'},body:JSON.stringify({email,code,name:'Restore',createAccount:true})});if(!r.ok)throw new Error('Synthetic code verify: HTTP '+r.status);
@@ -398,7 +398,7 @@ try {
     "-e",
     "DATABASE_URL_FILE=/run/secrets/database_url",
     "-e",
-    "BETTER_AUTH_SECRET_FILE=/run/secrets/auth_secret",
+    "SERVER_SECRET_FILE=/run/secrets/auth_secret",
     "-e",
     "EMAIL_SUPPRESSION_SECRET_FILE=/run/secrets/email_suppression",
     "-e",

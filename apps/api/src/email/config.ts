@@ -48,7 +48,7 @@ export function emailConfig(
     dailyShare,
     prefix,
     webhookSecret: readSecret("RESEND_WEBHOOK_SECRET", env),
-    secret: readSecret("BETTER_AUTH_SECRET", env) ?? "dev-better-auth-secret",
+    secret: readSecret("SERVER_SECRET", env) ?? "dev-server-secret",
     redisUrl: readSecret("REDIS_URL", env) ?? "redis://127.0.0.1:6383",
   };
 }

@@ -7,6 +7,7 @@ import { queryValue } from "../../../../lib/http";
 import { waitingInvitation } from "../../../../lib/invitation-forms";
 import { invitationCard } from "../../../../lib/invitation-path";
 import { readSession } from "../../../../lib/session";
+import { signInError } from "../../../../lib/sign-in-errors";
 
 export const metadata: Metadata = { title: "Your invitation" };
 export const dynamic = "force-dynamic";
@@ -93,6 +94,10 @@ export default async function Page({
     </p>
   );
   const notice = <FormNotice code={queryValue(query.notice)} />;
+  // Accepting signed out starts signing in; a refusal of that comes back here to be told.
+  const refusal =
+    queryValue(query.error) === "names" ? null : (signInError(query)?.message ?? null);
+  const refused = <FieldError id="au-accept-err" message={refusal} />;
   if (preview.kind === "transfer")
     return (
       <AuthCard kind="signin" back={home}>
@@ -102,6 +107,7 @@ export default async function Page({
           {by} asked {email} to become its owner, and stays on as a manager.
         </p>
         <NativeForm action="/forms/invitation-accept" className="au-form">
+          {refused}
           <button type="submit" className="btn primary au-wide">
             Accept ownership
           </button>
@@ -153,6 +159,7 @@ export default async function Page({
             <FieldError id="au-names-err" message={nameError} />
           </>
         )}
+        {refused}
         <button type="submit" className="btn primary au-wide">
           Accept invitation
         </button>

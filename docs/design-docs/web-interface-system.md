@@ -143,7 +143,7 @@ including bodyless actions, multipart uploads and auth routes. Product writes
 carrying a session cookie require an exact allowed `Origin`; missing and
 `null` origins fail closed, the sign-in routes included. Requests authenticate by the session
 cookie alone. Test these cases before shipping browser writes. Keep the raw-body Resend webhook
-ahead of body parsing. `BETTER_AUTH_URL` uses backend port
+ahead of body parsing. `API_PUBLIC_ORIGIN` uses backend port
 4004 locally; `WEB_ORIGIN` uses web port 3004 for allowed browser requests,
 redirects and the passkey origin. Exact-origin credentialed CORS is explicit (ADR-0036).
 Production uses path routing on one HTTPS origin.
@@ -320,7 +320,7 @@ Native form requests use `x-web-form-source`, signed with the separate
 it only on POST for request budgeting; the existing read proof cannot substitute.
 The web overwrites incoming proofs, checks the exact configured public Origin,
 and forwards only bounded JSON and the session cookie. This attribution grants
-no authentication or product permission. API/web receive backend `BETTER_AUTH_URL`
+no authentication or product permission. API/web receive backend `API_PUBLIC_ORIGIN`
 and browser `WEB_ORIGIN`; only the public backend origin enters browser config.
 
 ## Profile and appearance

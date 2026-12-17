@@ -19,7 +19,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
   const api = () => request(app.getHttpServer());
   const endpoint = (kind: string, id?: string) =>
     `/api/v1/share/resolve?${new URLSearchParams({ kind, ...(id ? { id } : {}) })}`;
-  const origin = () => new URL(process.env.BETTER_AUTH_URL ?? "http://localhost:3004").origin;
+  const origin = () => new URL(process.env.API_PUBLIC_ORIGIN ?? "http://localhost:3004").origin;
   async function account() {
     const email = `share-${randomUUID()}@example.com`;
     const signed = await signIn(
@@ -227,7 +227,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
     await api()
       .post("/api/v1/share")
       .set("Cookie", owner.cookie)
-      .set("Origin", new URL(process.env.BETTER_AUTH_URL ?? "http://localhost:4004").origin)
+      .set("Origin", new URL(process.env.API_PUBLIC_ORIGIN ?? "http://localhost:4004").origin)
       .send(body)
       .expect(201);
     for (const query of [

@@ -414,8 +414,8 @@ no-store responses and account.read audit recording.
 defines operator deactivation and admin deletion. Deactivate, suspend and reactivate change
 availability; Delete account (admins only, with a reason) deletes at once: Ntumie's data under the
 authority lock with its audit row (`operations/account-deletion.ts`), then the person at the sign-in
-service (`people/remove`); a failure there is reported, and the same command retried finds the person
-gone. A person leaving on their own is [Leave Ntumie](sign-in.md#leaving-ntumie). Issued hub-handle
+service (`people/remove`); a failure there is reported but not retried, so the account at auth
+stays, and signing in with it would start a new, empty person ([tech-debt tracker](../exec-plans/tech-debt-tracker.md)). A person leaving on their own is [Leave Ntumie](sign-in.md#leaving-ntumie). Issued hub-handle
 reservations survive deletion.
 `OperatorAccount` includes `availableActions`. The list omits verification; session count includes
 only unexpired sessions. Account detail actions continue to a reasoned, recently verified command.

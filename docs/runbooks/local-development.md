@@ -30,7 +30,7 @@ Image builds and runtime rehearsals belong to
 
 `.env` is optional locally: without it, the code falls back to the standard
 local defaults (`postgresql://postgres:postgres@127.0.0.1:5436/nslinkhub`,
-Redis on 127.0.0.1:6383, a development server key in `BETTER_AUTH_SECRET`). Set `BETTER_AUTH_SECRET` to
+Redis on 127.0.0.1:6383, a development server key in `SERVER_SECRET`). Set `SERVER_SECRET` to
 a real value for anything beyond local development.
 
 The stack-wide local port registry assigns this project offset +4: web uses 3004, API uses 4004, PostgreSQL uses
@@ -38,7 +38,7 @@ The stack-wide local port registry assigns this project offset +4: web uses 3004
 binds to `0.0.0.0` for container networking and its image explicitly sets internal
 port 4000. Host defaults do not change container routing. The reference project's coordinated
 target is web 3001/API 4001; verify its owning repository before assuming it moved.
-`bun run dev` aligns WEB_ORIGIN with WEB_PORT and BETTER_AUTH_URL/internal API
+`bun run dev` aligns WEB_ORIGIN with WEB_PORT and API_PUBLIC_ORIGIN/internal API
 transport with PORT. Occupied ports fail with an error; there is no automatic
 fallback and independently started processes are never terminated.
 
@@ -172,7 +172,7 @@ Export (the reader's toolbar), discussion and `/manage`. On start the API create
 the ntumie. account, its @ntumie hub and five official guides when they are
 missing. Reviewed
 imports are available at `/manage/import-export`; preview cards remain planned. The
-root orchestrator sets `BETTER_AUTH_URL=http://localhost:4004` (or `PORT`),
+root orchestrator sets `API_PUBLIC_ORIGIN=http://localhost:4004` (or `PORT`),
 `WEB_ORIGIN=http://localhost:3004` (or `WEB_PORT`)
 and the trusted `API_INTERNAL_ORIGIN=http://127.0.0.1:4004` (or `PORT`). Use
 `localhost` for the web entry so browser origin checks match. If starting
@@ -239,7 +239,7 @@ five settings in the ignored API `.env`, or none: `SIGNIN_URL` (the service), `S
 product's key, at least 32 characters), `SIGNIN_ISSUER` (auth's OIDC issuer), `SIGNIN_CLIENT_ID`
 and `SIGNIN_CLIENT_SECRET`; the key and the secret also take `_FILE` variants. Without them the API
 starts and every sign-in answers `sign_in_unavailable`. The OIDC application at auth must register
-the exact callback `<BETTER_AUTH_URL>/api/v1/auth/callback`
+the exact callback `<API_PUBLIC_ORIGIN>/api/v1/auth/callback`
 (`http://localhost:4004/api/v1/auth/callback` by default). Never copy these values into web
 variables, tracked files, fixtures or images; verification masks them.
 

@@ -65,7 +65,9 @@ The same transaction starts the session, records the passkey used (or its last u
 
 A session is a random token in the cookie whose SHA-256 hash `user_sessions` keeps, with auth's
 session ID and refresh token (sealed). It lasts 7 days from its last renewal and is renewed at most
-once a day while used (`sessions.ts`). `resolveSessionUser` (`common/guards/auth.guard.ts`) reads it
+once a day while used (`sessions.ts`). The row alone decides this: the cookie keeps the browser's
+longest lifetime (400 days), because most renewals happen on the web server's reads, whose answers
+never reach the browser. `resolveSessionUser` (`common/guards/auth.guard.ts`) reads it
 with the user's account state in one query; an ended or expired session, or an account that isn't
 active, resolves to nobody. Requests authenticate by the cookie alone.
 

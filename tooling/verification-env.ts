@@ -10,7 +10,7 @@ export function maskVerificationOverrides<T extends Record<string, string | unde
     "WEB_ORIGIN",
     "DATABASE_URL_FILE",
     "REDIS_URL_FILE",
-    "BETTER_AUTH_SECRET_FILE",
+    "SERVER_SECRET_FILE",
     "EMAIL_SUPPRESSION_SECRET_FILE",
     "WEB_SOURCE_SECRET_FILE",
     "API_INTERNAL_ORIGIN_FILE",

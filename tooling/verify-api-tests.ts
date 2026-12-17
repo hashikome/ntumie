@@ -23,7 +23,7 @@ function tests(directory: string): string[] {
 const env = maskVerificationOverrides({ ...process.env, NODE_ENV: "test" });
 // A local API .env may configure live Resend delivery. Tests always select the
 // capture provider; dotenv must not replace this explicit child environment.
-env.BETTER_AUTH_URL = "http://localhost:4004";
+env.API_PUBLIC_ORIGIN = "http://localhost:4004";
 env.EMAIL_PROVIDER = "capture";
 // Fixtures make many private collections for one account; the allowance
 // tests lower this to the product default themselves.

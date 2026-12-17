@@ -11,7 +11,7 @@ const env = maskVerificationOverrides({
   // Fixtures make many private collections; allowance tests lower it to 3.
   SUPPORT_EMAIL: "support@example.com",
   WEB_SOURCE_SECRET: "browser-source-secret-synthetic-only-32-chars",
-  BETTER_AUTH_SECRET: "browser-test-secret-not-for-production",
+  SERVER_SECRET: "browser-test-secret-not-for-production",
   EMAIL_SUPPRESSION_SECRET: "browser-test-suppression-independent",
   QUEUE_NAMESPACE: `browser-${crypto.randomUUID()}`,
   REDIS_URL: process.env.TEST_REDIS_URL ?? "redis://127.0.0.1:6383",
@@ -35,7 +35,7 @@ for await (const file of glob.scan(resolve(root, "apps/web/.next/static"))) {
     [
       env.API_INTERNAL_ORIGIN,
       env.BUNDLE_SECRET_CANARY,
-      env.BETTER_AUTH_SECRET,
+      env.SERVER_SECRET,
       env.WEB_SOURCE_SECRET,
     ].some((value) => content.includes(value))
   )

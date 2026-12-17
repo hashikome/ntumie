@@ -8,7 +8,6 @@ import {
   clearSessionCookie,
   endSession,
   readSession,
-  SESSION_MS,
   sessionCookie,
   sessionToken,
   signInCookie,
@@ -69,7 +68,7 @@ export class SignInController {
   /** The outcome's cookies set, and its answer returned. */
   private answer(response: Response, outcome: Outcome) {
     if (outcome.session) {
-      response.append("Set-Cookie", sessionCookie(outcome.session.token, SESSION_MS));
+      response.append("Set-Cookie", sessionCookie(outcome.session.token));
       response.append("Set-Cookie", signInCookie("", 0));
     } else if (outcome.flow) {
       response.append("Set-Cookie", signInCookie(sealFlow(outcome.flow), FLOW_SECONDS));

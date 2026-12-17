@@ -285,7 +285,7 @@ Then prove the production guard is real:
 ```bash
 cd apps/api
 NODE_ENV=production bun run start   # refuses to boot: DATABASE_URL and
-                                    # BETTER_AUTH_SECRET required in production
+                                    # SERVER_SECRET required in production
 cd ../..
 ```
 

@@ -341,7 +341,7 @@ describe("Manage across the hub: Access, Comments and the Audit log (e2e)", () =
         await request(server())
           .get(`/api/v1/manage/audit?limit=100${query}`)
           .set("Cookie", operator.cookie)
-          .set("Origin", process.env.BETTER_AUTH_URL ?? "http://localhost:4004")
+          .set("Origin", process.env.API_PUBLIC_ORIGIN ?? "http://localhost:4004")
           .expect(200)
       ).body.data as AuditLogEntry[];
     await prisma.auditLog.create({

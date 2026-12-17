@@ -43,7 +43,6 @@ export function webServerConfig(env: Record<string, string | undefined> = proces
       throw new Error("WEB_TRUSTED_PROXY_CIDRS requires explicit IP addresses or CIDRs");
   }
   const { webOrigin: publicOrigin, authOrigin } = publicOrigins(env);
-  // Mirrors the API's sign-in code resend gap (apps/api/src/auth/delivery-auth.ts).
   // Shown on /support, which every email footer links to.
   const supportEmail = env.SUPPORT_EMAIL?.trim() || undefined;
   if (supportEmail && !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(supportEmail))

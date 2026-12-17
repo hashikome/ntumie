@@ -1,11 +1,11 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { readSecret } from "../../config/secret";
+import { serverSecret } from "../../config/secret";
 
 // A link-only collection's key (`?k=`): derived from its id and nonce with the server secret, never
 // stored, so anyone who may read the collection can be shown the same link again and a database
 // copy alone yields no keys. Reset link makes a new nonce; changing the setting keeps it, so Undo
 // restores the same link. Rotating the server secret retires every link (ADR-0075).
-const secret = () => readSecret("BETTER_AUTH_SECRET") ?? "dev-better-auth-secret";
+const secret = () => serverSecret();
 
 export const newLinkNonce = () => randomBytes(16).toString("hex");
 

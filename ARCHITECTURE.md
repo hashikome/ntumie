@@ -42,8 +42,8 @@ delivers email from a PostgreSQL outbox through a separate worker. Sign-in goes 
 Hashikome's sign-in service (auth, on Zitadel), called server to server; Ntumie keeps its own
 sessions ([sign-in](docs/design-docs/sign-in.md)). The Next.js web app is an
 HTTP-only client; an MV3 browser extension is planned. Browser API requests reach Nest directly:
-distinct local ports with exact-origin CORS, production ingress path routing. BETTER_AUTH_URL
-(a name kept from earlier) addresses the backend and
+distinct local ports with exact-origin CORS, production ingress path routing. API_PUBLIC_ORIGIN
+addresses the backend and
 WEB_ORIGIN addresses web destinations. Native forms/SSR remain delivery adapters
 (ADR-0036); Gravatar and all authentication/business rules stay in the API.
 

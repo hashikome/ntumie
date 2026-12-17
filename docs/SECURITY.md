@@ -136,7 +136,7 @@ The API receives browser requests directly. Local development uses web port
 3000 and API port 4000; production ingress routes `/api/*` directly to Nest on
 one public origin. Next never proxies API paths (ADR-0036).
 
-- `BETTER_AUTH_URL` (a name kept from earlier; to be renamed) is the public backend origin;
+- `API_PUBLIC_ORIGIN` is the public backend origin;
   `WEB_ORIGIN` is the web
   destination and the sole allowed browser Origin. Exact-origin credentialed
   CORS allows GET/HEAD/POST/PUT/PATCH/DELETE, with content-type, x-link-key

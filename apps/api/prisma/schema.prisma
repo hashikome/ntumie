@@ -361,8 +361,8 @@ model UserSession {
   @@map("user_sessions")
 }
 
-// better-auth's tables below (Session, Account, Verification, TwoFactor, Passkey) are read by
-// nothing; they are dropped by a migration held for the owner's go at release.
+// The earlier sign-in's tables below (Session, Account, Verification, TwoFactor, Passkey) are read
+// by nothing; a held migration drops them at release.
 model Session {
   authenticationMethod String?   @map("authentication_method") @db.VarChar(16)
   verifiedAt           DateTime? @map("verified_at") @db.Timestamptz(6)
@@ -426,7 +426,7 @@ model RequestBudget {
   @@map("request_budgets")
 }
 
-// Workflow binding only: better-auth Verification owns all proof material.
+// Read by nothing: the held migration that drops the earlier sign-in's tables drops it too.
 model EmailChangeIntent {
   userId       String   @id @map("user_id") @db.Uuid
   sessionId    String   @map("session_id") @db.Uuid
@@ -701,7 +701,6 @@ model HubHandleReservation {
   @@map("hub_handle_reservations")
 }
 
-// Better Auth owns encrypted factor secrets and atomic recovery-code consumption.
 model TwoFactor {
   id                      String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
   userId                  String    @unique @map("user_id") @db.Uuid

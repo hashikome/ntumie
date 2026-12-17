@@ -376,7 +376,7 @@ export function safeReturn(value: unknown): string {
     return `/hubs/new${name ? `?${new URLSearchParams({ name })}` : ""}`;
   }
   if (
-    /^\/(?:account|home(?:\/(?:recent|shared|saved|communities))?|settings(?:\/security)?|notifications|discover|support|confirm|manage(?:\/(?:analytics|audit|people|team|invitations|content|hub|accounts|import-export(?:\/[a-f0-9-]{36}(?:\/rows\/[a-f0-9-]{36})?)?|collections|accounts\/[a-f0-9-]{36}|collections\/[a-f0-9-]{36}))?)$/.test(
+    /^\/(?:home(?:\/(?:recent|shared|saved|communities))?|notifications|discover|support|manage(?:\/(?:analytics|audit|people|team|invitations|content|hub|accounts|import-export(?:\/[a-f0-9-]{36}(?:\/rows\/[a-f0-9-]{36})?)?|collections|accounts\/[a-f0-9-]{36}|collections\/[a-f0-9-]{36}))?)$/.test(
       parsed.pathname,
     )
   )

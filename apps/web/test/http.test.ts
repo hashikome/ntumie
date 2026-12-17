@@ -201,7 +201,7 @@ it("restricts post-login returns to local documents without authentication loops
     "file:///tmp/test",
   ])
     expect(() =>
-      webServerConfig({ WEB_SOURCE_SECRET: "s".repeat(32), BETTER_AUTH_URL: origin }),
+      webServerConfig({ WEB_SOURCE_SECRET: "s".repeat(32), API_PUBLIC_ORIGIN: origin }),
     ).toThrow();
 });
 
@@ -241,7 +241,7 @@ it("returns Manage access to its collection through sign-in, carrying nothing fo
 
 it("separates public backend callbacks from web destinations and private transport", () => {
   const config = webServerConfig({
-    BETTER_AUTH_URL: "http://localhost:4004",
+    API_PUBLIC_ORIGIN: "http://localhost:4004",
     WEB_ORIGIN: "http://localhost:3004",
     API_INTERNAL_ORIGIN: "http://127.0.0.1:4004",
     WEB_SOURCE_SECRET: "s".repeat(32),
@@ -265,7 +265,7 @@ it("defaults local origins to allocated host ports and retains explicit containe
   expect(local.apiOrigin).toBe("http://127.0.0.1:4004");
   const production = webServerConfig({
     NODE_ENV: "production",
-    BETTER_AUTH_URL: "https://app.example.org",
+    API_PUBLIC_ORIGIN: "https://app.example.org",
     API_INTERNAL_ORIGIN: "http://api:4000",
     WEB_SOURCE_SECRET: "s".repeat(32),
   });

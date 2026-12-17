@@ -8,18 +8,18 @@ backend URL instead.
 
 The user requested the reference project's transport pattern and reaffirmed that business
 logic belongs in the backend. NSLinkHub's development Next rewrite obscured the
-API destination, and BETTER_AUTH_URL served both OAuth callbacks and web links.
+API destination, and API_PUBLIC_ORIGIN served both OAuth callbacks and web links.
 The reference project instead uses direct browser-to-API calls with exact-origin CORS locally;
 production ingress routes API paths directly to the API.
 
 ## Decision
 
-Remove the Next API rewrite. Development uses backend BETTER_AUTH_URL
+Remove the Next API rewrite. Development uses backend API_PUBLIC_ORIGIN
 `http://localhost:4000` and WEB_ORIGIN `http://localhost:3000`, with explicit
 port overrides from the launcher. The sign-in service's OIDC redirect
 (`/api/v1/auth/callback`) uses the backend URL; web redirects, WebAuthn origins/RP IDs, invitations, shares and exports use WEB_ORIGIN.
 Production retains one public origin with ingress routing `/api/*` to Nest.
-WEB_ORIGIN may default to an explicitly configured BETTER_AUTH_URL for that case.
+WEB_ORIGIN may default to an explicitly configured API_PUBLIC_ORIGIN for that case.
 
 Only the exact configured web origin receives credentialed CORS. Allow bounded
 methods/headers and expose request IDs/retry timing, never bearer issuance

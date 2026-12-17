@@ -9,7 +9,7 @@ import { publicOrigins } from "@ntumie/config/public-origins";
 import { trustedProxies } from "../common/middleware/request-budget";
 import { emailConfig } from "../email/config";
 import { signInConfig } from "../signin/config";
-import { readSecret } from "./secret";
+import { DEV_SERVER_SECRET, readSecret } from "./secret";
 import { telemetryConfig } from "./telemetry";
 
 function isPort(value: string): boolean {
@@ -29,13 +29,13 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
   // localhost defaults and the public dev auth secret are never acceptable:
   // refuse to boot rather than run half-configured.
   if (env.NODE_ENV === "production") {
-    for (const name of ["DATABASE_URL", "BETTER_AUTH_SECRET"]) {
+    for (const name of ["DATABASE_URL", "SERVER_SECRET"]) {
       if (readSecret(name, env) === undefined) {
         errors.push(`${name} (or ${name}_FILE) is required in production`);
       }
     }
-    if (readSecret("BETTER_AUTH_SECRET", env) === "dev-better-auth-secret") {
-      errors.push("BETTER_AUTH_SECRET must not be the dev default in production");
+    if (readSecret("SERVER_SECRET", env) === DEV_SERVER_SECRET) {
+      errors.push("SERVER_SECRET must not be the dev default in production");
     }
   }
 
@@ -54,14 +54,14 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
     errors.push("REDIS_URL must be a redis:// or rediss:// URL");
   }
 
-  const secret = readSecret("BETTER_AUTH_SECRET", env);
+  const secret = readSecret("SERVER_SECRET", env);
   if (secret !== undefined && secret.length < 16) {
-    errors.push("BETTER_AUTH_SECRET must be at least 16 characters");
+    errors.push("SERVER_SECRET must be at least 16 characters");
   }
 
-  const baseUrl = config.BETTER_AUTH_URL;
+  const baseUrl = config.API_PUBLIC_ORIGIN;
   if (typeof baseUrl === "string" && baseUrl !== "" && !/^https?:\/\//.test(baseUrl)) {
-    errors.push("BETTER_AUTH_URL must be an http(s) URL");
+    errors.push("API_PUBLIC_ORIGIN must be an http(s) URL");
   }
 
   if (errors.length > 0) {

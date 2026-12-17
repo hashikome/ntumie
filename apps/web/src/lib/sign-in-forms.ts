@@ -1,3 +1,4 @@
+import { errorOf } from "./sign-in-errors";
 import "server-only";
 import type { SignInAnswer } from "@ntumie/types";
 import { completeSignIn } from "./complete-sign-in";
@@ -48,25 +49,30 @@ async function next(request: Request, flow: SignInFlow, result: Result, notice?:
 }
 
 /** A refused step back on its card, with the error the card shows; an ended flow starts again. */
-function refused(result: Result, card: string, flow: SignInFlow | null) {
+function refused(result: Result, card: string, flow: SignInFlow | null, started = true) {
   if (result.ok) throw new Error("refused() takes a step that failed");
-  const restart = flow?.intent === "sign-up" ? "/sign-up" : "/sign-in";
-  if (result.code === "sign_in_flow_expired")
-    return redirectResponse(`${restart}?error=flow-expired`, result.setCookies ?? []);
-  const wait = result.retryAfter ? `&wait=${Math.min(result.retryAfter, 600)}` : "";
+  if (result.code === "sign_in_flow_expired") {
+    const returnTo = flow ? `returnTo=${encodeURIComponent(flow.returnTo)}&` : "";
+    return redirectResponse(
+      `${firstCard(flow?.intent ?? "sign-in", flow?.returnTo ?? "")}?${returnTo}error=flow-expired`,
+      result.setCookies ?? [],
+    );
+  }
+  // A refused resend holds its countdown for as long as the service asks.
+  const held =
+    started && flow && result.retryAfter
+      ? [keep({ ...flow, retryAt: Date.now() + Math.min(result.retryAfter, 600) * 1000 })]
+      : [];
   const join = card.includes("?") ? "&" : "?";
-  return redirectResponse(
-    `${card}${join}error=${errorOf(result.code)}${wait}`,
-    result.setCookies ?? [],
-  );
+  return redirectResponse(`${card}${join}error=${errorOf(result.code)}`, [
+    ...(result.setCookies ?? []),
+    ...held,
+  ]);
 }
 
-/** The API's codes as the cards' error names (sign-in-errors.ts words them). */
-function errorOf(code: string) {
-  if (code.startsWith("sign_in_")) return code.slice("sign_in_".length).replaceAll("_", "-");
-  if (code === "email_conflict") return "email-conflict";
-  if (code === "validation_failed" || code === "bad_request") return "invalid";
-  return code === "too_many_requests" ? "too-many" : "unavailable";
+/** Where a flow starts: Start a collection's card for a waiting first link, else its intent's. */
+function firstCard(intent: SignInFlow["intent"], returnTo: string) {
+  return intent === "sign-up" && !isDraftPath(returnTo) ? "/sign-up" : "/sign-in";
 }
 
 /** Why someone is signing in, from where it leads: a waiting first link, an interrupted action. */
@@ -103,7 +109,7 @@ async function step(
 /** A first step: an address that starts signing in, or creating an account (Start's too). */
 async function start(request: Request, form: URLSearchParams, intent: SignInFlow["intent"]) {
   const returnTo = safeReturn(form.get("returnTo"));
-  const back = `${intent === "sign-up" ? "/sign-up" : "/sign-in"}?returnTo=${encodeURIComponent(returnTo)}`;
+  const back = `${firstCard(intent, returnTo)}?returnTo=${encodeURIComponent(returnTo)}`;
   const address = email(form);
   if (!address) return redirectResponse(`${back}&error=email`);
   const flow: SignInFlow = {
@@ -132,7 +138,7 @@ export async function begin(
     { email: flow.email, ...given },
     false,
   );
-  return result.ok ? next(request, flow, result) : refused(result, back, flow);
+  return result.ok ? next(request, flow, result) : refused(result, back, flow, false);
 }
 
 export async function signInForm(

@@ -30,19 +30,19 @@ describe("validateEnv", () => {
   // or the public dev default.
   it("requires the secrets in production; dev stays zero-config", () => {
     expect(() => validateEnv({ NODE_ENV: "production" })).toThrow(/DATABASE_URL/);
-    expect(() => validateEnv({ NODE_ENV: "production" })).toThrow(/BETTER_AUTH_SECRET/);
+    expect(() => validateEnv({ NODE_ENV: "production" })).toThrow(/SERVER_SECRET/);
     expect(() =>
       validateEnv({
         NODE_ENV: "production",
         DATABASE_URL: "postgresql://x/y",
-        BETTER_AUTH_SECRET: "dev-better-auth-secret",
+        SERVER_SECRET: "dev-server-secret",
       }),
     ).toThrow(/dev default/);
     expect(() =>
       validateEnv({
         NODE_ENV: "production",
         DATABASE_URL_FILE: secretFile("postgresql://x/y\n"),
-        BETTER_AUTH_SECRET_FILE: secretFile("a-sufficiently-long-secret\n"),
+        SERVER_SECRET_FILE: secretFile("a-sufficiently-long-secret\n"),
         EMAIL_SUPPORT_URL: "https://example.com/support",
         QUEUE_NAMESPACE: "test-config",
         EMAIL_SUPPRESSION_SECRET_FILE: secretFile(
@@ -73,21 +73,17 @@ describe("validateEnv", () => {
       EMAIL_SUPPRESSION_SECRET: "ignored",
       EMAIL_SUPPRESSION_SECRET_FILE: secretFile(stable),
     };
-    expect(emailConfig({ ...configured, BETTER_AUTH_SECRET: "before" }).suppressionSecret).toBe(
-      stable,
-    );
-    expect(emailConfig({ ...configured, BETTER_AUTH_SECRET: "after" }).suppressionSecret).toBe(
-      stable,
-    );
-    expect(emailConfig({ BETTER_AUTH_SECRET: "before" }).suppressionSecret).toBe(
-      emailConfig({ BETTER_AUTH_SECRET: "after" }).suppressionSecret,
+    expect(emailConfig({ ...configured, SERVER_SECRET: "before" }).suppressionSecret).toBe(stable);
+    expect(emailConfig({ ...configured, SERVER_SECRET: "after" }).suppressionSecret).toBe(stable);
+    expect(emailConfig({ SERVER_SECRET: "before" }).suppressionSecret).toBe(
+      emailConfig({ SERVER_SECRET: "after" }).suppressionSecret,
     );
   });
 
   // The production path: secrets arriving via _FILE get the same checks.
   it("validates secrets delivered through the _FILE contract", () => {
-    expect(() => validateEnv({ BETTER_AUTH_SECRET_FILE: secretFile("short\n") })).toThrow(
-      /BETTER_AUTH_SECRET/,
+    expect(() => validateEnv({ SERVER_SECRET_FILE: secretFile("short\n") })).toThrow(
+      /SERVER_SECRET/,
     );
     expect(() => validateEnv({ DATABASE_URL_FILE: secretFile("mysql://nope\n") })).toThrow(
       /DATABASE_URL/,
@@ -95,7 +91,7 @@ describe("validateEnv", () => {
     expect(() =>
       validateEnv({
         DATABASE_URL_FILE: secretFile("postgresql://x/y\n"),
-        BETTER_AUTH_SECRET_FILE: secretFile("a-sufficiently-long-secret\n"),
+        SERVER_SECRET_FILE: secretFile("a-sufficiently-long-secret\n"),
       }),
     ).not.toThrow();
   });

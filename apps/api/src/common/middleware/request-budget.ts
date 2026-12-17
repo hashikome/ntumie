@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
 import { type ApiError, apiErrors } from "@ntumie/types";
 import type { RequestHandler } from "express";
-import { readSecret } from "../../config/secret";
+import { readSecret, serverSecret } from "../../config/secret";
 import type { PrismaService } from "../../database/prisma.service";
 import type { RequestWithId } from "./request-id";
 import { verifiedWebReadSource } from "./web-read-source";
@@ -32,7 +32,7 @@ export function requestBudgetKey(scope: string, source: string, secret: string):
 
 export function requestBudget(
   prisma: PrismaService,
-  secret = readSecret("BETTER_AUTH_SECRET") ?? "dev-better-auth-secret",
+  secret = serverSecret(),
   sourceSecret = readSecret("WEB_SOURCE_SECRET"),
 ): RequestHandler {
   return async (request, response, next) => {
