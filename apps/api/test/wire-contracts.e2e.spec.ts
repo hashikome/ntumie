@@ -509,6 +509,7 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
             postgres: status === "unavailable" ? "unavailable" : "ready",
             redisQueue: status === "ready" ? "ready" : "unavailable",
           },
+          admin: "present",
         };
         readiness.mockResolvedValueOnce(fixture);
         const res = await request(app.getHttpServer())

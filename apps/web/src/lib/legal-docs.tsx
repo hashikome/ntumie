@@ -215,10 +215,10 @@ export function PrivacyBody({ email }: { email: string }) {
           You sign in with a passkey, or with a password and, if you turn it on, an authenticator
           app. We email you only to confirm your address and to reset or change your password.
           Changes to your sign-in methods ask you to confirm it's you first. The Ntumie team never
-          sees private collections. It works through one admin account, ntumie. (admin@ntumie.link),
-          and its managers and moderators, and every action it takes is recorded with its reason. No
-          service can promise perfect security, but we work to keep your data safe. If a breach puts
-          your data at risk, we tell the Commission and you as the law requires (
+          sees private collections. It works through one admin, with managers and moderators, and
+          every action it takes is recorded with its reason. No service can promise perfect
+          security, but we work to keep your data safe. If a breach puts your data at risk, we tell
+          the Commission and you as the law requires (
           <ToConfirm>breach notification timing, noted as within 72 hours, to confirm</ToConfirm>).
         </p>
       </section>

@@ -21,13 +21,13 @@ import { SearchModule } from "./modules/search/search.module";
 import { SharingModule } from "./modules/sharing/sharing.module";
 import { SupportModule } from "./modules/support/support.module";
 import { UsersModule } from "./modules/users/users.module";
-import { OfficialAccountStartup } from "./operations/official-account";
+import { OfficialHubStartup } from "./operations/official-hub";
 import { SignInModule } from "./signin/sign-in.module";
 
 @Module({
   providers: [
     RequestBudgetMaintenance,
-    OfficialAccountStartup,
+    OfficialHubStartup,
     { provide: APP_INTERCEPTOR, useClass: AuthorityInterceptor },
   ],
   imports: [

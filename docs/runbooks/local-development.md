@@ -169,8 +169,8 @@ and `/c/<id>` are available alongside public hubs, About, Help (`/help`),
 Privacy and Terms, settings, notifications, sign-in, capture,
 Editing in place (`/c/<id>?mode=editing`), the Share popup, Manage access and
 Export (the reader's toolbar), discussion and `/manage`. On start the API creates
-the ntumie. account, its @ntumie hub and five official guides when they are
-missing. Reviewed
+the ntumie. hub and its five official guides when they are missing, once there is an admin to own
+them. Reviewed
 imports are available at `/manage/import-export`; preview cards remain planned. The
 root orchestrator sets `API_PUBLIC_ORIGIN=http://localhost:4004` (or `PORT`),
 `WEB_ORIGIN=http://localhost:3004` (or `WEB_PORT`)
@@ -216,10 +216,10 @@ to disable lookups locally.
 
 ## Initial service admin
 
-Startup makes the ntumie. account (`admin@ntumie.link`) and emails it the admin's
-invitation, once; it is sent again only after one lapses unaccepted (7 days). Read
-it in the email worker's local output, open its link, and create the account at the sign-in
-service (or sign in to it): the admin role is given on acceptance. Admins
+Run `bun run --filter @ntumie/api admin:bootstrap-admin you@example.com` in a terminal and type the
+address again. Read the invitation in the email worker's local output, open its link, and create the
+account at the sign-in service (or sign in to it): the admin role is given on acceptance, and the
+ntumie. hub and its guides are made for you. Admins
 invite moderators from `/manage`. See [service operations](service-operations.md).
 
 ### A newly added web route still returns 404

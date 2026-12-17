@@ -237,7 +237,7 @@ export interface InvitationResult {
 // Every action the operator audit records, grouped for the audit filter.
 export const operatorAuditActions = [
   "admin.bootstrap_invited",
-  "admin.recovery_invited",
+  "admin.transferred",
   "account.suspend",
   "account.unsuspend",
   "account.deactivate",

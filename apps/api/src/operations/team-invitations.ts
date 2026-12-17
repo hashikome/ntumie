@@ -1,8 +1,11 @@
+import { publicOrigins } from "@ntumie/config/public-origins";
 import type { InvitationPreview, TeamRole } from "@ntumie/types";
 import { appError } from "../common/errors/app-exception";
+import { emitEvent } from "../common/observability/telemetry";
 import type { PrismaService } from "../database/prisma.service";
 import type { Prisma, ServiceInvitation } from "../generated/prisma/client";
 import { cancelInvitations, invitationDigest } from "./invitations";
+import { ensureOfficialHub } from "./official-hub";
 import { outranks, teamRoleOf } from "./team-policy";
 
 type Db = Prisma.TransactionClient;
@@ -32,8 +35,8 @@ async function openInvitation(db: Db, token: string) {
 
 async function backed(db: Db, row: ServiceInvitation) {
   if (row.role === "admin") {
-    // Startup and recovery send it only to the ntumie. account's address, each cancelling the
-    // earlier ones; it stands while nobody is the admin.
+    // bootstrap-admin sends it, each cancelling the earlier ones; it stands while nobody is the
+    // admin.
     return !(await db.teamMember.count({
       where: { role: "admin", user: { accountState: "active" } },
     }));
@@ -65,12 +68,12 @@ export async function previewTeamInvitation(
 }
 
 /**
- * The invited address's own verified session accepts, and Ntumie gives the role: the admin's
- * startup invitation claims the bootstrap; each gives its role on the team. Any other token, or
- * another account, is not found; someone already on the team is a conflict.
+ * The invited address's own verified session accepts, and Ntumie gives the role: the first admin's
+ * invitation also brings the ntumie. hub, made then if it's missing. Any other token, or another
+ * account, is not found; someone already on the team is a conflict.
  */
 export async function acceptTeamInvitation(prisma: PrismaService, userId: string, token: string) {
-  return prisma.withAuthority(() =>
+  const accepted = await prisma.withAuthority(() =>
     prisma.$transaction(async (tx) => {
       // The row is locked first, so of two accepts of one token the second finds it spent.
       await tx.$queryRaw`
@@ -115,4 +118,11 @@ export async function acceptTeamInvitation(prisma: PrismaService, userId: string
       return { role: row.role as TeamRole };
     }),
   );
+  // The role is theirs either way; a hub that fails here is made at the next startup.
+  if (accepted.role === "admin")
+    await ensureOfficialHub(prisma, publicOrigins(process.env).webOrigin).then(
+      (outcome) => emitEvent("official_hub.ensured", { outcome }),
+      () => emitEvent("official_hub.failed", {}, "warn"),
+    );
+  return accepted;
 }

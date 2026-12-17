@@ -8,11 +8,10 @@ before starting the API and email worker.
 
 ## First admin
 
-1. Deploy (or start locally). Startup makes the ntumie. account and queues the
-   admin's invitation to its address, `admin@ntumie.link`; the email worker
-   delivers it. No role is created by startup, and a restart sends nothing while
-   the invitation waits. One that lapses unaccepted (7 days) is replaced at the
-   next start.
+1. Deploy (or start locally). Ntumie runs, and its status says "no admin: run
+   bootstrap-admin EMAIL". Run `admin:bootstrap-admin EMAIL` at the server (below);
+   the email worker delivers the invitation. No role is created until it's accepted,
+   and it lasts 7 days.
 2. Open **Set up your sign-in** in the email. The card shows the invitation;
    **Accept invitation** signs the account in (it confirms the address with a code
    and chooses a passkey or password the first time), and the admin role is given
@@ -45,24 +44,33 @@ Account suspension ends sessions, removes
 applicable service authority and cancels pending incoming/authored invitations.
 Reactivation never restores service authority.
 
-## Emergency admin recovery
+## The first admin, and moving the role
 
-If the initial invitation expired, was declined, or no active admin remains,
-use a trusted interactive deployment terminal to re-send the ntumie. account's admin invitation
-(the one admin is that account; recovery never invites another address):
+Ntumie runs without an admin, and says so: the startup log (`admin.missing`), `GET /api/v1/status`
+(`admin: "missing"`) and `bun run --filter @ntumie/api admin:status`, which prints the admin or
+"no admin: run bootstrap-admin EMAIL". From a trusted interactive terminal with the normal database
+and mail secret inputs:
 
 ```bash
-bun run --filter @ntumie/api admin:recover
+bun run --filter @ntumie/api admin:bootstrap-admin admin@example.com
 ```
 
-In a compiled deployment workspace use `admin:recover:prod`. Run with the normal
-database/mail secret inputs. Retype the ntumie. account's address to confirm. Bun filters pipe package streams, so the command
-uses the controlling terminal for this prompt; unattended input is rejected. The command refuses
-while an active admin exists, cancels older pending bootstrap invitations and
-records the deployment authority. It never grants a role directly: the recipient
-must complete the same verified acceptance flow. Each deliberate recovery
-invocation issues a new invitation; inspect delivery before repeating it after
-an uncertain result. Never delete bootstrap records to force a startup resend.
+Type the address again to confirm. It invites that address to be the admin (7 days), only while
+nobody is; running it again sends a new invitation and the old link stops working. It never grants
+a role: the recipient accepts from the email, signed in as that address, and the ntumie. hub and its
+guides are made then, owned by them.
+
+To give the role to someone else, first invite them to the team in Manage › Team and let them set up
+their sign-in, then:
+
+```bash
+bun run --filter @ntumie/api admin:transfer-admin next@example.com
+```
+
+Type the address again. The role and the ntumie. hub move to them; the old admin stays on the team
+as a manager and is signed out. In a compiled deployment workspace use the `:prod` variants
+(`admin:status:prod`, `admin:bootstrap-admin:prod`, `admin:transfer-admin:prod`). Bun filters pipe package streams, so
+both commands use the controlling terminal for the prompt and refuse unattended input.
 
 ## Everyday operations
 

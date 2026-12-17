@@ -32,7 +32,7 @@ export const auditActionLabels = {
   "email-change.confirm-current": "Confirmed the current email",
   "email-change.confirm-new": "Confirmed the new email",
   "admin.bootstrap_invited": "Invited the first administrator",
-  "admin.recovery_invited": "Invited a recovery administrator",
+  "admin.transferred": "Moved the admin role",
   "collection.published": "Published a collection",
   "collection.unpublished": "Unpublished a collection",
   "collection.visibility_changed": "Changed general access",

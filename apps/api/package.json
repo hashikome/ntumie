@@ -19,8 +19,12 @@
     "email:worker": "bun src/email/worker.ts",
     "email:worker:dev": "bun --watch src/email/worker.ts",
     "email:worker:prod": "bun --tsconfig-override tsconfig.runtime.json dist/src/email/worker.js",
-    "admin:recover": "bun src/operations/recover.ts",
-    "admin:recover:prod": "bun --tsconfig-override tsconfig.runtime.json dist/src/operations/recover.js",
+    "admin:bootstrap-admin": "bun src/operations/bootstrap-admin.ts",
+    "admin:bootstrap-admin:prod": "bun --tsconfig-override tsconfig.runtime.json dist/src/operations/bootstrap-admin.js",
+    "admin:status": "bun src/operations/admin-status.ts",
+    "admin:status:prod": "bun --tsconfig-override tsconfig.runtime.json dist/src/operations/admin-status.js",
+    "admin:transfer-admin": "bun src/operations/transfer-admin.ts",
+    "admin:transfer-admin:prod": "bun --tsconfig-override tsconfig.runtime.json dist/src/operations/transfer-admin.js",
     "db:seed": "bun prisma/seed.ts"
   },
   "dependencies": {

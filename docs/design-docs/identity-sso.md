@@ -64,8 +64,8 @@ Delete account removes the person there too. Nothing from auth changes a Ntumie 
 
 ## Service-operator authority
 
-[Service operations](service-operations.md) is Ntumie's own. The admin's invitation goes to the
-ntumie. account's address at deploy; admins invite moderators (operators); each invited address signs
+[Service operations](service-operations.md) is Ntumie's own. The first admin's invitation goes out
+only from the server (`admin:bootstrap-admin EMAIL`); admins invite managers and moderators; each invited address signs
 in, or creates its account, through the sign-in service, then accepts. Grants use immutable local IDs.
 Suspension revokes grants, sessions and pending invitations; a first link of an existing person
 brings no grant across. Nothing from auth restores authority or grants private-content access.

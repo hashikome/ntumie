@@ -96,7 +96,7 @@ ref/               disposable, git-ignored implementation context
 | `comments` | collection discussion: questions, replies, accepted answers, one pinned question, hiding |
 | `operations` | service operators and admins: account restrictions, collection holds, invitations, audit, notifications |
 | `support` | Help's Contact support (`POST /api/v1/support`): a message to the `SUPPORT_EMAIL` inbox through the email outbox, Reply-To the writer |
-| `operations/` (`apps/api/src/operations`) | release and account jobs; at startup, creates the ntumie. account, its @ntumie hub and five official guides when missing, never overwriting them |
+| `operations/` (`apps/api/src/operations`) | release and account jobs; the admin's server commands (`bootstrap-admin`, `transfer-admin`); at startup, creates the ntumie. hub and five official guides for the admin when missing, never overwriting them |
 
 ## Domain Model
 

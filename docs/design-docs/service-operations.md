@@ -83,20 +83,20 @@ Authored messages, arbitrary creator context and resource content are excluded; 
 creation dates and reported-open counts support operational analysis.
 See [sharing](sharing.md) for creator and resource-owner API scopes.
 
-## Ntumie's own account and official guides
+## The ntumie. hub and its official guides
 
-At startup (outside tests) the API ensures Ntumie's own account exists
-(`apps/api/src/operations/official-account.ts`, content in `official-guides.ts`):
-the account `ntumie.` (username `ntumie`), its hub @ntumie and five public
-official guides whose links point at Help topics, all with fixed IDs. When the
-account's ID is missing they are created in one transaction under an advisory
-lock, so one replica creates them; when it is present nothing is touched, so
-edits made live are never overwritten. If the username, the account email or the
-@ntumie handle reservation is held by anyone else, startup reports a `conflict`
-(`official_account.ensured`, warn) and creates nothing; a deleted official hub is
-not brought back. A failure logs `official_account.failed` and never stops the
-API. The account has no way to sign in until an invitation is sent to it.
-`ntumie` is a reserved handle and username.
+The ntumie. hub (@ntumie) and its five public official guides, whose links point at Help topics,
+go with the admin role: whoever is the admin owns the hub, on top of their own hubs, and the guides
+are published by the hub, not the person (`apps/api/src/operations/official-hub.ts`, content in
+`official-guides.ts`, fixed IDs). At startup (outside tests), and when the first admin accepts their
+invitation, the API makes them if the hub's ID is missing, owned by the admin, in one transaction
+under an advisory lock, so one replica creates them; when present nothing is touched, so edits made
+live are never overwritten. With no admin yet they wait (`official_hub.ensured`, outcome
+`no_admin`). If another hub holds the @ntumie handle or its reservation, the outcome is `conflict`
+(warn) and nothing is created; a deleted official hub is not brought back. A failure logs
+`official_hub.failed` and never stops the API. `ntumie` is a reserved handle and username. The
+team has no actions on the ntumie. hub in Manage › Hubs, and its Transfer is refused: it moves only
+with the role.
 
 ## Admin bootstrap and accepted invitations
 
@@ -107,12 +107,15 @@ is no direct operator grant command or HTTP action. Multiple operators may
 serve concurrently; removing the last operator is allowed because admin
 management remains available. An operator cannot appoint another operator.
 
-At startup, after the ntumie. account is ensured, Ntumie records one admin
-invitation to its address (`admin@ntumie.link`), its encrypted delivery and an
-audit row. It creates **no grant**. The email contains a random 256-bit token in
-the fragment of `/invitations/accept#token=...`; only its digest is stored. A
-restart sends nothing while it waits or after it is claimed; one that lapsed
-unaccepted is replaced. Recovery is an explicit operator command.
+There is no admin address in configuration, no invitation at startup and no first sign-up as
+admin. With no admin, Ntumie starts and serves normally: its health stays 200, `GET /api/v1/status`
+says `admin: "missing"` with `adminHint` "no admin: run bootstrap-admin EMAIL", every start logs
+`admin.missing` with that hint, and `admin:status` at the server prints the admin or the hint. The first admin comes only from the server:
+`admin:bootstrap-admin EMAIL` (interactive terminal only, the address typed again) records one admin
+invitation to that address, its encrypted delivery and an audit row with the terminal's authority.
+It creates **no grant**. Run again while it waits, it sends a new one and the old link stops
+working; another address replaces it; once there is an admin it refuses. The email contains a random
+256-bit token in the fragment of `/invitations/accept#token=...`; only its digest is stored.
 
 Both roles open the same card (`POST /api/v1/invitations/preview` reads what it
 is, consuming nothing), shared with hub invitations and transfers:
@@ -121,8 +124,8 @@ is, consuming nothing), shared with hub invitations and transfers:
   chooses how it signs in, as a sign-up does; an existing account signs in.
 - `POST /api/v1/invitations/team/accept` runs with the invited address's own
   session: its proved email must be the invitation's, and the authority that sent
-  it must still stand (an active admin for a moderator's; the unclaimed bootstrap
-  and no active admin for the admin's). The grant, the bootstrap claim, the
+  it must still stand (an inviter still above that role for a manager's or moderator's; no admin
+  for the admin's). The grant, the bootstrap claim, the
   accepted state and the audit row are written in one transaction under a row
   lock. Any other token, or another account, is not found.
 
@@ -142,12 +145,12 @@ Admin accounts cannot be suspended from these tools; operators cannot revoke
 another operator/admin's sessions. Admins can revoke operator roles; operators
 cannot remove admins.
 
-If no active admin remains, a trusted interactive deployment `admin:recover`
-command re-sends the admin invitation to the ntumie. account's address, which it confirms,
-invalidates previous pending bootstrap mail, and records deployment authority.
-It never directly grants any role; the recipient must accept from the email, signed in as the
-invited address. Recovery is refused while an active admin
-exists. There is no hidden web recovery endpoint or perpetual seed password.
+The admin role moves only at the server, never in the interface: `admin:transfer-admin EMAIL`
+(interactive terminal only, the address typed again) gives the role and the ntumie. hub to someone
+already on the team, a manager or moderator whose sign-in is set up; someone new is invited to the
+team first. The old admin keeps their own hubs, stays on the team as a manager and is signed out
+everywhere; pending admin invitations are cancelled; the move is audited (`admin.transferred`, the
+terminal's authority). There is no hidden web recovery endpoint or perpetual seed password.
 
 ## Account suspension and recovery
 
@@ -290,7 +293,7 @@ retention decision, not a claim of legal compliance or tamper-proof storage.
 
 ## Delivery and acceptance
 
-The implemented journey begins with **startup admin invitation → explicit
+The implemented journey begins with **the admin invitation from `bootstrap-admin` → explicit
 acceptance and session verification → admin-owned operator invitations → explicit acceptance**. The
 operating journey is **operator sign-in → account search →
 account/session action or public-content hold → audit**. Operators sign in like everyone else;

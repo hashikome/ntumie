@@ -21,9 +21,10 @@ export const eventNames = new Set([
   "imports.job_failed",
   // Deleted hubs purged after their 30 days (rows.count).
   "hubs.purged",
-  // The official account at startup (outcome), or its failure.
-  "official_account.ensured",
-  "official_account.failed",
+  // The ntumie. hub at startup (outcome), or its failure; no admin yet (hint).
+  "official_hub.ensured",
+  "official_hub.failed",
+  "admin.missing",
   "health.transition",
   "application.started",
   "application.failed",
@@ -51,7 +52,9 @@ const signInProblems = [
   "refused_other",
 ] as const;
 export type SignInProblem = (typeof signInProblems)[number];
-const officialAccountOutcomes = ["created", "present", "conflict"];
+const officialHubOutcomes = ["created", "present", "conflict", "no_admin"];
+// The one hint the startup log gives while there's no admin (official-hub.ts noAdminHint).
+const hints = ["no admin: run bootstrap-admin EMAIL"];
 
 // Register only server-declared route templates. Never register request URLs.
 const routes = new Set(["<unmatched>"]);
@@ -114,8 +117,9 @@ export function safeProperties(input: Record<string, unknown>): Record<string, P
       (signInProblems as readonly string[]).includes(String(value))
     )
       output[key] = String(value);
-    else if (key === "outcome" && officialAccountOutcomes.includes(String(value)))
+    else if (key === "outcome" && officialHubOutcomes.includes(String(value)))
       output[key] = String(value);
+    else if (key === "hint" && hints.includes(String(value))) output[key] = String(value);
     else if (key === "environment" && ["development", "test", "production"].includes(String(value)))
       output[key] = String(value);
     else if (key === "release" && typeof value === "string" && /^[a-f0-9]{40}$/.test(value))

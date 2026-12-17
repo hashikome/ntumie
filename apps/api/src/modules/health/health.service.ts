@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import type { DependencyStatus, Health, Readiness, SystemStatus } from "@ntumie/types";
 import { PrismaService } from "src/database/prisma.service";
 import { emitEvent } from "../../common/observability/telemetry";
+import { noAdminHint } from "../../operations/official-hub";
 import { RedisQueueReadinessService } from "./redis-queue-readiness.service";
 
 @Injectable()
@@ -19,9 +20,10 @@ export class HealthService {
 
   // Readiness: dependency-by-dependency system status.
   async readiness(): Promise<Readiness> {
-    const [postgres, redisQueue] = await Promise.allSettled([
+    const [postgres, redisQueue, admins] = await Promise.allSettled([
       this.prisma.ping(),
       this.redisQueue.ping(),
+      (async () => this.prisma.teamMember.count({ where: { role: "admin" } }))(),
     ]);
 
     const dependencies: DependencyStatus = {
@@ -49,6 +51,13 @@ export class HealthService {
         status === "ready" ? "info" : "warn",
       );
     }
-    return { status, dependencies };
+    // No admin isn't an outage: Ntumie serves, and says how to make one (bootstrap-admin EMAIL).
+    const admin = admins.status === "fulfilled" && admins.value === 0 ? "missing" : "present";
+    return {
+      status,
+      dependencies,
+      admin,
+      ...(admin === "missing" ? { adminHint: noAdminHint } : {}),
+    };
   }
 }

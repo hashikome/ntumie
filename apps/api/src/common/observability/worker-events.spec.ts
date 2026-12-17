@@ -22,12 +22,16 @@ describe("worker events", () => {
     expect(safeProperties({ "rows.count": 1.5 })).toEqual({});
     expect(safeProperties({ "rows.count": "3" })).toEqual({});
   });
-  it("keeps the sign-in problems and the official account's outcome by name", () => {
+  it("keeps the sign-in problems, the ntumie. hub's outcome and the no-admin hint by name", () => {
     for (const name of ["person_unavailable", "refused_other"])
       expect(safeProperties({ "signin.problem": name })).toEqual({ "signin.problem": name });
     expect(safeProperties({ "signin.problem": "someone@example.com" })).toEqual({});
-    expect(eventNames.has("official_account.ensured")).toBe(true);
-    expect(safeProperties({ outcome: "conflict" })).toEqual({ outcome: "conflict" });
+    expect(eventNames.has("official_hub.ensured")).toBe(true);
+    expect(eventNames.has("admin.missing")).toBe(true);
+    expect(safeProperties({ outcome: "no_admin" })).toEqual({ outcome: "no_admin" });
+    const hint = "no admin: run bootstrap-admin EMAIL";
+    expect(safeProperties({ hint })).toEqual({ hint });
+    expect(safeProperties({ hint: "someone@example.com" })).toEqual({});
     expect(safeProperties({ outcome: "anything" })).toEqual({});
   });
 });

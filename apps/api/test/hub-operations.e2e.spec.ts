@@ -7,8 +7,8 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
-import { ensureOfficialAccount } from "../src/operations/official-account";
 import { officialIds } from "../src/operations/official-guides";
+import { ensureOfficialHub } from "../src/operations/official-hub";
 import { joinTeam } from "./fixtures/operator";
 import { signIn } from "./fixtures/sign-in";
 
@@ -103,7 +103,7 @@ describe("Manage › Hubs (HTTP)", () => {
   });
 
   it("offers nothing on the ntumie. hub, which moves only with the admin's account", async () => {
-    expect(await ensureOfficialAccount(prisma, origin)).not.toBe("conflict");
+    expect(["created", "present"]).toContain(await ensureOfficialHub(prisma, origin));
     const official = await hubOf(officialIds.hub);
     expect(official.availableActions).toEqual([]);
     await command("hub.hold", official.id, official.version).expect(403);

@@ -594,6 +594,11 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     blocked popup says to close it) or closes it (`hubs.closed_by_team`: deleted like a hub, out of
     sight for its owner too, purged after 30 days unless the admin reopens it, still held). Every hub
     action is audited with the hub's ID. A moderator has no hub commands.
+  - [x] (2026-12-18) The admin from the server: `admin:bootstrap-admin EMAIL` invites the first
+    admin (only while there is none), `admin:transfer-admin EMAIL` moves the role and the ntumie. hub
+    to someone on the team; both at an interactive terminal, the address typed again, audited.
+    `admin:recover`, the fixed ntumie. account and its startup invitation are gone; the ntumie. hub
+    is made for the admin (`official-hub.ts`). With no admin, the status route says so.
   - [ ] Check recovery answers (a lost authenticator; Paul's choice of option (b), confirmed by him on
     17 December 2026). An operator
     action: support types the person's answers (join month and year, the name of one private
@@ -871,11 +876,15 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   impersonating hub, and the admin hands it over or closes it; a forced neutral handle added a trigger
   change and a reserved `hub-<id>` form for little gain. The prototype, API, database and tests lose
   it. Hand over, Close hub and Reopen hub are built as the prototype draws them.
-- Decision (Paul, 18 December 2026, after step 5): the admin's address comes from an env setting
-  (production value `admin@ntumie.link`) instead of code. Startup still creates the ntumie. account,
-  hub and guides when missing and sends the first-admin invitation only while no admin exists; a
-  deliberate command, typed twice, moves the account to an address whose sign-in is set up; the old
-  address's sign-in stops reaching it. `admin:recover` reads the setting. Built as its own small step.
+- Decision (Paul, 18 December 2026, after step 5, every product; relayed by the workspace session
+  and confirmed with him): the admin is a person's own account on the platform team, and the ntumie.
+  hub and its guides go with the role. `admin:bootstrap-admin EMAIL`, at the server, is the only way
+  to the first admin: no address in configuration, no invitation at startup, no setup page. With no
+  admin Ntumie serves normally; its status and startup log say "no admin: run bootstrap-admin EMAIL".
+  `admin:transfer-admin EMAIL` (the address typed again, audited) moves the role and the hub to
+  someone on the team whose sign-in is set up; the old admin stays a manager, signed out. The admin
+  role never moves in the interface. `admin:recover` folds into bootstrap-admin. `admin@ntumie.link`
+  stays the live admin account; nothing changes for it.
 
 ## Outcomes & Retrospective
 

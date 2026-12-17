@@ -1,20 +1,15 @@
 // Ntumie's own guides (the locked prototype's structure.js GUIDES, owner, 8 December 2026): five
-// collections in the @ntumie hub, each link opening a Help answer. They are created on deploy when
-// missing and never overwritten: the admin edits them live after that.
+// collections in the @ntumie hub, each link opening a Help answer. They are created when missing,
+// once there is an admin to own them, and never overwritten: the admin edits them live after that.
 
-/** Fixed identities: what marks the official account, hub and guides, whatever their names become. */
-export const officialIds = {
-  user: "019af0a0-0000-7000-8000-000000000001",
-  hub: "019af0a0-0000-7000-8000-000000000002",
-} as const;
+/** Fixed identities: what marks the official hub and its guides, whatever their names become. */
+export const officialIds = { hub: "019af0a0-0000-7000-8000-000000000002" } as const;
 
-export const officialAccount = {
+/** The ntumie. hub, which goes with the admin role: whoever is the admin owns it. */
+export const officialHub = {
   name: "ntumie.",
-  username: "ntumie",
-  email: "admin@ntumie.link",
-  hubName: "ntumie.",
   handle: "ntumie",
-  hubDescription:
+  description:
     "Ntumie's own guides: how to start, share and keep your collections, and what's new.",
 } as const;
 

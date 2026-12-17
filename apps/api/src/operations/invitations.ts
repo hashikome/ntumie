@@ -84,38 +84,20 @@ export async function invalidateAccountInvitations(
   });
 }
 
-// Startup prepares the admin's invitation to the ntumie. account's address; it never creates users
-// or role grants. It sends nothing while that account is an admin or its invitation waits, so a
-// restart doesn't re-send; one that lapsed unaccepted, or a bootstrap left from another address,
-// is replaced. Recovery (`admin:recover`, the same address) needs no active admin at all.
+// bootstrap-admin EMAIL, at the server, is the only way to the first admin: it invites that address
+// while nobody is the admin, and refuses once someone is. It never creates users or role grants.
+// The same address with its invitation still waiting gets it again, a new expiry; another address
+// replaces it.
 export async function prepareAdminInvitation(
   prisma: PrismaService,
   address: string,
-  recovery = false,
-  authority = "startup",
+  authority: string,
 ) {
   const email = normalizedEmail(address);
   return prisma.withAuthority(() =>
     prisma.$transaction(async (tx) => {
-      // Replicas start together: one prepares it, the next sees what it did.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('admin-bootstrap'))`;
-      // The admin's invitation waiting, if any: each new one cancels the earlier ones.
-      const waiting = await tx.serviceInvitation.findFirst({
-        where: { role: "admin", state: "pending" },
-        orderBy: { createdAt: "desc" },
-        select: { id: true, email: true, state: true, expiresAt: true },
-      });
-      if (recovery) {
-        if (
-          await tx.teamMember.count({ where: { role: "admin", user: { accountState: "active" } } })
-        )
-          throw appError("conflict");
-      } else {
-        if (await tx.teamMember.count({ where: { role: "admin", user: { email } } }))
-          return { created: false, id: null };
-        if (waiting && waiting.email === email && invitationState(waiting) === "pending")
-          return { created: false, id: waiting.id };
-      }
+      if (await tx.teamMember.count({ where: { role: "admin" } })) throw appError("conflict");
       const user = await tx.user.findUnique({ where: { email } });
       if (user && user.accountState !== "active") throw appError("forbidden");
       await cancelInvitations(tx, { OR: [{ role: "admin" }, { email }] });
@@ -133,7 +115,7 @@ export async function prepareAdminInvitation(
           category: "operation",
           actorKind: "deployment",
           authority,
-          action: recovery ? "admin.recovery_invited" : "admin.bootstrap_invited",
+          action: "admin.bootstrap_invited",
           invitationId: invite.id,
           targetUserId: user?.id,
           outcome: "success",
