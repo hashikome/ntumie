@@ -21,6 +21,9 @@ export const eventNames = new Set([
   "imports.job_failed",
   // Deleted hubs purged after their 30 days (rows.count).
   "hubs.purged",
+  // The official account at startup (outcome), or its failure.
+  "official_account.ensured",
+  "official_account.failed",
   "health.transition",
   "application.started",
   "application.failed",
@@ -32,14 +35,24 @@ export const eventNames = new Set([
   "nest.trace",
 ]);
 
-// What went wrong between the API and the sign-in service, by name (auth.diagnostic).
+// What went wrong between the API and the sign-in service, by name (auth.diagnostic). A name not
+// here would be dropped, so `problem()` takes only these.
 const signInProblems = [
   "unavailable",
   "unknown_step",
   "no_callback",
   "state_mismatch",
   "sign_out_failed",
-];
+  "leave_failed",
+  "remove_person_failed",
+  "refused_used",
+  "refused_no_access",
+  "refused_not_allowed",
+  "refused_not_yours",
+  "refused_other",
+] as const;
+export type SignInProblem = (typeof signInProblems)[number];
+const officialAccountOutcomes = ["created", "present", "conflict"];
 
 // Register only server-declared route templates. Never register request URLs.
 const routes = new Set(["<unmatched>"]);
@@ -97,7 +110,12 @@ export function safeProperties(input: Record<string, unknown>): Record<string, P
       ["ready", "degraded", "unavailable"].includes(String(value))
     )
       output[key] = String(value);
-    else if (key === "signin.problem" && signInProblems.includes(String(value)))
+    else if (
+      key === "signin.problem" &&
+      (signInProblems as readonly string[]).includes(String(value))
+    )
+      output[key] = String(value);
+    else if (key === "outcome" && officialAccountOutcomes.includes(String(value)))
       output[key] = String(value);
     else if (key === "environment" && ["development", "test", "production"].includes(String(value)))
       output[key] = String(value);

@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { SignInAnswer, SignInStep } from "@ntumie/types";
 import { AppException, appError } from "../common/errors/app-exception";
+import type { SignInProblem } from "../common/observability/privacy";
 import { emitEvent } from "../common/observability/telemetry";
 import { PrismaService } from "../database/prisma.service";
 import type { Prisma } from "../generated/prisma/client";
@@ -63,6 +64,13 @@ export interface Outcome {
   session: { token: string } | null;
 }
 
+const refusedProblem: Record<string, SignInProblem> = {
+  used: "refused_used",
+  "no-access": "refused_no_access",
+  "not-allowed": "refused_not_allowed",
+  "not-yours": "refused_not_yours",
+};
+
 /** Auth's refusals as Ntumie's error codes; anything the person can't act on is unavailable. */
 export function refused(error: unknown): never {
   if (error instanceof SignInRefused) {
@@ -90,7 +98,7 @@ export function refused(error: unknown): never {
       default:
         // Nothing the person can do about it (a used flow, a product not set up at auth): told
         // as unavailable, reported by name so it is seen.
-        problem(`refused_${error.reason}`);
+        problem(refusedProblem[error.reason] ?? "refused_other");
         throw appError("sign_in_unavailable");
     }
   }
@@ -100,7 +108,7 @@ export function refused(error: unknown): never {
 const SHOWN: readonly string[] = ["choose", "totp", "confirm-email", "set-up"];
 
 /** Reports a problem with the sign-in service by name only: no address, token or message. */
-export function problem(name: string, level: "warn" | "error" = "error") {
+export function problem(name: SignInProblem, level: "warn" | "error" = "error") {
   emitEvent("auth.diagnostic", { "signin.problem": name }, level);
 }
 

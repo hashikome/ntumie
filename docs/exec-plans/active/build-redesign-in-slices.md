@@ -516,15 +516,17 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     settings are wired for production: network `auth-signin-ntumie`, secrets
     `ntumie_signin_key_20261216_v1` and `ntumie_signin_client_20261216_v1` (`SIGNIN_KEY_SECRET_NAME`,
     `SIGNIN_CLIENT_SECRET_NAME`), client ID 404263537427353098, issuer `https://auth.hashikome.com`.
-  - [x] (2026-12-17) Step 8: finish-work. The code review confirmed 11 defects, each fixed with a
-    test that fails before the fix: a session's renewal never reached the browser (the row now
-    decides; the cookie keeps 400 days), reactivating left an old deletion schedule, the admin's
-    Leave refusal, a refused Accept on the invitation card, Start's card lost on a refused email
-    step, a refused resend's countdown (auth's `Retry-After` now reaches the web), the theme form's
-    return, unreported refusals, sign-outs at auth with a made-up visitor. The security review found
-    nothing at its bar; an authenticator half set up is cleared at sign-in, sign-out and leaving, and
-    only a flow's first `confirmed` opens the change window. A removal at auth that fails is not
-    retried (tech-debt tracker; the owner's decision). `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`
+  - [x] (2026-12-17) Step 8: finish-work. The code review confirmed 11 defects. Fixed with a test
+    that fails before the fix: a session's renewal never reached the browser (the row now decides;
+    the cookie keeps 400 days), the admin's Leave refusal, a refused Accept on the invitation card,
+    Start's card lost on a refused email step, a refused resend's countdown (auth's `Retry-After`
+    now reaches the web). Fixed with a test, not run without the fix: reactivating left an old
+    deletion schedule. Fixed without a test: the theme form's return, unreported refusals,
+    sign-outs at auth with a made-up visitor. Not fixed: a removal at auth that fails is not
+    retried (tech-debt tracker; the owner's decision); a change whose own session is ended mid-call
+    isn't audited (low; left as a note). The security review found nothing at its bar; untested
+    hardening: an authenticator half set up is cleared at sign-in, sign-out and leaving, and only a
+    flow's first `confirmed` opens the change window. `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`
     are `SERVER_SECRET` and `API_PUBLIC_ORIGIN`; the unused username-availability route is removed.
     Verify green (API 470, web 69); browser 135 pass, 2 skipped.
   Sign-in service changes (relayed by auth, 14 December 2026; auth branch product-emails, contract
