@@ -830,6 +830,19 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
 - Decision (Paul, 17 December 2026, every product, as auth's): every invitation lasts 7 days: the
   team's (was 3), a hub's and a collection's (were 30); Resend starts the 7 days again. This replaces
   the 3 and 30 days decided on 16 December. A hub transfer isn't an invitation: it waits with no expiry.
+- Decision (Paul, 17 December 2026, every product; workspace brand/design-taste.md, replacing "a form's
+  own button greys until it's filled in"): a button is disabled only while its request is in flight. A
+  feature off because of a state looks muted, and pressing it still says why. A form's own button never
+  greys to block: pressing it shows a message under each missing or wrong field, focus on the first.
+  Checked 17 December; each is fixed in the slice that owns its screen:
+  - Manage › Hub's Transfer (`hub-people.tsx`), disabled until a manager has been there a week;
+  - Hub profile's Save handle (`hub-profile-editor.tsx`), greyed until the handle checks available;
+  - Manage access's Invite (`manage-access-popup.tsx`), greyed with no address; its held-collection
+    control too;
+  - Delete collection (`delete-collection.tsx`), greyed until its impact loads;
+  - passkey buttons (`passkey-step.tsx`, `settings-passkey.tsx`), greyed where passkeys aren't supported;
+  - Send feedback (`feedback.tsx`), greyed for its countdown;
+  - Import review (`import-review.tsx`): row selection greyed at 50, Save greyed while a row is edited.
 
 ## Outcomes & Retrospective
 
