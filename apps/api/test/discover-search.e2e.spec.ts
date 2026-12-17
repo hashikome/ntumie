@@ -100,7 +100,14 @@ describe("Discover search (e2e)", () => {
     await me.create(`Private ${secret}`, undefined, false);
     const held = await me.create(`Held ${secret}`);
     await prisma.collectionHold.create({
-      data: { collectionId: held, reason: "review", actorUserId: me.userId },
+      data: {
+        collectionId: held,
+        reason: "review",
+        actorUserId: me.userId,
+        title: "Held collection",
+        hubHandle: "held-hub",
+        links: 0,
+      },
     });
     const gone = await owner();
     await gone.create(`Inactive ${secret}`);

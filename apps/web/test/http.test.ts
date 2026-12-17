@@ -207,9 +207,8 @@ it("restricts post-login returns to local documents without authentication loops
 
 it("drops retired Manage scopes from sign-in returns", async () => {
   const { safeReturn } = await import("../src/lib/http");
-  expect(safeReturn("/manage/collections?scope=hub&hubId=someone-else")).toBe(
-    "/manage/collections",
-  );
+  expect(safeReturn("/manage/holds?scope=hub&hubId=someone-else")).toBe("/manage/holds");
+  expect(safeReturn("/manage/collections")).toBe("/");
   expect(safeReturn("/manage/audit?scope=hub")).toBe("/manage/audit");
   expect(safeReturn("/manage/team?scope=hub")).toBe("/manage/team");
 });

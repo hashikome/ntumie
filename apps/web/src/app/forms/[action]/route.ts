@@ -151,19 +151,17 @@ const operationLabels: Record<OperationCommand["action"], string> = {
   "account.reactivate": "reactivate this account",
   "collection.hold": "hold this collection",
   "collection.release": "release this collection",
-  "collection.restrict_access": "set this collection to Only people with access",
 };
 
-// What each account action says once done; a hold or release says "done".
+// What each action says once done.
 const operationNotices: Record<OperationCommand["action"], string> = {
   "sessions.revoke": "account-signed-out",
   "account.suspend": "account-suspended",
   "account.unsuspend": "account-unsuspended",
   "account.deactivate": "account-deactivated",
   "account.reactivate": "account-reactivated",
-  "collection.hold": "done",
-  "collection.release": "done",
-  "collection.restrict_access": "done",
+  "collection.hold": "hold-placed",
+  "collection.release": "hold-released",
 };
 
 // Malformed optional metadata still reaches the API sanitizer and warning response.
@@ -772,7 +770,9 @@ async function operationForm(
   } satisfies OperationCommand;
   const target = opsReturn(
     form.get("returnTo"),
-    `/manage/${command.action.startsWith("collection.") ? "collections" : "accounts"}/${command.targetId}`,
+    command.action.startsWith("collection.")
+      ? "/manage/holds"
+      : `/manage/accounts/${command.targetId}`,
   );
   const result = await formPost(request, "/api/v1/operations/commands", command);
   if (json) return formReply(result);

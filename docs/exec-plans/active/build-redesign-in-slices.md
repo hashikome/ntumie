@@ -576,6 +576,14 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     others' hubs keeps their name, marked Deactivated. Reasons are free text everywhere (500 at most,
     old fixed reasons converted to their words). The admin's immediate delete, `account/leave` and
     the account detail page are gone; Verify identity waits for step 8.
+  - [x] (2026-12-17) Step 4, Holds: find a public, open collection by its link or ID (a `/c/<id>`
+    address or the bare ID; anything else isn't shown), Hold with a free-text reason, the held list
+    newest first (20 a page, with its count) and Release from its row. A hold keeps what the public
+    saw (migration `20261217220000_hold_snapshot`: `title`, `hub_handle`, `links`), so the team never
+    opens a held collection; the owner's held note carries the reason. Gone: the hold-distribution
+    "restrict" action, `GET manage/collections`, `GET operations/collections/:id`, Collection review
+    (`/manage/collections` and its `[id]`) and the shared Manage table it was the last user of. Paul's
+    live notes 61 and 62: Service reads Hubs, Holds, Reports; Platform reads Team, Accounts.
   - [ ] Check recovery answers (a lost authenticator; Paul's choice of option (b), confirmed by him on
     17 December 2026). An operator
     action: support types the person's answers (join month and year, the name of one private

@@ -2124,44 +2124,16 @@ async function operatorFixture(
   await joinTeam(prisma, signed.id, role);
   return { email, id: signed.id, token: signed.token as string };
 }
-async function chooseAction(page: Page, action: string, scope = page.locator("body")) {
-  const direct = scope.locator(`.account-actions a[href*="action=${action}"]`);
-  if (await direct.count()) {
-    await direct.click();
-    return;
-  }
-  const labels: Record<string, string> = {
-    hold: "Hold distribution",
-    release: "Release hold",
-    share: "Share",
-    delete: "Delete",
-  };
-  const trigger = scope.locator(".action-trigger:visible").first();
-  if (await trigger.count()) {
-    await trigger.click();
-    const dialog = page.getByRole("dialog");
-    await browserExpect(dialog).toBeVisible();
-    await dialog.getByRole("link", { name: labels[action], exact: true }).click();
-  } else {
-    const picker = scope.locator("details.action-menu").first();
-    await picker.locator("summary").click();
-    await picker.getByRole("link", { name: labels[action], exact: true }).click();
-  }
-}
-async function submitOperation(page: Page, name: string, reason: string) {
-  const section = page
-    .locator(".operation-section")
-    .filter({ has: page.getByRole("heading", { name, exact: true }) });
-  await section.getByLabel("Reason", { exact: true }).fill(reason);
-  await section.getByRole("button", { name, exact: true }).click();
-}
-// An account's action in Accounts: its button, then the popup's reason and verb.
-async function accountAction(page: Page, verb: string, reason: string) {
-  await page.locator(".op-acts").getByRole("button", { name: verb, exact: true }).click();
+// One of the team's actions: its button in `scope`, then the popup's reason and verb.
+async function teamAction(page: Page, scope: Locator, verb: string, reason: string) {
+  await scope.getByRole("button", { name: verb, exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel(/Reason/).fill(reason);
   await dialog.getByRole("button", { name: verb, exact: true }).click();
 }
+// An account's action in Accounts.
+const accountAction = (page: Page, verb: string, reason: string) =>
+  teamAction(page, page.locator(".op-acts"), verb, reason);
 
 it("appends filtered audit events, retains rows on retry and hides Load more at the end", async () => {
   const op = await operatorFixture("audit-pagination");
@@ -2309,27 +2281,25 @@ describe("management: production browser journey", () => {
         await browserExpect(
           page.getByText("Signed out of Ntumie. They can sign in again at once.", { exact: true }),
         ).toBeVisible();
-        await tabs.getByRole("link", { name: "Collection review" }).click();
-        await page.getByLabel("Collection ID or link", { exact: true }).fill(`${origin}/c/${id}`);
-        await page.getByRole("button", { name: "Search", exact: true }).click();
-        await browserExpect(page.locator(".ops-table tbody tr")).toHaveCount(1);
-        await chooseAction(page, "hold", page.locator(".ops-table tbody tr"));
-        await browserExpect(page).toHaveURL(new RegExp(`/manage/collections/${id}`));
-        await submitOperation(page, "Hold distribution", "Harmful content");
+        await tabs.getByRole("link", { name: "Holds" }).click();
+        await page.getByLabel("Link or collection ID", { exact: true }).fill(`${origin}/c/${id}`);
+        await page.getByRole("button", { name: "Find", exact: true }).click();
+        const found = page.locator(".op-found");
+        await browserExpect(found).toContainText("Moderation browser fixture");
+        await teamAction(page, found, "Hold", "Harmful content");
         await browserExpect(
-          page.getByRole("button", { name: "Release hold", exact: true }),
+          page.getByText("Held. It's out of sight until released.", { exact: true }),
         ).toBeVisible();
         await request(app.getHttpServer()).get(`/api/v1/collections/${id}`).expect(404);
-        // Held collections are listed and released from their row.
-        await ready(page, "/manage/collections");
-        const held = page.locator(".ops-table tbody tr").filter({ hasText: id });
-        await chooseAction(page, "release", held);
-        await submitOperation(page, "Release hold", "Reviewed");
+        // Held collections are listed, as the public saw them, and released from their row.
+        const held = page.locator(".mg-rows > li").filter({ hasText: id });
+        await browserExpect(held).toContainText("Moderation browser fixture");
+        await browserExpect(held).toContainText("Harmful content");
+        await teamAction(page, held, "Release", "Reviewed");
         await browserExpect(
-          page.getByText("The action is complete.", { exact: true }),
+          page.getByText("Released. It's public again.", { exact: true }),
         ).toBeVisible();
-        await ready(page, `/manage/collections/${id}`);
-        await page.getByRole("link", { name: "View this collection's operator history" }).click();
+        await ready(page, "/manage/audit");
         await browserExpect(page.locator("h1")).toHaveText("Audit log");
         await browserExpect(page.locator(".au-events")).toContainText("held a collection");
         await browserExpect(page.locator(".au-events")).toContainText("released a hold");
@@ -6367,7 +6337,14 @@ it("lists the current hub's collections in Manage, and sums the hub up in Overvi
   const plot = await make("Plot plan for next spring", "private");
   await make("Seed list", "link");
   await prisma.collectionHold.create({
-    data: { collectionId: plot.id, actorUserId: signed.id, reason: "spam" },
+    data: {
+      collectionId: plot.id,
+      actorUserId: signed.id,
+      reason: "spam",
+      title: "Held collection",
+      hubHandle: "held-hub",
+      links: 0,
+    },
   });
   // A reader saves one and asks a question there.
   const reader = await signInHubOwner(app.getHttpServer(), {
@@ -6845,7 +6822,7 @@ it("frames Manage by role: the owner's side list, a page outside the role, and n
       await browserExpect(page.locator(".au-events")).toContainText("started a collection");
       expect((await page.request.get(`${origin}/manage/audit/more`)).status()).toBe(200);
       // The service's pages aren't part of an owner's role.
-      for (const path of ["/manage/accounts", "/manage/team", "/manage/collections"]) {
+      for (const path of ["/manage/accounts", "/manage/team", "/manage/holds"]) {
         await ready(page, path);
         await browserExpect(page.locator("h1")).toHaveText("Not available");
         await browserExpect(page.locator("main")).toContainText(
@@ -6897,19 +6874,19 @@ it("frames Manage by role: the owner's side list, a page outside the role, and n
       "Overview",
       "Collections",
       "Comments",
-      "Collection review",
+      "Holds",
       "Analytics",
       "Audit log",
     ]);
     // The admin's Platform group holds the service's people.
     await nav.getByText("Platform", { exact: true }).click();
     await browserExpect(nav.locator(".nav-sub").last().getByRole("link")).toHaveText([
-      "Accounts",
       "Team",
+      "Accounts",
     ]);
-    // The team's review holds public and held collections; a hub's own stay in its Collections.
-    await nav.getByRole("link", { name: "Collection review", exact: true }).click();
-    await browserExpect(page.locator("h1")).toHaveText("Collection review");
+    // Holds lists only held collections; a hub's own stay in its Collections.
+    await nav.getByRole("link", { name: "Holds", exact: true }).click();
+    await browserExpect(page.locator("h1")).toHaveText("Holds");
     await browserExpect(page.locator("main")).not.toContainText("My private managed collection");
     await page.screenshot({ path: "/tmp/manage-admin-context.png" });
   } finally {
@@ -7005,7 +6982,7 @@ it("sizes discussion by its own content within the reader frame", async () => {
   }
 }, 30000);
 
-it("appends Manage table pages with fixed headers, retry and native fallback", async () => {
+it("pages Accounts and Holds by 20, with and without JavaScript", async () => {
   await prisma.requestBudget.deleteMany();
   const op = await operatorFixture("manage-pagination", { hub: true, role: "admin" });
   const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: op.id } });
@@ -7018,17 +6995,24 @@ it("appends Manage table pages with fixed headers, retry and native fallback", a
     })),
   });
   const collections = await prisma.collection.createManyAndReturn({
-    data: Array.from({ length: 45 }, (_, i) => ({
+    data: Array.from({ length: 25 }, (_, i) => ({
       hubId: hub.id,
       title: `${prefix} Collection ${i}`,
-
       creatorUserId: op.id,
     })),
   });
+  // The newest holds, so they fill the first page and start the second.
   await prisma.collectionHold.createMany({
-    data: collections.map((c) => ({ collectionId: c.id, actorUserId: op.id, reason: "spam" })),
+    data: collections.map((c, i) => ({
+      collectionId: c.id,
+      actorUserId: op.id,
+      reason: "Spam",
+      title: `${prefix} Held ${i}`,
+      hubHandle: hub.handle,
+      links: 0,
+      updatedAt: new Date(Date.now() - 100 + i),
+    })),
   });
-  const paths = ["/manage/collections"];
   for (const js of [true, false]) {
     const { page, close } = await freshPage(js);
     try {
@@ -7045,78 +7029,23 @@ it("appends Manage table pages with fixed headers, retry and native fallback", a
       await browserExpect(people).toHaveCount(20);
       expect(await people.first().textContent()).not.toBe(firstPerson);
       expect(page.url()).not.toContain(prefix);
-      for (const path of paths) {
-        await ready(page, path);
-        const rows = page.locator(".ops-table tbody tr");
-        await browserExpect(rows).toHaveCount(20);
-        // Hydration localizes timestamps; compare their stable values while
-        // retaining the complete row content in the pagination/retry assertion.
-        const contents = () =>
-          rows.evaluateAll((elements) =>
-            elements.map((element) => {
-              const row = element.cloneNode(true) as HTMLElement;
-              // With scripting enabled, an unhydrated noscript contains the
-              // literal fallback markup; normalize its immutable date too.
-              for (const fallback of row.querySelectorAll("noscript")) {
-                const parsed = new DOMParser().parseFromString(
-                  fallback.textContent ?? "",
-                  "text/html",
-                );
-                const time = parsed.querySelector("time");
-                if (time) fallback.replaceWith(time);
-              }
-              for (const time of row.querySelectorAll("time")) time.textContent = time.dateTime;
-              return row.textContent;
-            }),
-          );
-        const first = await contents();
-        const load = page.getByRole("link", { name: "Load more", exact: true });
-        const panel = page.locator(".ops-table-scroll");
-        const headingTop = await page
-          .locator("h1")
-          .evaluate((el) => el.getBoundingClientRect().top);
-        await panel.focus();
-        await panel.press("End");
-        await browserExpect.poll(() => panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-        expect(await page.evaluate(() => scrollY)).toBe(0);
-        expect(await page.locator("h1").evaluate((el) => el.getBoundingClientRect().top)).toBe(
-          headingTop,
-        );
-        await browserExpect(page.getByRole("columnheader").first()).toBeInViewport();
-        if (!js) {
-          await load.focus();
-          await load.press("Enter");
-          await browserExpect(page).toHaveURL(/cursor=/);
-          await browserExpect(rows).toHaveCount(20);
-          expect((await contents())[0]).not.toBe(first[0]);
-          continue;
-        }
-        const address = page.url();
-        await load.click();
-        await browserExpect(rows).toHaveCount(40);
-        expect((await contents()).slice(0, 20)).toEqual(first);
-        expect(page.url()).toBe(address);
-        for (let i = 0; i < 10 && (await load.count()); i++) {
-          const before = await rows.count();
-          await load.click();
-          await browserExpect.poll(() => rows.count()).toBeGreaterThan(before);
-        }
-        await browserExpect(load).toHaveCount(0);
-        expect(await rows.count()).toBeGreaterThanOrEqual(45);
-        await browserExpect(
-          page.getByRole("status").filter({ hasText: "All rows loaded." }),
-        ).toBeAttached();
-      }
-      if (js) {
-        await ready(page, "/manage/collections");
-        await page.context().clearCookies();
-        await page.getByRole("link", { name: "Load more", exact: true }).click();
-        await browserExpect(page).toHaveURL(/sign-in/);
-      }
+      // Holds: the held list by 20, newest first, then the rest.
+      await ready(page, "/manage/holds");
+      const held = page.locator(".mg-rows > li");
+      await browserExpect(held).toHaveCount(20);
+      await browserExpect(held.first()).toContainText(`${prefix} Held 24`);
+      await page.getByRole("link", { name: "More held collections", exact: true }).click();
+      await browserExpect(page).toHaveURL(/cursor=/);
+      await browserExpect(held.first()).toContainText(`${prefix} Held 4`);
+      await browserExpect(page.locator("#hl-h .mg-count")).not.toHaveText("0");
     } finally {
       await close();
     }
   }
+  await prisma.collectionHold.updateMany({
+    where: { collectionId: { in: collections.map((c) => c.id) } },
+    data: { active: false },
+  });
   await prisma.teamMember.deleteMany({ where: { userId: op.id } });
 }, 60000);
 
@@ -7380,221 +7309,6 @@ it("shows recorded audit effects, honest legacy gaps, international dates and no
       await invitation.locator("summary .au-ic").click();
       await browserExpect(invitation.locator(".au-changes")).toContainText("Pending");
       await page.screenshot({ path: `/tmp/audit-effects-service-${js}.png`, fullPage: true });
-    } finally {
-      await close();
-    }
-  }
-}, 60000);
-
-it("uses action dialogs and owner collection operations with native fallback", async () => {
-  for (const js of [true, false]) {
-    const actor = await operatorFixture(`collection-actions-${js}`);
-    const made = await request(app.getHttpServer())
-      .post("/api/v1/collections")
-      .set(withSession(actor.token))
-      .send({
-        visibility: "public",
-        title: "Collection action fixture",
-      })
-      .expect(201);
-    const id = made.body.data.id;
-    // A hub is never empty (ADR-0079): a second collection lets this one go on its own.
-    await request(app.getHttpServer())
-      .post("/api/v1/collections")
-      .set(withSession(actor.token))
-      .send({ title: "Kept" })
-      .expect(201);
-    const { page, close } = await freshPage(js);
-    try {
-      await browserSignIn(page, actor.email, "/manage/collections");
-      await browserExpect(page.getByRole("link", { name: "My hub", exact: true })).toHaveCount(0);
-      await page.getByLabel("Collection ID or link", { exact: true }).fill(id);
-      await page.getByRole("button", { name: "Search", exact: true }).click();
-      const row = page.locator(".ops-table tbody tr");
-      await browserExpect(row).toHaveCount(1);
-      await browserExpect(
-        page.getByRole("columnheader", { name: "Action", exact: true }),
-      ).toHaveCount(0);
-      if (js) {
-        // Slow scripts must never expose a native disclosure before hydration.
-        let releaseScripts = () => {};
-        const scriptsReady = new Promise<void>((resolve) => {
-          releaseScripts = resolve;
-        });
-        await page.route(/\/_next\/static\/.*\.js(?:\?.*)?$/, async (route) => {
-          await scriptsReady;
-          await route.continue();
-        });
-        try {
-          await page.reload({ waitUntil: "commit" });
-          const trigger = row.getByRole("button", {
-            name: "Actions for Collection action fixture",
-          });
-          await browserExpect(trigger).toBeVisible();
-          await browserExpect(trigger).toBeDisabled();
-          await trigger.click({ force: true });
-          await browserExpect(row.locator(".action-choices:visible")).toHaveCount(0);
-          releaseScripts();
-          await browserExpect(trigger).toBeEnabled();
-          await row.locator('td[data-label="Status"]').click();
-          await browserExpect(page.getByRole("dialog")).toBeVisible();
-          await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
-          await browserExpect(trigger).toBeFocused();
-          await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-          await row.getByRole("button", { name: "Copy collection ID" }).click();
-          expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(id);
-          await browserExpect(page.getByRole("dialog")).toHaveCount(0);
-          await trigger.focus();
-          await page.keyboard.press("Enter");
-          await browserExpect(page.getByRole("dialog")).toBeVisible();
-          await page.keyboard.press("Escape");
-          await browserExpect(trigger).toBeFocused();
-        } finally {
-          releaseScripts();
-          await page.unroute(/\/_next\/static\/.*\.js(?:\?.*)?$/);
-        }
-      }
-      if (js) {
-        await row.locator('td[data-label="Status"]').click();
-        const dialog = page.getByRole("dialog");
-        await browserExpect(
-          dialog.getByRole("link", { name: "View", exact: true }),
-        ).toHaveAttribute("href", `/c/${id}`);
-        await browserExpect(
-          dialog.getByRole("link", { name: "Edit", exact: true }),
-        ).toHaveAttribute("href", `/c/${id}?mode=editing`);
-        // Share opens the collection, whose bar holds the Share popup.
-        await browserExpect(
-          dialog.getByRole("link", { name: "Share", exact: true }),
-        ).toHaveAttribute("href", `/c/${id}`);
-        // Who can read it is set in the collection's Manage access, not from this dialog.
-        await browserExpect(dialog.getByRole("link", { name: "Publish" })).toHaveCount(0);
-        const edit = dialog.getByRole("link", { name: "Edit", exact: true });
-        // Keep the current document in place: disappearance must come from
-        // selecting the action, not from the destination replacing the page.
-        await edit.evaluate((link) => {
-          link.addEventListener("click", (event) => event.preventDefault(), { once: true });
-        });
-        await edit.click();
-        await browserExpect(dialog).toHaveCount(0);
-      }
-      // The owner's Manage access popup says who can read it.
-      await ready(page, `/c/${id}`);
-      const access = await openAccess(page, js);
-      await browserExpect(access.getByLabel("Who can read it", { exact: true })).toHaveValue(
-        "public",
-      );
-      await browserExpect(access.locator(".share-general small")).toHaveText(
-        "Anyone can find and read it, on Discover and your hub.",
-      );
-      await ready(page, `/c/${id}`);
-      const popup = await openShare(page, page.locator(".bar-page"));
-      await browserExpect(popup.getByRole("textbox")).toHaveValue(`${origin}/c/${id}`);
-      await browserExpect(popup.getByRole("link", { name: "Share on WhatsApp" })).toBeVisible();
-      const copyLink = popup.getByRole("button", { name: "Copy", exact: true });
-      if (js) {
-        await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-        await copyLink.click();
-        await browserExpect(page.locator(".toast")).toContainText("Link copied");
-        await browserExpect(
-          popup.getByRole("button", { name: "Copied", exact: true }),
-        ).toBeVisible();
-        const copied = new URL(await page.evaluate(() => navigator.clipboard.readText()));
-        expect(copied.origin + copied.pathname).toBe(`${origin}/c/${id}`);
-        expect(copied.searchParams.get("via")).toBeTruthy();
-        await page.keyboard.press("Escape");
-        await browserExpect(popup).toHaveCount(0);
-      }
-      for (const width of [1280, 390]) {
-        await page.setViewportSize({ width, height: 900 });
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-          true,
-        );
-        await page.screenshot({ path: `/tmp/collection-share-${js}-${width}.png` });
-      }
-      await page.setViewportSize({ width: 1280, height: 900 });
-      await ready(page, `/manage/collections?q=${id}`);
-      await chooseAction(page, "share", page.locator(".ops-table tbody tr"));
-      await browserExpect(page).toHaveURL(`${origin}/c/${id}`);
-      await ready(page, `/manage/collections?q=${id}`);
-      if (js) {
-        const trigger = page.getByRole("button", { name: "Actions for Collection action fixture" });
-        await trigger.click();
-        const dialog = page.getByRole("dialog");
-        await browserExpect(dialog).toBeVisible();
-        const bounds = await dialog.boundingBox();
-        expect(
-          Math.abs(
-            (bounds?.x ?? 0) + (bounds?.width ?? 0) / 2 - (page.viewportSize()?.width ?? 0) / 2,
-          ),
-        ).toBeLessThan(2);
-        await browserExpect(dialog.getByRole("link", { name: "Share", exact: true })).toBeVisible();
-        await page.screenshot({ path: "/tmp/manage-action-dialog.png", animations: "disabled" });
-        await page.emulateMedia({ colorScheme: "dark" });
-        await page.screenshot({
-          path: "/tmp/manage-action-dialog-dark.png",
-          animations: "disabled",
-        });
-        await page.keyboard.press("Escape");
-        await browserExpect(trigger).toBeFocused();
-        await page.setViewportSize({ width: 390, height: 844 });
-        await trigger.click();
-        expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-        await page.screenshot({ path: "/tmp/manage-action-dialog-mobile.png" });
-        await page.keyboard.press("Escape");
-      }
-      // Link-only: Share shows the link with its key, and its Reset link replaces it. Its markup
-      // hydrates as it was served (a form can't sit in a paragraph).
-      const hydration: string[] = [];
-      const listen = (text: string) => {
-        if (/hydrat|Minified React error #4(18|25)|cannot be a descendant/i.test(text))
-          hydration.push(text);
-      };
-      page.on("console", (message) => {
-        if (message.type() === "error") listen(message.text());
-      });
-      page.on("pageerror", (error) => listen(error.message));
-      await page.setViewportSize({ width: 1280, height: 900 });
-      await page.emulateMedia({ colorScheme: "light" });
-      await ready(page, `/c/${id}`);
-      await chooseReadSetting(await openAccess(page, js), js, "link");
-      await browserExpect
-        .poll(async () => (await prisma.collection.findUniqueOrThrow({ where: { id } })).visibility)
-        .toBe("link");
-      await ready(page, `/c/${id}`);
-      let shared = await openShare(page, page.locator(".bar-page"));
-      await browserExpect(shared.getByText("Anyone with this link can read it.")).toBeVisible();
-      const linkField = shared.getByRole("textbox");
-      await browserExpect(linkField).toHaveValue(new RegExp(`^${origin}/c/${id}\\?k=`));
-      const shown = await linkField.inputValue();
-      await shared.getByRole("button", { name: "Reset link", exact: true }).click();
-      if (js)
-        await browserExpect(shared.getByRole("status")).toHaveText(
-          "New link made. The old link no longer works.",
-        );
-      else {
-        await browserExpect(page).toHaveURL(`${origin}/c/${id}?notice=link-reset`);
-        shared = await openShare(page, page.locator(".bar-page"));
-      }
-      await browserExpect(shared.getByRole("textbox")).toHaveValue(
-        new RegExp(`^${origin}/c/${id}\\?k=`),
-      );
-      expect(hydration).toEqual([]);
-      await browserExpect(shared.getByRole("textbox")).not.toHaveValue(shown);
-      // The team's review finds public collections: its Delete opens the keeper's toolbar.
-      await setVisibility(id, "public", actor.token);
-      await ready(page, `/manage/collections?q=${id}`);
-      // Delete opens the collection, whose keeper's toolbar holds the Delete popup.
-      await chooseAction(page, "delete", page.locator(".ops-table tbody tr"));
-      await browserExpect(page).toHaveURL(new RegExp(`/c/${id}(\\?|$)`));
-      if (js) {
-        await page.getByRole("button", { name: "Delete collection", exact: true }).click();
-        const confirm = page.getByRole("dialog", { name: /^Delete “/ });
-        await confirm.getByRole("button", { name: "Delete", exact: true }).click();
-        await browserExpect(page).toHaveURL(`${origin}/manage/content?notice=collection-deleted`);
-        await browserExpect(page.locator("h1")).toHaveText("Collections");
-        expect(await prisma.collection.findUnique({ where: { id } })).toBeNull();
-      }
     } finally {
       await close();
     }
@@ -7934,7 +7648,7 @@ it("shows sharing analytics to operators and admins and refreshes after copying 
     await prisma.teamMember.delete({ where: { userId: operator.id } });
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
     await browserExpect(page.locator("h1")).toHaveText("Not available");
-    await ready(page, "/manage/collections");
+    await ready(page, "/manage/holds");
     await browserExpect(
       page
         .getByRole("navigation", { name: "Manage", exact: true })
@@ -9108,14 +8822,14 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
     await asManager.close();
   }
 
-  // A moderator without a hub opens Manage on Collection review; Team isn't theirs.
+  // A moderator without a hub opens Manage on Holds; Team isn't theirs.
   const moderator = await operatorFixture(`team-page-mod-${crypto.randomUUID().slice(0, 8)}`, {
     role: "moderator",
   });
   const asModerator = await freshPage(true);
   try {
     await browserSignIn(asModerator.page, moderator.email, "/manage");
-    await browserExpect(asModerator.page).toHaveURL(`${origin}/manage/collections`);
+    await browserExpect(asModerator.page).toHaveURL(`${origin}/manage/holds`);
     await ready(asModerator.page, "/manage/team");
     await browserExpect(asModerator.page.locator("main")).toContainText(
       "This page isn't part of your role here.",

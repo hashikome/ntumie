@@ -506,6 +506,10 @@ model CollectionHold {
   collectionId String     @id @map("collection_id") @db.Uuid
   active       Boolean    @default(true)
   reason       String     @db.VarChar(500)
+  // What the public saw when it was held: the team's held list shows these, never the collection.
+  title        String     @db.VarChar(255)
+  hubHandle    String     @map("hub_handle") @db.VarChar(60)
+  links        Int
   actorUserId  String     @map("actor_user_id") @db.Uuid
   updatedAt    DateTime   @default(now()) @map("updated_at") @db.Timestamptz(6)
   version      Int        @default(1)

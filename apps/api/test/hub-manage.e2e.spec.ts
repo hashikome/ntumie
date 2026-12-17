@@ -151,7 +151,14 @@ describe("Manage › Hub: profile, overview and collections (e2e)", () => {
     const kept = await collection(first.id, "In the first", "private");
     await collection(second.id, "In the second");
     await prisma.collectionHold.create({
-      data: { collectionId: kept.id, actorUserId: chiku.id, reason: "spam" },
+      data: {
+        collectionId: kept.id,
+        actorUserId: chiku.id,
+        reason: "spam",
+        title: "Held collection",
+        hubHandle: "held-hub",
+        links: 0,
+      },
     });
     // A collection shared with them lives in another hub: Your home's Shared with me, not here.
     const other = await person("other");
@@ -185,8 +192,8 @@ describe("Manage › Hub: profile, overview and collections (e2e)", () => {
     expect(session.body.data.currentHubId).toBe(second.id);
     const switched = await rows(session.body.data.currentHubId);
     expect(switched.collections.map((row) => row.title)).toEqual(["In the second"]);
-    // The team's review of collections is for the team only.
-    await as(request(server()).get("/api/v1/manage/collections"), chiku).expect(403);
+    // The team's Holds are for the team only.
+    await as(request(server()).get("/api/v1/operations/holds"), chiku).expect(403);
   });
 
   it("pages Manage › Collections, recently updated first", async () => {

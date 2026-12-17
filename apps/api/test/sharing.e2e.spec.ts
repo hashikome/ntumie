@@ -654,7 +654,14 @@ describe("canonical sharing descriptors (HTTP)", () => {
 
   it("hides held collections and inactive identities and does not imply a held link is public", async () => {
     await db.collectionHold.create({
-      data: { collectionId: publicId, actorUserId: operator.id, reason: "spam" },
+      data: {
+        collectionId: publicId,
+        actorUserId: operator.id,
+        reason: "spam",
+        title: "Held collection",
+        hubHandle: "held-hub",
+        links: 0,
+      },
     });
     await api().get(endpoint("collection", publicId)).expect(404);
     await api().get(endpoint("collection", publicId)).set(withSession(operator.token)).expect(404);

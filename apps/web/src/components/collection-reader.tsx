@@ -206,8 +206,9 @@ export async function CollectionReader({
           <p className="held-note" role="status">
             <Icon name="lock" />
             <span>
-              <b>Held by the Ntumie team.</b> It's hidden from everyone else, and it can't be shared
-              until it's released. <a href={collection.restriction.supportUrl}>Contact support</a>
+              <b>Held by the Ntumie team.</b> {collection.restriction.reason} It's hidden from
+              everyone else, and it can't be shared until it's released.{" "}
+              <a href={collection.restriction.supportUrl}>Contact support</a>
             </span>
           </p>
         )}

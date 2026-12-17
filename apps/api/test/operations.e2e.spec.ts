@@ -10,7 +10,7 @@ import { RequestBudgetMaintenance } from "../src/common/request-budget-maintenan
 import { PrismaService } from "../src/database/prisma.service";
 import { ensurePersonalHub } from "../src/modules/hubs/hub-onboarding";
 import { joinTeam } from "./fixtures/operator";
-import { setPlan, signIn } from "./fixtures/sign-in";
+import { signIn } from "./fixtures/sign-in";
 
 describe("service operator authority (HTTP)", () => {
   let app: INestApplication, prisma: PrismaService;
@@ -64,6 +64,8 @@ describe("service operator authority (HTTP)", () => {
       ...extra,
     });
   }
+  const holdsView = (q = "", actor = operator) =>
+    as("get", `/api/v1/operations/holds${q ? `?${new URLSearchParams({ q })}` : ""}`, actor);
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = module.createNestApplication({ bodyParser: false });
@@ -82,40 +84,38 @@ describe("service operator authority (HTTP)", () => {
     await app?.close();
   });
 
-  it("pages the team's collection review across submillisecond and identical creation timestamps", async () => {
-    const actor = await login("collection-cursor");
+  it("pages the held list across submillisecond and identical hold times", async () => {
     const ids: string[] = [];
-    // Newer than every other collection, so they are the review's first pages.
+    // Newer than every other hold, so they are the list's first pages.
     const ms = new Date(Date.now() - 1000).toISOString().slice(0, 23);
-    for (const timestamp of [`${ms}900Z`, `${ms}800Z`, `${ms}800Z`]) {
-      const created = await as("post", "/api/v1/collections", actor)
-        .send({ title: "Cursor fixture", visibility: "public" })
-        .expect(201);
-      ids.push(created.body.data.id);
-      await prisma.$executeRaw`UPDATE collections SET created_at = ${timestamp}::timestamptz
-        WHERE id = ${created.body.data.id}::uuid`;
+    for (const at of [`${ms}900Z`, `${ms}800Z`, `${ms}800Z`]) {
+      const c = await create();
+      ids.push(c.id);
+      await prisma.$executeRaw`INSERT INTO collection_holds
+        (collection_id, reason, title, hub_handle, links, actor_user_id, updated_at)
+        VALUES (${c.id}::uuid, 'Spam', 'Held collection', 'held-hub', 0, ${operator.id}::uuid,
+          ${at}::timestamptz)`;
     }
     const expected = [ids[0], ...ids.slice(1).sort().reverse()];
     const seen: string[] = [];
     let cursor: string | null = null;
     do {
-      const page = await as("get", "/api/v1/manage/collections")
+      const page = await as("get", "/api/v1/operations/holds")
         .query({ limit: 1, ...(cursor ? { cursor } : {}) })
         .expect(200);
-      seen.push(...page.body.data.map((row: { id: string }) => row.id));
+      seen.push(...page.body.data.held.map((row: { id: string }) => row.id));
       cursor = page.body.meta.nextCursor;
     } while (cursor && seen.length < expected.length);
     expect(seen).toEqual(expected);
-    const first = await as("get", "/api/v1/manage/collections").query({ limit: 1 }).expect(200);
-    await as("delete", `/api/v1/collections/${expected[0]}`, actor).expect(200);
-    const stale = await as("get", "/api/v1/manage/collections")
+    // A cursor whose hold was released since is refused, not silently skipped.
+    const first = await as("get", "/api/v1/operations/holds").query({ limit: 1 }).expect(200);
+    await command("collection.release", expected[0], 1).expect(201);
+    const stale = await as("get", "/api/v1/operations/holds")
       .query({ limit: 1, cursor: first.body.meta.nextCursor })
       .expect(400);
     expect(stale.body.error.code).toBe("invalid_cursor");
-    // A hub's own collections are its Manage › Collections, not the team's review.
-    await as("get", "/api/v1/manage/collections", actor).expect(403);
+    await holdsView("", reader).expect(403);
   });
-
   it("commits managed audit denials before returning cursor errors", async () => {
     for (const role of ["moderator", "manager"] as const) {
       const actor = await login(`audit-denial-${role}`);
@@ -249,91 +249,36 @@ describe("service operator authority (HTTP)", () => {
     await command("account.suspend", target.id, leaving.version).expect(409);
   });
 
-  it("unifies collections without private-title disclosure or a service content bypass", async () => {
+  it("finds only a public, open collection, and keeps what the public saw when it was held", async () => {
     const hidden = await create(false),
       publicCollection = await create(true);
-    const lookup = (id: string, actor = operator) =>
-      as("get", `/api/v1/manage/collections?q=${encodeURIComponent(id)}`, actor);
-    expect((await lookup(hidden.id).expect(200)).body.data).toEqual([]);
-    await lookup(hidden.id, owner).expect(403);
-    const pub = (await lookup(`https://example.com/c/${publicCollection.id}?k=ignored`).expect(200))
-      .body.data[0];
-    expect(pub.availableActions).toContain("hold");
-    expect(pub.availableActions).not.toContain("delete");
-    expect(pub.availableActions).not.toContain("edit");
-    expect(pub.visibility).toBe("public");
+    expect((await holdsView(hidden.id).expect(200)).body.data.found).toBeNull();
+    await holdsView(hidden.id, owner).expect(403);
+    const found = (
+      await holdsView(`https://example.com/c/${publicCollection.id}?k=ignored`).expect(200)
+    ).body.data.found;
+    expect(found).toMatchObject({
+      id: publicCollection.id,
+      title: "Operator public fixture",
+      links: 0,
+      version: 0,
+    });
     await command("collection.hold", publicCollection.id, 0).expect(201);
-    // A held collection can still be made private.
+    // Held, it isn't found again; renamed or made private, its row keeps the public's view.
+    expect((await holdsView(publicCollection.id).expect(200)).body.data.found).toBeNull();
     await setVisibility(publicCollection.id, "private");
-    const held = (await lookup(publicCollection.id).expect(200)).body.data[0];
-    expect(held.title).toBeNull();
-    expect(held.visibility).toBeNull();
-    expect(held.availableActions).toEqual(["release"]);
+    const row = (await holdsView().expect(200)).body.data.held.find(
+      (h: { id: string }) => h.id === publicCollection.id,
+    );
+    expect(row).toMatchObject({
+      title: "Operator public fixture",
+      reason: "collection.hold for the test, in the team member's words",
+      heldBy: expect.any(String),
+      version: 1,
+    });
     await as("delete", `/api/v1/collections/${hidden.id}`).expect(403);
     await as("get", `/api/v1/collections/${publicCollection.id}`).expect(404);
-    const first = await as("get", "/api/v1/manage/collections?limit=1").expect(200);
-    expect(first.body.meta.nextCursor).toBeTruthy();
-    await as(
-      "get",
-      `/api/v1/manage/collections?q=${hidden.id}&cursor=${first.body.meta.nextCursor}`,
-    ).expect(400);
   });
-
-  it("sets a free owner's collection to Only people with access past a hold, its reason audited", async () => {
-    const crowded = await create(true),
-      held = await create(true);
-    const people = await Promise.all(["one", "two", "three"].map((n) => login(`restrict-${n}`)));
-    await as("post", `/api/v1/collections/${crowded.id}/shares`, owner)
-      .send({ emails: people.map((p) => p.email), role: "viewer" })
-      .expect(201);
-    // On the free plan the owner can't choose private; the operator still restricts (moderation).
-    await setPlan(owner.id, "free");
-    const refused = await setVisibility(crowded.id, "private", 403);
-    expect(refused.body.error.code).toBe("premium_required");
-    const operationId = randomUUID();
-    const restricted = await command("collection.restrict_access", crowded.id, 0, {
-      operationId,
-    }).expect(201);
-    expect(restricted.body.data).toMatchObject({ state: "private", version: 0 });
-    const row = await prisma.collection.findUniqueOrThrow({ where: { id: crowded.id } });
-    expect(row.visibility).toBe("private");
-    expect(await prisma.collectionShare.count({ where: { collectionId: crowded.id } })).toBe(3);
-    const audit = await prisma.auditLog.findFirstOrThrow({
-      where: { collectionId: crowded.id, action: "collection.restrict_access" },
-    });
-    expect(audit).toMatchObject({
-      category: "operation",
-      reason: "collection.restrict_access for the test, in the team member's words",
-      beforeState: "public",
-      afterState: "private",
-      outcome: "success",
-      actorUserId: operator.id,
-    });
-    // A replay answers the same; a fresh command on a collection now out of view is not found.
-    const replay = await command("collection.restrict_access", crowded.id, 0, {
-      operationId,
-    }).expect(201);
-    expect(replay.body.data).toEqual(restricted.body.data);
-    await command("collection.restrict_access", crowded.id, 0).expect(404);
-    // A held collection is still the operator's to restrict.
-    await command("collection.hold", held.id, 0).expect(201);
-    await command("collection.restrict_access", held.id, 1).expect(201);
-    expect((await prisma.collection.findUniqueOrThrow({ where: { id: held.id } })).visibility).toBe(
-      "private",
-    );
-    const again = await command("collection.restrict_access", held.id, 1).expect(201);
-    expect(again.body.data.state).toBe("private");
-    // Owners have no such command.
-    await command("collection.restrict_access", held.id, 1, {}, owner).expect(403);
-    // For the free owner the restricted collection is read-only; its people keep reading.
-    const rename = await as("patch", `/api/v1/collections/${crowded.id}`, owner)
-      .send({ title: "Renamed", version: Number(row.version) })
-      .expect(403);
-    expect(rename.body.error.code).toBe("collection_read_only");
-    await as("get", `/api/v1/collections/${crowded.id}`, people[0]).expect(200);
-    await setPlan(owner.id, "premium");
-  });
-
   it("opens an account with its hubs, devices and how it signs in, never its credentials", async () => {
     const target = await login("profile");
     const now = new Date();
@@ -422,8 +367,7 @@ describe("service operator authority (HTTP)", () => {
   });
   it("does not inspect private collections or turn operator status into a content grant", async () => {
     const c = await create(false);
-    const result = await as("get", `/api/v1/operations/collections/${c.id}`).expect(200);
-    expect(result.body.data).toBeNull();
+    expect((await holdsView(c.id).expect(200)).body.data.found).toBeNull();
     await as("get", `/api/v1/collections/${c.id}`).expect(404);
     await command("collection.hold", c.id, 0).expect(404);
   });
@@ -519,6 +463,8 @@ describe("service operator authority (HTTP)", () => {
     await as("get", "/api/v1/me/audit").expect(404);
     await as("get", "/api/v1/operations/audit").expect(404);
     await as("get", "/api/v1/operations/collections").expect(404);
+    await as("get", `/api/v1/operations/collections/${randomUUID()}`).expect(404);
+    await as("get", "/api/v1/manage/collections").expect(404);
   });
   it("lists held collections and finds a collection from its pasted link", async () => {
     const c = await create();
@@ -528,24 +474,17 @@ describe("service operator authority (HTTP)", () => {
       `/c/${c.id}`,
       `https://app.example.test/c/${c.id}`,
     ]) {
-      const found = await as(
-        "get",
-        `/api/v1/manage/collections?${new URLSearchParams({ q: link })}`,
-      ).expect(200);
-      expect(found.body.data[0]).toMatchObject({ id: c.id, hubHandle: hub.handle, held: false });
+      const found = (await holdsView(link).expect(200)).body.data.found;
+      expect(found).toMatchObject({ id: c.id, hubHandle: hub.handle });
     }
-    const missing = await as(
-      "get",
-      `/api/v1/manage/collections?${new URLSearchParams({ q: "not a link" })}`,
-    ).expect(200);
-    expect(missing.body.data).toEqual([]);
+    expect((await holdsView("not a link").expect(200)).body.data.found).toBeNull();
     await command("collection.hold", c.id, 0).expect(201);
-    const held = await as("get", `/api/v1/manage/collections?q=${c.id}`).expect(200);
-    expect(held.body.data[0]).toMatchObject({ id: c.id, held: true, hubHandle: hub.handle });
-    expect(held.body.data[0].availableActions).toContain("release");
+    const held = (await holdsView().expect(200)).body.data.held;
+    expect(held[0]).toMatchObject({ id: c.id, hubHandle: hub.handle });
     await command("collection.release", c.id, 1).expect(201);
-    const after = await as("get", `/api/v1/manage/collections?q=${c.id}`).expect(200);
-    expect(after.body.data[0]).toMatchObject({ id: c.id, held: false });
+    const after = await holdsView(c.id).expect(200);
+    expect(after.body.data.found).toMatchObject({ id: c.id, version: 2 });
+    expect(after.body.data.held.some((h: { id: string }) => h.id === c.id)).toBe(false);
   });
   it("rolls back restrictions if audit persistence fails", async () => {
     const c = await create();
@@ -865,29 +804,35 @@ describe("service operator authority (HTTP)", () => {
   });
   it("paginates active holds without duplicates or private content and rejects unrelated cursors", async () => {
     const collection = await create();
-    // Keep this pagination fixture ahead of prior suites' collections. Read
-    // exactly its three pages rather than walking the entire shared test DB.
-    const createdAt = new Date();
+    // Newest holds, so its three pages are read rather than the entire shared test DB.
     const seeded = await prisma.collection.createManyAndReturn({
       data: Array.from({ length: 5 }, (_, i) => ({
         hubId: collection.hubId,
-        createdAt,
         title: `Private held title ${i}`,
       })),
     });
+    const heldAt = new Date();
     await prisma.collectionHold.createMany({
-      data: seeded.map((c) => ({ collectionId: c.id, actorUserId: operator.id, reason: "spam" })),
+      data: seeded.map((c) => ({
+        collectionId: c.id,
+        actorUserId: operator.id,
+        reason: "Spam",
+        title: "Held collection",
+        hubHandle: "held-hub",
+        links: 0,
+        updatedAt: heldAt,
+      })),
     });
     const seen: string[] = [];
     let cursor: string | undefined;
     for (let pageIndex = 0; pageIndex < Math.ceil(seeded.length / 2); pageIndex++) {
       const page = await as(
         "get",
-        `/api/v1/manage/collections?${new URLSearchParams({ limit: "2", ...(cursor ? { cursor } : {}) })}`,
+        `/api/v1/operations/holds?${new URLSearchParams({ limit: "2", ...(cursor ? { cursor } : {}) })}`,
       ).expect(200);
-      expect(page.body.data.length).toBeLessThanOrEqual(2);
+      expect(page.body.data.held.length).toBeLessThanOrEqual(2);
       expect(JSON.stringify(page.body.data)).not.toContain("Private held title");
-      seen.push(...page.body.data.map((c: { id: string }) => c.id));
+      seen.push(...page.body.data.held.map((c: { id: string }) => c.id));
       cursor = page.body.meta.nextCursor;
       if (!cursor) break;
     }
@@ -897,9 +842,9 @@ describe("service operator authority (HTTP)", () => {
     expect(accounts.body.meta.nextCursor).toBeTruthy();
     const wrong = await as(
       "get",
-      `/api/v1/manage/collections?cursor=${encodeURIComponent(accounts.body.meta.nextCursor)}`,
+      `/api/v1/operations/holds?cursor=${encodeURIComponent(accounts.body.meta.nextCursor)}`,
     ).expect(400);
     expect(wrong.body.error.code).toBe("invalid_cursor");
-    await as("get", "/api/v1/manage/collections?limit=100", reader).expect(403);
+    await as("get", "/api/v1/operations/holds?limit=100", reader).expect(403);
   });
 });

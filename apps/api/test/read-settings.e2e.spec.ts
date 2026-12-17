@@ -292,7 +292,14 @@ describe("read settings (e2e)", () => {
     );
     expect(await saved(saver)).toEqual({ available: true, linkKey: fresh });
     await prisma.collectionHold.create({
-      data: { collectionId: made.id, actorUserId: owner.id, reason: "spam" },
+      data: {
+        collectionId: made.id,
+        actorUserId: owner.id,
+        reason: "spam",
+        title: "Held collection",
+        hubHandle: "held-hub",
+        links: 0,
+      },
     });
     expect(await saved(saver)).toEqual({ available: false, linkKey: null });
     // A save of a public collection follows the policy as before.
@@ -382,7 +389,14 @@ describe("read settings (e2e)", () => {
   it("never opens a held collection to more readers, but lets its owner make it private", async () => {
     const made = await create("private");
     await prisma.collectionHold.create({
-      data: { collectionId: made.id, actorUserId: owner.id, reason: "spam" },
+      data: {
+        collectionId: made.id,
+        actorUserId: owner.id,
+        reason: "spam",
+        title: "Held collection",
+        hubHandle: "held-hub",
+        links: 0,
+      },
     });
     for (const setting of ["public", "link"] as const) {
       const refused = await setVisibility(server(), owner.token, made.id, setting, 403);
@@ -393,13 +407,27 @@ describe("read settings (e2e)", () => {
     });
     const held = await create("public");
     await prisma.collectionHold.create({
-      data: { collectionId: held.id, actorUserId: owner.id, reason: "spam" },
+      data: {
+        collectionId: held.id,
+        actorUserId: owner.id,
+        reason: "spam",
+        title: "Held collection",
+        hubHandle: "held-hub",
+        links: 0,
+      },
     });
     const closed = await setVisibility(server(), owner.token, held.id, "private");
     expect(closed.body.data.visibility).toBe("private");
     const linked = await create("link");
     await prisma.collectionHold.create({
-      data: { collectionId: linked.id, actorUserId: owner.id, reason: "spam" },
+      data: {
+        collectionId: linked.id,
+        actorUserId: owner.id,
+        reason: "spam",
+        title: "Held collection",
+        hubHandle: "held-hub",
+        links: 0,
+      },
     });
     expect(
       (

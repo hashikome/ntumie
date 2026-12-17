@@ -4,14 +4,13 @@ import {
   type AccountOperationAction,
   type AuditLogEntry,
   auditKindOf,
+  type HoldCandidate,
+  type HoldsView,
   type HubRole,
-  type ManagedCollection,
-  type ManagedCollectionAction,
   type OperationCommand,
   type OperationResult,
   type OperatorAccount,
   type OperatorAccountDetail,
-  type OperatorCollection,
   type TeamRole,
   type WaitingInvitation,
 } from "@ntumie/types";
@@ -30,7 +29,6 @@ import { AppException, appError } from "../../common/errors/app-exception";
 import type { AuthUser } from "../../common/interfaces/auth-user.interface";
 import type { RequestWithId } from "../../common/middleware/request-id";
 import { decodeCursor, encodeCursor } from "../../common/utils/cursor.util";
-import { wireToken } from "../../common/utils/wire-token";
 import { serverSecret } from "../../config/secret";
 import { authorityContext } from "../../database/authority-context";
 import { PrismaService } from "../../database/prisma.service";
@@ -43,10 +41,10 @@ import { sessionToken } from "../../sessions/sessions";
 import type { SignInClient } from "../../signin/client";
 import { problem, SIGN_IN_CLIENT } from "../../signin/sign-in.service";
 import { visitorOf } from "../../signin/visitor";
-import { visibilities } from "../collections/dto/visibility";
-import { heldFromMember, hubCollectionsFor, openCollections } from "../hubs/availability";
+import { heldFromMember, hubCollectionsFor } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { currentHub, hubRole, rolesInHub, runsHub } from "../hubs/current-hub";
+import { collectionIdIn } from "./collection-id";
 import type { AccountListQueryDto } from "./operations.dto";
 
 export type OperatorRequest = RequestWithId & { user: AuthUser };
@@ -338,106 +336,108 @@ export class OperationsService {
       return null;
     }
   }
-  // The team's collection review: public and held collections, found by ID or link. Search is
-  // applied inside the authorized query, never used as evidence of access. A hub's own collections
-  // are its Manage › Collections (HubManageService).
-  async managedCollections(req: OperatorRequest, query: CursorQueryDto & { q?: string }) {
+  /**
+   * Manage › Holds: the public, open collection a link or ID names (never anything else), then the
+   * held list, newest first, as the public saw each when it was held. The team never opens a held
+   * collection: its row is the hold's own snapshot.
+   */
+  async holds(req: OperatorRequest, query: CursorQueryDto & { q?: string }) {
     return this.run(req, false, async () => {
       const q = query.q?.trim() ?? "";
-      let search: Prisma.CollectionWhereInput = {};
-      if (q) {
-        let path = q;
-        try {
-          path = new URL(q, "http://link.invalid").pathname;
-        } catch {
-          /* No matching link. */
-        }
-        const rawId = isUUID(q) ? q : /^\/c\/([0-9a-f-]{36})\/?$/i.exec(path)?.[1];
-        search = rawId && isUUID(rawId) ? { id: rawId.toLowerCase() } : { id: { in: [] } };
+      let found: HoldCandidate | null = null;
+      if (q && !query.cursor) {
+        const id = collectionIdIn(q);
+        const c = id ? await this.holdable(id) : null;
+        found = c && !c.held ? c.candidate : null;
+        await this.audit(req, {
+          action: "collection.inspect",
+          collectionId: found?.id,
+          outcome: found ? "success" : "no_match",
+        });
       }
-      const page = this.page(query, `managed-collections:${req.user.userId}:${q}`);
-      const access: Prisma.CollectionWhereInput[] = [
-        { AND: [{ visibility: "public" }, openCollections] },
-        { hold: { is: { active: true } } },
-      ];
-      const where: Prisma.CollectionWhereInput = {
-        AND: [{ OR: access }, search, { createdAt: { lte: new Date(page.cutoff) } }],
-      };
-      // Let PostgreSQL compare the anchor's full timestamp, rather than passing
-      // its millisecond-truncated JS Date back as the next page boundary.
-      // A removed or newly inaccessible anchor requires an explicit reload.
+      const page = this.page(query, `holds:${req.user.userId}`);
+      // The anchor's full timestamp is compared in SQL; a JS Date would drop its microseconds.
+      const after = page.cursor
+        ? Prisma.sql`AND (h.updated_at, h.collection_id) < (SELECT a.updated_at, a.collection_id
+            FROM collection_holds a WHERE a.collection_id = ${page.cursor.id}::uuid AND a.active)`
+        : Prisma.empty;
       if (
         page.cursor &&
-        !(await this.prisma.collection.findFirst({
-          where: { AND: [where, { id: page.cursor.id }] },
-          select: { id: true },
+        !(await this.prisma.collectionHold.findFirst({
+          where: { collectionId: page.cursor.id, active: true },
+          select: { collectionId: true },
         }))
       )
         throw appError("invalid_cursor");
-      const rows = await this.prisma.collection.findMany({
-        where,
-        ...(page.cursor ? { cursor: { id: page.cursor.id }, skip: 1 } : {}),
-        include: { hub: { select: { handle: true } }, hold: true },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        take: page.limit + 1,
+      const ids = await this.prisma.$queryRaw<{ id: string; at: Date }[]>`
+        SELECT h.collection_id AS id, h.updated_at AS at FROM collection_holds h
+        WHERE h.active AND h.updated_at <= ${new Date(page.cutoff)} ${after}
+        ORDER BY h.updated_at DESC, h.collection_id DESC LIMIT ${page.limit + 1}`;
+      const rows = await this.prisma.collectionHold.findMany({
+        where: { collectionId: { in: ids.map((r) => r.id) } },
       });
-      const items = await Promise.all(
-        rows.map(async (c) => {
-          const rights = await this.policy.resolve(c, req.user);
-          const publicRead = (await this.policy.resolve(c, null)).canRead;
-          const actions: ManagedCollectionAction[] = [];
-          if (rights.canRead) actions.push("open", "share");
-          if (rights.canWriteContent) actions.push("edit", "add_link");
-          if (rights.canManage) actions.push("delete");
-          if (publicRead || c.hold) actions.push(c.hold?.active ? "release" : "hold");
-          return {
-            id: c.id,
-            hubId: c.hubId,
-            hubHandle: c.hub.handle,
-            title: rights.canRead ? c.title : null,
-            visibility: rights.canRead ? wireToken(c.visibility, visibilities) : null,
-            held: c.hold?.active ?? false,
-            updatedAt: rights.canRead
-              ? c.updatedAt.toISOString()
-              : (c.hold?.updatedAt.toISOString() ?? null),
-            availableActions: actions,
-            createdAt: c.createdAt.toISOString(),
-          } satisfies ManagedCollection & { createdAt: string };
-        }),
+      const byId = new Map(rows.map((r) => [r.collectionId, r]));
+      const names = new Map(
+        (
+          await this.prisma.user.findMany({
+            where: { id: { in: rows.map((r) => r.actorUserId) } },
+            select: { id: true, username: true },
+          })
+        ).map((u) => [u.id, u.username]),
       );
-      await this.audit(req, { action: "collections.list", outcome: "success" });
-      const result = this.paged(items, page);
-      return { ...result, items: result.items.map(({ createdAt: _, ...item }) => item) };
-    });
-  }
-  collection(req: OperatorRequest, id: string) {
-    return this.run(req, false, async () => {
-      const result = await this.collectionInfo(id);
-      await this.audit(req, {
-        action: "collection.inspect",
-        collectionId: result?.id,
-        outcome: result ? "success" : "no_match",
+      const held = ids.flatMap(({ id }) => {
+        const r = byId.get(id);
+        return r
+          ? [
+              {
+                id,
+                title: r.title,
+                hubHandle: r.hubHandle,
+                links: r.links,
+                reason: r.reason,
+                heldBy: names.get(r.actorUserId) ?? null,
+                heldAt: r.updatedAt.toISOString(),
+                version: r.version,
+                createdAt: r.updatedAt.toISOString(),
+              },
+            ]
+          : [];
       });
-      return result;
+      const total = await this.prisma.collectionHold.count({ where: { active: true } });
+      await this.audit(req, { action: "collections.list", outcome: "success" });
+      const result = this.paged(held, page);
+      return {
+        view: {
+          found,
+          total,
+          held: result.items.map(({ createdAt: _, ...row }) => row),
+        } satisfies HoldsView,
+        meta: result.meta,
+      };
     });
   }
-  private async collectionInfo(id: string): Promise<OperatorCollection | null> {
+  /** A collection as the team may hold it: public and open to everyone, or held already. */
+  private async holdable(id: string) {
     const c = await this.prisma.collection.findUnique({
       where: { id },
-      include: { hold: true, hub: { select: { handle: true } } },
+      include: {
+        hold: true,
+        hub: { select: { handle: true } },
+        _count: { select: { resources: { where: { kind: "external_link" } } } },
+      },
     });
     if (!c) return null;
-    if (!c.hold && !(await this.policy.resolve(c, null)).canRead) return null;
-    return {
+    const held = c.hold?.active ?? false;
+    if (!held && !(await this.policy.resolve(c, null)).canRead) return null;
+    const candidate: HoldCandidate = {
       id: c.id,
-      hubId: c.hubId,
-      hubHandle: c.hub?.handle ?? null,
-      held: c.hold?.active ?? false,
-      visibility: wireToken(c.visibility, visibilities),
+      title: c.title,
+      description: c.description,
+      hubHandle: c.hub.handle,
+      links: c._count.resources,
       version: c.hold?.version ?? 0,
-      reason: c.hold?.reason ?? null,
-      updatedAt: c.hold?.updatedAt.toISOString() ?? null,
     };
+    return { held, candidate };
   }
   async command(req: OperatorRequest, command: OperationCommand) {
     return this.run(req, true, async (role) => {
@@ -465,54 +465,40 @@ export class OperationsService {
       let resultVersion: number;
       const collectionAction = action.startsWith("collection.");
       if (collectionAction) {
-        const current = await this.collectionInfo(targetId);
+        const current = await this.holdable(targetId);
         if (!current) throw appError("not_found");
-        if (current.version !== version) throw appError("version_conflict");
-        if (action === "collection.restrict_access") {
-          // Set to Only people with access, its reason in the audit. Neither a hold nor the
-          // private people cap stands in the way: the operator can always take it out of view.
-          const row = await this.prisma.collection.findUniqueOrThrow({ where: { id: targetId } });
-          beforeState = row.visibility;
-          state = "private";
-          // The operator's version is the hold's (collectionInfo); this changes only the collection.
-          resultVersion = version;
-          if (beforeState !== state)
-            await this.prisma.collection.update({
-              where: { id: targetId },
-              data: { visibility: "private", version: { increment: 1 } },
-            });
-        } else {
-          const held = action === "collection.hold";
-          // An inactive historical hold does not authorize a new hold on private content.
-          if (held && !current.held) {
-            const c = await this.prisma.collection.findUniqueOrThrow({ where: { id: targetId } });
-            if (!(await this.policy.resolve(c, null)).canRead) throw appError("not_found");
-          }
-          beforeState = current.held ? "held" : "clear";
-          state = held ? "held" : "clear";
-          if (beforeState === state) resultVersion = version;
-          else {
-            const row = await this.prisma.collectionHold.upsert({
-              where: { collectionId: targetId },
-              create: {
-                collectionId: targetId,
-                active: held,
-                reason,
-                actorUserId: req.user.userId,
-              },
-              update: {
-                active: held,
-                reason,
-                actorUserId: req.user.userId,
-                version: { increment: 1 },
-              },
-            });
-            resultVersion = row.version;
-            await this.prisma.collection.update({
-              where: { id: targetId },
-              data: { version: { increment: 1 } },
-            });
-          }
+        if (current.candidate.version !== version) throw appError("version_conflict");
+        const holding = action === "collection.hold";
+        beforeState = current.held ? "held" : "clear";
+        state = holding ? "held" : "clear";
+        if (beforeState === state) resultVersion = version;
+        else {
+          // A hold keeps what the public saw; a release keeps that and records who and why.
+          const { title, hubHandle, links } = current.candidate;
+          const row = await this.prisma.collectionHold.upsert({
+            where: { collectionId: targetId },
+            create: {
+              collectionId: targetId,
+              active: true,
+              reason,
+              title,
+              hubHandle,
+              links,
+              actorUserId: req.user.userId,
+            },
+            update: {
+              active: holding,
+              reason,
+              actorUserId: req.user.userId,
+              version: { increment: 1 },
+              ...(holding ? { title, hubHandle, links } : {}),
+            },
+          });
+          resultVersion = row.version;
+          await this.prisma.collection.update({
+            where: { id: targetId },
+            data: { version: { increment: 1 } },
+          });
         }
       } else {
         // Accounts are managers' and the admin's, only below their own role; Deactivate and

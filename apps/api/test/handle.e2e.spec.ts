@@ -257,7 +257,14 @@ describe("Hub handles (e2e)", () => {
       });
       if (title === "held")
         await prisma.collectionHold.create({
-          data: { collectionId: item.id, actorUserId: signed.id, reason: "spam" },
+          data: {
+            collectionId: item.id,
+            actorUserId: signed.id,
+            reason: "spam",
+            title: "Held collection",
+            hubHandle: "held-hub",
+            links: 0,
+          },
         });
     }
     for (const path of [`/api/v1/hubs/${hub.id}`, `/api/v1/hubs/by-handle/${hub.handle}`]) {

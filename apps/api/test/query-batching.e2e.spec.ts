@@ -215,7 +215,14 @@ it("checks mixed grants, holds, suspension and revocation afresh for each batch"
     })),
   });
   await prisma.collectionHold.create({
-    data: { collectionId: held.id, reason: "spam", actorUserId: owner.userId },
+    data: {
+      collectionId: held.id,
+      reason: "spam",
+      actorUserId: owner.userId,
+      title: "Held collection",
+      hubHandle: "held-hub",
+      links: 0,
+    },
   });
   const batch = await measured(() => policy.resolveMany(records, viewer));
   expect(batch.count).toBe(5);
@@ -289,7 +296,14 @@ it("redacts foreign, missing and unreadable references in lists and expanded exp
   });
   const held = await prisma.collection.create({ data: { hubId, title: "Held target" } });
   await prisma.collectionHold.create({
-    data: { collectionId: held.id, reason: "spam", actorUserId: owner.userId },
+    data: {
+      collectionId: held.id,
+      reason: "spam",
+      actorUserId: owner.userId,
+      title: "Held collection",
+      hubHandle: "held-hub",
+      links: 0,
+    },
   });
   const foreign = await prisma.collection.create({
     data: { hubId: otherHub.id, title: "Foreign target" },

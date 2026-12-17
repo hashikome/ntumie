@@ -44,7 +44,7 @@ describe("edge cache eligibility", () => {
       "/c/not-a-uuid",
       "/capture",
       "/settings",
-      "/manage/collections",
+      "/manage/holds",
       "/sign-in",
       "/forms/theme",
       "//evil.example/",

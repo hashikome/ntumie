@@ -1,19 +1,7 @@
 "use client";
 import type { AccountOperationAction, OperatorAccount } from "@ntumie/types";
-import { maxReasonLength } from "@ntumie/types";
-import { type FormEvent, useEffect, useState } from "react";
-import { submitForm } from "../lib/http";
-import { navigateInApp } from "../lib/navigation";
-import { BlockedPopup, ConfirmPopup, sayInPopup } from "./confirm-popup";
-
-const failures: Partial<Record<string, string>> = {
-  forbidden: "Only someone above them on the team can do that.",
-  hand_over_required: "They first hand over or delete the hubs they own.",
-  conflict: "That changed since you opened the account. Reload the page.",
-  not_found: "That changed since you opened the account. Reload the page.",
-  version_conflict: "That changed since you opened the account. Reload the page.",
-};
-const failure = (code = "") => failures[code] ?? "That didn't work. Try again in a moment.";
+import { BlockedPopup } from "./confirm-popup";
+import { OperationPopup } from "./operation-popup";
 
 const notices: Record<AccountOperationAction, string> = {
   "sessions.revoke": "account-signed-out",
@@ -33,38 +21,11 @@ const inThirtyDays = () =>
 
 /**
  * An account's one row of actions (prototype service.js ACTIONS), least to most severe: Sign out,
- * Suspend or Lift the suspension, Deactivate or Reactivate. Each asks first, with a required reason
- * kept in the Audit log; it's a plain form to /forms/operation, so it works without a script, and
- * with one it answers in place. A write that needs a recent sign-in goes as the plain form, so the
- * person confirms it's them and the action continues.
+ * Suspend or Lift the suspension, Deactivate or Reactivate, each an OperationPopup.
  */
 export function AccountActions({ account, href }: { account: OperatorAccount; href: string }) {
-  const [enhanced, setEnhanced] = useState(false);
-  useEffect(() => setEnhanced(true), []);
   const who = account.username;
   const blocked = account.handOver.length > 0;
-
-  const act = (action: AccountOperationAction) => async (event: FormEvent<HTMLFormElement>) => {
-    if (!enhanced) return;
-    event.preventDefault();
-    const form = event.currentTarget;
-    const reason = new FormData(form).get("reason");
-    if (typeof reason !== "string" || !reason.trim())
-      return sayInPopup(form, "Write the reason: it's kept with the action in the Audit log.");
-    const result = await submitForm<unknown>(
-      "/forms/operation",
-      new URLSearchParams({ ...fields(action), reason }),
-    );
-    if (result.ok) return navigateInApp(`${href}?notice=${notices[action]}`, true);
-    if (result.code === "recent_auth_required" || result.status === 401) return form.submit();
-    sayInPopup(form, failure(result.code));
-  };
-  const fields = (action: AccountOperationAction) => ({
-    action,
-    targetId: account.id,
-    version: String(account.version),
-    returnTo: href,
-  });
   const popup = (
     action: AccountOperationAction,
     opener: string,
@@ -73,27 +34,19 @@ export function AccountActions({ account, href }: { account: OperatorAccount; hr
     text: string,
     danger = false,
   ) => (
-    <ConfirmPopup
+    <OperationPopup
       key={action}
-      id={`op-${action.replace(".", "-")}-${account.id}`}
+      action={action}
+      targetId={account.id}
+      version={account.version}
+      href={href}
+      notice={notices[action]}
       opener={opener}
       openerClass={openerClass}
-      action="/forms/operation"
       question={question}
       text={text}
-      verb={opener}
       danger={danger}
-      fields={fields(action)}
-      focus="textarea[name=reason]"
-      onSubmit={act(action)}
-    >
-      <label className="act-field">
-        <span>
-          Reason <small>(kept in the Audit log)</small>
-        </span>
-        <textarea name="reason" rows={3} required maxLength={maxReasonLength} />
-      </label>
-    </ConfirmPopup>
+    />
   );
 
   const offered = new Set(account.availableActions);

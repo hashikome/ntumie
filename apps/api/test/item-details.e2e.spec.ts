@@ -173,7 +173,14 @@ describe("collaborators and single-item reads", () => {
     await setVisibility(app.getHttpServer(), owner.token, source, "public");
     await read().expect(200);
     await db.collectionHold.create({
-      data: { collectionId: source, actorUserId: viewer.id, reason: "spam" },
+      data: {
+        collectionId: source,
+        actorUserId: viewer.id,
+        reason: "spam",
+        title: "Held collection",
+        hubHandle: "held-hub",
+        links: 0,
+      },
     });
     await read().expect(404);
     await read().set(withSession(contributor.token)).expect(404);

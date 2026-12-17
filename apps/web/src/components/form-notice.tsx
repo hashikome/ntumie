@@ -80,6 +80,8 @@ const messages: Record<string, string> = {
   "team-revoked": "Invitation revoked. The link in their email no longer works.",
   "team-role-changed": "Role changed.",
   "team-removed": "Removed from the team. They keep their account.",
+  "hold-placed": "Held. It's out of sight until released.",
+  "hold-released": "Released. It's public again.",
   "account-signed-out": "Signed out of Ntumie. They can sign in again at once.",
   "account-suspended": "Suspended. They're signed out and can't use Ntumie.",
   "account-unsuspended": "Suspension lifted. They can use Ntumie again.",

@@ -285,7 +285,14 @@ describe("atomic link capture", () => {
       ],
     });
     await prisma.collectionHold.create({
-      data: { collectionId: held, reason: "legal", actorUserId: sharer.id },
+      data: {
+        collectionId: held,
+        reason: "legal",
+        actorUserId: sharer.id,
+        title: "Held collection",
+        hubHandle: "held-hub",
+        links: 0,
+      },
     });
     const mine = (await send(input("new"), me.token).expect(201)).body.data.collectionId;
     // Offered without `here`: a contributor's share is a place to save.

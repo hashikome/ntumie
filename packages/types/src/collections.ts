@@ -153,27 +153,6 @@ export const maxShareEmails = 20;
 /** The longest message an invitation carries. */
 export const maxShareMessageLength = 1000;
 
-export type ManagedCollectionAction =
-  | "open"
-  | "edit"
-  | "add_link"
-  | "share"
-  | "delete"
-  | "hold"
-  | "release";
-
-export interface ManagedCollection {
-  id: string;
-  hubId: string;
-  hubHandle: string;
-  /** Null when only moderation metadata is available. */
-  title: string | null;
-  visibility: Visibility | null;
-  held: boolean;
-  updatedAt: IsoTimestamp | null;
-  availableActions: ManagedCollectionAction[];
-}
-
 export interface CollectionImpactRequest {
   impactToken?: string;
   /**

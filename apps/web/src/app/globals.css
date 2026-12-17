@@ -5984,6 +5984,35 @@ main.shell:has(> .home3) {
 .mg-filters form {
   display: contents;
 }
+.op-find {
+  margin: 0;
+}
+.op-found {
+  display: grid;
+  gap: 0.375rem;
+  padding: 1rem;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-control);
+}
+.op-found .mg-acts {
+  margin-left: 0;
+}
+/* The title is a link of its own here, not a whole-card link over Hold. */
+.op-found .pick-t::after {
+  content: none;
+}
+.mg-count {
+  display: inline-block;
+  min-width: 1.5rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--color-ink) 8%, transparent);
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+  font-weight: 650;
+  line-height: 1.5rem;
+  text-align: center;
+}
 .mg-filters select,
 .mg-filters input[type="search"],
 .mg-date input {

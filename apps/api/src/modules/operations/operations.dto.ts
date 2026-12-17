@@ -22,3 +22,7 @@ export class OperationDto implements OperationCommand {
 export class AccountListQueryDto extends CursorQueryDto {
   @IsOptional() @IsString() @MaxLength(254) q?: string;
 }
+/** A pasted link or a collection ID. */
+export class HoldsQueryDto extends CursorQueryDto {
+  @IsOptional() @IsString() @MaxLength(2048) q?: string;
+}

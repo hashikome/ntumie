@@ -493,7 +493,14 @@ describe("Collection invitations (e2e)", () => {
     const owner = await account("inv-held-owner", true);
     const id = await create(owner.token, "public");
     await prisma.collectionHold.create({
-      data: { collectionId: id, reason: "legal", actorUserId: owner.id },
+      data: {
+        collectionId: id,
+        reason: "legal",
+        actorUserId: owner.id,
+        title: "Held collection",
+        hubHandle: "held-hub",
+        links: 0,
+      },
     });
     const held = await share(owner.token, id, { emails: [address("inv-held")] }).expect(403);
     expect(held.body.error.code).toBe("collection_held");
@@ -508,7 +515,14 @@ describe("Collection invitations (e2e)", () => {
     const invitation = await invitationOf(id, invitee);
     const token = await tokenFor(invitation.id);
     await prisma.collectionHold.create({
-      data: { collectionId: id, reason: "legal", actorUserId: owner.id },
+      data: {
+        collectionId: id,
+        reason: "legal",
+        actorUserId: owner.id,
+        title: "Held collection",
+        hubHandle: "held-hub",
+        links: 0,
+      },
     });
     const person = await login(invitee);
     const held = await accept(person.token, token).expect(403);

@@ -10,12 +10,11 @@ export const operationActions = [
   "account.reactivate",
   "collection.hold",
   "collection.release",
-  "collection.restrict_access",
 ] as const;
 export type OperationAction = (typeof operationActions)[number];
 export type AccountOperationAction = Exclude<
   OperationAction,
-  "collection.hold" | "collection.release" | "collection.restrict_access"
+  "collection.hold" | "collection.release"
 >;
 export interface OperationCommand {
   action: OperationAction;
@@ -122,16 +121,34 @@ export interface WaitingInvitation {
   sentAt: string;
   expiresAt: string | null;
 }
-export interface OperatorCollection {
+/** A public, open collection the team may hold, as anyone sees it. */
+export interface HoldCandidate {
   id: string;
-  hubId: string;
-  hubHandle: string | null;
-  held: boolean;
-  /** Who can read it; the operator sees only collections public or on hold. */
-  visibility: import("./common.js").Visibility;
+  title: string;
+  description: string | null;
+  hubHandle: string;
+  links: number;
+  /** The hold's version, for the command (0 before its first hold). */
   version: number;
-  reason: string | null;
-  updatedAt: string | null;
+}
+/** A held collection: what the public saw when it was held, with why, who and when. */
+export interface HeldCollection {
+  id: string;
+  title: string;
+  hubHandle: string;
+  links: number;
+  reason: string;
+  /** The team member's username; null once their account is gone. */
+  heldBy: string | null;
+  heldAt: string;
+  version: number;
+}
+/** Manage › Holds: the collection a search found (or null), then the held list, newest first. */
+export interface HoldsView {
+  found: HoldCandidate | null;
+  /** Every collection held now; `held` is a page of them. */
+  total: number;
+  held: HeldCollection[];
 }
 /** Someone on the service's team, with what the reader may do to them. */
 export interface TeamPersonView {
