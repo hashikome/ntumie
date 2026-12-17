@@ -20,7 +20,7 @@ describe("team invitation emails", () => {
       "ntumie., Ntumie's admin, invited you to join the Ntumie team as a moderator.",
       "No one on the team can open private collections.",
       "Accept invitation: https://ntumie.link/invitations/accept#token=abc",
-      "It lasts 3 days.",
+      "It lasts 7 days.",
       "Sent to grace@example.org because Ntumie's admin invited this address to Ntumie's team.",
       "If you weren't expecting it, ignore it: nothing changes unless you accept.",
     ])
@@ -54,7 +54,7 @@ describe("team invitation emails", () => {
       "ntumie., Ntumie's admin, invited you to join the Ntumie team as a manager.",
       "Managers look after accounts and hubs, and invite and remove moderators, as well as working reports and holds.",
       "No one on the team can open private collections.",
-      "It lasts 3 days.",
+      "It lasts 7 days.",
     ])
       expect(mail.text).toContain(part);
   });
@@ -70,7 +70,7 @@ describe("team invitation emails", () => {
       "You're Ntumie's admin",
       "The ntumie. account is ready: it runs the service and owns @ntumie, the official guides.",
       "Set up your sign-in: https://ntumie.link/invitations/accept#token=abc",
-      "It lasts 3 days.",
+      "It lasts 7 days.",
       "because this address is Ntumie's admin account.",
     ])
       expect(mail.text).toContain(part);

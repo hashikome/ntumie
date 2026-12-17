@@ -71,7 +71,7 @@ describe("team invitations", () => {
           role,
           email,
           invitedById,
-          expiresAt: new Date(Date.now() + 3 * 86_400_000),
+          expiresAt: new Date(Date.now() + 7 * 86_400_000),
         },
       }),
     );
@@ -168,9 +168,9 @@ describe("team invitations", () => {
     expect(first.created).toBe(true);
     const row = await prisma.serviceInvitation.findUniqueOrThrow({ where: { id: first.id ?? "" } });
     expect(row.expiresAt.getTime() - row.createdAt.getTime()).toBeGreaterThan(
-      3 * 86_400_000 - 5000,
+      7 * 86_400_000 - 5000,
     );
-    expect(row.expiresAt.getTime() - row.createdAt.getTime()).toBeLessThanOrEqual(3 * 86_400_000);
+    expect(row.expiresAt.getTime() - row.createdAt.getTime()).toBeLessThanOrEqual(7 * 86_400_000);
     const { mail } = await tokenOf(row.id);
     expect(mail.subject).toBe("Set up your sign-in: you're Ntumie's admin");
     // Every restart while it waits sends nothing.

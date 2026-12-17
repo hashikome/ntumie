@@ -465,7 +465,7 @@ export const helpTopics: HelpTopic[] = [
         </ul>
         <h2 id="sp-s-invitations-and-roles">Invitations and roles</h2>
         <p>
-          Invitations last 30 days. Change someone's role from their row's menu; anyone can leave a
+          Invitations last 7 days. Change someone's role from their row's menu; anyone can leave a
           hub.
         </p>
       </>

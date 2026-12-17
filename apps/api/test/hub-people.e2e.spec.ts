@@ -111,7 +111,7 @@ describe("Hub people and roles (e2e)", () => {
     await invite(amina, hub.id, wanjiru.email.toUpperCase(), "manager").expect(201);
     await invite(amina, hub.id, newcomer, "editor").expect(201);
     const sent = await invitation(hub.id, wanjiru.email);
-    expect(sent.expiresAt.getTime() - sent.sentAt.getTime()).toBe(30 * 86_400_000);
+    expect(sent.expiresAt.getTime() - sent.sentAt.getTime()).toBe(7 * 86_400_000);
     const { token, mail } = await tokenFor(sent.id);
     expect(mail.subject).toBe(`You're invited to manage ${hub.name}`);
     expect(mail.text).toContain("Managers run it with the owner");
@@ -257,7 +257,7 @@ describe("Hub people and roles (e2e)", () => {
     await as(amina).post(`/api/v1/hubs/${hub.id}/invitations/${first.id}/resend`).expect(200);
     const again = await invitation(hub.id, invitee.email);
     expect(again.sentAt.getTime()).toBeGreaterThan(first.sentAt.getTime());
-    expect(again.expiresAt.getTime()).toBeGreaterThan(Date.now() + 29 * 86_400_000);
+    expect(again.expiresAt.getTime()).toBeGreaterThan(Date.now() + 6 * 86_400_000);
     const fresh = (await tokenFor(first.id)).token;
     expect(fresh).not.toBe(old);
     await accept(invitee, old).expect(404);

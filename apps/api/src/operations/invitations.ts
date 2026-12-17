@@ -4,13 +4,11 @@ import { renderServiceInvitation } from "@ntumie/email";
 import type { TeamRole } from "@ntumie/types";
 import { isEmail } from "class-validator";
 import { appError } from "../common/errors/app-exception";
+import { invitationLifetime } from "../common/invitations";
 import type { PrismaService } from "../database/prisma.service";
 import { emailConfig } from "../email/config";
 import { enqueueRenderedEmail } from "../email/outbox";
 import type { Prisma, ServiceInvitation } from "../generated/prisma/client";
-
-/** The team's invitations last 3 days (Decision Log, 16 December 2026). */
-export const invitationLifetime = 3 * 86400_000;
 
 /** An invitation still open past its expiry reads as expired; others keep their state. */
 export function invitationState(row: Pick<ServiceInvitation, "state" | "expiresAt">) {

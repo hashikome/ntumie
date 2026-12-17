@@ -126,7 +126,7 @@ is, consuming nothing), shared with hub invitations and transfers:
   accepted state and the audit row are written in one transaction under a row
   lock. Any other token, or another account, is not found.
 
-Team invitations last 3 days. Resend rotates the token and cancels the previous
+Team invitations last 7 days, as every invitation does. Resend rotates the token and cancels the previous
 email; cancel ends the invitation. Admins revoke moderator access from the team list.
 
 Admins see delivery states without message contents or credentials. Admin and operator mutations

@@ -37,7 +37,7 @@ export async function renderHubInvitation(input: {
   const para = manager
     ? "Managers run it with the owner: its people, its profile and every collection."
     : "Editors make and edit every collection in the hub. They don't manage its people or settings.";
-  const after = "It lasts 30 days.";
+  const after = "It lasts 7 days.";
   const reason = `because ${who} invited this address to ${verb} a hub on Ntumie.`;
   const note = "If you don't want to, ignore it: nothing changes unless you accept.";
   const html = await render(

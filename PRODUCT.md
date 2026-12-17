@@ -434,7 +434,7 @@ Built; access requests Planned. Decisions:
   message; **People with access**, the hub's people with their
   fixed roles and then those added, each with a role to change or **Remove**;
   **General access**; and **Copy link**. An address with an active account is
-  added at once; any other gets an invitation, valid 30 days, accepted by that
+  added at once; any other gets an invitation, valid 7 days, accepted by that
   address's verified session through the emailed link (`/c/invite`), including
   after signing up. Both get an email. Removing someone also deletes their
   pending invitation, and cancels its email if it hasn't gone yet; a role

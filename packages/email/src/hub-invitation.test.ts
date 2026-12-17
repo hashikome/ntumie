@@ -18,7 +18,7 @@ describe("hub invitation email", () => {
       "Amina Hassan invited you to manage Kitchen garden notes.",
       "Managers run it with the owner: its people, its profile and every collection.",
       "Accept invitation: https://ntumie.link/invitations/accept#token=abc",
-      "It lasts 30 days.",
+      "It lasts 7 days.",
       "because Amina Hassan invited this address to manage a hub on Ntumie.",
       "If you don't want to, ignore it: nothing changes unless you accept.",
     ])

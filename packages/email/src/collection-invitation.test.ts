@@ -21,7 +21,7 @@ describe("collection invitation email", () => {
       "Amina Hassan shared a collection with you on Ntumie. You can read it.",
       "Amina wrote: “The compost part is the one I wish I'd read first.”",
       "Open the collection: https://ntumie.link/c/invite#token=abc",
-      "Sign in, or make an account, with this address. The invitation lasts 30 days.",
+      "Sign in, or make an account, with this address. The invitation lasts 7 days.",
       "If you don't want it, ignore it: nothing changes unless you open it.",
     ])
       expect(mail.text).toContain(part);

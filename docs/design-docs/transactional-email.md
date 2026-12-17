@@ -12,8 +12,8 @@ so switching providers does not change domain workflows.
 
 Ntumie sends:
 
-- service invitations (an admin's, and a moderator's from an admin; 3 days);
-- hub invitations (a manager or editor; 30 days) and hub transfers;
+- service invitations (an admin's, and a moderator's from an admin; 7 days);
+- hub invitations (a manager or editor; 7 days) and hub transfers;
 - collection invitations from Manage access, to an account added at once or to an address without
   one (one email for both, with the owner's message; replies go to the owner);
 - Contact support and feedback messages to the support inbox (replies go to the writer).
@@ -119,7 +119,7 @@ before render and returns a subject, HTML and plain text through one layout (`la
   editor role, or the hub offered to a manager, accepted signed in as the invited address.
 - **collection invitation** (`renderCollectionInvitation`): a collection shared as a reader or a
   contributor, with the person's own message and the collection's address (for an account) or a
-  `/c/invite#token=…` link (for an address without one); it lasts 30 days. The link carries no
+  `/c/invite#token=…` link (for an address without one); it lasts 7 days. The link carries no
   authentication proof: accepting needs the invited address's own session.
 - **support message** (`renderSupportMessage`): a Contact support or feedback message to the support
   inbox, with the writer's address and username when known.

@@ -63,7 +63,7 @@ export async function renderServiceInvitation(input: {
           reason: `because ${sender.reason} invited this address to Ntumie's team.`,
           note: "If you weren't expecting it, ignore it: nothing changes unless you accept.",
         };
-  const after = "It lasts 3 days.";
+  const after = "It lasts 7 days.";
   const html = await render(
     <EmailLayout
       lang="en"

@@ -11,7 +11,7 @@ before starting the API and email worker.
 1. Deploy (or start locally). Startup makes the ntumie. account and queues the
    admin's invitation to its address, `admin@ntumie.link`; the email worker
    delivers it. No role is created by startup, and a restart sends nothing while
-   the invitation waits. One that lapses unaccepted (3 days) is replaced at the
+   the invitation waits. One that lapses unaccepted (7 days) is replaced at the
    next start.
 2. Open **Set up your sign-in** in the email. The card shows the invitation;
    **Accept invitation** signs the account in (it confirms the address with a code
@@ -19,7 +19,7 @@ before starting the API and email worker.
    then. `/manage` opens.
 3. Open **Manage → Invitations** to invite moderators. Each opens the same card
    from their email: a new address gives both names, confirms a code and chooses
-   how it signs in; an account signs in. Invitations last 3 days.
+   how it signs in; an account signs in. Invitations last 7 days.
 
 The token is only in the emailed link's fragment; the card reads it once, and
 opening the link grants nothing. A session for another account signs out from the
@@ -29,7 +29,7 @@ card first. Without JavaScript, paste the link on the opening page.
 
 Only admins can open `/manage/invitations` to invite, resend or cancel operator
 invitations and inspect queued/sent/failed/suppressed delivery state. Resending
-extends expiry by 3 days and invalidates the old token. Multiple
+extends expiry by 7 days and invalidates the old token. Multiple
 operators are supported. There is no command to directly grant operator access.
 
 The `/manage/team` tab lists current admins and operators. Open an operator's

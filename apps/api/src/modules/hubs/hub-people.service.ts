@@ -11,6 +11,7 @@ import type {
 import { PrismaService } from "src/database/prisma.service";
 import { recordAudit } from "../../common/audit";
 import { appError } from "../../common/errors/app-exception";
+import { invitationLifetime } from "../../common/invitations";
 import { spendSharingEmails } from "../../common/sharing-emails";
 import { emailConfig } from "../../email/config";
 import { cancelQueuedEmails, enqueueRenderedEmail } from "../../email/outbox";
@@ -20,9 +21,6 @@ import { hashHubToken, hubAcceptUrl, newHubToken } from "./hub-email-link";
 import { hubInvitationMail } from "./hub-invitations";
 import { hubPeopleOf } from "./hub-people";
 import { endTransfer } from "./hub-transfer";
-
-// An invitation lasts 30 days (the approved email says so); Resend starts the 30 days again.
-const invitationLifetime = 30 * 86_400_000;
 
 type Tx = Prisma.TransactionClient;
 

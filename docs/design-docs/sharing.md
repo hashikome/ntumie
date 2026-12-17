@@ -37,7 +37,7 @@ The owner's popup, each control also a plain form to `/forms/access-*` and
 - **Add people by email**: an address opens the send step (more addresses as chips,
   Can view or Can contribute, an optional message). `POST /collections/:id/shares`
   adds an active account at once and invites any other address
-  (`collection_invitations`, valid 30 days, a hashed token in the emailed
+  (`collection_invitations`, valid 7 days, a hashed token in the emailed
   `/c/invite#token=…` link). Only the invited address's verified session accepts
   (`POST /collections/invitations/accept`); signed out, the token waits in a sealed
   cookie through sign-in or sign-up and the person returns to `/c/invite/continue`.

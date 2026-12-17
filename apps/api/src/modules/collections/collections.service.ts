@@ -28,6 +28,7 @@ import { PrismaService } from "src/database/prisma.service";
 import { Collection, Hub, Prisma } from "src/generated/prisma/client";
 import { type AuditInput, recordAudit } from "../../common/audit";
 import { appError } from "../../common/errors/app-exception";
+import { invitationLifetime } from "../../common/invitations";
 import { wireToken } from "../../common/utils/wire-token";
 import { emailConfig } from "../../email/config";
 import {
@@ -56,8 +57,6 @@ import { afterRecent, recentCursor, recentFirst } from "./recent-page";
 import { isShownSection, shownSectionsSql } from "./sections-shown";
 import { cancelInvitationMail, invitationMail, queueShareMail } from "./share-mail";
 
-// An invitation lasts 30 days (the approved email says so).
-const invitationLifetime = 30 * 86_400_000;
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 const invitationUrl = (token: string) =>
   new URL(`/c/invite#token=${token}`, publicOrigins(process.env).webOrigin).href;

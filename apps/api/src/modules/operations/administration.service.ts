@@ -2,11 +2,11 @@ import { createHash } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import type { TeamInvitationView, TeamPersonView, TeamRole, TeamView } from "@ntumie/types";
 import { appError } from "../../common/errors/app-exception";
+import { invitationLifetime } from "../../common/invitations";
 import { PrismaService } from "../../database/prisma.service";
 import type { Prisma } from "../../generated/prisma/client";
 import {
   cancelInvitations,
-  invitationLifetime,
   invitationState,
   normalizedEmail,
   queueInvitation,
@@ -171,7 +171,7 @@ export class AdministrationService {
     );
   }
 
-  /** Resend (a new link for 3 days, the old one dead) or Revoke, below the reader's role. */
+  /** Resend (a new link for 7 days, the old one dead) or Revoke, below the reader's role. */
   changeInvitation(req: OperatorRequest, id: string, dto: InviteCommandDto) {
     return this.ops.run(
       req,

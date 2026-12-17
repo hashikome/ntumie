@@ -8970,7 +8970,7 @@ it("lets the address an admin invited join the team from the card, after signing
         role: "moderator",
         email: moderator.email,
         invitedById: admin.id,
-        expiresAt: new Date(Date.now() + 3 * 86_400_000),
+        expiresAt: new Date(Date.now() + 7 * 86_400_000),
       },
     }),
   );
@@ -9029,7 +9029,7 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
     await dialog.getByLabel("Email", { exact: true }).fill(invited);
     await dialog.getByLabel(/Manager/).check();
     await dialog.getByRole("button", { name: "Send invitation", exact: true }).click();
-    await browserExpect(page.getByText("Invitation sent. It lasts 3 days.")).toBeVisible();
+    await browserExpect(page.getByText("Invitation sent. It lasts 7 days.")).toBeVisible();
     // Other cases leave invitations of their own: this one is found by its address.
     const pending = page
       .getByRole("region", { name: "Pending invitations" })

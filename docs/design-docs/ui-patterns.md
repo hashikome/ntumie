@@ -68,7 +68,7 @@ the same change, with his words and the date, and says so; a pattern is updated,
 | Resend and Revoke | Team's | Both ask first |
 | A destructive action in a row | Remove, Revoke (Manage › People, Team, Manage access, Manage › Access) | Red quiet text in the row (danger), and it asks first with a red confirm |
 | An action that shuts something or someone out | Deactivate, Suspend, Hold, Hold hub, Cancel transfer | Red, though it can be undone: it takes effect at once |
-| How long an invitation lasts | Team, Manage › People | Team's 3 days (staff access; Paul, 16 December 2026); a hub's 30 |
+| How long an invitation lasts | Team, Manage › People | 7 days for every invitation, the team's, a hub's and a collection's, as auth's (Paul, 17 December 2026, every product) |
 | Turning off a way to sign in | Turn off authenticator (Settings › Sign-in and security) | Neutral, never red, its popup too (Paul, 14 December 2026; workspace design-taste.md) |
 | An offer the other person accepts | Transfer (Manage › People) | Neutral, never red: nothing is lost until they accept, and it can be cancelled; red is only for what's lost the moment you confirm |
 | Re-authentication | "Confirm it's you" (the popup's fresh check) | Same rule for every sensitive action on a page |

@@ -17,7 +17,7 @@ import { signIn, signInHubOwner, withSession } from "./fixtures/sign-in";
 import { setVisibility } from "./fixtures/visibility";
 
 // Manage access adds people by email: an address with an account is added at once, any other
-// address is invited (30 days) and becomes a share when that address's own session accepts the
+// address is invited (7 days) and becomes a share when that address's own session accepts the
 // link in its email. A premium private collection takes any number of people.
 describe("Collection invitations (e2e)", () => {
   let app: INestApplication<App>;
@@ -154,8 +154,8 @@ describe("Collection invitations (e2e)", () => {
     expect(access.invitations[0].id).toBe(invitation.id);
     expect(invitation.message).toBe("Have a look");
     const lifetime = invitation.expiresAt.getTime() - Date.now();
-    expect(lifetime).toBeGreaterThan(29 * 86_400_000);
-    expect(lifetime).toBeLessThanOrEqual(30 * 86_400_000);
+    expect(lifetime).toBeGreaterThan(6 * 86_400_000);
+    expect(lifetime).toBeLessThanOrEqual(7 * 86_400_000);
     // Both get the email through the outbox; the owner's own address gets nothing.
     const shareMail = await mail(`collection-share:${id}:${friend.id}`);
     expect(shareMail.map((row) => [row.state, row.recipientKey])).toEqual([
@@ -308,7 +308,7 @@ describe("Collection invitations (e2e)", () => {
     expect(refreshed.id).toBe(first.id);
     expect(refreshed.role).toBe("contributor");
     expect(refreshed.tokenHash).not.toBe(first.tokenHash);
-    expect(refreshed.expiresAt.getTime() - Date.now()).toBeGreaterThan(29 * 86_400_000);
+    expect(refreshed.expiresAt.getTime() - Date.now()).toBeGreaterThan(6 * 86_400_000);
     // The first email is withdrawn; the new one carries the new token.
     expect((await mail(`collection-invitation:${first.id}`)).map((row) => row.state)).toEqual([
       "cancelled",

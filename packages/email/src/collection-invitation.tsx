@@ -37,7 +37,7 @@ export async function renderCollectionInvitation(input: {
     : `${who} shared a collection with you on Ntumie. You can read it.`;
   const message = input.message?.trim();
   const quoted = message ? `${first} wrote: “${message}”` : null;
-  const after = "Sign in, or make an account, with this address. The invitation lasts 30 days.";
+  const after = "Sign in, or make an account, with this address. The invitation lasts 7 days.";
   const reason = contributor
     ? `because ${who} invited this address to contribute to a collection on Ntumie.`
     : `because ${who} shared a collection with this address on Ntumie.`;

@@ -125,7 +125,7 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
           openerClass="btn sm"
           action="/forms/team"
           question={`Send ${v.email} a new invitation?`}
-          text="It lasts 3 days from now. The link in the earlier email stops working."
+          text="It lasts 7 days from now. The link in the earlier email stops working."
           verb="Resend"
           fields={{ op: "resend", ...fields }}
           onSubmit={act({ op: "resend", ...fields }, "team-resent")}
@@ -287,7 +287,7 @@ function Invite({ admin, enhanced }: { admin: boolean; enhanced: boolean }) {
             </button>
           </div>
           <p className="act-t">
-            They accept from the link in the email. The invitation lasts 3 days, as the sign-in
+            They accept from the link in the email. The invitation lasts 7 days, as the sign-in
             service sets.
           </p>
           <label className="act-field">

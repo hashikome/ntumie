@@ -217,7 +217,7 @@ to disable lookups locally.
 ## Initial service admin
 
 Startup makes the ntumie. account (`admin@ntumie.link`) and emails it the admin's
-invitation, once; it is sent again only after one lapses unaccepted (3 days). Read
+invitation, once; it is sent again only after one lapses unaccepted (7 days). Read
 it in the email worker's local output, open its link, and create the account at the sign-in
 service (or sign in to it): the admin role is given on acceptance. Admins
 invite moderators from `/manage`. See [service operations](service-operations.md).

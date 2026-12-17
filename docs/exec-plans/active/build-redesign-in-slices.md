@@ -827,6 +827,9 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   a hint line under the row. Under a row of actions stays at most one short standing note. Applied at
   step 3 to Accounts' Deactivate and Settings' Leave Ntumie; Verify identity (step 8) and Manage › Hub's
   Transfer (the hub slice) follow it when they're built.
+- Decision (Paul, 17 December 2026, every product, as auth's): every invitation lasts 7 days: the
+  team's (was 3), a hub's and a collection's (were 30); Resend starts the 7 days again. This replaces
+  the 3 and 30 days decided on 16 December. A hub transfer isn't an invitation: it waits with no expiry.
 
 ## Outcomes & Retrospective
 
