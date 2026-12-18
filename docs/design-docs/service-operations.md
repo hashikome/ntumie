@@ -117,7 +117,9 @@ Its **one row of actions**, least to most severe, comes from the API (`available
   (`sign_in_deactivated`) and schedules the deletion in 30 days. Every hub the person owns blocks
   it: pressed then, Deactivate opens a popup naming the hubs to hand over or delete first (the API
   refuses with `hand_over_required`). During the 30 days what they wrote in others' hubs stays under
-  their name, marked Deactivated. **Reactivate** (admin) cancels the deletion; they sign in fresh.
+  their name, marked Deactivated; at the deletion their comments go (one others answered stays as
+  "[deleted]"), and what they added to others' hubs (links, sections, collections) stays without a
+  name. **Reactivate** (admin) cancels the deletion; they sign in fresh.
 - Each command takes the account's version and an operation ID: a stale version answers 409, the
   same ID with the same payload returns the recorded result, and with another payload conflicts.
 

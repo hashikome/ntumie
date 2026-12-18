@@ -123,7 +123,8 @@ the hub's people.
 - Every hub a person owns blocks Leave and Deactivate until it is handed over or deleted; the admin
   can't leave.
 - **Deleted 30 days later.** After 30 days from Leave or Deactivate the maintenance job deletes the
-  person and what is theirs, while what they added to others' hubs stays without a name; within the
+  person and what is theirs, their comments included (one others answered stays as "[deleted]"),
+  while the links, sections and collections they added to others' hubs stay without a name; within the
   30 days the person can sign in and cancel Leave, and only the admin reactivates a deactivated
   account. The account at the sign-in service is removed with `people/remove`, queued in
   `pending_removals` in the deleting transaction and retried until auth answers (ADR-0080).

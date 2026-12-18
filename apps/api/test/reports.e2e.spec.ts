@@ -107,6 +107,14 @@ describe("Reports (HTTP)", () => {
     expect(asReader.body.data.reportable).toBe(true);
     const asOwner = await as("get", `/api/v1/collections/${c.id}`, owner).expect(200);
     expect(asOwner.body.data.reportable).toBe(false);
+    // Nor can they report it, or their hub; nor a reader their own comment.
+    await report(owner, "collection", c.id).expect(403);
+    await report(owner, "hub", c.hubId).expect(403);
+    const own = await prisma.collectionComment.create({
+      data: { collectionId: c.id, authorUserId: reader.id, body: "Mine" },
+    });
+    await report(reader, "comment", own.id).expect(403);
+    expect(await prisma.report.count({ where: { reporterUserId: owner.id } })).toBe(0);
   });
 
   it("groups a collection's reports, and holding it closes them all", async () => {

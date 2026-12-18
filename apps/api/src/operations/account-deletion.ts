@@ -2,6 +2,7 @@ import { emitEvent } from "../common/observability/telemetry";
 import { serverSecret } from "../config/secret";
 import { authorityContext } from "../database/authority-context";
 import type { PrismaService } from "../database/prisma.service";
+import type { Prisma } from "../generated/prisma/client";
 import { revokeAccountAccess } from "../sessions/revoke-account";
 import type { SignInClient, Visitor } from "../signin/client";
 
@@ -20,11 +21,32 @@ const retryAfterMs = (attempts: number) => Math.min(2 ** attempts * 60_000, 86_4
  * The deletion job: accounts whose 30 days after Leave or Deactivate are over are deleted. At most 25
  * a run, each in its own authority transaction that locks the person and checks again, so a
  * reactivation or a cancelled Leave that won the race keeps them. Their access goes first (sessions,
- * the team, every invitation they sent or were sent), then the person, whose foreign keys remove
- * what is theirs (their profile, settings, hubs and collections) and leave what they wrote in
- * others' hubs without a name. Their account at auth is queued in `pending_removals`, in the same
+ * the team, every invitation they sent or were sent), then their comments (`eraseComments`), then the
+ * person, whose foreign keys remove what is theirs (their profile, settings, hubs and collections)
+ * and leave what they added to others' hubs (links, sections, collections) without a name. Their account at auth is queued in `pending_removals`, in the same
  * transaction, for `retryRemovals`. Each deletion is recorded as a deployment operation.
  */
+/**
+ * A person's comments go with them: their words are theirs. As when they delete one themselves, a
+ * question others answered stays as a "[deleted]" placeholder for the replies; the rest are deleted.
+ */
+async function eraseComments(tx: Prisma.TransactionClient, userId: string) {
+  await tx.collectionComment.deleteMany({
+    where: { authorUserId: userId, parentId: { not: null } },
+  });
+  await tx.collectionComment.updateMany({
+    where: { authorUserId: userId, replies: { some: {} } },
+    data: {
+      state: "deleted",
+      body: "[deleted]",
+      accepted: false,
+      pinnedAt: null,
+      version: { increment: 1 },
+    },
+  });
+  await tx.collectionComment.deleteMany({ where: { authorUserId: userId, replies: { none: {} } } });
+}
+
 export async function deleteDueAccounts(prisma: PrismaService, at = new Date()) {
   const due = await prisma.user.findMany({
     where: { accountState: "inactive", deletionScheduledFor: { lte: at } },
@@ -61,6 +83,7 @@ export async function deleteDueAccounts(prisma: PrismaService, at = new Date()) 
           create: { authSubject: person.authSubject },
           update: {},
         });
+      await eraseComments(tx, id);
       await tx.user.delete({ where: { id } });
       await tx.auditLog.create({
         data: {

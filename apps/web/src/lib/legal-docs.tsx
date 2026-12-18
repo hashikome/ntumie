@@ -152,8 +152,9 @@ export function PrivacyBody({ email }: { email: string }) {
           </li>
           <li>
             <b>When you delete your account:</b> you have 30 days to change your mind. Then your
-            hubs and the collections you own are removed, your contributions to others' collections
-            are anonymised, and your hubs' handles stay reserved, never reused.
+            hubs and the collections you own are removed, and so are your comments; the links and
+            sections you added to others' collections stay without your name, and your hubs' handles
+            stay reserved, never reused.
           </li>
           <li>
             <b>When you delete a hub:</b> it's out of sight for 30 days, and its owner can restore
@@ -299,7 +300,8 @@ export function TermsBody({ email }: { email: string }) {
           listed on your hub and on Discover, and anyone can read and save it; one shared as Anyone
           with the link can be read by anyone who has the link; one set to Only people with access
           is seen only by the people you add. Comments you post stay with the collection; if you
-          delete your account, they are kept without your name.
+          delete your account, they're deleted with it (one others answered reads "[deleted]", so
+          their replies still make sense).
         </p>
         <p>
           You're responsible for what you post and for having the right to post it. Saved links must
@@ -357,9 +359,10 @@ export function TermsBody({ email }: { email: string }) {
           You can deactivate your account at any time and reactivate it later, or delete it, with 30
           days to change your mind; both are in your account settings, which "Deactivate or delete
           your account" in Settings opens. When it's deleted, your hubs and the collections you own
-          are removed and your contributions are anonymised. A hub's owner can also hide the hub, or
-          delete it, with 30 days to restore it. Download your data first from Settings if you want
-          a copy. The Privacy notice says what we keep afterwards and for how long.
+          are removed, so are your comments, and the rest of what you added to others' collections
+          stays without your name. A hub's owner can also hide the hub, or delete it, with 30 days
+          to restore it. Download your data first from Settings if you want a copy. The Privacy
+          notice says what we keep afterwards and for how long.
         </p>
       </section>
       <section>

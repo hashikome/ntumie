@@ -618,7 +618,8 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     two years (`team-audit.ts`).
   - [x] (2026-12-18) Step 8, the 30-day deletion and Verify identity: the maintenance job deletes an
     account 30 days after Leave or Deactivate (its access and every invitation it sent or was sent,
-    then the person; what they wrote in others' hubs stays without a name), queues its account at
+    then their comments and the person; the links and sections they added to others' hubs stay
+    without a name), queues its account at
     auth in `pending_removals` in the same transaction and retries `people/remove` with a growing
     wait until auth answers; a sign-in with a subject still queued is refused (`sign_in_deleted`).
     Verify identity in Accounts (admins and managers, below their role; active or suspended
@@ -918,6 +919,12 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   address. Removing someone's last role ends their access and schedules their deletion for the team
   only (a team member removed with no hub of their own); a hub role removed takes only that role,
   since anyone may hold a Ntumie account without one. Built in step 8 with the deletion job.
+- Decision (Paul, 18 December 2026): (3) at the deletion a person's comments are erased, as the
+  usual standard does (one others answered stays as "[deleted]" for its replies); the links,
+  sections and collections they added to others' hubs stay without a name. Suspension withdraws
+  every invitation the suspended person sent, as built. A reader can never report their own
+  content: the API refuses a hub they have a role in and their own comment, as the interface
+  already hides Report there.
 - Decision (Paul, 18 December 2026, on his return): (1) the team's actions on a hub show to its
   owner and managers for every hub they run, closed ones too, not only the current one. (2) The
   invitation rule below stands: "while they made the invites they had the role, so just because

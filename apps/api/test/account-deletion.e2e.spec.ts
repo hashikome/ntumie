@@ -64,6 +64,22 @@ describe("account deletion and Verify identity (HTTP)", () => {
       },
     });
     const waiting = await signIn(server(), { email: address("waiting"), name: "Baraka" });
+    // Their comments in someone else's collection: a question others answered, a lone comment, and a
+    // reply under another's question.
+    const host = await signInHubOwner(server(), { email: address("host"), name: "Zawadi" });
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: host.id } });
+    const shared = await prisma.collection.create({
+      data: { hubId: hub.id, title: "Seed swaps", visibility: "public", creatorUserId: host.id },
+    });
+    const comment = (authorUserId: string, body: string, parentId?: string) =>
+      prisma.collectionComment.create({
+        data: { collectionId: shared.id, authorUserId, body, parentId },
+      });
+    const answered = await comment(leaving.id, "Does anyone have climbing beans?");
+    const answer = await comment(host.id, "Yes, at the next swap.", answered.id);
+    const lone = await comment(leaving.id, "My number is 0712 000 000.");
+    const hostQuestion = await comment(host.id, "Who brings tomatoes?");
+    const reply = await comment(leaving.id, "I will.", hostQuestion.id);
     const day = (offset: number) => new Date(Date.now() + offset * 86_400_000);
     // One whose 30 days are over, and one with a day still to go.
     await prisma.user.update({
@@ -86,6 +102,19 @@ describe("account deletion and Verify identity (HTTP)", () => {
     expect(
       (await prisma.serviceInvitation.findUniqueOrThrow({ where: { id: sent.id } })).state,
     ).toBe("cancelled");
+    // Their words went; a question others answered stays only as a placeholder for the answers.
+    const left = await prisma.collectionComment.findMany({
+      where: { collectionId: shared.id },
+      select: { id: true, body: true, state: true, authorUserId: true },
+    });
+    expect(left.map((c) => c.id).sort()).toEqual([answered.id, answer.id, hostQuestion.id].sort());
+    expect(left.find((c) => c.id === answered.id)).toMatchObject({
+      body: "[deleted]",
+      state: "deleted",
+      authorUserId: null,
+    });
+    expect(JSON.stringify(left)).not.toContain("climbing beans");
+    expect([lone.id, reply.id].some((id) => left.some((c) => c.id === id))).toBe(false);
     expect(
       await prisma.auditLog.findFirst({
         where: { action: "account.deleted", targetUserId: leaving.id },

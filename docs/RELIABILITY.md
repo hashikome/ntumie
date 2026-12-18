@@ -90,7 +90,8 @@
   30 days; the team's events expire after 2 years (730 days). Content audit has no automatic
   expiry. Thirty days after Leave Ntumie or the admin's Deactivate, the maintenance job deletes the
   account (at most 25 a run, each in its own transaction that locks the person and checks again),
-  leaving retained contributions without a name, and queues its removal at the sign-in service in
+  erasing their comments (one others answered stays as a "[deleted]" placeholder) and leaving
+  their other contributions without a name, and queues its removal at the sign-in service in
   the same transaction (`pending_removals`), retried with a growing wait until it answers; retained
   audit identities do not cascade. Review the retention policy before public exposure; see
   [service operations](design-docs/service-operations.md#the-30-day-deletion).

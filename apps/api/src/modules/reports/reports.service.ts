@@ -7,6 +7,7 @@ import { Prisma } from "../../generated/prisma/client";
 import { officialIds } from "../../operations/official-guides";
 import { openHub } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
+import { hubRole } from "../hubs/current-hub";
 import type { ReportDto } from "./dto/report.dto";
 
 /** At most this many reports from one person a day. */
@@ -27,7 +28,11 @@ export class ReportsService {
   async create(user: AuthUser, dto: ReportDto): Promise<ReportResult> {
     const target = await this.target(user, dto);
     if (target.hubId === officialIds.hub) throw appError("forbidden");
-    const key = { kind: dto.kind, ...target, reporterUserId: user.userId, closedAt: null };
+    // Never one's own: a hub one has a role in (its people act on it themselves) or one's own comment.
+    if (target.own || (await hubRole(this.prisma, user.userId, target.hubId)))
+      throw appError("forbidden");
+    const { own: _, ...on } = target;
+    const key = { kind: dto.kind, ...on, reporterUserId: user.userId, closedAt: null };
     const waiting = await this.prisma.report.findFirst({ where: key, select: { createdAt: true } });
     if (waiting) return { status: "waiting", reportedAt: waiting.createdAt.toISOString() };
     const today = await this.prisma.report.count({
@@ -38,7 +43,7 @@ export class ReportsService {
       const row = await this.prisma.report.create({
         data: {
           kind: dto.kind,
-          ...target,
+          ...on,
           reason: dto.reason,
           details: dto.details?.trim() || null,
           reporterUserId: user.userId,
@@ -62,7 +67,7 @@ export class ReportsService {
         select: { id: true },
       });
       if (!hub) throw appError("not_found");
-      return { hubId: hub.id, collectionId: null, commentId: null };
+      return { hubId: hub.id, collectionId: null, commentId: null, own: false };
     }
     const comment =
       dto.kind === "comment"
@@ -78,6 +83,7 @@ export class ReportsService {
       hubId: collection.hubId,
       collectionId: collection.id,
       commentId: comment?.id ?? null,
+      own: comment?.authorUserId === user.userId,
     };
   }
 }
