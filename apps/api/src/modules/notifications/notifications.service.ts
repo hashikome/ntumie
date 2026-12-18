@@ -1,10 +1,21 @@
 import { Injectable } from "@nestjs/common";
-import type { NotificationKind, NotificationView, ReportKind } from "@ntumie/types";
+import {
+  type NotificationKind,
+  type NotificationSettings,
+  type NotificationSettingsUpdate,
+  type NotificationSwitch,
+  type NotificationView,
+  notificationGroupOf,
+  notificationKinds,
+  notificationSwitches,
+  type ReportKind,
+} from "@ntumie/types";
 import type { AuthUser } from "../../common/interfaces/auth-user.interface";
 import { PrismaService } from "../../database/prisma.service";
 import type { Notification } from "../../generated/prisma/client";
 import { hubInSight } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
+import { hubsOf, runsHub } from "../hubs/current-hub";
 
 /** Notices are kept this long (the maintenance tick purges older ones). */
 export const notificationDays = 90;
@@ -29,6 +40,10 @@ const aboutTheirHub = new Set<NotificationKind>([
   "hub_deleting",
 ]);
 
+/** The kinds a person's off groups hide; the always-on kinds are never among them. */
+const kindsOff = (off: string[]) =>
+  notificationKinds.filter((kind) => off.includes(notificationGroupOf[kind]));
+
 const keptSince = () => new Date(Date.now() - notificationDays * 86_400_000);
 type Detail = Record<string, unknown>;
 const text = (detail: Detail, key: string) =>
@@ -51,11 +66,12 @@ export class NotificationsService {
   async list(user: AuthUser, cursor?: { createdAt: Date; id: string }) {
     const person = await this.prisma.user.findUniqueOrThrow({
       where: { id: user.userId },
-      select: { notificationsSeenAt: true },
+      select: { notificationsSeenAt: true, notificationsOff: true },
     });
     const rows = await this.prisma.notification.findMany({
       where: {
         recipientUserId: user.userId,
+        kind: { notIn: kindsOff(person.notificationsOff) },
         createdAt: { gte: keptSince() },
         ...(cursor && {
           OR: [
@@ -76,11 +92,12 @@ export class NotificationsService {
   async unread(user: AuthUser): Promise<number> {
     const person = await this.prisma.user.findUniqueOrThrow({
       where: { id: user.userId },
-      select: { notificationsSeenAt: true },
+      select: { notificationsSeenAt: true, notificationsOff: true },
     });
     const rows = await this.prisma.notification.findMany({
       where: {
         recipientUserId: user.userId,
+        kind: { notIn: kindsOff(person.notificationsOff) },
         createdAt: {
           gte: keptSince(),
           ...(person.notificationsSeenAt && { gt: person.notificationsSeenAt }),
@@ -90,6 +107,46 @@ export class NotificationsService {
       take: BADGE_LIMIT,
     });
     return (await this.readable(rows, user)).shown.length;
+  }
+
+  /** Settings › Notifications: the groups turned off, and each subscribed hub's switch. */
+  async settings(user: AuthUser): Promise<NotificationSettings> {
+    const [person, hubs, subscriptions] = await Promise.all([
+      this.prisma.user.findUniqueOrThrow({
+        where: { id: user.userId },
+        select: { notificationsOff: true },
+      }),
+      hubsOf(this.prisma, user.userId),
+      this.prisma.hubSubscription.findMany({
+        where: { userId: user.userId, hub: hubInSight(user.userId) },
+        orderBy: [{ hub: { name: "asc" } }, { hubId: "asc" }],
+        select: { muted: true, hub: { select: { id: true, name: true, pictureSeed: true } } },
+      }),
+    ]);
+    return {
+      off: person.notificationsOff.filter((group): group is NotificationSwitch =>
+        (notificationSwitches as readonly string[]).includes(group),
+      ),
+      runsHub: hubs.some((hub) => runsHub(hub.role)),
+      hubs: subscriptions.map(({ hub, muted }) => ({ ...hub, muted })),
+    };
+  }
+
+  /** Saved as each switch changes; a hub's switch is its subscription's mute. */
+  async updateSettings(user: AuthUser, update: NotificationSettingsUpdate) {
+    await this.prisma.$transaction(async (tx) => {
+      if (update.off)
+        await tx.user.update({
+          where: { id: user.userId },
+          data: { notificationsOff: [...new Set(update.off)] },
+        });
+      for (const { hubId, muted } of update.hubs ?? [])
+        await tx.hubSubscription.updateMany({
+          where: { hubId, userId: user.userId },
+          data: { muted },
+        });
+    });
+    return this.settings(user);
   }
 
   /** Opening Notifications resets the badge; what was new stays marked on that page. */

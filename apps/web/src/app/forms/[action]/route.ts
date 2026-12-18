@@ -18,6 +18,8 @@ import {
   maxNoteLength,
   maxReasonLength,
   maxReportDetails,
+  type NotificationSettingsUpdate,
+  notificationSwitches,
   operationActions,
   type ReportResult,
   reportReasons,
@@ -628,6 +630,38 @@ async function notificationsSeenForm(request: Request): Promise<Response> {
   return new Response(null, { status: result.ok ? 204 : result.status || 503 });
 }
 
+// Settings › Notifications: one form per card. The kinds card posts the groups left on; the hubs
+// card names every hub it lists and the ones left on. A switch saves as it changes (JSON); without
+// a script, Save posts the card and comes back.
+async function notificationSettingsForm(
+  request: Request,
+  form: URLSearchParams,
+): Promise<Response> {
+  const on = new Set(form.getAll("on"));
+  const body: NotificationSettingsUpdate =
+    form.get("card") === "hubs"
+      ? {
+          hubs: form
+            .getAll("hub")
+            .filter(isUuid)
+            .slice(0, 500)
+            .map((hubId) => ({ hubId, muted: !on.has(hubId) })),
+        }
+      : {
+          off: notificationSwitches.filter((group) => form.has(`shown-${group}`) && !on.has(group)),
+        };
+  const result = await formPost(request, "/api/v1/notifications/settings", body, false, "PATCH");
+  if (request.headers.get("accept")?.includes("application/json"))
+    return Response.json(result.ok ? { ok: true, data: result.data } : { ok: false }, {
+      status: result.ok ? 200 : result.status || 503,
+    });
+  if (!result.ok && result.status === 401)
+    return redirectResponse("/sign-in?returnTo=%2Fsettings%2Fnotifications");
+  return redirectResponse(
+    `/settings/notifications?notice=${result.ok ? "settings-saved" : "unavailable"}`,
+  );
+}
+
 async function devicePreferencesForm(request: Request, form: URLSearchParams): Promise<Response> {
   const values = form.getAll("resourceSameTab");
   if (values.length > 1 || (values.length === 1 && values[0] !== "on"))
@@ -975,6 +1009,7 @@ const formHandlers: Record<string, FormHandler> = {
   "start-collection": startCollectionForm,
   "capture-save": captureSaveForm,
   "notifications-seen": notificationsSeenForm,
+  "notification-settings": notificationSettingsForm,
   "device-preferences": devicePreferencesForm,
   theme: themeForm,
   "profile-save": profileSaveForm,

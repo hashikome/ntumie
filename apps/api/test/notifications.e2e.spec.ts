@@ -201,6 +201,37 @@ describe("Notifications (HTTP)", () => {
     expect((await list(held)).find((n) => n.kind === "hub_held")?.hub?.id).toBe(c.hubId);
   });
 
+  it("hides a turned-off group from the list and the badge, and mutes a hub from Settings", async () => {
+    const keeper = await login("keeper");
+    const c = await collection(keeper, "public", "Switches");
+    await as("put", `/api/v1/hubs/${c.hubId}/subscription`, reader).expect(200);
+    await as("post", `/api/v1/collections/${c.id}/comments`, other)
+      .send({ body: "Off?" })
+      .expect(201);
+    expect(await kinds(keeper)).toEqual(["question", "subscriber"]);
+    const settings = (await as("get", "/api/v1/notifications/settings", keeper).expect(200)).body
+      .data;
+    expect(settings).toMatchObject({ off: [], runsHub: true, hubs: [] });
+    await as("patch", "/api/v1/notifications/settings", keeper)
+      .send({ off: ["comments", "subscribers"] })
+      .expect(200);
+    expect(await kinds(keeper)).toEqual([]);
+    expect(await unread(keeper)).toBe(0);
+    await as("patch", "/api/v1/notifications/settings", keeper)
+      .send({ off: ["nonsense"] })
+      .expect(400);
+    await as("patch", "/api/v1/notifications/settings", keeper).send({ off: [] }).expect(200);
+    expect(await kinds(keeper)).toEqual(["question", "subscriber"]);
+    // A hub's switch is its subscription's mute; the subscription stays.
+    const mine = await as("patch", "/api/v1/notifications/settings", reader)
+      .send({ hubs: [{ hubId: c.hubId, muted: true }] })
+      .expect(200);
+    expect(mine.body.data.hubs).toContainEqual(
+      expect.objectContaining({ id: c.hubId, name: expect.any(String), muted: true }),
+    );
+    expect(mine.body.data.runsHub).toBe(false);
+  });
+
   it("requires a session, and goes with a deleted account", async () => {
     await request(server()).get("/api/v1/notifications").expect(401);
     await request(server()).post("/api/v1/notifications/seen").expect(401);

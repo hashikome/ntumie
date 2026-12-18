@@ -643,7 +643,11 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     minute once a draft's lookups settle) and `import_done`. Held and released open the
     collection. A comment and its notices share a transaction (query budget 12 → 14). Clear all
     and `users.notifications_cleared_at` are gone; the gear opens Settings › Notifications.
-  - [ ] Step 4, What reaches you (Settings › Notifications).
+  - [x] Step 4, What reaches you (19 December 2026; verify green). `users.notifications_off`
+    holds the groups turned off (CHECK on its members); off groups are filtered when read, from the
+    list and the badge. `GET|PATCH /api/v1/notifications/settings`; a hub's switch is its
+    subscription's mute. Each card is one form: a switch saves it as it changes, Save without a
+    script (not offered on the hubs card while its switches are disabled).
   - [ ] Step 5, What's new.
   - [ ] Step 6, Analytics.
   - [ ] Step 7, Docs and close-out.

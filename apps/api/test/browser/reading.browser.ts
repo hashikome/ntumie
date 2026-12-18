@@ -3286,6 +3286,40 @@ describe("account shell and appearance", () => {
           await browserExpect(page.locator(".n-dot")).toHaveCount(0);
           await browserExpect(item).toHaveCount(1);
         }
+        // The gear: what reaches you, saved as a switch changes (or with Save, without a script).
+        await page.getByRole("link", { name: "Notification settings", exact: true }).click();
+        await browserExpect(page.locator("h1")).toHaveText("Notifications");
+        await browserExpect(page.getByText("Security and invitations")).toBeVisible();
+        await browserExpect(
+          page.getByText("You don't subscribe to any hubs yet.", { exact: false }),
+        ).toBeVisible();
+        const shared = page.getByRole("switch", { name: /Shared with you/ });
+        await browserExpect(shared).toBeChecked();
+        await shared.uncheck();
+        if (!js) {
+          await page.getByRole("button", { name: "Save", exact: true }).click();
+          await browserExpect(page.locator(".toast")).toContainText("Saved.");
+        }
+        await browserExpect
+          .poll(
+            async () =>
+              (await prisma.user.findUniqueOrThrow({ where: { id: account.id } })).notificationsOff,
+          )
+          .toEqual(["sharing"]);
+        await page.reload();
+        await browserExpect(
+          page.getByRole("switch", { name: /Shared with you/ }),
+        ).not.toBeChecked();
+        if (output && js)
+          for (const [route, name] of [
+            ["/settings/notifications", "settings-notifications"],
+            ["/notifications", "notifications"],
+          ] as const)
+            for (const width of [390, 1440]) {
+              await page.setViewportSize({ width, height: 900 });
+              await page.goto(`${origin}${route}`);
+              await page.screenshot({ path: join(output, `${name}-${width}.png`), fullPage: true });
+            }
         await page.getByRole("button", { name: /^Your account/ }).click();
         await page.getByRole("button", { name: "Sign out", exact: true }).click();
         await browserExpect(

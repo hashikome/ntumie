@@ -92,3 +92,28 @@ export interface NotificationView {
   /** An account notice: what the team undid. */
   restored: "suspension_lifted" | "reactivated" | null;
 }
+
+/** The groups a person may turn off; `always` notices always reach them. */
+export const notificationSwitches = [
+  "comments",
+  "sharing",
+  "subscriptions",
+  "subscribers",
+  "imports",
+] as const;
+export type NotificationSwitch = (typeof notificationSwitches)[number];
+
+/** Settings › Notifications. */
+export interface NotificationSettings {
+  off: NotificationSwitch[];
+  /** Runs a hub: New subscribers and Imports are theirs to turn off. */
+  runsHub: boolean;
+  /** The hubs they subscribe to, each with the same mute as Your home's bell. */
+  hubs: { id: string; name: string; pictureSeed: number; muted: boolean }[];
+}
+
+export interface NotificationSettingsUpdate {
+  off?: NotificationSwitch[];
+  /** Hubs to turn on or off, each still subscribed. */
+  hubs?: { hubId: string; muted: boolean }[];
+}

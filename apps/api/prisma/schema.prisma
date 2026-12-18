@@ -40,6 +40,8 @@ model User {
   // Notification center: the badge counts items newer than seenAt; items at or
   // before clearedAt are hidden from the list.
   notificationsSeenAt     DateTime? @map("notifications_seen_at") @db.Timestamptz(6)
+  /// The notice groups turned off; CHECK in migration SQL.
+  notificationsOff        String[]  @default([]) @map("notifications_off") @db.VarChar(16)
   lastLoginAt             DateTime? @map("last_login_at") @db.Timestamptz(6)
   createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt               DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
