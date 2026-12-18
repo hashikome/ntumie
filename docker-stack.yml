@@ -72,6 +72,9 @@ services:
         traefik.http.routers.ntumie-api.entrypoints: ${HTTPS_ENTRYPOINT:?HTTPS_ENTRYPOINT_required}
         traefik.http.routers.ntumie-api.tls: 'true'
         traefik.http.routers.ntumie-api.tls.certresolver: ${TLS_RESOLVER:?TLS_RESOLVER_required}
+        # Only Cloudflare's connections for our zone (its origin-pull certificate) reach it, so the
+        # CF-IPCountry and forwarded headers it sends can't be forged by a request that skips Cloudflare.
+        traefik.http.routers.ntumie-api.tls.options: cloudflare-origin@file
         traefik.http.services.ntumie-api.loadbalancer.server.port: '4000'
         traefik.http.services.ntumie-api.loadbalancer.healthcheck.path: /api/v1/status
         traefik.http.services.ntumie-api.loadbalancer.healthcheck.interval: 15s
@@ -115,6 +118,7 @@ services:
         traefik.http.routers.ntumie-web.entrypoints: ${HTTPS_ENTRYPOINT}
         traefik.http.routers.ntumie-web.tls: 'true'
         traefik.http.routers.ntumie-web.tls.certresolver: ${TLS_RESOLVER}
+        traefik.http.routers.ntumie-web.tls.options: cloudflare-origin@file
         traefik.http.services.ntumie-web.loadbalancer.server.port: '3000'
         traefik.http.services.ntumie-web.loadbalancer.healthcheck.path: /healthz
         traefik.http.services.ntumie-web.loadbalancer.healthcheck.interval: 15s

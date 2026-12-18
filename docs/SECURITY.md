@@ -59,8 +59,9 @@ of matching answers (3 checks an account a day, 5 a week, audited with the count
 the answers). The team cannot impersonate anyone or change a credential. Every team action carries a
 free-text reason (at most 500 characters), never written to the application's logs, and commits with
 its audit row. A team action keeps a two-letter country, never an address or device: the web server
-takes `CF-IPCountry` only from a trusted proxy, and the API keeps it only when the web's signed form
-source verifies. Team events are kept 2 years (730 days); current suspensions and holds outlive event
+takes `CF-IPCountry` only from a trusted proxy, Traefik's routers accept only Cloudflare's
+connections for our own zone (authenticated origin pulls, `tls.options: cloudflare-origin@file`), and
+the API keeps it only when the web's signed form source verifies. Team events are kept 2 years (730 days); current suspensions and holds outlive event
 cleanup. These rules preserve ordinary collection authorization and hidden/missing 404 equivalence.
 
 ## Credentials

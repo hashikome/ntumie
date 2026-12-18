@@ -55,7 +55,9 @@ memory monitoring, builds off-host and off-host backups with tested restores.
 ### Origins: direct backend routing
 
 Production uses `https://ntumie.link` as one public origin: Traefik routes `/api/*` straight to the API,
-all other paths to the web. Development follows the reference project's direct API pattern:
+all other paths to the web. Both routers take only Cloudflare's connections for the ntumie.link zone
+(authenticated origin pulls, `tls.options: cloudflare-origin@file`, set up by infra), so nothing
+reaches them by skipping Cloudflare. Development follows the reference project's direct API pattern:
 API 4004, web 3004, with no Next rewrite. Exact-origin credentialed CORS admits
 only WEB_ORIGIN; cookie mutation checks remain independent (ADR-0036).
 
