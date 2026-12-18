@@ -48,10 +48,9 @@ export async function transferAdmin(
           data: { operationsVersion: { increment: 1 } },
         });
       await tx.userSession.deleteMany({ where: { userId: admin.userId } });
+      // The old admin's invitations stand: they had the role when they sent them, and the new
+      // admin withdraws any they don't want.
       await cancelInvitations(tx, { role: "admin" });
-      // A manager's invitation the old admin sent stands no longer (only the admin makes managers):
-      // it's withdrawn, its email with it. Their moderators' stand, as a manager may send those.
-      await cancelInvitations(tx, { role: "manager", invitedById: admin.userId });
       // The ntumie. hub goes with the role; the new owner is no longer one of its members.
       const hub = await tx.hub.findUnique({ where: { id: officialIds.hub }, select: { id: true } });
       if (hub) {
