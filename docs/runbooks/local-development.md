@@ -202,9 +202,9 @@ the API on the same public origin.
 `bun run test:browser` creates that routing with disposable loopback processes;
 see [verification](verification.md) for browser prerequisites and isolation.
 
-Service operators sign in like everyone else and receive an explicit
-product grant by accepting an invitation; no development account is automatically privileged. Follow
-[service operations](service-operations.md) for invitation setup and the interactive admin-recovery command. Apply pending migrations before starting API/web; tests use
+The Ntumie team signs in like everyone else and receives its role only by accepting an
+invitation; no development account is automatically privileged. Follow
+[service operations](service-operations.md) for `admin:bootstrap-admin` and inviting the team. Apply pending migrations before starting API/web; tests use
 disposable databases rather than developer data.
 
 ## Link metadata
@@ -220,8 +220,8 @@ to disable lookups locally.
 Run `bun run --filter @ntumie/api admin:bootstrap-admin you@example.com` in a terminal and type the
 address again. Read the invitation in the email worker's local output, open its link, and create the
 account at the sign-in service (or sign in to it): the admin role is given on acceptance, and the
-ntumie. hub and its guides are made for you. Admins
-invite moderators from `/manage`. See [service operations](service-operations.md).
+ntumie. hub and its guides are made for you. The admin invites managers and moderators from
+Manage › Team. See [service operations](service-operations.md).
 
 ### A newly added web route still returns 404
 

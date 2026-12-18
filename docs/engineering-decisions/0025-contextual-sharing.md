@@ -75,7 +75,9 @@ admins, like Audit Log, so aggregate service analytics are open to both.
 through existing audited cookie authority. Individual service entry list/detail
 remain admin-only; operators receive counts and destination/kind groups without
 messages, creator identities or resource content. Personal/resource scopes retain
-their existing rules. Grant revocation applies on every request.
+their existing rules. Grant revocation applies on every request. (Since slice 5 the operators are
+the Ntumie team's moderators and managers, and the role is read on every request:
+[ADR-0081](0081-the-ntumie-team-and-the-account-lifecycle.md).)
 
 The web tab sits immediately before Audit Log. It shows all-time totals and
 breakdown tables with native Refresh and last-loaded time. Manual refresh makes

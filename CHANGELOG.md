@@ -123,6 +123,43 @@ summary of what changed after completed work has been promoted out of `ref/`.
   - Manage › Accounts › Delete account deletes at once, here and at the sign-in service. Pending
     deletion, Cancel deletion and the 14-day prune are removed; accounts that had deactivated
     themselves are active again.
+- The redesign's fifth slice, Running the service (built on `slice-5`, released with the complete
+  version; ADR-0081 replaces ADR-0009, 0013, 0022 and 0023, and ADR-0080 is widened):
+  - The Ntumie team: one admin, managers and moderators (`team_members`), each acting only on people
+    below their own role, and none able to open private content. Operators became moderators; the
+    old operator and admin grants are read by nothing, and dropping their tables is held for the
+    owner's go (`ref/held-team-grants/`).
+  - The admin comes only from the server: `admin:bootstrap-admin EMAIL` invites the first one,
+    `admin:transfer-admin EMAIL` moves the role and the ntumie. hub, and `admin:status` says who it
+    is; `admin:recover` and the startup invitation are gone, and with no admin the status route and
+    startup log say so.
+  - Team (managers and the admin): invite by rank, Resend, Revoke, Remove with a reason (it never
+    touches the account), the admin's role menu, invitations waiting or lapsed in the last 30 days.
+    Every invitation, the team's, a hub's and a collection's, lasts 7 days. The invitation card's
+    button reads "Continue to Ntumie". An invitation stands for as long as its sender could send it.
+  - Accounts: a row opens in place with the person's hubs, how they sign in, devices and team role,
+    and one row of actions with free-text reasons: Sign out, Verify identity, Suspend or Lift the
+    suspension, Deactivate or Reactivate (the admin). The account detail page, the reason catalog
+    and the admin's immediate Delete account are gone. A blocked action opens a popup that says why.
+  - Verify identity: support types three non-public answers and learns only how many matched (two
+    needed; 3 checks an account a day, 5 a week; audited with the count and reason).
+  - Leave Ntumie and Deactivate wait 30 days: the person can sign in and cancel Leave, the admin
+    reactivates. Then the API's maintenance deletes the account, queues it at the sign-in service
+    (`pending_removals`) and retries `people/remove` until it answers; a sign-in with a queued
+    account is refused. Every hub a person owns must be handed over or deleted first.
+  - Holds finds a public collection by link or ID and keeps what the public saw; Hubs holds a hub,
+    and the admin hands a held hub over or closes it (purged after 30 days unless reopened);
+    Reports lets readers report a collection, hub or comment anyone can read (20 a day) and the team
+    hold, hide, dismiss or pass it on. Collection review (`/manage/collections`), Set to Only people
+    with access and Manage › Invitations are gone.
+  - Audit log: the team's events by role; owners and hub managers see the team's actions on what is
+    theirs as "The Ntumie team"; team actions keep their reason and a country, never an address or
+    device; team events are kept 2 years (was 365 days).
+  - Migrations: `team_members`, `team_page`, `account_reasons`, `hold_snapshot`, `hub_holds`,
+    `reports`, `audit_country`, `pending_removals`. Long-running services restart after any exit
+    (`restart_policy: any`).
+  - Local development runs on `http://ntumie.localhost:3004` (web) and `:4004` (API), so passkeys
+    work locally.
 - Email is sent with Ntumie's own Resend key (`ntumie_resend_20261215_v1`).
 - Local development, CI (verify, browser) and the release-image rehearsal run Redis 8.6.3, the
   version production's queue moved to on 6 December 2026, so every environment matches.

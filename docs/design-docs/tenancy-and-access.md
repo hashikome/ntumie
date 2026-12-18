@@ -22,16 +22,16 @@ commenting; content writes and adding people fail with `collection_read_only`, a
 accepting an open invitation is refused inside the transaction (`requireUnlocked`), so
 the invitation is kept. Those who run the hub may still delete it, remove people, change roles, or
 make it public or link-only, which unlocks it. Premium private collections have no
-people limit. The operator's Set to Only people with access works whatever the plan.
+people limit.
 Payment never grants access by itself.
 
 ## Collaborators
 
 [People and hubs](people-and-hubs.md) implements optional hubs and separate
 person usernames. Collection grants use `viewer` / `contributor`, with **Can
-view** / **Can contribute** labels. [Manage](manage-workspace.md) is the shared owner/operator/admin workspace at
-`/manage`. Its context-aware navigation does not alter the policy order or grant
-operators private-content access.
+view** / **Can contribute** labels. [Manage](manage-workspace.md) is the shared workspace of hubs'
+people and the Ntumie team at `/manage`. Its context-aware navigation does not alter the policy
+order or grant the team private-content access.
 
 ## Access model
 
@@ -74,7 +74,7 @@ to the same hub, and only independently readable targets enter the projection.
 
 ## Roles and labels
 
-Roles come in two separate scopes ([ADR-0013](../engineering-decisions/0013-permission-roles-and-display-labels.md)):
+Roles come in three separate scopes ([ADR-0081](../engineering-decisions/0081-the-ntumie-team-and-the-account-lifecycle.md), roles and labels; [ADR-0079](../engineering-decisions/0079-hubs-run-by-owners-managers-and-editors.md), hub roles):
 
 | Role | Scope | Comes from | Can |
 | --- | --- | --- | --- |
@@ -83,7 +83,7 @@ Roles come in two separate scopes ([ADR-0013](../engineering-decisions/0013-perm
 | `editor` | Every collection in the hub | Membership (`hub_members`), by an accepted invitation | Read and write content of every collection, private included; delete the collections they made; no Manage access or settings |
 | `contributor` | One collection | A direct share (`CollectionShare`) | Read, write content |
 | `viewer` | One collection | A direct share (`CollectionShare`) | Read |
-| `operator`, `admin` | The service, site-wide | An accepted, verified invitation (`OperatorGrant`, `AdminGrant`) | Run service operations; never read private collections ([service-operations.md](service-operations.md)) |
+| `admin`, `manager`, `moderator` | The service, site-wide (the Ntumie team) | `team_members`, by an accepted team invitation; the admin only from the server | Run the service by rank; never read private collections ([service-operations.md](service-operations.md)) |
 
 The collection's **creator** (`creatorUserId`) is a record, not a role: set once and shown as
 attribution. It is consulted for access in one place only: an editor deletes the collections they
@@ -94,20 +94,16 @@ and counts again once they leave it.
 Role names are stable identifiers in the API and database; each surface picks
 its own label: the discussion badges authors **Owner**, **Manager**, **Editor** or
 **Contributor**, the sharing surface reads **Can view** / **Can contribute**, operations reads
-"service operator" / "service admin". Changing a label never renames a role.
+**Admin**, **Manager** and **Moderator** on the Ntumie team (a hub's `manager` and the team's
+share a word and nothing else). Changing a label never renames a role.
 
 ## Service operations
 
-The [service-operator contract](service-operations.md) adds explicit
-product authority for account lookup, suspension/reactivation, all-session
-revocation, public-content distribution holds and operator audit. Grants use
-immutable user IDs, separate from collection roles. Startup invites an initial
-admin; emailed-token consent creates only new recipients' named accounts.
-Every recipient then verifies a fresh invitation-bound email OTP, including
-matching signed-in sessions. Only successful verification creates the role and
-session, atomically with proof consumption and audit. Admins invite/revoke
-operators, whose verified acceptance is also required. Emergency zero-admin
-recovery issues a fresh invitation instead of granting access. No private-content inspection, impersonation or credential override.
+The [service operations](service-operations.md) contract adds the Ntumie team's authority:
+accounts (sign out, suspend, deactivate, Verify identity), holds on public collections and hubs,
+reports and the team's audit, each action with a free-text reason. Team roles use immutable user
+IDs, separate from hub and collection roles, and come only by an accepted invitation; the admin
+comes only from the server. No private-content inspection, impersonation or credential override.
 
 Account/collection restrictions are evaluated before the access grants
 above, and on list/export/auth paths. A suspended owner cannot authenticate and
@@ -115,11 +111,11 @@ their hub's content is unavailable to others. A held collection remains
 available to its active owner, and to the managers and editors who were in the hub when the hold was
 placed, for correction, but to nobody else, anyone who joins the hub later included;
 no read setting change, new person or accepted invitation can bypass the hold. References confer no access.
-Recovery preserves owner settings without restoring revoked sessions/grants.
+Reactivation preserves owner settings without restoring ended sessions, team roles or invitations.
 Actions and audit are atomic. The linked contract owns concurrency, authority
 lifecycle, privacy and retention details. The web console (`/manage`) searches
-accounts by email or handle, resolves a public collection from its link, manages
-the operator team and filters the audit; search text never appears in URLs.
+accounts by name, email or handle, resolves a public collection from its link, manages
+the team and filters the audit; account search text is never written to the audit.
 
 ## Search and discovery
 

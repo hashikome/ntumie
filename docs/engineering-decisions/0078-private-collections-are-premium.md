@@ -35,8 +35,9 @@ are sold yet.
   Nothing is ever made public or deleted for them.
 - Premium private collections have no people limit for now; any limits per paid tier are decided with
   subscriptions. The 3-person cap and `private_people_limit` are removed.
-- The operator's "Set to Only people with access" is moderation, not a plan feature, and works on any
-  collection.
+- The Ntumie team's moderation is a hold, not a change of read setting, and works whatever the plan
+  (the team's "Set to Only people with access" was removed in slice 5,
+  [ADR-0081](0081-the-ntumie-team-and-the-account-lifecycle.md)).
 
 ## Rationale
 

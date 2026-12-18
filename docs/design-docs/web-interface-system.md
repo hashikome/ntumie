@@ -228,7 +228,7 @@ Sign out, with Privacy, Terms and Help at its foot.
 The notification badge counts items newer than the account's last visit to
 Notifications (`users.notifications_seen_at`); “Clear all” sets
 `notifications_cleared_at`. `GET /api/v1/notifications`, `POST …/seen` and
-`POST …/clear` are account-owned and separate from audited operator APIs.
+`POST …/clear` are account-owned and separate from the team's audited APIs.
 The public pages share one footer (`public-footer.tsx`): Privacy, Terms, Help and
 Send feedback. Landing and About always end with it; Privacy, Terms and Help only
 signed out, when the account menu holds those links. App pages have no footer. The signed-out bar shows the `ntumie.`
@@ -252,28 +252,20 @@ or manager sees Overview (`/manage`), Collections (`/manage/content`), Comments
 (`/manage/comments`), a Hub item opening Access (`/manage/access`, and `/manage/access/<collection>`
 filtered to one), People (`/manage/people`) and Profile (`/manage/hub`), Import (New import,
 Review) and the Audit log last; an editor sees Collections (where Manage opens for them), People
-(read only, with Leave) and the Audit log; operators also see Accounts, Collection review (public and held collections) and Analytics,
-and admins Team and Invitations. A page outside the role says "This page isn't part of your role
+(read only, with Leave) and the Audit log; the Ntumie team also sees its Service group (Hubs for
+managers and the admin, Holds, Reports), its Platform group (Team and Accounts, managers and the
+admin) and Analytics ([service operations](service-operations.md)). A page outside the role says "This page isn't part of your role
 here"; someone with neither a hub nor a staff role gets Not available. Each hub page reads its hub
 by id and the API checks the role again.
 
-For service operators, `/manage/accounts` (where `/manage` opens without a hub) is an account table searchable by exact user ID or username, email and hub handle fragments.
-Columns are Account (name and username), Email, Role, Status, Member
-since, Last login and Sessions.
-Email verification is on account detail, alongside hub, suspension
-evidence and session start/verification/expiry dates, without IP or user agent.
-Session counts include only unexpired sessions; they are not historical last-login evidence.
-Each account groups its name and username in the Account column; immutable
-user IDs and individual sessions appear on account detail. `/manage/collections`
-lists authorized owned/shared collections and service-visible publications/holds,
-with a search by collection ID or link. Details use labelled identity/status rows, followed by named
-actions with consequences, a required bounded reason and confirmation. Account
-suspension, reactivation and session revocation are separate forms. Collection
-moderation uses minimal IDs/hold state; operators read any content through the
-ordinary reader. `/manage/audit` (prototype manage.js auditLog) groups events under day headings
+The team's pages (`/manage/accounts`, `/manage/hubs`, `/manage/holds`, `/manage/reports`,
+`/manage/team`) find a record and open its row in place, the address following the open row; each
+row's actions come from the API and ask first, with a required reason, in the shared popup. Their
+screens and rules are [service operations](service-operations.md) and the reference rows in
+[UI patterns](ui-patterns.md). `/manage/audit` (prototype manage.js auditLog) groups events under day headings
 in the reader's time zone (Today, Yesterday, then the date); each row is one sentence (the actor's
 username, the action in the past tense, then what it acted on: a collection still in the hub,
-linked, the hub's name, or an account for operators) with an icon for its kind and its time, and
+linked, the hub's name, or an account for the team) with an icon for its kind and its time, and
 opens in place (a details element, so without a script too) to What happened (On, the event's
 machine name, the person, the reason), What changed (Field, Before, After), Who (person, current
 hub role), When (local and UTC) and the event ID. Sign-in and security rows and refused attempts
@@ -282,31 +274,21 @@ the reader's log can hold) and When (All time, Today, Last 7 days, Last 30 days,
 days); a choice applies at once, Search on Enter, and Apply without a script. Days resolve in the
 account's time zone, else the browser's, else UTC. The log shows actions and decisions only;
 routine reads stay out ([ADR-0072](../engineering-decisions/0072-audit-log-leaves-reads-out.md)).
-Where an event came from (address, device) and sessions aren't recorded, so the page shows neither.
+Where an event came from isn't recorded (no address, device or session); a team action shows only
+its approximate country, and a team action on what is the reader's reads "The Ntumie team".
 Desktop timestamps stay on one line. Missing Change values read “Not recorded”.
-Accounts switches to labelled rows below 1024px to accommodate its identity and
-session columns; other Manage tables retain their narrower breakpoint.
 Date ranges follow those same calendar days, including daylight-saving boundaries.
 Only Automatic without JavaScript falls back to UTC.
-Load more appends rows and disappears after the final page. Accounts,
-Access, Collections, Team and Invitations use the same continuation
-behavior, with sticky column headings and preserved filters. Shared ManageTable
-appends server-rendered rows from an authorized read-only server action, preserving
-native operation forms and their server-generated operation IDs. Native links
+Load more appends rows and disappears after the final page, preserving filters; native links
 still navigate to the next page without JavaScript. Analytics reports only recorded share requests/opens. No private-content
 preview or disabled future actions. Error/reload and denied-access states work without JavaScript.
 
-`/manage/team` lists current admins and operators. The separate admin-only
-`/manage/invitations` tab owns the email invitation form and invitation rows with
-explicit delivery/expiry states. Pending or expired operator invitations
-have separate confirmed resend/cancel forms. Account details show a confirmed
-remove-access form only to admins. `/invitations/accept` receives the emailed fragment token; `/invitations/review`
-states responsibilities, recipient and expiry, then asks only new users for a name
-and everyone for explicit consent. All recipients proceed to email OTP entry,
-including matching sessions; verification activates the role. Wrong sessions get a sign-out action. Declining
-is separate. Invitations open through their emailed token link. Terminal states
-show the outcome without an active accept form.
-Wrong-account states offer sign-in with the invited email without disclosing it.
+`/manage/team` lists the team with its pending invitations ([service operations](service-operations.md#team)).
+`/invitations/accept` receives the emailed fragment token and shows one card for every invitation
+(the team's, a hub's, an offer of ownership): a new address gives its names, confirms an emailed code
+and chooses how it signs in; an account signs in; the card's button is **Continue to Ntumie**. A
+session for another account signs out from the card first, without disclosing the invited address.
+Terminal states show the outcome without an accept button.
 
 Controls use the shared primary/danger/focus tokens, touch targets and
 Schibsted Grotesk typography. Account details stack at phone widths; long emails/UUIDs
@@ -575,7 +557,7 @@ control style (fields under `main` share border, hover and focus states).
 Accent blue is reserved for primary actions, inline text links, focus and
 selection; titles, navigation and metadata links are ink or muted. The header
 Discover link is muted, turning ink on hover. The collection reader's hub link
-carries a small back chevron; operator section navigation does not. The account
+carries a small back chevron; the team's section navigation does not. The account
 menu popup is elevated. Collection sheets, settings panels, discussion and the
 landing example use the shared quiet surface and boundary tokens. Hub and
 collection-list rows use whitespace without decorative separators. Exact values live in

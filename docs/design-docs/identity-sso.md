@@ -41,7 +41,7 @@ auth.hashikome.com (Zitadel), through its sign-in service, called by Ntumie's AP
         user ID in auth
 Ntumie
   owns: its sign-in screens, its local user ID and sessions, onboarding,
-        hub ownership, collection policy, service-operator grants and all product data
+        hub ownership, collection policy, the Ntumie team's roles and all product data
 ```
 
 1. **Local user IDs stay authoritative.** auth's immutable user ID links one to one to Ntumie's
@@ -50,7 +50,7 @@ Ntumie
    itself. First use runs Ntumie's own sign-up and app-owned onboarding; the
    [people-and-hubs design](people-and-hubs.md) creates a hub only with the first collection.
 3. **Sessions stay local.** auth checks who the person is; Ntumie issues and ends its own session.
-4. **Authorization stays Ntumie's.** Hub ownership, collection policy and service-role grants
+4. **Authorization stays Ntumie's.** Hub ownership, collection policy and team roles
    resolve from Ntumie's state, never from anything auth holds.
 5. **Accounts link only with proof.** An existing local account links to its auth user through a
    confirmed-email match or an explicit authenticated step; an unconfirmed email never takes over an
@@ -59,13 +59,14 @@ Ntumie
    client and types stay in `apps/api/src/signin/`, and onboarding is callable from any sign-in path.
 
 Changes to the account start in Ntumie: Settings changes the name, email and credentials through the
-sign-in service, Leave Ntumie deletes the account there after Ntumie's own data, and an operator's
-Delete account removes the person there too. Nothing from auth changes a Ntumie person by itself.
+sign-in service; 30 days after Leave Ntumie or the admin's Deactivate, Ntumie deletes its own data
+and removes the person there with `people/remove`, retried until it answers. Nothing from auth
+changes a Ntumie person by itself.
 
-## Service-operator authority
+## The Ntumie team's authority
 
 [Service operations](service-operations.md) is Ntumie's own. The first admin's invitation goes out
 only from the server (`admin:bootstrap-admin EMAIL`); admins invite managers and moderators; each invited address signs
-in, or creates its account, through the sign-in service, then accepts. Grants use immutable local IDs.
-Suspension revokes grants, sessions and pending invitations; a first link of an existing person
-brings no grant across. Nothing from auth restores authority or grants private-content access.
+in, or creates its account, through the sign-in service, then accepts. Team roles use immutable local
+IDs. Suspension revokes the team role, sessions and pending invitations; a first link of an existing
+person brings no team role across. Nothing from auth restores authority or grants private-content access.

@@ -30,7 +30,7 @@ Each document distinguishes implemented contracts from planned behavior.
   pagination.
 - [attribution-and-activity.md](attribution-and-activity.md): activity
   entries, creator, contributors, "added by" and the hub audit (API, History and Manage audit built).
-- [manage-workspace.md](manage-workspace.md): Manage — shared owner/operator/admin workspace; scoped sections and planned blocking
+- [manage-workspace.md](manage-workspace.md): Manage — the shared workspace of hubs' people and the Ntumie team; scoped sections and planned blocking
   and invitation extensions.
 - [people-and-hubs.md](people-and-hubs.md): people (username) and their
   optional hub (name, @handle) as separate identities; only hubs have pages (`/@handle`),
@@ -45,8 +45,8 @@ Each document distinguishes implemented contracts from planned behavior.
   (designed; implementation pending).
 - [exports.md](exports.md): synchronous Markdown/PDF/Word exports and reference
   expansion.
-- [service-operations.md](service-operations.md): operator authority, account
-  restrictions, public-content holds, invitations, recovery and audit.
+- [service-operations.md](service-operations.md): the Ntumie team (roles and ranks), Team,
+  Accounts, Verify identity, Holds, Hubs, Reports, the Audit log and the 30-day deletion.
 - [conventions.md](conventions.md): API and persistence casing and the response
   envelope.
 

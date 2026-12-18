@@ -14,7 +14,7 @@ password, passkey secret, authenticator secret or code.
 Ntumie keeps the person (`users`, linked by `users.auth_subject`, auth's numeric subject), its own
 sessions (`user_sessions`), what it shows about each passkey (`sign_in_passkeys`: auth's ID, the
 credential ID, a name, added and last used), when the password last changed, and all authorization:
-hub roles, shares, operator and admin grants. Services consume `AuthUser`; nothing outside
+hub roles, shares, the team's roles. Services consume `AuthUser`; nothing outside
 `apps/api/src/signin/` and `apps/api/src/sessions/` sees auth's types.
 
 ## The contract
@@ -54,9 +54,11 @@ read only under that name (`@ntumie/config/cookies`). Every POST under `/api/v1/
 At `done`, inside one transaction (`accounts.ts`, identity-sso rule 5): the person already linked to
 that subject; else the person with that proved address and no subject yet, linked now; else a new
 person, through the app-owned onboarding (`account-onboarding.ts`) with the two names as the display
-name. A link never moves to another subject. On a first link of an existing person, operator and
-admin grants don't carry over: the team is invited again. A person whose account isn't active gets
-no session, and auth's session is ended.
+name. A link never moves to another subject. On a first link of an existing person, a team role
+doesn't carry over: the team is invited again. A subject still queued in `pending_removals` (its
+account here deleted, its removal at auth not yet done) is refused (`sign_in_deleted`). A person
+whose account isn't active gets no session, and auth's session is ended (`sign_in_suspended`,
+`sign_in_deactivated`); someone leaving gets a session that reads only their deletion (below).
 
 The same transaction starts the session, records the passkey used (or its last use), sets
 `last_login_at` and audits `security.sign_up` or `security.sign_in.<passkey|password|totp>`.
@@ -72,9 +74,9 @@ with the user's account state in one query; an ended or expired session, or an a
 active, resolves to nobody. Requests authenticate by the cookie alone.
 
 `verified_at` says when the person last proved themselves with more than a password: a sign-in with a
-passkey or the authenticator, or a Confirm it's you. Operator and admin writes need it within five
-minutes (`recent_auth_required`); the web then sends the operator to sign in again and replays the
-action (below).
+passkey or the authenticator, or a Confirm it's you. The Ntumie team's actions need it within five
+minutes (`recent_auth_required`); the web then sends the team member to sign in again and replays
+the action (below).
 
 ## Settings › Sign-in and security
 
@@ -103,19 +105,27 @@ it works without JavaScript, and upgrades it to a modal; the forms post to `/for
 
 ## Leaving Ntumie
 
-`GET /api/v1/me/leave` lists the hubs to hand over first: those the person owns that have managers or
-editors. `POST /api/v1/me/leave` needs the window open, refuses while such a hub remains
-(`hand_over_required`) or for the service's admin, then deletes Ntumie's data
-(`operations/account-deletion.ts`: access first, then the person, whose hubs and collections go with
-them) and audits `account.left`, then deletes the account at auth (`account/leave`; if that fails,
-`people/remove`). The web lands on `/left`. An operator's Delete account (Manage › Accounts) runs the
-same deletion and `people/remove` at once.
+`GET /api/v1/me/leave` lists the hubs to hand over first: every hub the person owns that isn't
+being deleted. `POST /api/v1/me/leave` needs the window open, refuses while such a hub remains
+(`hand_over_required`) or for the service's admin, then, under the authority lock, ends the person's
+sessions and team role and the invitations addressed to them (those they sent stand, since they can
+cancel), sets the account `inactive` (`self_deactivated`) with its deletion 30 days on, audits
+`account.left`, and ends their session at auth. The web lands on `/left` ("Your account is scheduled
+for deletion"). Their account at auth is untouched until the deletion.
+
+Within the 30 days the person can sign in: the session reads only their deletion
+(`GET /api/v1/auth/deletion`), Cancel deletion (`POST /api/v1/auth/deletion/cancel`, audited
+`account.cancel_deletion`) and sign-out; cancelling makes the account active again, with no team
+role. After 30 days the maintenance job deletes Ntumie's data and queues `people/remove`, retried
+until auth answers ([the 30-day deletion](service-operations.md#the-30-day-deletion);
+[ADR-0080](../engineering-decisions/0080-sign-in-through-the-shared-sign-in-service.md)). The
+admin's Deactivate in Manage › Accounts ends in the same deletion.
 
 ## Interrupted actions
 
-A form action whose session ended, or an operator write answered `recent_auth_required`, is kept
+A form action whose session ended, or a team action answered `recent_auth_required`, is kept
 encrypted for 15 minutes and replayed once after the next sign-in, only for the same person (a keyed
 fingerprint of the last signed-in email in the `last_account` cookie), then the person lands back where
 they were with the result (`apps/web/src/lib/pending-action.ts`, `complete-sign-in.ts`; large ones
-under [ADR-0051](../engineering-decisions/0051-durable-interrupted-actions.md)). Operator replays keep
+under [ADR-0051](../engineering-decisions/0051-durable-interrupted-actions.md)). The team's replays keep
 their `operationId`, so they cannot apply twice.

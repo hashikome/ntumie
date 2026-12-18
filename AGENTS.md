@@ -134,9 +134,9 @@ data without the owner's explicit go at the time.
   hub role (owner/manager/editor) → direct share (viewer/contributor) → link key
   (read setting `link`) → public. A person may own, manage or edit several hubs;
   each hub has exactly one owner; no admin bypass; the hub owner's plan decides
-  private (ADR-0079, ADR-0078). See `PRODUCT.md` §5. Service-operator
-  permissions are separate and never grant private-content access; see
-  `docs/design-docs/service-operations.md`.
+  private (ADR-0079, ADR-0078). See `PRODUCT.md` §5. The Ntumie team's
+  roles (admin, manager, moderator) are separate and never grant private-content
+  access; see `docs/design-docs/service-operations.md` and ADR-0081.
 - NestJS route order: literal routes are declared before parameter routes in
   the same controller, and catch-all lookups never share a prefix with
   `:id/*` subresources.

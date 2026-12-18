@@ -43,7 +43,7 @@ Current usernames are read-time labels, not historical snapshots. Lookup inputs
 resolve to IDs before continuation; a hub filter identifies the recorded hub,
 never its owner. Event-time hub context is retained where known; legacy unknown
 context stays unknown. Suffix abbreviations expand to full references and are
-never accepted as identity keys. Details live in [service operations](../design-docs/service-operations.md#audit-identity-and-filtering).
+never accepted as identity keys. Details live in [service operations](../design-docs/service-operations.md#audit-log).
 
 
 ## Related identity records

@@ -77,7 +77,7 @@ analytics share the same evidence store with different projections.
 | `GET /api/v1/share/{shareId}` | One creator-owned entry, or 404. |
 | `POST /api/v1/share/{shareId}/opens` | Report a successfully loaded matching resource; optional authentication, current resource authorization required. |
 | `GET /api/v1/share/analytics` | Aggregate the caller's created entries. |
-| `GET /api/v1/share/analytics?scope=service` | Operators/admins: aggregate service counts under audited cookie authority. |
+| `GET /api/v1/share/analytics?scope=service` | The Ntumie team: aggregate service counts under audited cookie authority. |
 | `GET /api/v1/share/analytics?scope=resource&kind=collection&resourceId={uuid}` | Current resource owner's aggregate counts, including entries created by others. No messages or sharer identities. Also supports an owned hub. |
 | `GET /api/v1/share?scope=service` | Admin-only service metadata, without messages or resource content. Same scope supported for detail. |
 
@@ -150,8 +150,8 @@ scope includes caller and filters. A single matching record remains a list.
 Service `q` searches IDs and destinations only and rejects the `message` filter.
 Service metadata includes IDs, creator, creation date and open count;
 `message`, `context` and `resource` are null. Arbitrary creator context is private. Individual service entries use existing audited
-admin cookie authority; aggregate service analytics accepts operators and admins.
-Service access needs the cookie session of an operator or admin.
+admin cookie authority; aggregate service analytics accepts anyone on the Ntumie team.
+Service access needs the cookie session of someone on the team.
 
 Analytics supports optional `kind`, `resourceId`, inclusive `from` and exclusive
 `to` timestamps. Time filters select share creation times; `opens` and grouped
@@ -161,7 +161,7 @@ with counts and opens. `otherDestinationCount` counts requests outside those
 groups. Destination groups read only context.destination, so differing custom
 context does not split one destination group. Labels are client-supplied, so spelling/case differences are separate
 groups. Resource analytics checks current ownership, not authorship or a direct
-collection grant. Service-wide analytics requires operator or admin authority.
+collection grant. Service-wide analytics requires a role on the Ntumie team.
 
 ### Why share entries and opens are separate tables
 
@@ -283,7 +283,7 @@ context; it does not collect arbitrary query parameters, referrer URLs, IPs or u
 agents. Analytics failure cannot block reading. No-JavaScript visits are not counted. Return
 navigation remains client-owned, validated and contextual. Private collection
 sign-in returns preserve a valid `via` and recognized UTM values, so a successful read after login can
-report the original share. Manage › Analytics gives operators and admins all-time
+report the original share. Manage › Analytics gives the Ntumie team all-time
 service totals and resource/destination breakdowns with a Refresh button and
 last-loaded timestamp. It works without JavaScript and does not poll. A personal
 analytics dashboard remains deferred; the API supports that client.

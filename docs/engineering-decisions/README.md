@@ -51,18 +51,14 @@ lives in the linked design documents.
 - [0006-pre-deployment-no-compat.md](0006-pre-deployment-no-compat.md) — Pre-deployment: no compatibility code; squash and reset freely.
 - [0007-resolved-titles-read-only-items.md](0007-resolved-titles-read-only-items.md) — Link titles are resolved, never typed; what belongs to an item is read-only.
 - [0008-references-grant-nothing.md](0008-references-grant-nothing.md) — References grant no access and reveal nothing unreadable.
-- [0009-operator-authority.md](0009-operator-authority.md) — Separate operator authority; step-up for sensitive actions.
 - [0011-toolchain.md](0011-toolchain.md) — Toolchain: Bun, Biome, reviewed Prisma migrations.
 - [0012-bulk-import-through-reviewed-drafts.md](0012-bulk-import-through-reviewed-drafts.md) — Bulk import through reviewed drafts: owner-only, bookmark HTML, CSV and plain text, folder-derived collections, background collection drafts.
-- [0013-permission-roles-and-display-labels.md](0013-permission-roles-and-display-labels.md) — Permission roles are stable; display labels are chosen per surface.
 - [0015-attribution-from-activity-records.md](0015-attribution-from-activity-records.md) — Attribution comes from activity records.
 - [0019-copy-permission-and-source-credit.md](0019-copy-permission-and-source-credit.md) — Add to my collection requires owner permission and source credit.
 - [0020-logging-after-core-operations.md](0020-logging-after-core-operations.md) — Audit strategy and wide event logging get separate milestones after core operations; existing recording remains.
 - [0021-bounded-audit-effects.md](0021-bounded-audit-effects.md) — Interim core audit captures bounded state changes and no-op results; full strategy remains deferred.
 
-- [0022-operator-account-profile-evidence.md](0022-operator-account-profile-evidence.md) — Operator account profiles expose recorded identity, status and session dates; no credentials, IP or user agent.
 
-- [ADR-0023: Account lifecycle and unified collection actions](0023-account-lifecycle-and-unified-collection-actions.md)
 
 - [ADR-0024: One audit log for every domain](0024-one-audit-log.md)
 
@@ -143,4 +139,5 @@ lives in the linked design documents.
 - [0077-collections-stay-in-their-hub-and-comments-are-always-on.md](0077-collections-stay-in-their-hub-and-comments-are-always-on.md) — A collection stays in the hub where it was made; every collection takes comments (no switch).
 - [0078-private-collections-are-premium.md](0078-private-collections-are-premium.md) — Public and link-only are free and unlimited; private is premium; a free account's private collections stay private and read-only.
 - [0079-hubs-run-by-owners-managers-and-editors.md](0079-hubs-run-by-owners-managers-and-editors.md) — A person may own, manage or edit several hubs; each hub has one owner plus managers and editors; access order hub role → direct share → link key → public; hubs are never empty, can be hidden, deleted (30 days) or transferred to a manager. Replaces 0001, 0014, 0017, 0018 and 0069.
-- [0080-sign-in-through-the-shared-sign-in-service.md](0080-sign-in-through-the-shared-sign-in-service.md) — Credentials are the shared sign-in service's; people (linked by subject) and sessions are Ntumie's; changes need a proof within 10 minutes and end other sessions; leaving deletes at once; an interrupted action resumes once for its owner. Replaces 0004, 0010, 0033, 0035, 0039, 0040, 0041, 0044, 0046 and 0065.
+- [0080-sign-in-through-the-shared-sign-in-service.md](0080-sign-in-through-the-shared-sign-in-service.md) — Credentials are the shared sign-in service's; people (linked by subject) and sessions are Ntumie's; changes need a proof within 10 minutes and end other sessions; deleting an account waits 30 days after Leave or Deactivate, then `people/remove` is queued and retried; an interrupted action resumes once for its owner. Replaces 0004, 0010, 0033, 0035, 0039, 0040, 0041, 0044, 0046 and 0065.
+- [0081-the-ntumie-team-and-the-account-lifecycle.md](0081-the-ntumie-team-and-the-account-lifecycle.md) — The Ntumie team (one admin from the server, managers, moderators, acting only below their rank), never any private content; every team action audited with a free-text reason and shown to owners as "The Ntumie team"; roles are stable identifiers with labels per surface; an account is deleted 30 days after Leave or Deactivate; invitations stand while their sender could send them; leaving the team never touches the account. Replaces 0009, 0013, 0022 and 0023.

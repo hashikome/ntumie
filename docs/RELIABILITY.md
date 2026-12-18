@@ -87,26 +87,28 @@
   event and retries on the next interval. No overlapping maintenance per
   process. Monitor backlog before raising limits or public traffic.
 - Auth audit records expire after 90 days; delivery metadata expires after
-  30 days. Content audit has no automatic expiry. Leave Ntumie and an admin's Delete account
-  remove owned content at once and anonymize retained contributions in one transaction, then
-  delete the account at the sign-in service; retained audit identities do not cascade.
-  Review the retention policy before public exposure; see
-  [service operations](design-docs/service-operations.md#audit-reasons-and-retention).
+  30 days; the team's events expire after 2 years (730 days). Content audit has no automatic
+  expiry. Thirty days after Leave Ntumie or the admin's Deactivate, the maintenance job deletes the
+  account (at most 25 a run, each in its own transaction that locks the person and checks again),
+  leaving retained contributions without a name, and queues its removal at the sign-in service in
+  the same transaction (`pending_removals`), retried with a growing wait until it answers; retained
+  audit identities do not cascade. Review the retention policy before public exposure; see
+  [service operations](design-docs/service-operations.md#the-30-day-deletion).
 
 ## Service operations
 
-The [operator contract](design-docs/service-operations.md) is implemented.
-Account restrictions, session/proof/grant revocation and audit writes
+The [Ntumie team's contract](design-docs/service-operations.md) is implemented.
+Account restrictions, the revocation of sessions, team roles and invitations, and audit writes
 commit atomically under the authority lock. Content holds
 serialize with read-setting, resource-reference and sharing mutations. Actions
 use expected versions and scoped operation IDs; stale/conflicting submissions
 fail safely. The web never retries uncertain network outcomes automatically;
 sign-in can resume an explicitly submitted action once for its original
-account and operation ID ([interrupted actions](design-docs/sign-in.md#interrupted-actions)). Operator audit
-expires after 365 days in bounded cleanup, independently of active restrictions
+account and operation ID ([interrupted actions](design-docs/sign-in.md#interrupted-actions)). The team's
+events expire after 2 years in bounded cleanup, independently of active restrictions
 and the existing auth/hub audit policies.
 
-Authenticated product mutations, auth mutations and service-role invitations and operator commands
+Authenticated product mutations, auth mutations and the team's invitations and commands
 acquire the same PostgreSQL transaction advisory lock before domain row locks.
 The product request transaction rechecks the live session after acquiring it;
 existing nested service transactions join that transaction. This deliberately
@@ -116,7 +118,7 @@ concurrent. A controller or route opts out of the lock only through
 for a POST that only reads (exports), so slow rendering never queues other writes
 or meets the transaction timeout; `after-parse` for uploads, which take the lock
 once parsing is done; `owns-transaction` for operations, whose service opens its
-own audited transaction, so operator reads also serialize and access decisions
+own audited transaction, so the team's reads also serialize and access decisions
 and audit commit together. Revisit contention with measured traffic before increasing scale.
 
 ## Observability and release verification

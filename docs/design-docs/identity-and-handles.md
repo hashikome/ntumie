@@ -70,12 +70,14 @@ Rules that keep it drift-proof:
 
 ## Account lifecycle
 
-Leave Ntumie (Settings › Account) deletes the account at once, after the hubs that have managers or
-editors are handed over: Ntumie's data, then the account at the sign-in service. Owned hubs and
-collections go with the person; contributions to others' hubs stay without their identity. Hub
-handles remain reserved permanently. Download your data is planned (a fake door). See
-[sign-in](sign-in.md#leaving-ntumie) and
-[ADR-0023](../engineering-decisions/0023-account-lifecycle-and-unified-collection-actions.md).
+Leave Ntumie (Settings › Account), after every hub the person owns is handed over or deleted, signs
+them out and schedules the account's deletion in 30 days; until then they can sign in and cancel it.
+The admin's Deactivate ends in the same deletion. Then Ntumie's data is deleted and the account at
+the sign-in service removed (retried until it answers). What the person added to others' hubs stays
+without their name. Hub handles remain reserved permanently. Download your data is planned (a fake
+door). See [sign-in](sign-in.md#leaving-ntumie),
+[the 30-day deletion](service-operations.md#the-30-day-deletion) and
+[ADR-0081](../engineering-decisions/0081-the-ntumie-team-and-the-account-lifecycle.md).
 
 ## Profile pictures
 

@@ -67,8 +67,8 @@ public or link-only, which unlocks it (going back to private is premium again); 
 keepers keep Export and comment moderation. The reader shows the owner "This private
 collection is read-only on the free plan. Make it public or link-only to change it, or
 upgrade." with Upgrade, and Manage access shows that line instead of the invite field.
-The operator's Set to Only people with access is moderation and works on any
-collection.
+The Ntumie team never changes a collection's read setting: its lever is a hold
+([service operations](service-operations.md#holds)), which works whatever the plan.
 
 When billing exists, grant suspension, grace periods and what happens to existing
 people on downgrade must be settled first. Preserve owner reading, export and

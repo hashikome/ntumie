@@ -82,11 +82,12 @@ Needs (planned, through a Curator account):
   alerts, AI curation.
 - Integrate through the API, with rate limits that fit their work.
 
-### Service Operator And Admin
+### The Ntumie Team
 
-Separately invited people who keep the service healthy: account restrictions,
-holds on public content, the operator team and the service audit. They never
-see private content.
+Separately invited people who keep the service running: one admin (set at the server), managers and
+moderators, each acting only on people below their own role. They work reports, hold public
+collections and hubs, act on accounts and run the team, each action with a reason in the Audit log.
+They never see private content.
 
 ## Product Purpose
 
@@ -542,7 +543,7 @@ notifications Built; the rest Planned (`docs/design-docs/notifications.md`).
 
 - Kinds, scoped by role: subscriptions (a subscribed hub made a collection public), comments, saves
   and subscriptions to your hub, sharing, invitations, imports, and service notices
-  for operators.
+  for the Ntumie team.
 - **Settings › Notifications** at `/settings`: a switch per kind and per subscribed
   hub; invitations and security notices are always on.
 - Notifications are in-app. Email is kept for sign-in codes, invitations,
@@ -550,12 +551,12 @@ notifications Built; the rest Planned (`docs/design-docs/notifications.md`).
 
 ### 1.9 Manage
 
-Purpose: one workspace (`/manage`, ADR-0079) for hub owners, managers, editors, operators and admins,
+Purpose: one workspace (`/manage`, ADR-0079) for hub owners, managers, editors and the Ntumie team,
 with sections and actions determined by their capabilities. The shared shell,
 the hub's pages and service controls (§1.12) are built.
 See `docs/design-docs/manage-workspace.md` for implemented and planned sections.
 Accounts is service-wide; the hub's pages are those of the person's role in the hub they are in.
-Hubs, collections and the site share through one Share popup (WhatsApp, X, LinkedIn, Email, and the link with Copy; a phone's own share sheet on phones) with durable ID addresses. A collection's access controls are the reader toolbar's **Manage access** popup (§1.5). A shared API resolves addresses/access and creates entries with default or custom plain-text messages and optional structured creation context. Authenticated Copy returns a `via`-tagged address; successful client loads report idempotent opens with forgiving optional attribution/context and a client occurrence time. New opens return 201, retries 200; metadata warnings do not prevent recording. Creator activity, resource-owner aggregate analytics and admin service metadata have separate API boundaries. Counts represent share requests and reported opens, not confirmed delivery or unique people. Manage Analytics is available to operators and admins, with all-time service share/open totals, resource/destination breakdowns and manual Refresh. Personal analytics dashboards and paid API credentials remain deferred.
+Hubs, collections and the site share through one Share popup (WhatsApp, X, LinkedIn, Email, and the link with Copy; a phone's own share sheet on phones) with durable ID addresses. A collection's access controls are the reader toolbar's **Manage access** popup (§1.5). A shared API resolves addresses/access and creates entries with default or custom plain-text messages and optional structured creation context. Authenticated Copy returns a `via`-tagged address; successful client loads report idempotent opens with forgiving optional attribution/context and a client occurrence time. New opens return 201, retries 200; metadata warnings do not prevent recording. Creator activity, resource-owner aggregate analytics and admin service metadata have separate API boundaries. Counts represent share requests and reported opens, not confirmed delivery or unique people. Manage Analytics is available to the Ntumie team, with all-time service share/open totals, resource/destination breakdowns and manual Refresh. Personal analytics dashboards and paid API credentials remain deferred.
 
 Collections and Audit Log each use one permission-scoped view without My hub / Service tabs. All audit events share one AuditLog model (ADR-0024).
 
@@ -638,38 +639,38 @@ Ntumie, editable hub handles and public Gravatar avatars Built.
   30 days between successful renames; the initial generated handle can be
   customized immediately (ADR-0043).
   Usernames and display names remain freely editable within their validation rules.
-- **Leave Ntumie** (Settings › Account): deletes the account at once, after Confirm it's you and
-  after any hub with managers or editors is handed over. Owned hubs and collections are deleted,
-  contributions to others' hubs stay without the person's identity, hub handles stay reserved, and
-  the account at the sign-in service is deleted too. Download your data is planned.
+- **Leave Ntumie** (Settings › Account): after Confirm it's you, and once every hub the person owns
+  is handed over or deleted, signs them out and schedules the account's deletion in 30 days; signing
+  in before then shows it, with Cancel deletion. Then their data is deleted, what they added to
+  others' hubs stays without their name, hub handles stay reserved, and the account at the sign-in
+  service is removed too (ADR-0081). Download your data is planned.
 - **No single sign-on:** a person signs in to Ntumie on its own; the account behind it is shared
   with Hashikome's other products but never branded as theirs (`docs/design-docs/identity-sso.md`).
 
 ### 1.12 Service Operations
 
-Purpose: keep the service healthy without access to private content. Status:
-Built.
+Purpose: keep the service running without access to private content. Status:
+Built (slice 5). Contract: `docs/design-docs/service-operations.md`; decision ADR-0081.
 
-- Operator and admin roles are granted only by invitation. The first admin is
-  invited at startup; only admins invite or remove operators. A new recipient
-  creates their account through sign-in, and every recipient accepts signed in as
-  the invited address before the role activates. No first-user, email-domain or
-  single-sign-on shortcut grants a role.
-- Suspension blocks the account's sign-in and others' access to its content;
-  reactivation allows a fresh sign-in and restores sharing except where a
-  collection is held. A hold keeps a public collection available to its owner
-  and to those in its hub when it was placed, for correction, but hidden from everyone else,
-  anyone who joins the hub later included; only operators release it.
-  **Set to Only people with access** takes a collection out of public and link
-  view, whatever the owner's plan and even when it is held; it reads nothing
-  inside the collection.
-- Every action carries a reason and is audited with its effect; sensitive
-  actions need the operator's recent sign-in with a passkey or the authenticator. Operators
-  never see private content, impersonate anyone or edit credentials; only admins delete
-  accounts. Contract: `docs/design-docs/service-operations.md`.
-- Ntumie's own account (`ntumie.`), its hub @ntumie and five official guides are
-  created at startup when missing and never overwritten; `ntumie` is a reserved
-  handle and username.
+- **The Ntumie team**: one admin, managers and moderators (`team_members`). The admin comes only
+  from the server (`admin:bootstrap-admin EMAIL`, then `admin:transfer-admin EMAIL`); the admin
+  invites managers and moderators, a manager moderators, and each removes only those below them.
+  Every role is given by accepting an invitation, signed in as the invited address; removing
+  someone from the team never touches their account.
+- **Reports**: readers report a collection, hub or comment anyone can read; the team holds, hides a
+  comment, dismisses, or passes a hub's report up to a manager or the admin.
+- **Holds** hide a public collection from everyone outside its hub, keeping what the public saw;
+  **Hubs** holds a hub, and the admin hands a held hub over to one of its people or closes it.
+- **Accounts**: one row of actions (Sign out, Verify identity, Suspend or Lift the suspension, and
+  the admin's Deactivate or Reactivate). Suspension blocks sign-in and hides the person's hubs.
+  Deactivate, like the person's own Leave Ntumie, deletes the account after 30 days unless
+  reversed. **Verify identity** checks three non-public answers and tells support only how many
+  matched (two needed; 3 checks a day, 5 a week).
+- Every action carries a free-text reason and is audited; sensitive actions need a sign-in within
+  five minutes. Owners see the team's actions on what is theirs as "The Ntumie team". The team
+  never sees private content, impersonates anyone or edits credentials.
+- The ntumie. hub (@ntumie) and five official guides belong to the admin, created when missing and
+  never overwritten; `ntumie` is a reserved handle and username.
 
 ### Help, Support And Legal Pages
 
@@ -771,9 +772,9 @@ or billing event silently makes a private collection public or deletes it. See [
   recurse and private content can't leak.
 - An interrupted action continues after sign-in only for the account it belongs to.
 - Suspended sessions are denied and held content is restricted on every read,
-  list and export path. Operators gain no private-content access; actions and
-  their audit commit together; recovery never revives old sessions or role
-  grants. Invitation acceptance starts from the emailed link and grants no role until the invited
+  list and export path. The Ntumie team gains no private-content access; actions and
+  their audit commit together; reactivation never revives old sessions, team roles or
+  invitations. Invitation acceptance starts from the emailed link and grants no role until the invited
   address accepts with its own session. Sensitive actions need a sign-in with a passkey or the
   authenticator within five minutes.
 
@@ -836,7 +837,7 @@ reference's target, a section's text. People change only what they add to it
 
 ### Roles
 
-Roles come in three separate scopes (ADR-0013, ADR-0079):
+Roles come in three separate scopes (ADR-0079, ADR-0081):
 
 | Role | Scope | Can |
 | --- | --- | --- |
@@ -845,7 +846,7 @@ Roles come in three separate scopes (ADR-0013, ADR-0079):
 | Editor | One hub and every collection in it | Read and edit every collection, private included; delete the ones they made |
 | Contributor — "Can contribute" | One collection | Change its content, title and description; never its read setting, people or deletion |
 | Viewer — "Can view" | One collection | Read |
-| Operator, Admin | The service (`/manage`) | Run the service; never read private content |
+| Admin, Manager, Moderator (the Ntumie team) | The service (`/manage`) | Run the service, each only below their own role; never read private content |
 
 Contributors and viewers are a collection's **collaborators**, invited by name;
 unlike a link-only address, their access can't be forwarded.
@@ -903,8 +904,8 @@ are scoped, revocable and rate-limited per plan.
 ### Auditability And Retention
 
 - Every change to a hub's content and settings is recorded as an activity
-  entry under the attribution contract; every operator action is
-  audited with its reason.
+  entry under the attribution contract; every action of the Ntumie team is
+  audited with its reason, and its events are kept two years.
 - A complete audit logging strategy and redesigned audit experience are deferred
   to their own milestone after fundamental operations. Existing recording and
   Manage's audit log do not imply a complete audit system. Wide event
@@ -1012,7 +1013,7 @@ Delivery sequence and remaining work (completed foundations are marked):
     fundamental product and service operations above are complete. Start from
     investigative needs and an inventory of real operations; settle event
     semantics, evidence, access, integrity, retention and the reading experience
-    together. Existing activity/attribution and operator recording continue;
+    together. Existing activity/attribution and the team's recording continue;
     further audit redesign is deferred ([ADR-0020](docs/engineering-decisions/0020-logging-after-core-operations.md)).
 16. **Wide event logging** — separate dedicated milestone once most operations
     are implemented. Define useful request/job/workflow context, final outcomes,

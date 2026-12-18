@@ -1,87 +1,299 @@
 # Service operations
 
-Status: admin/operator invitations, account restrictions, distribution holds,
-audit and the `/manage` web console are implemented and locally verified. The
-console is part of the shared
-[Manage workspace](manage-workspace.md), with separate owner/service authority. See the
-[operator runbook](../runbooks/service-operations.md) for procedures.
+Status: built (slice 5 of the redesign). Decision:
+[ADR-0081](../engineering-decisions/0081-the-ntumie-team-and-the-account-lifecycle.md); the
+lifecycle's sign-in side is [ADR-0080](../engineering-decisions/0080-sign-in-through-the-shared-sign-in-service.md).
+Procedures: the [service operations runbook](../runbooks/service-operations.md). The team's pages
+live in the shared [Manage workspace](manage-workspace.md); the prototype draws every screen.
 
-The current audit implementation is provisional. Its redesign and a complete
-audit strategy are deferred until fundamental operations are complete
-([ADR-0020](../engineering-decisions/0020-logging-after-core-operations.md)).
-Existing recording, transaction guarantees and access boundaries below remain
-the interim contract; current feature work does not include further audit UI
-iteration or general change-payload capture.
+The Ntumie team keeps the service running: reports from readers, holds on public collections and
+hubs, accounts, and the team itself, each action with a free-text reason in the Audit log. Nobody
+acts on someone at or above their own role, and no role reads private content. The team's API is
+`/api/v1/operations/*` (Team at `/api/v1/operations/team`) and `/api/v1/manage/audit`; the code is
+`apps/api/src/modules/operations/` and `apps/api/src/operations/`.
 
-[ADR-0021](../engineering-decisions/0021-bounded-audit-effects.md)
-authorizes a bounded interim capture/presentation slice. Manage shows recorded
-states, outcomes and reasons, with current actor usernames alongside stable IDs.
-Invitation targets use invitation IDs, not recipient IDs. Session revocations do
-not present account state as the session change; counts were not recorded.
-By default the API excludes successful routine reads before pagination but keeps
-denials; `include=reads` brings reads back, and only an API request asks for it.
-An explicit read action still finds its reads, and effective filters bind the
-cursor.
-Dates use the viewer's local `YYYY-MM-DD HH:mm:ss`, with a labelled UTC fallback
-without JavaScript.
+## Roles and ranks
 
-Unified web search uses `q` to match displayed actor usernames/IDs, action labels,
-target IDs, outcomes and recorded changes within the authorized feed. It accepts
-partial IDs and requires all search words to match, case-insensitively. Search
-runs before pagination; the query binds the cursor. Explicit API actor/target/hub
-filters remain supported. Date filters use local day boundaries with JavaScript
-and labelled UTC without it.
+The team is `team_members`, one row per member (`role` admin, manager or moderator, `since`),
+keyed by user ID. There is one admin (a partial unique index). Ranks run moderator < manager <
+admin; `team-policy.ts` holds each role's powers and the rank rule (`outranks`).
 
-This is the product-owned service-operator contract. It adds account operations
-and public-content moderation to the individual hub model; it does not add hub
-memberships, private-content access, or a new identity provider. The
-[tenancy and access](tenancy-and-access.md) and [product definition](../../PRODUCT.md)
-remain authoritative. New operator capabilities must include their complete verified journey before
-appearing in navigation.
-
-## Capabilities
-
-An explicitly authorized operator can find an account, deactivate, suspend or
-reactivate it, revoke its sessions, place or release a distribution hold, set a
-collection to Only people with access, and review the recorded operations. Admins may also delete
-non-admin accounts. Two product capabilities apply: `service_admin` manages users
-and operator invitations/access, while `service_operator` performs account and
-moderation work. Neither confers private-content access. There is no configurable
-permission builder. Operators cannot restrict another operator or admin account;
-admins manage operator accounts. Admin account suspension is unavailable.
-
-| Operation | Information and authority | Boundary |
+| Role | Pages | May |
 | --- | --- | --- |
-| Find accounts | Paginated account table searchable by exact user ID or username, email and hub handle fragments (`GET /operations/accounts?q=`); name, email/verification, immutable user/hub IDs, handle, creation date, account status and session count; permitted actions are on account detail | Email is operational personal data; no bulk export, secrets, private collection titles or browsing history; the search text is not written to the audit |
-| Suspend/reactivate | Change account availability with a required reason; suspension revokes all sessions and operator access | No ownership reassignment or credential editing |
-| Revoke sessions | End all the target account's sessions | Does not suspend it; a fresh sign-in is allowed |
-| Hold/release distribution | Find a collection by ID or pasted link through `GET /manage/collections?q=`; restrict distribution of a currently public collection; inspect/release held rows without exposing private titles | Does not confer permission to read or edit its content |
-| Set to Only people with access | `collection.restrict_access` with a required reason (spam, harmful content, owner request) sets the read setting to `private`, so it leaves Discover, the hub and every link at once; allowed whatever the owner's plan and even when the collection is held; the before and after settings are audited | Changes only the read setting: no content read, no people removed, and only the owner can open it wider again |
-| Review operator audit | Cursor-paginated table with one Search field for displayed row content, Action and From/To dates; rows show current usernames alongside IDs and recorded effects/results | No generic database browser or access to other users' hub audit feeds |
+| Moderator | Reports, Holds, Analytics, Audit log | Hold and release public collections; hide a reported comment; dismiss a report or pass a hub's to a manager |
+| Manager | Those, and Hubs, Accounts, Team | Also hold and release hubs; act on accounts below their rank; invite and remove moderators; pass a hub's report to the admin |
+| Admin | All of them | Also invite managers, change a member's role, Deactivate and Reactivate accounts, hand over, close and reopen a held hub |
 
-Use ordinary public collection reads to inspect reported public material.
-Once the owner makes it private or a hold hides it, operators retain only the
-minimal enforcement record (IDs, status, reason and timestamps). No content
-snapshot, private preview, export bypass or impersonation is created. A
-collection already readable through an operator's ordinary personal share
-remains governed by that share, not their operator capability.
+- The role is read inside each request's transaction (`teamRoleOf`), and only while the account
+  is active: a role removed or changed counts at once, and it is never carried in the session.
+- Every team request needs the cookie session; a request with an `Authorization` header is refused.
+  Every team action needs a sign-in within 5 minutes (`verified_at`: a passkey or the authenticator,
+  or Confirm it's you); an older one answers `recent_auth_required`, the web sends the person to
+  sign in again, and the waiting action runs once afterwards with its original operation ID.
+- A refused request is audited (`access.denied` for a missing role, cookie or recent sign-in;
+  `action.denied` for an action the API refuses).
+- The side list's **Service** group holds Hubs, Holds and Reports; **Platform** holds Team and
+  Accounts; Analytics and the Audit log follow.
 
-User reporting forms, appeals/case management, bulk actions, arbitrary profile
-editing, account takeover, automated moderation, identity-provider migration
-and hosting/email-provider consoles remain outside these operations. Credentials are the sign-in
-service's ([sign-in](sign-in.md)); service permissions remain product-owned. Suspension is per existing user ID; it is not a promise to prevent a
-person from registering a different account.
+The admin comes only from the server (`admin:bootstrap-admin EMAIL`, then `admin:transfer-admin
+EMAIL`, [below](#the-admin)). The team is separate from hub and collection roles and grants neither.
 
-## Sharing analytics
+## What the team never does
 
-Operators and admins can read service-wide aggregate counts through
-`/api/v1/share/analytics?scope=service`. Manage's Analytics tab precedes Audit Log
-and shows all-time totals plus resource/destination breakdowns with manual Refresh.
-Admins can additionally read individual service-wide share metadata through
-`/api/v1/share` with `scope=service`, under the same audited cookie authority.
-Authored messages, arbitrary creator context and resource content are excluded; IDs,
-creation dates and reported-open counts support operational analysis.
-See [sharing](sharing.md) for creator and resource-owner API scopes.
+- Open, list, search or export a private collection or its title, read another hub's content
+  events, impersonate anyone, or change a credential. Resetting a sign-in and changing an email
+  stay in the sign-in service's console.
+- See a held collection's content: Holds shows the hold's snapshot of what the public saw.
+- Read Verify identity's records: it returns a count.
+- Read IP addresses, user agents, tokens or credentials: account rows show operational facts only.
+
+## Team
+
+`/manage/team`, for managers and the admin (`team-list.tsx`).
+
+- **People**: each member with their role and since when. The admin's role menu (Moderator or
+  Manager) changes a role at once, as every role menu does; a role change keeps the invitations the
+  member sent and withdraws those addressed to them. **Remove** (red, quiet) asks first, with a
+  required reason: "They keep their account, but lose the team's pages and audit events at once.
+  Inviting them again is the only way back." Removing withdraws the team invitations they sent and
+  were sent, and never touches their account. Each row offers only what the reader may do: someone below
+  them, never themselves.
+- **Invite** (top right): an address and a role below the reader's (the admin a manager or a
+  moderator, a manager a moderator). An address already on the team (`already_on_team`) or already
+  invited (`already_invited`) is said so. The email names the inviter ("Zawadi Said, a manager on
+  the Ntumie team, invited you…").
+- **Pending invitations**: those waiting, and those lapsed in the last 30 days, with Resend (a new
+  token and 7 days from now; the earlier link stops working) and Revoke, both asking first.
+
+Every invitation lasts 7 days. The emailed token travels only in the fragment of
+`/invitations/accept#token=…` and only its digest is stored. The card
+(`POST /api/v1/invitations/preview`, consuming nothing) is shared with hub invitations and
+transfers: a new address gives a first and last name, confirms an emailed code and chooses how it
+signs in; an existing account signs in. Its button is **Continue to Ntumie**. Acceptance
+(`POST /api/v1/invitations/team/accept`) runs with the invited address's own session, writes the
+role, the accepted state and the audit row in one transaction, and checks the invitation, never its
+sender.
+
+**An invitation stands for as long as its sender could send it.** Moving the admin role or a hub's
+ownership, and any role change, keep what the person sent; leaving Ntumie keeps it until the
+deletion. Removal from the team withdraws the team invitations they sent; suspension and
+deactivation withdraw everything they sent (team, hub and collection invitations); reactivating
+doesn't bring it back. A role change withdraws the invitations addressed to the person, so an old offer
+can't restore a lost role. The admin's invitation stands while there is no active admin.
+
+## Accounts
+
+`/manage/accounts`, for managers and the admin. A search takes an exact user ID, or words matched
+in the name, username, email or the handle of a hub they own; with three letters or more it also
+lists the invitations waiting for an address that contains them, each with the role it offers and
+where to (a hub by name, the team, or a collection by title with its hub). The search text is never written to the audit; a lookup records its outcome, and the
+one account it found.
+
+A row opens in place (`/manage/accounts/<id>`, `GET /operations/accounts/:id`) with: every hub
+with the person's role in it, owned first; how they sign in (passkeys, password, authenticator, as
+the sign-in service's `person` answers, read outside the transaction; nothing if it can't answer);
+devices signed in now; their team role and since when; their state, with the team's reason and the
+deletion date where there is one; and the last completed sign-in (`last_login_at`, written only by a
+completed sign-in, in its transaction). Opening a row is audited (`account.read`).
+
+Its **one row of actions**, least to most severe, comes from the API (`availableActions`,
+`account-actions.ts`); each asks first, with a required reason:
+
+| State | Actions |
+| --- | --- |
+| Active | Sign out (when they have a session), Verify identity, Suspend, Deactivate |
+| Suspended | Verify identity, Lift the suspension, Deactivate |
+| Deactivated | Reactivate |
+| Leaving (their own Leave Ntumie) | None: only they can cancel it |
+
+- Managers and the admin act only on accounts below their own rank, never their own; Deactivate and
+  Reactivate are the admin's.
+- **Sign out** ends their sessions on Ntumie only; they can sign in again at once.
+- **Suspend** stops the account with no end date: sessions, team role and the invitations they sent
+  and were sent end; sign-in is refused (`sign_in_suspended`); their hubs and collections are out
+  of sight for everyone outside them. Nothing is deleted. **Lift the suspension** lets them sign in
+  fresh; nothing that ended comes back, and holds still apply.
+- **Deactivate** (admin) stops the account the same way (`inactive`), refuses sign-in
+  (`sign_in_deactivated`) and schedules the deletion in 30 days. Every hub the person owns blocks
+  it: pressed then, Deactivate opens a popup naming the hubs to hand over or delete first (the API
+  refuses with `hand_over_required`). During the 30 days what they wrote in others' hubs stays under
+  their name, marked Deactivated. **Reactivate** (admin) cancels the deletion; they sign in fresh.
+- Each command takes the account's version and an operation ID: a stale version answers 409, the
+  same ID with the same payload returns the recorded result, and with another payload conflicts.
+
+A suspended person can't sign in to leave: they write to support from the account's address, support
+checks it's them with Verify identity, and the admin deactivates the account.
+
+## Verify identity
+
+Someone who lost their way in writes to support from the account's address with three answers.
+A manager or the admin types them in Accounts (`POST /operations/accounts/:id/identity`,
+`identity-check.ts`, `identity-check-popup.tsx`) and learns only how many matched, never the
+account's records or which answer was wrong. It runs for active or suspended accounts below the
+reader's rank, never their own.
+
+- The three answers, none of them public (no name, username or site): **when they joined** (month
+  and year, read in UTC; "December 2026", "dec 2026" and "12/2026" all work); **the name of one
+  private collection** in a hub they own; **the email of who they last shared with** (the newest
+  share on a collection in a hub they own, or the newest collection invitation they sent) **or the
+  whole address of the last link they saved in a private collection** (its scheme, a leading
+  `www.` and a final slash aside).
+- Only whole values match, after trimming and case-folding; a fragment matches nothing.
+- **Two of three** say it is the person; with no private collection, the other two must match. The
+  popup shows the last check's count and the checks left.
+- **3 checks an account a day and 5 a week** (rolling 24 hours and 7 days, counted from the audit),
+  one at a time under the person's row lock; with none left, Verify identity opens a popup that says
+  so ("No checks left today", or "this week").
+- Each check needs a reason and is audited (`account.verify_identity`) with the count and the reason,
+  never the answers.
+
+A match lets support reset the person's sign-in in the sign-in service's console.
+
+## Holds
+
+`/manage/holds`, for the whole team. A hold hides one public collection from everyone outside its hub
+until it is released.
+
+- **Find** a collection by its `/c/<id>` address or bare ID; only a public collection in an open hub
+  that isn't held is shown (anything else isn't, and the lookup records `no_match`).
+- **Hold** with a reason. The hold (`collection_holds`) keeps what the public saw: title, hub handle
+  and link count; the team never opens a held collection. Holding closes the reports it answers.
+- **The held list**, newest first, 20 a page with its count; **Release** from its row, with a reason.
+- Outside the hub nobody can read, list, search, save or export it; references show a neutral
+  unavailable entry. Its owner, and the managers and editors who were in the hub when it was held,
+  keep their access and see the hold's reason; someone who joins later is outside it until the
+  release ([tenancy and access](tenancy-and-access.md)). Nobody can open its read setting wider, add
+  people or have invitations accepted while it is held.
+- Releasing restores only what the current read setting, shares and account state allow. Holds and
+  suspensions compose: releasing one never bypasses the other.
+
+## Hubs
+
+`/manage/hubs`, for managers and the admin (`hub-operations.ts`). A search takes a hub's ID (bare or
+`hub-<id>`) or words in its name, handle, or its owner's name or username. A row opens in place
+(`/manage/hubs/<id>`) with its facts: handle and earlier handles, owner and their state, managers and
+editors, public collections and how many are held, open reports on the hub, hidden or deleting, and
+any hold or closure with its reason and who acted.
+
+- **Hold hub** and **Release hub** (managers and the admin), with a reason (`hub_holds`, one row a
+  hub, its version the hub's). A held hub is out of sight for everyone outside it, takes no one new
+  (invite, resend, accept, a collection's invitation), can't widen a read setting, reset a link or
+  share; its people see the reason on the hub's page. Holding closes the hub's waiting reports.
+- On a held hub the admin also **hands it over** to one of its managers or editors whose account is
+  active (the old owner leaves the hub; with none, a popup says to close it instead), or **closes**
+  it: deleted like a hub, out of sight for its owner too, purged with its content after 30 days unless
+  the admin **reopens** it, still held.
+- The ntumie. hub has no actions here; it moves only with the admin role. A moderator has no hub
+  commands. Every hub action is audited with the hub's ID.
+
+## Reports
+
+A signed-in reader reports what anyone can read: a hub that is open, a collection that isn't
+private (as the reader can read it), or a visible comment on one (`POST /api/v1/reports`), never the
+ntumie. hub or its guides. The reasons are Spam or scam, Harmful or misleading link, Impersonation,
+Harassment or hate, and Something else, with up to 500 characters. One waiting report per person on
+the same thing (asking again says when it was sent), at most 20 a day. Whoever was reported is never
+told who.
+
+`/manage/reports`, for the whole team, groups reports by what was reported: waiting first, then
+those done in the last 30 days. Actions on a group, each with a reason and audited:
+
+- a comment: **Hide comment** (it stays hidden from readers; its hub's people see it marked hidden by
+  the Ntumie team and can't show it again) or **Dismiss**;
+- a collection: **Hold** (while it is public and not held) or **Dismiss**;
+- a hub: **Hold hub** (managers and the admin), **Dismiss**, **Pass to a manager** (a moderator) or
+  **Pass to an admin** (a manager), who hands it over or closes it in Hubs.
+
+Holding in Hubs or Holds closes the reports it answers, and a hub's row shows its open reports. Each
+report keeps its outcome; telling the reporter waits for notifications as events.
+
+## Audit log
+
+The one log ([ADR-0024](../engineering-decisions/0024-one-audit-log.md)), read at
+`/manage/audit` through `GET /api/v1/manage/audit`; who reads what is `team-audit.ts`.
+
+| Reader | Team events (`operation`) | Sign-ins and security (`authentication`) |
+| --- | --- | --- |
+| Admin | All | Their own and the team's |
+| Manager | Their own, and Accounts, Hubs, Holds, Reports and Team actions | Their own |
+| Moderator | Their own, and Hubs, Holds and Reports actions | Their own |
+| Anyone | The team's done actions on what is theirs, as **The Ntumie team** | Their own |
+
+- **What is theirs**: holds and hub actions (hold, release, hand over, close, reopen) on every hub
+  they own or manage, open or closed, and its collections; account actions (sign out, suspend, lift,
+  deactivate, reactivate) on their own account. Successes only; a refused attempt or a look stays in
+  the team's log. Such a row shows "The Ntumie team": who acted is never sent, nor found by search,
+  and it carries no country. Those who run the hub see its collections' titles on them.
+- A hub's own content events follow [the hub's Audit log](manage-workspace.md) (its owner and
+  managers everything in it, an editor their own).
+- **Reasons** are the team member's own words, at most 500 characters, kept on the hold or the
+  account and on the audit row (`audit_logs.reason`); never written to the application's logs.
+- **Country**: a team action keeps the two-letter country the network reports
+  (`audit_logs.country`), never an address or device. The web server takes Cloudflare's
+  `CF-IPCountry` only from a trusted proxy (unknown and Tor dropped) and passes it on; the API keeps
+  it only when the web's signed form source verifies.
+- Every read records `audit.read`. Rows hold immutable IDs with no cascading foreign keys, so they
+  outlive what they name; usernames are joined at read time.
+- **Kept**: team events (`operation`) two years (730 days), deleted by the API's maintenance in
+  batches of 1,000 a minute; sign-ins and security events (`authentication`), the team's included,
+  90 days; content events stay. Cleanup never lifts a suspension or a hold.
+
+The feed's search: `q` matches the rows' displayed content (partial IDs too; every word must
+match); `actor` (exact username or full UUID), `targetId`, `hub` (handle or UUID), `action`, `from`
+and `to` combine with AND; reads are left out unless `include=reads`
+([ADR-0072](../engineering-decisions/0072-audit-log-leaves-reads-out.md)). A missing explicit
+identity resolves to the nil UUID, never to no filter. Cursors bind the reader, filters and a
+snapshot cutoff. Rows carry full immutable IDs; current usernames are labels joined at read time,
+and a shortened ID shown on screen is never accepted as an identity. An event keeps the hub it
+happened in, so a rename or deletion never moves it.
+
+## The 30-day deletion
+
+An account stops by the person's **Leave Ntumie** (Settings; [sign-in](sign-in.md#leaving-ntumie))
+or the admin's **Deactivate**; both set `inactive` and `deletion_scheduled_for` 30 days on
+(`self_deactivated` tells them apart). Within the 30 days the person can sign in and cancel Leave;
+only the admin reactivates a deactivated account.
+
+The job (`deleteDueAccounts`, `operations/account-deletion.ts`) runs in the API's maintenance every
+minute, 25 accounts a run, oldest first, each in its own authority transaction that locks the person
+and checks again, so a reactivation or a cancelled Leave that won the race keeps them. In that
+transaction:
+
+1. their access goes: sessions, team role, and every invitation they sent or were sent (a hub's, a
+   collection's, the team's) with its unsent email;
+2. their account at the sign-in service is queued in `pending_removals` (only its subject);
+3. the person is deleted, and with them what is theirs: profile, contact details, settings, sign-in
+   records, hub roles, shares and saves, share history, import drafts, and any hub they own (none
+   remain but one already being deleted);
+4. an `account.deleted` row is written (actor the deployment, authority `account-maintenance`,
+   before state `leaving` or `deactivated`).
+
+What stays, without their name: collections they made, links and sections they added, and comments
+they wrote in others' hubs; reports keep no reporter; audit rows keep IDs only. Issued hub handles
+stay reserved.
+
+`retryRemovals` then calls `people/remove` for each queued subject (25 a run), deleting the row when
+auth answers; auth answers the same for an account already gone, so a retry is safe. A failure waits
+longer each time (2, 4, 8 minutes, up to a day) and is reported (`accounts.removal_retried`).
+Without a sign-in service configured the queue waits. Until the removal is done, a sign-in with that
+subject is refused (`sign_in_deleted`), so nobody comes back as a new, empty person.
+
+## The admin
+
+There is no admin address in configuration, no invitation at startup and no first sign-up as admin.
+With no admin Ntumie serves normally: health stays 200, `GET /api/v1/status` says
+`admin: "missing"` with `adminHint` "no admin: run bootstrap-admin EMAIL", every start logs
+`admin.missing`, and `admin:status` prints the admin or the hint.
+
+- `admin:bootstrap-admin EMAIL` (an interactive terminal only, the address typed again) invites that
+  address to be the admin while there is none, audited (`admin.bootstrap_invited`, the terminal's
+  `user@host` as authority). It creates no role; run again it sends a new invitation and the old
+  link stops working; another address replaces it; once there is an admin it does nothing.
+- `admin:transfer-admin EMAIL` (the same way) moves the role and the ntumie. hub to someone already
+  on the team, active, whose sign-in is set up; someone new is invited to the team first. The old
+  admin keeps their own hubs, stays a manager and is signed out everywhere; the invitations they sent
+  stand; any admin invitation waiting is cancelled. Audited as `admin.transferred`. The role never
+  moves in the interface. The admin can't leave Ntumie.
 
 ## The ntumie. hub and its official guides
 
@@ -94,343 +306,36 @@ under an advisory lock, so one replica creates them; when present nothing is tou
 live are never overwritten. With no admin yet they wait (`official_hub.ensured`, outcome
 `no_admin`). If another hub holds the @ntumie handle or its reservation, the outcome is `conflict`
 (warn) and nothing is created; a deleted official hub is not brought back. A failure logs
-`official_hub.failed` and never stops the API. `ntumie` is a reserved handle and username. The
-team has no actions on the ntumie. hub in Manage › Hubs, and its Transfer is refused: it moves only
-with the role.
+`official_hub.failed` and never stops the API. `ntumie` is a reserved handle and username. Nobody can
+report the ntumie. hub, the team has no actions on it in Hubs, and its Transfer is refused: it moves
+only with the role.
 
-## Admin bootstrap and accepted invitations
+## Sharing analytics
 
-Grants are keyed by immutable user IDs and are site-wide, separate from the per-collection roles ([roles and labels](tenancy-and-access.md#roles-and-labels)).
-Only an active admin with a cookie session verified within five minutes may
-invite operators, resend/cancel invitations or revoke operator access. There
-is no direct operator grant command or HTTP action. Multiple operators may
-serve concurrently; removing the last operator is allowed because admin
-management remains available. An operator cannot appoint another operator.
+The whole team reads service-wide aggregate counts (`/api/v1/share/analytics?scope=service`, audited
+`sharing.analytics`) in Manage › Analytics: all-time totals with resource and destination breakdowns.
+The admin can also read individual service-wide share metadata (`/api/v1/share?scope=service`): IDs,
+creation dates and reported-open counts, never authored messages, creator context or content. See
+[sharing](sharing.md).
 
-There is no admin address in configuration, no invitation at startup and no first sign-up as
-admin. With no admin, Ntumie starts and serves normally: its health stays 200, `GET /api/v1/status`
-says `admin: "missing"` with `adminHint` "no admin: run bootstrap-admin EMAIL", every start logs
-`admin.missing` with that hint, and `admin:status` at the server prints the admin or the hint. The first admin comes only from the server:
-`admin:bootstrap-admin EMAIL` (interactive terminal only, the address typed again) records one admin
-invitation to that address, its encrypted delivery and an audit row with the terminal's authority.
-It creates **no grant**. Run again while it waits, it sends a new one and the old link stops
-working; another address replaces it; once there is an admin it refuses. The email contains a random
-256-bit token in the fragment of `/invitations/accept#token=...`; only its digest is stored.
+## Enforcement
 
-Both roles open the same card (`POST /api/v1/invitations/preview` reads what it
-is, consuming nothing), shared with hub invitations and transfers:
+- Account availability is checked at `resolveSessionUser`, at the sign-in finish and by the
+  collection policy before any grant; every list, reference and export path uses the same rule.
+  Account lookup is an explicit cross-user metadata query, never an exception to hub scoping for
+  content.
+- Team actions run under the authority advisory lock with the actor's role and the target's state
+  rechecked inside the transaction (`OperationsService.run`), in the shared lock order of
+  [RELIABILITY.md](../RELIABILITY.md). A newly applied hold or suspension can't be escaped by a
+  concurrent read-setting, reference or share change.
+- An action and its audit row commit together; a failed audit write rolls the action back. UI
+  actions never retry automatically.
+- Public content that is held, or belongs to a suspended owner, is indistinguishable from missing
+  (404), without the reason.
 
-- A new address gives both names on the card, then confirms an emailed code and
-  chooses how it signs in, as a sign-up does; an existing account signs in.
-- `POST /api/v1/invitations/team/accept` runs with the invited address's own
-  session: its proved email must be the invitation's, and the authority that sent
-  it must still stand (an inviter still above that role for a manager's or moderator's; no admin
-  for the admin's). The grant, the bootstrap claim, the
-  accepted state and the audit row are written in one transaction under a row
-  lock. Any other token, or another account, is not found.
+## Acceptance
 
-Team invitations last 7 days, as every invitation does. Resend rotates the token and cancels the previous
-email; cancel ends the invitation. Admins revoke moderator access from the team list.
-
-Admins see delivery states without message contents or credentials. Admin and operator mutations
-require the session's `verified_at` within five minutes (a sign-in with a passkey or the
-authenticator, or a Confirm it's you). When it is older, the web sends the operator to sign in again,
-and the waiting action then runs once with its original operation id, so it cannot double-apply. Grants are checked
-on every operation; neither is embedded as durable session authority. Invitation
-metadata can be pruned 30 days after expiry independently of grants and bootstrap.
-
-Suspension revokes role grants, sessions and pending
-incoming/authored invitations atomically. Reactivation never restores authority.
-Admin accounts cannot be suspended from these tools; operators cannot revoke
-another operator/admin's sessions. Admins can revoke operator roles; operators
-cannot remove admins.
-
-The admin role moves only at the server, never in the interface: `admin:transfer-admin EMAIL`
-(interactive terminal only, the address typed again) gives the role and the ntumie. hub to someone
-already on the team, a manager or moderator whose sign-in is set up; someone new is invited to the
-team first. The old admin keeps their own hubs, stays on the team as a manager and is signed out
-everywhere; pending admin invitations are cancelled; the move is audited (`admin.transferred`, the
-terminal's authority). There is no hidden web recovery endpoint or perpetual seed password.
-
-## Account suspension and recovery
-
-Account availability is app-owned state: `active`, `inactive` or `suspended`. See
-[account lifecycle](#account-lifecycle-and-action-controls) for deactivation and deletion.
-Suspension:
-
-- Denies new sessions (a finished sign-in gets none, and auth's session is ended) and every
-  existing session, at `resolveSessionUser` and every product guard. Normal anonymous
-  public browsing remains possible; this is not an IP block.
-- Revokes sessions, operator grants and outstanding handover proofs. Pending mail is cancelled where possible; mail already sent cannot
-  authenticate after suspension or regain validity on reactivation.
-- Cancels the hub and collection invitations the account sent last and their unsent emails. A transfer of a hub it
-  owns waits and can't be accepted until it is reactivated.
-- Hides the suspended owner's hub and collections from everyone outside the hub,
-  including public discovery, hub and collection ID reads, direct shares, link keys,
-  resources, sections and exports. The suspended owner has no authenticated
-  access either; ownership determines scope.
-- Rejects new direct shares to a suspended account,
-  using the same safe target-unavailable outcome as an ineligible/missing
-  account. Existing grants remain stored but confer no suspended access.
-- Preserves records, read settings, shares, saves and ownership. Saved
-  rows become dormant using the existing safe saved-list contract; shared
-  lists suppress unavailable entries. No private content is returned.
-
-Code issuance responses must not reveal whether an email is registered or
-suspended. Only a caller who supplies valid proof may receive an account-status
-explanation and the configured support destination. Invalid or expired proof
-uses the ordinary failure. Public content remains indistinguishable from
-missing content (404), without exposing the suspension reason.
-
-Reactivation is explicit and reasoned. It allows fresh sign-in and restores
-existing distribution settings, except where collection holds still apply.
-The operator must be told that existing public and link-only access may become
-available again. It does not resurrect sessions, proofs, operator grants or
-cancelled mail. No new mass notification workflow is implied.
-
-## Collection distribution holds
-
-A hold is separate from the owner's read setting (`visibility`). It is keyed by
-immutable collection ID and applies only to that collection. Referencing it
-cannot grant access or bypass the hold. Renaming or old links cannot bypass it.
-
-- Apply a new hold only to a collection currently readable without access or a
-  key (Public),
-  checked under the mutation lock. A stale report for now-private content
-  cannot authorize inspection or a new hold. Repeating an existing hold is
-  idempotent even though the content is now hidden.
-- Everyone outside the hub loses reads/writes to the held collection, including direct shares
-  and exports. Public lists filter before pagination; reference resources show
-  a neutral unavailable entry without target titles or previews.
-- The hub's owner, and the managers and editors who were in the hub when the hold was placed, keep
-  the access their role gives: they can read and correct content, make it private, remove people,
-  remove saves or delete the collection. Someone who joins the hub during the hold is outside it for
-  this collection until the release ([tenancy and access](tenancy-and-access.md), Out of sight).
-- They see the bounded hold reason and
-  support destination. They cannot open the read setting wider, add people or
-  have invitations accepted until release. Managing a reference never changes a destination's hold.
-- Releasing a hold restores only access allowed by current owner settings and
-  account state. It never makes a private collection public or changes another
-  collection's hold. Existing public/link access may return; making it private,
-  deleting or suspending the owner does not erase enforcement history.
-
-Holds are independent across referenced collections. Account suspension and holds
-compose: releasing either does not bypass the other. Copying content into a new
-collection is a separate moderation case; automated fingerprinting is deferred.
-
-## Persistence and enforcement
-
-Persistence follows camelCase/snake_case conventions:
-
-- Account availability and a version for optimistic concurrency, keyed by
-  user ID; current suspension reason/time stored without a content payload.
-- Separate unique admin/operator grants and a singleton bootstrap invitation
-  record; protected service invitations track recipient binding, expiry, version,
-  consent state and delivery reference.
-- A unique `OperatorGrant` per user, with grant time and authority reference;
-  grant/revoke history lives in the operator audit.
-- `CollectionHold` keyed by collection ID with active state, bounded reason,
-  actor/time and version; no copy of the collection's authored text.
-- Operation-category records in the shared `AuditLog` with UUIDv7 ID, database timestamp, actor kind
-  and optional actor user ID, target IDs, action, reason code, before/after
-  state, request ID and operation ID. Audit IDs must survive target deletion.
-
-These models do not add a role field to `User` or embed permissions in sessions.
-A dedicated backend operations module owns these workflows. `resolveSessionUser`
-and the sign-in finish enforce account availability; the collection
-policy evaluates availability restrictions before ordinary access grants.
-Every list and resource/export path must use equivalent availability rules,
-including direct database queries that do not currently call the policy.
-Operational account lookup is an explicit cross-user metadata query, never a
-general exception to hub scoping for content queries.
-
-Use the authority advisory lock when coordinating suspension, session revocation and deletion. Recheck actor authority and
-target state inside mutation transactions; lock account/collection
-rows in a consistent order with the domain services. A concurrent read-setting,
-resource-reference or share mutation must not escape a newly applied hold or
-suspension. Reads begun after a restriction commits must deny access; already
-returned/downloaded content cannot be recalled. Authenticated mutation races
-must be serialized so a revoked actor cannot commit a later privileged action.
-The shared lock order is defined in [RELIABILITY.md](../RELIABILITY.md).
-
-Mutations take an expected version and an operation ID scoped to actor/action/
-target. After current authorization, same-ID retries return the recorded
-outcome; reusing an ID with a
-different payload or using stale state fails safely (409). A deliberate new
-session-revocation command removes sessions created since an earlier command.
-Operation IDs remain deduplicated for the audit retention window; older
-submissions require refreshed state and a new operation ID. UI actions never
-retry automatically. Restrictions and their audit records
-commit together; audit-store failure rolls back the action. Invitation and role transitions
-follow the same rules. Domain collection changes keep their existing audit.
-
-## Audit, reasons and retention
-
-Reasons for mutations come from a bounded catalog: `spam`, `harmful_content`,
-`account_compromise`, `owner_request`, `mistake_corrected`, `review_completed`
-and `access_administration`, constrained to appropriate actions. There is no
-free-text allegation or arbitrary JSON payload. Product copy for owners uses
-safe explanations; raw reasons are never exposed to public readers.
-
-Audit successful state changes, no-op commands, account lookup/detail access,
-operator-audit reads and denied operator actions from authenticated callers.
-When authority transactions are nested, denial outcomes propagate as data until
-the outer transaction commits; only then does the HTTP error propagate.
-Record targets as immutable IDs; a lookup with no match records only the
-operation and outcome, not the searched email/handle. Never record tokens,
-codes, email addresses, content, raw request bodies or session identifiers.
-Unauthenticated probing remains subject to ordinary request budgets; it must
-not create an unlimited operator-audit write stream. Audit reads include a
-snapshot cutoff so recording a read does not destabilize pagination.
-
-Operator events retain 365 days, then expire in bounded database cleanup.
-Current grants/restrictions remain authoritative independently of that history;
-cleanup must never lift a suspension or hold. Auth audit keeps its existing
-90-day policy; hub audit remains separate. No delete/edit audit API or user
-export of operator history ships. Routine application paths append only;
-retention cleanup is the sole application deletion path. This is an operational
-retention decision, not a claim of legal compliance or tamper-proof storage.
-
-## Delivery and acceptance
-
-The implemented journey begins with **the admin invitation from `bootstrap-admin` → explicit
-acceptance and session verification → admin-owned operator invitations → explicit acceptance**. The
-operating journey is **operator sign-in → account search →
-account/session action or public-content hold → audit**. Operators sign in like everyone else;
-there is no separate admin login protocol or a dashboard of inactive controls. The web uses `/manage` and
-`/api/v1/operations/*` for the API, with immutable target IDs. The web area is
-service tabs — Accounts (`/manage`), Collections, Team (admin only, `/manage/team`),
-Invitations (admin only, `/manage/invitations`), Analytics and Audit Log — with listings as minimal tables and row actions that return to the same
-listing. Accounts, Collections, Team, Invitations and Audit keep their headings, tabs,
-filters and column headings visible on wide, tall screens while table rows
-scroll in bounded regions. Team lists current admins and operators; Invitations owns sending and tracking
-service invitations. Owner Access lists current collaborators under collection authority. Planned
-collection invitations will reuse the presentation pattern without sharing service
-invitation permissions.
-Every paginated Manage table uses Load more to append rows, preserve active
-filters and disappear at the end. Collections use a caller/filter-bound cursor ordered by creation time and ID,
-with a cutoff; the unified list includes active holds.
-Failed reads retain loaded rows and offer retry; without JavaScript the link
-continues with native cursor navigation. Smaller screens use document flow.
-The other tables use a read-only server action returning rendered rows and
-rechecking current API authorization. The web-only `/manage/audit/more` adapter preserves search and resolved explicit identity filters and
-forwards session-bound reads to `/api/v1/manage/audit`.
-A required reason plus a clearly labelled button is the deliberate
-step (no confirmation checkbox). All operator responses are private and
-no-store; Accounts search text stays out of page URLs: the web posts it and
-carries it only as a short-lived encrypted `s` value. Audit lookup inputs are
-posted and preserved as normalized row-content queries; explicit identity filters resolve to full IDs. Route existence must not leak
-user metadata to ordinary users. Add these literal routes ahead
-of the dynamic handle route. Detailed screen contracts and Impeccable work
-belong to implementation, under the existing web design documents.
-
-Acceptance must prove active user versus operator versus suspended/revoked
-operator, the cookie-only boundary, cross-hub privacy, no implicit grants,
-re-invitation, admin protection and invitation races, session races, audit
-rollback, stale/replayed actions, and restriction races with sharing/reference creation.
-Exercise ID/reference/resource/export routes, public/shared/saved lists,
-independent reference-target holds, owner corrections, reactivation and explicit release.
-Use isolated synthetic users, disposable DB/queues and capture email. Check
-no-JavaScript sign-in, keyboard, narrow screens, freshness/history and
-CSRF through the actual web origin. Run `bun run verify` and
-`bun run test:browser` sequentially; run `bun run test:dev` if entrypoints change.
-
-Live sender/provider validation remains a public-release prerequisite. Operators sign in through the
-sign-in service like everyone else. Authentication never creates a service grant; service-role
-acceptance always needs the invitation and the invited address's own session.
-
-
-Invitation notifications are informational messages directing recipients to the
-emailed Accept invitation button. Notification IDs never authorize acceptance.
-Invitation status routes remain readable but do not send people through another
-link-entry page. The manual emailed-link field is shown only without JavaScript,
-as an accessible fallback for fragment handling; normal email links open review
-automatically. Acceptance then requires signing in as the invited address; a notification or token
-alone cannot grant authority.
-
-
-## Audit identity and filtering
-
-The single AuditLog store retains immutable actor and entity UUIDs, with no cascading
-entity foreign keys. Current usernames are joined in batches at read time, not
-stored snapshots. A rename changes the API label, never the recorded ID;
-a missing person retains their ID. Content audit is always restricted to the
-caller's hub; service authority cannot read a foreign private hub trail.
-
-The unified `/api/v1/manage/audit` feed accepts `q` (displayed row content, including partial IDs), `view`
-(actions/all), and explicit `actor` (exact username or full UUID), `targetId` (full affected
-user, collection, invitation or item UUID, as applicable), `hub` (exact handle or
-full UUID), `action`, `from`, `to`, `cursor` and `limit`. Target also matches the
-recorded hub ID. Filters combine with AND; actor is never conflated with target.
-Email belongs in Accounts lookup, not audit filtering. A missing explicit identity lookup resolves
-to the nil UUID (no matches), never to an absent filter. Responses include
-`meta.auditFilters` with normalized q text and actor/hub resolved to IDs; the web posts lookup inputs,
-then redirects using these canonical filters. Pagination carries the search text and explicit identity IDs. Cursors bind the caller, scope, filters and snapshot
-cutoff. Invalid date ranges and short target IDs are rejected.
-
-Service collection events capture nullable `hubId` at event time. Renames
-and deletion never change that context. Older events retain null: current
-ownership is not evidence of historical ownership. A hub filter only matches
-recorded hub context; account actions are not implicitly attributed to the
-account's hub. The hub filter does not grant private-content access.
-
-UUID abbreviations show the final twelve-digit segment without an ellipsis or
-collision extension; hover reveals the full UUID. They are display hints, never
-unique keys or accepted shortened references for mutations. Search accepts partial ID text. Actor and Target both display the
-final ID segment directly, with no type prefix or expansion. The actor's display
-therefore remains stable across username changes; explicit actor search still resolves
-to the full ID; free-text search matches current displayed usernames. Hover reveals the full UUID and clicking copies the full UUID
-with “Copied” feedback that clears after two seconds. Target shows only the entity
-acted on (for example, the item for an item-link addition or the collection for a
-collection update), without parent or related IDs. See
-[RFC 9562 §5.7](https://www.rfc-editor.org/rfc/rfc9562.html#section-5.7) and
-[OWASP logging guidance](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html).
-
-Accounts search accepts a full user UUID as an exact match, including IDs copied
-from Audit Log. Other terms match username, email or hub handle fragments. Account
-responses include the current username and unexpired session count; the table
-shows Account (name with username beneath), Email and Last login columns; Sessions is the final count column; IDs and individual session details remain on account detail.
-Last login is persisted at successful sign-in, never inferred from retained sessions.
-
-
-### Account profile evidence
-
-`GET /operations/accounts/:id` returns `OperatorAccountDetail`: the summary plus
-image, account updated time, suspension reason/date, `sessionsAsOf` and
-`activeSessions`. Each session contains only id, createdAt, expiresAt, verifiedAt
-and current (whether it is the requesting operator's session). The newest 100
-unexpired sessions are returned; `sessions` remains the total at sessionsAsOf.
-No tokens, IP addresses or user agents are selected or returned. Missing values
-stay null, and none of these dates is called last login. See
-[ADR-0022](../engineering-decisions/0022-operator-account-profile-evidence.md).
-
-The Accounts table shows Account (name and username), Email, Role,
-Status, Member since, Last login and Sessions. Clicking a row opens detail; permitted action buttons
-appear at the bottom of that page. Hub, suspension details and individual
-session dates are on the detail page. All reads retain operator/cookie authority,
-no-store responses and account.read audit recording.
-
-
-## Account lifecycle and action controls
-
-[ADR-0023](../engineering-decisions/0023-account-lifecycle-and-unified-collection-actions.md)
-defines operator deactivation and admin deletion. Deactivate, suspend and reactivate change
-availability; Delete account (admins only, with a reason) deletes at once: Ntumie's data under the
-authority lock with its audit row (`operations/account-deletion.ts`), then the person at the sign-in
-service (`people/remove`); a failure there is reported but not retried, so the account at auth
-stays, and signing in with it would start a new, empty person ([tech-debt tracker](../exec-plans/tech-debt-tracker.md)). A person leaving on their own is [Leave Ntumie](sign-in.md#leaving-ntumie). Issued hub-handle
-reservations survive deletion.
-`OperatorAccount` includes `availableActions`. The list omits verification; session count includes
-only unexpired sessions. Account detail actions continue to a reasoned, recently verified command.
-Restrictions and deletion cannot target self/admin accounts.
-
-`GET /api/v1/manage/collections` supplies one paginated, viewer-scoped projection
-for owners/contributors and operators. Search accepts a full UUID or collection
-URL; URL query tokens do not grant access. Foreign private held content remains
-hidden. Moderation detail uses `/operations/collections/:id`.
-
-Account summaries and details also expose nullable `lastLoginAt`, persisted by
-successful ordinary/invitation sign-in in the session transaction. Account detail
-shows Last login in the viewer's local timezone, including seconds; pre-tracking
-accounts show “Not recorded” until they next sign in. Session refresh/expiry,
-failed sign-in and rolled-back transactions never manufacture a login timestamp.
+The API's e2e suites cover it (`apps/api/test/`: `operations`, `team`, `team-invitations`,
+`hub-operations`, `reports`, `team-audit`, `identity` and `account-deletion`), with
+`team-policy.test.ts` for the rank table. Run `bun run verify`, then `bun run api:test:e2e` and
+`bun run test:browser`, sequentially.

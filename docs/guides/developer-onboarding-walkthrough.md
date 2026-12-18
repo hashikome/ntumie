@@ -365,7 +365,7 @@ browser fixtures use their own database and capture email.
 - [ ] Which person identity and collection roles are implemented, and which
       accepted changes are still planned?
 - [ ] How does the shared Manage workspace keep collection authority separate
-      from service-operator authority?
+      from the Ntumie team's authority?
 - [ ] What does local code/browser acceptance prove, and what remains for live
       email and deployment acceptance?
 - [ ] Which checks does your next complete journey need?

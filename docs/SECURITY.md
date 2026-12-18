@@ -15,8 +15,9 @@
   and a hub is created only with a collection, never by account creation
   ([ADR-0079](engineering-decisions/0079-hubs-run-by-owners-managers-and-editors.md); [people and hubs](design-docs/people-and-hubs.md)).
   Hub roles come only by accepted invitation; there are no administrative
-  content-access bypasses, and the current hub is never a permission. Service-operator authority is separate; it
-  grants account operations and distribution restrictions, never private reads.
+  content-access bypasses, and the current hub is never a permission. The Ntumie team's authority is
+  separate; it grants account operations and holds on public content, never private reads
+  ([ADR-0081](engineering-decisions/0081-the-ntumie-team-and-the-account-lifecycle.md)).
 - Collection access resolves through `CollectionPolicyService`: hub role
   (owner, manager, editor) → direct share (viewer/contributor) → a valid link key while the
   read setting is `link` (read and save, never comment) → `public`; grants apply
@@ -34,27 +35,32 @@
   deletion, no wider hub access.
 - Prefer `404` over `403` for resources the caller cannot know exist.
 
-## Service-operator boundary
+## The Ntumie team's boundary
 
-[Service operations](design-docs/service-operations.md) checks current account
-availability and admin/operator grants in the backend, at session resolution and every content
-surface. Suspension revokes sessions, proofs, applicable service roles and
-pending incoming/authored invitations, the hub and collection invitations the account
-sent last included. Operator mutations need the session's `verified_at` within five minutes (a
-sign-in with a passkey or the authenticator, or a Confirm it's you). Startup/recovery only issues the
-initial admin invitation. The recipient opens the emailed token and accepts with the invited
-address's own session before a UUID grant exists; the grant, the claim and the audit row commit
-together. Resend/cancellation invalidates old tokens. Only admins can
-invite/revoke operators; ordinary operators cannot administer peers or admins.
-No email allowlist, implicit first user or SSO claim directly grants authority.
+[Service operations](design-docs/service-operations.md) checks current account availability and
+the team role (`team_members`: one admin, managers, moderators) in the backend, at session
+resolution and every content surface. The role is read inside each request's transaction, never
+carried in the session; team requests need the cookie session and refuse an `Authorization` header;
+team actions need the session's `verified_at` within five minutes (a sign-in with a passkey or the
+authenticator, or a Confirm it's you). Nobody acts on themselves or on someone at or above their
+rank. The admin comes only from the server (`admin:bootstrap-admin`, `admin:transfer-admin`, at an
+interactive terminal, audited); no address in configuration, startup, email allowlist, first user or
+SSO claim grants a role. A team invitation is accepted only by the invited address's own session; the
+role, the accepted state and the audit row commit together. Resend and Revoke invalidate old tokens.
 
-Account lookup exposes bounded operational identity data, not private content.
-Public-content holds restrict distribution without giving operators new read
-permissions. Operators cannot impersonate, change credentials or inspect other users' hub audit
-feeds; only admins delete accounts, never their own or an admin's. Operator events use their own access
-and 365-day retention policy; current restrictions outlive event cleanup.
-These rules preserve ordinary collection authorization and hidden/missing
-404 equivalence. Refer to the contract for recovery and atomic audit rules.
+Suspension and deactivation revoke sessions, the team role and the invitations the account sent and
+was sent (hub and collection invitations included); reactivation restores none of them. Removing
+someone from the team never touches their account.
+
+The team never reads private content: no private collection, title or hub content event, a held
+collection only as the hold's snapshot of what the public saw, and Verify identity only as a count
+of matching answers (3 checks an account a day, 5 a week, audited with the count and reason, never
+the answers). The team cannot impersonate anyone or change a credential. Every team action carries a
+free-text reason (at most 500 characters), never written to the application's logs, and commits with
+its audit row. A team action keeps a two-letter country, never an address or device: the web server
+takes `CF-IPCountry` only from a trusted proxy, and the API keeps it only when the web's signed form
+source verifies. Team events are kept 2 years (730 days); current suspensions and holds outlive event
+cleanup. These rules preserve ordinary collection authorization and hidden/missing 404 equivalence.
 
 ## Credentials
 
@@ -91,7 +97,7 @@ administrator database credentials; migrations get their own `DATABASE_URL_FILE`
 - Reset link and a change of read setting take effect immediately; opening a
   link never grants a share.
 - A collection invitation's token travels only in the emailed link's fragment
-  (`/c/invite#token=…`); only its hash is stored, it expires after 30 days, and
+  (`/c/invite#token=…`); only its hash is stored, it expires after 7 days, and
   only a verified session of the invited address accepts it. A share or a removal
   deletes the person's open invitation, so an old link can't bring them back.
 - A hub's invitations and its ownership transfer travel the same way
@@ -101,14 +107,15 @@ administrator database credentials; migrations get their own `DATABASE_URL_FILE`
   the hub's deletion, or when that person stops being a manager. It is refused (404), and
   keeps waiting, while the current owner's account isn't active.
 - Hiding, deleting, restoring and transferring a hub are its owner's alone, checked
-  under the hub's row lock in the write's transaction; operators gain nothing from them.
+  under the hub's row lock in the write's transaction; the team gains nothing from them (its admin
+  hands over or closes only a hub the team holds).
 - Application secrets reach services through deployment-secret `_FILE`
   inputs; never logged, never baked into images, never committed.
 
-Operator account details expose recorded profile/status fields and at most 100
-unexpired session IDs and timestamps under the existing operator cookie guard.
-Credentials, IP addresses, user agents and private content are excluded; these
-reads remain audited. See [ADR-0022](engineering-decisions/0022-operator-account-profile-evidence.md).
+An account opened in Manage › Accounts shows recorded operational facts (hubs and roles, how the
+person signs in, devices signed in, state, last completed sign-in) under the team's cookie guard.
+Credentials, tokens, IP addresses, user agents and private content are excluded; opening one is
+audited. See [ADR-0081](engineering-decisions/0081-the-ntumie-team-and-the-account-lifecycle.md).
 
 ## Authentication Boundary
 
@@ -197,22 +204,27 @@ Collection management rechecks ownership under a row lock before mutation.
 `GET /api/v1/manage/audit` derives access from the current session and the reader's
 role in their current hub: its owner and managers see every content event in it, an
 editor their own; everyone sees their own authentication events; service authority
-additionally permits operation/authentication evidence, never foreign private content.
+adds the team's events by role (`team-audit.ts`) and, for the admin, the team's sign-ins; anyone
+reads the team's actions on what is theirs as "The Ntumie team", never who on it acted. None of it
+opens foreign private content.
 Collection titles are attached to (and searched in) only the current hub's own content
 events, for collections still in it and not held from the reader. Caller
 hub IDs and foreign pagination cursors cannot widen access. Each read also
 records `audit.read`. Historical rows stay with their original hub. Audit identifiers deliberately have no
 cascading foreign keys: deleting a collection cannot erase its history.
 
-Content audit evidence is durable; authentication and operation categories retain
-90 and 365 days respectively. Profile writes cannot change a user UUID, email or credential.
+Content audit evidence is durable; authentication events are kept 90 days and the team's
+(operation) events 2 years (730 days). Profile writes cannot change a user UUID, email or credential.
 Sign-in changes go only through Settings › Sign-in and security, after a fresh proof (a passkey or
 authenticator sign-in, or Confirm it's you, within 10 minutes); each is audited, emailed by the
 sign-in service and ends the person's other sessions. Removing the last way in is refused. Leave
-Ntumie and an admin's Delete account delete at once, after the hubs with managers or editors are
-handed over: Ntumie's data and its audit row commit together under the authority lock, then the
-account at the sign-in service is removed. The admin cannot leave. Issued hub handles remain
-reserved after deletion. See [sign-in](design-docs/sign-in.md).
+Ntumie and the admin's Deactivate, after every hub the person owns is handed over or deleted, sign
+the person out and stop the account; 30 days later the maintenance job deletes Ntumie's data, under
+the authority lock and the person's row lock with its audit row, and queues the account's removal at
+the sign-in service (`pending_removals`, in the same transaction), retried until it answers; a
+sign-in with a subject still queued is refused. The admin cannot leave. Issued hub handles remain
+reserved after deletion. See [sign-in](design-docs/sign-in.md) and
+[service operations](design-docs/service-operations.md#the-30-day-deletion).
 
 ## Shared caching
 
@@ -284,10 +296,10 @@ never external telemetry payloads.
 
 ## Interrupted actions and step-up verification
 
-An action interrupted by sign-in (an operator write answered `recent_auth_required`, or any form
+An action interrupted by sign-in (a team action answered `recent_auth_required`, or any form
 action whose session ended) is encrypted with AES-GCM for 15 minutes and replayed once after the
 next sign-in, with the new session. Only same-origin form posts can create it (`formData()` rejects
-other origins and cross-site requests), it never targets `/api/v1/auth/*`, and operator replays keep
+other origins and cross-site requests), it never targets `/api/v1/auth/*`, and the team's replays keep
 their `operationId`, so they cannot double-apply. A waiting action belongs to someone: every
 sign-in leaves a keyed one-way fingerprint of the email in an HttpOnly `last_account` cookie, an
 interrupted action records it, and the replay runs only if the same email signs in again. A
@@ -330,8 +342,9 @@ stored, once per address. `LINK_TITLES=off`
 disables it; tests disable it unless `LINK_TITLES=on`.
 
 Account deactivation blocks authentication and distribution just as suspension does. Deletion
-serializes through the authority lock (ADR-0023). Unified collection management never grants
-service operators private content access.
+serializes through the authority lock and the person's row lock
+([ADR-0081](engineering-decisions/0081-the-ntumie-team-and-the-account-lifecycle.md)). No team
+role is granted private content access.
 
 Public avatar images follow [ADR-0034](engineering-decisions/0034-public-gravatar-avatars.md):
 only active accounts with a verified email may serve a Gravatar.

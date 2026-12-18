@@ -29,7 +29,7 @@ as the change. Attribution is derived from those entries: the collection's
 creator and who added each item. Who can edit a collection is shown by role, not
 derived from activity ([ADR-0079](0079-hubs-run-by-owners-managers-and-editors.md)). The same entries
 are the hub's audit trail. The creator remains a record, never a role
-(ADR-0013). What is recorded and shown:
+([ADR-0081](0081-the-ntumie-team-and-the-account-lifecycle.md)). What is recorded and shown:
 [attribution-and-activity.md](../design-docs/attribution-and-activity.md).
 
 ## Rationale
@@ -51,6 +51,6 @@ are the hub's audit trail. The creator remains a record, never a role
 ## Links
 
 - [attribution-and-activity.md](../design-docs/attribution-and-activity.md)
-- [ADR-0002](0002-immutable-identities.md), [ADR-0013](0013-permission-roles-and-display-labels.md)
+- [ADR-0002](0002-immutable-identities.md), [ADR-0081](0081-the-ntumie-team-and-the-account-lifecycle.md) (roles and labels)
 
 All audit events, this record's included, go to the one log of [ADR-0024](0024-one-audit-log.md).

@@ -94,9 +94,9 @@ ref/               disposable, git-ignored implementation context
 | `avatars` | public active-account Gravatar proxy at immutable user-ID URLs; deterministic SVG fallback from safe seeds |
 | `health` | liveness (`/health`) + per-dependency readiness (`/status`: postgres, queue Redis → ready/degraded/unavailable; 503 when postgres is down) |
 | `comments` | collection discussion: questions, replies, accepted answers, one pinned question, hiding |
-| `operations` | service operators and admins: account restrictions, collection holds, invitations, audit, notifications |
+| `operations` | the Ntumie team (one admin, managers, moderators; `team-policy.ts` ranks): Team, Accounts and Verify identity, Holds, Hubs, Reports, the Audit log's team scopes, invitations, notifications |
 | `support` | Help's Contact support (`POST /api/v1/support`): a message to the `SUPPORT_EMAIL` inbox through the email outbox, Reply-To the writer |
-| `operations/` (`apps/api/src/operations`) | release and account jobs; the admin's server commands (`bootstrap-admin`, `transfer-admin`); at startup, creates the ntumie. hub and five official guides for the admin when missing, never overwriting them |
+| `operations/` (`apps/api/src/operations`) | release and account jobs (the 30-day deletion and retried removal at the sign-in service, `account-deletion.ts`); the admin's server commands (`bootstrap-admin`, `transfer-admin`); at startup, creates the ntumie. hub and five official guides for the admin when missing, never overwriting them |
 
 ## Domain Model
 
@@ -151,8 +151,8 @@ CollectionSave  — (collectionId, userId, savedAt, linkNonce, title). A bookmar
 CollectionComment — the collection's discussion (`docs/design-docs/discussion.md`).
 CaptureReceipt  — user-scoped retry identity for Save a link (ids and an input
                   fingerprint only).
-Operator tables — OperatorGrant, AdminGrant, ServiceInvitation, CollectionHold
-                  (`docs/design-docs/service-operations.md`).
+Team tables     — TeamMember, ServiceInvitation, CollectionHold, HubHold, Report,
+                  PendingRemoval (`docs/design-docs/service-operations.md`).
 ```
 
 (No export entity: exports are synchronous and stateless — see `docs/design-docs/exports.md`.)
@@ -244,7 +244,7 @@ explicit shared boundary.
    valid link key while the read setting is `link`, or the `public` setting. There
    is no content-admin bypass. The hub owner's plan decides whether its
    collections may be private. Hubs are run subject to service availability
-   restrictions; operator authority never grants a hub role or collection access.
+   restrictions; the Ntumie team's authority never grants a hub role or collection access.
 5. **Collections are independent.** A grant applies to one collection and its
    resources. Referencing another collection grants no authority over it. There
    are no parent/child relationships or recursive ownership operations.

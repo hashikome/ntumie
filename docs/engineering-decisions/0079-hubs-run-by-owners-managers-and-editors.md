@@ -1,7 +1,9 @@
 # ADR-0079: Hubs are run by an owner, managers and editors
 
 **Status:** accepted 14 December 2026 (owner decisions of 7 and 14 December 2026); built in slice 3 of
-the redesign ([build plan](../exec-plans/active/build-redesign-in-slices.md))
+the redesign ([build plan](../exec-plans/active/build-redesign-in-slices.md)); the owner's account,
+invitations and the team's part brought up to date with slice 5 on 18 December 2026
+([ADR-0081](0081-the-ntumie-team-and-the-account-lifecycle.md))
 
 **Replaces:** ADR-0001 (Google-Drive tenancy, one hub per user), ADR-0014 (one management workspace),
 ADR-0017 (hubs as entities with members, rejected), ADR-0018 (people and hubs are separate
@@ -76,14 +78,16 @@ Each hub has exactly one **owner** (`hubs.owner_user_id`), and any number of **m
   collections they made; Manage shows them Collections, People (read only, with Leave) and their own
   Audit log events. The creator of a collection (`collections.creator_user_id`) is an access input for
   this one rule and nothing else.
-- Managers and editors join only by an emailed invitation that lapses after 30 days (Resend restarts
+- Managers and editors join only by an emailed invitation that lapses after 7 days (Resend restarts
   it). An address with no account can be invited and accepts at sign-up. Managers and editors may
   leave; removing someone keeps what they made in the hub. Hub roles never reset anyone's sign-in.
 - A member whose account isn't active keeps their role. Those who run the hub see them in People,
   marked only "Inactive", and can remove them; they can't be given the hub, and everyone else's
   lists of the hub's people leave them out.
-- Stopping an account (suspension, deactivation, deletion) cancels the hub and collection invitations it sent last,
-  and their unsent emails, as it does the service invitations it sent.
+- The team's stopping an account (suspension, deactivation) and its deletion cancel the hub and
+  collection invitations it sent, and their unsent emails, as they do the team invitations it sent;
+  Leave Ntumie keeps them until the deletion, since the person can cancel it
+  ([ADR-0081](0081-the-ntumie-team-and-the-account-lifecycle.md)).
 - Someone who already had collections shared with them directly keeps those shares when they join the
   hub; the hub role covers them while it lasts, and they apply again if the person leaves.
 
@@ -145,16 +149,18 @@ Each hub has exactly one **owner** (`hubs.owner_user_id`), and any number of **m
   warning (the popup and the email, when the hub has private collections) and makes the hub's
   private collections read-only. While the owner's account isn't active the transfer can't be
   accepted, since it would open a hub the team has closed; it waits and works again if they return.
-- **The owner's account.** A person cannot delete or deactivate their account while they own a hub
-  with managers or editors, inactive ones included (one being deleted aside); they transfer or delete it first. The API
-  refuses with `hub_has_people` when the code is sent and again when it is confirmed. A suspended
-  owner's hub stays open to its people and is out of sight for everyone else.
+- **The owner's account.** A person cannot leave, and the admin cannot deactivate them, while they
+  own any hub (one being deleted aside); it is transferred or deleted first. The API refuses with
+  `hand_over_required`. A suspended owner's hub stays open to its people and is out of sight for
+  everyone else. A hub whose owner is gone or abusive is held by the Ntumie team, then handed by the
+  admin to one of its managers or editors, or closed (deleted with its content after 30 days unless
+  reopened).
 - **Out of sight**, holds included, is one rule in one home (`modules/hubs/availability.ts`), used by
   the policy, the hub's page, Manage, the Audit log, imports, Discover, search and name links.
 
 ### Manage and the audit log
 
-- One workspace, Manage at `/manage`, serves hub owners, managers, editors, operators and admins; its
+- One workspace, Manage at `/manage`, serves hub owners, managers, editors and the Ntumie team; its
   sections and actions follow the person's capabilities, with no separate service console. Its hub
   sections act on the current hub. Owner and service API contracts stay separate.
 - Every hub request names the hub (`hubId`), and the API resolves the caller's hub role in the same
@@ -189,9 +195,11 @@ Each hub has exactly one **owner** (`hubs.owner_user_id`), and any number of **m
 - Exactly one owner per hub at every moment; a transfer swaps owner and manager in one transaction.
 - The plan check is the API's, read from the hub owner's account.
 - The API authorizes every read and action; navigation and the current hub are never permissions.
-- Operator authority is separate and never grants a hub role or private reads; service sections never
-  expose private titles or content ([ADR-0009](0009-operator-authority.md)).
-- No path deletes a hub or a person's data without its owner's action or the owner's go at the time.
+- The Ntumie team's authority is separate and never grants a hub role or private reads; service
+  sections never expose private titles or content ([ADR-0081](0081-the-ntumie-team-and-the-account-lifecycle.md)).
+- No path deletes a hub or a person's data without its owner's action or the owner's go at the time,
+  except the Ntumie admin's Close hub (on a hub the team holds) and Deactivate, each of which waits
+  30 days and can be reversed within them ([ADR-0081](0081-the-ntumie-team-and-the-account-lifecycle.md)).
 
 ## Consequences
 

@@ -19,7 +19,7 @@ you see and can configure follow your roles.
 | Sharing | The person shared with | "namestarlit shared *Code style* with you (Can contribute)" |
 | Invitations | Invited people | "You're invited to be a service admin" |
 | Imports | The importing owner | "Your import is ready to review: 184 ready, 12 need attention" |
-| Service | Operators and admins | Invitation accepted or declined; a held collection was corrected by its owner |
+| Service | The Ntumie team | Invitation accepted or declined; a held collection was corrected by its owner |
 
 New kinds are added here with their recipients. A notification never reveals
 anything its recipient couldn't otherwise read: a comment notice for a

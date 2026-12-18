@@ -258,9 +258,9 @@ reasons. It never grants private-content access or exposes private previews.
 Every invitation recipient accepts signed in as the invited address before a role activates.
 
 Sensitive actions require a recent sign-in with a passkey or the authenticator; otherwise the
-operator signs in again and the waiting action resumes once for its original account and operation
-ID. The [interrupted-action contract](sign-in.md#interrupted-actions)
-and [operator contract](service-operations.md) own the details. Owner and service controls share [Manage](manage-workspace.md). Collections and
+team member signs in again and the waiting action resumes once for its original account and
+operation ID. The [interrupted-action contract](sign-in.md#interrupted-actions)
+and [service operations](service-operations.md) own the details. Owner and service controls share [Manage](manage-workspace.md). Collections and
 Audit Log each use one permission-scoped projection; API permissions remain separate.
 
 ## Failures and acceptance
