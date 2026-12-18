@@ -117,6 +117,11 @@ describe("Subscriptions (HTTP)", () => {
   it("blocks a subscriber hub-wide, neutrally, and unblocks without subscribing them again", async () => {
     const { email } = await prisma.user.findUniqueOrThrow({ where: { id: reader.id } });
     await as("put", `/api/v1/hubs/${hubId}/subscription`, reader).expect(200);
+    const earlier = (
+      await as("post", `/api/v1/collections/${collectionId}/comments`, reader)
+        .send({ body: "Before the block" })
+        .expect(201)
+    ).body.data as { id: string; version: number };
     await as("post", `/api/v1/collections/${collectionId}/shares`, owner)
       .send({ emails: [email], role: "contributor" })
       .expect(201);
@@ -150,6 +155,9 @@ describe("Subscriptions (HTTP)", () => {
       .send({ body: "Any tips?" })
       .expect(403);
     expect(comment.body.error.code).toBe("forbidden");
+    await as("patch", `/api/v1/comments/${earlier.id}`, reader)
+      .send({ body: "Edited after", version: earlier.version })
+      .expect(403);
     await as("get", `/api/v1/collections/${collectionId}`, reader).expect(200);
     // The hub's people are told why they can't give access or invite.
     const share = await as("post", `/api/v1/collections/${collectionId}/shares`, owner)

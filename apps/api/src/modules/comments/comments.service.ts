@@ -53,6 +53,14 @@ export class CommentsService {
     };
   }
 
+  // Someone blocked in the hub writes nothing in it, told neutrally: no new comment, no edit, no
+  // answer marked. Its own people are never blocked, so they skip the read. Removing their own
+  // words stays open to them.
+  private async refuseBlocked(collection: Collection, user: AuthUser, inHub: boolean) {
+    if (!inHub && (await blockedIn(this.prisma, collection.hubId, user.userId)))
+      throw appError("forbidden");
+  }
+
   private async comment(id: string) {
     const comment = await this.prisma.collectionComment.findUnique({ where: { id } });
     if (!comment) throw appError("not_found");
@@ -375,9 +383,7 @@ export class CommentsService {
     const { moderator, inHub, held, linkOnly } = await this.viewerAccess(collection, user, token);
     if (held) throw appError("collection_held");
     if (linkOnly) throw appError("comment_needs_access");
-    // Someone blocked in the hub can't comment in it (never one of its people), told neutrally.
-    if (!inHub && (await blockedIn(this.prisma, collection.hubId, user.userId)))
-      throw appError("forbidden");
+    await this.refuseBlocked(collection, user, inHub);
     const body = dto.body.trim();
     if (!body) throw appError("bad_request");
     // Only questions name a section or attach an item; replies inherit theirs.
@@ -428,6 +434,7 @@ export class CommentsService {
     if (!access.canRead) throw appError("not_found");
     if (row.authorUserId !== user.userId || row.state !== "visible")
       throw new ForbiddenException("Forbidden");
+    await this.refuseBlocked(collection, user, Boolean(access.hubRole));
     if (Number(row.version) !== dto.version) throw appError("version_conflict");
     const body = dto.body.trim();
     if (!body) throw appError("bad_request");
@@ -498,6 +505,7 @@ export class CommentsService {
     if (!row.parentId || row.state !== "visible") throw appError("bad_request");
     if (!access.keeps && (await this.comment(row.parentId)).authorUserId !== user.userId)
       throw new ForbiddenException("Forbidden");
+    await this.refuseBlocked(collection, user, Boolean(access.hubRole));
     const updated = await this.prisma.$transaction(async (tx) => {
       if (accepted)
         await tx.collectionComment.updateMany({
