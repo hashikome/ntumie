@@ -630,7 +630,14 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     client's unused `account/leave` call is gone.
   - [x] (2026-12-18) Check recovery answers: built as Verify identity in step 8 (the answers, none
     public, matched whole; the count only; 3 checks a day and 5 a week; audited without the answers).
-- [ ] Slice 6 Hearing back.
+- [ ] Slice 6 Hearing back (branch `slice-6`; plan below, gap map `ref/slice-6-gap-map.md`).
+  - [ ] Step 1, Subscriptions.
+  - [ ] Step 2, Blocking.
+  - [ ] Step 3, Notifications as events.
+  - [ ] Step 4, What reaches you (Settings › Notifications).
+  - [ ] Step 5, What's new.
+  - [ ] Step 6, Analytics.
+  - [ ] Step 7, Docs and close-out.
 - [ ] Slice 7 Finding and moving.
 
 ## Surprises & Discoveries
@@ -945,6 +952,32 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   the hub's people still see it, marked hidden by the Ntumie team, and can't show it again. A report
   keeps its outcome; the reporter is told when slice 6 builds notifications as events.
 
+- Decision (Paul, 18 December 2026, planning slice 6): (1) Notifications are in-app only: no
+  notification email, digest or unsubscribe link; email carries confirming an address and invitations.
+  (2) Invitations stay email-only; the always-on group is the Ntumie team's actions on your hubs and
+  collections, and a notice when your suspension is lifted or your account is reactivated; the
+  Settings row says so. (3) A hub's owner and managers see who subscribes (the notice, Access'
+  Subscribers); saves stay anonymous; the privacy text says so. (4) Block is on a subscriber row (the
+  board); hub-wide, a blocked account can't subscribe, comment or be shared with or invited, and its
+  direct shares in the hub end; public and link-only stay readable; refusals are neutral and the
+  person is never told. (5) A view with no referrer counts as Shared links; only the source category
+  is stored. (6) The held and released notices open the collection, whose held note gives the reason
+  (audit events have no address). (7) Team members who run a hub are told of the team's actions on
+  it, like anyone who runs it. (8) A new thread always reads "asked a question on". (9) A collection
+  reaches its hub's subscribers once, the first time it becomes Public while its hub and it are open.
+  Taken as recommended in the gap map: recipients are fixed when the event is written (the former
+  owner too, on a hand-over); every event is written and switches filter when read, except the
+  publish fan-out, which skips who muted the hub or turned the kind off; a notice of a comment, a
+  reply, a share or a publish drops when its recipient can no longer read the thing, outcome notices
+  never; notices hold ids and draw text when read (a held collection's title from the hold's
+  snapshot); kept 90 days, paged by 50; a deleted account's notices to it and from it go with it; a
+  view is a visible load of the collection page by anyone outside the hub's people, "views, not
+  people"; daily counts kept 180 days; "fewer than 5" applied by the API to every count of readers'
+  actions, subscriber counts exact; the hub's people can't subscribe and joining ends a
+  subscription; Unblock doesn't restore one; the Imports notice is built now on today's import;
+  Discover's hub cards get Subscribe now, its sorting waits for slice 7; Analytics follows Comments
+  for those who run the hub.
+
 ## Outcomes & Retrospective
 
 None yet.
@@ -1209,6 +1242,66 @@ Removes, each in its step:
 - ADR-0013, 0009, 0023, 0022 and the superseded parts of `service-operations.md` (step 9)
 - the retention lines in `docs/SECURITY.md` and `service-operations.md` that keep the team's events
   365 days (step 7 keeps them two years, as the Audit log and the privacy page say) (step 9)
+
+### Slice 6: Hearing back
+
+People hear back from Ntumie: subscribers about new collections from hubs they follow, people about
+replies and shares, owners about subscribers and imports, and everyone about what the Ntumie team
+did to what is theirs. Owners see how their collections are read, as counts only. The prototype
+(`home.js`, `notifications.js`, `settings.js`, `analytics.js`, `manage.js`) is the authority on
+screens; the gap map is `ref/slice-6-gap-map.md` (disposable). Each step deletes what it replaces,
+ends with `bun run verify` and a commit; the browser suite runs at steps 1, 3 and 6.
+
+1. **Subscriptions.** `hub_subscriptions` (hub, person, `muted`, when; keyed by IDs), `hubs.subscriber_count`
+   kept by a trigger, `hub_daily_subscribers` (gained, lost) for Analytics. Subscribe and Subscribed on
+   the hub page and Discover's hub cards (signed out: sign in, then subscribed), refused for the hub's
+   own people and a hub out of sight; a daily budget. Your home › Subscriptions with the bell (mute)
+   and "Latest from your subscriptions". Manage › Access › Subscribers with Remove (owners and
+   managers). Subscriber counts on the hub's banner, Overview, Service › Hubs, and in Delete hub's
+   text. Joining a hub ends a subscription to it.
+2. **Blocking.** `hub_blocks`; Block on a subscriber row (it ends the subscription) and the Blocked card
+   with Unblock, audited `hub.block` and `hub.unblock`. The policy service refuses a blocked account's
+   subscribe, comment, share and invitation in the hub, neutrally; Block ends their direct shares there.
+3. **Notifications as events.** `notifications` (recipient, kind, actor, hub, collection, comment,
+   report and audit IDs, a small detail; no text), written in the event's transaction: question and
+   reply, share, publish (once, the first time Public: `collections.published_at`; fanned out by the
+   worker to unmuted subscribers), subscriber, import ready, the team's holds and hub actions, hide and
+   delete hub to its managers and editors, the reporter's outcome, suspension lifted and reactivated.
+   The page as drawn (New and Earlier, rows with avatar or hub picture, the dot, the empty card, the
+   gear), the badge counting the same scope; text drawn when read; notices of what the recipient can
+   no longer read drop, outcomes never. Kept 90 days (the maintenance tick). The shipped "they're told"
+   copy becomes true.
+4. **What reaches you.** Settings › Notifications: the kinds' switches (Questions and comments, Shared
+   with you, New from hubs you subscribe to, New subscribers and Imports for those who run a hub; the
+   always-on row), and Hubs you subscribe to with a switch each (the same mute as the bell); saved as
+   they change; filtered when read, the badge too.
+5. **What's new.** Your home's What's new (a side-list page with a hub; a card beside the library
+   without one): waiting questions, new subscribers this week, new from subscriptions (7 days), saves
+   this week; six at most, each one link.
+6. **Analytics.** First-party daily counts in PostgreSQL, never who: views by source
+   (`collection_daily_views`), link clicks (`resource_daily_clicks`), from beacons like `ShareOpen`
+   (the link stays direct; a link key is never stored or logged); saves from `collection_saves`;
+   kept 180 days. Manage › Analytics as drawn for owners and managers (tiles with the period before,
+   the chart and its table, Top collections, Where readers come from, Links readers open most,
+   Subscribers; 7, 28, 90 days; one collection), the toolbar's Analytics, Overview's views and
+   subscribers, the team's service tab. "Fewer than 5" is applied by the API.
+7. **Docs and close-out.** An ADR for notifications as stored in-app events; an ADR for first-party
+   reading counts (amending ADR-0070); ADR-0079 widened (subscriptions); `notifications.md`,
+   `hub-home-and-following.md`, `people-and-hubs.md`, `manage-workspace.md`, PRODUCT.md, RELIABILITY,
+   SECURITY, the privacy page (subscribers seen by the hub's runners; Analytics kept 180 days) and
+   Help; CHANGELOG; finish-work.
+
+Removes, each in its step:
+- `FakeDoor feature="subscriptions"` in `public-hub.tsx` and `hub-card.tsx` (step 1)
+- `"subscriptions"` in `interestFeatures`, the `soon-subscriptions` notice, and their tests (step 1)
+- the tech-debt row for subscriptions and the "slice 6" comments (each in its step)
+- `notificationScope` and the `service_invitation` reads in the notifications and session controllers (step 3)
+- `NotificationView`'s `service_invitation` shape and the page's `detail` and `roleName` (step 3)
+- Clear all: `POST notifications/clear`, its form branch, the `cleared` notice (step 3)
+- `users.notifications_cleared_at` (step 3, a migration)
+- the old notifications CSS and the invitation-only notifications e2e test (step 3)
+- the single "Invitations · Always on" Settings component (step 4)
+- the team-only placement of Manage › Analytics, and its page as it is (step 6)
 
 ## Concrete Steps
 
