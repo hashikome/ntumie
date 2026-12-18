@@ -147,11 +147,19 @@ summary of what changed after completed work has been promoted out of `ref/`.
     reactivates. Then the API's maintenance deletes the account, queues it at the sign-in service
     (`pending_removals`) and retries `people/remove` until it answers; a sign-in with a queued
     account is refused. Every hub a person owns must be handed over or deleted first.
+  - A deleted account's comments go with it: a question others answered stays as "[deleted]" so the
+    answers keep their place. One account that fails to delete never stops the others
+    (`accounts.deletion_failed`), and a closed hub is reopened only while its owner's account is
+    active.
   - Holds finds a public collection by link or ID and keeps what the public saw; Hubs holds a hub,
     and the admin hands a held hub over or closes it (purged after 30 days unless reopened);
     Reports lets readers report a collection, hub or comment anyone can read (20 a day) and the team
     hold, hide, dismiss or pass it on. Collection review (`/manage/collections`), Set to Only people
     with access and Manage › Invitations are gone.
+  - Nobody reports their own content, and nobody on the team works what is their own: on a hub they
+    own, manage or edit, or a comment they wrote, Reports and Hubs offer no action and the API
+    refuses one. Hand over, Close and Reopen are the admin's alone (403 for anyone else). A
+    team-hidden comment its author deletes becomes an ordinary placeholder.
   - Audit log: the team's events by role; owners and hub managers see the team's actions on what is
     theirs as "The Ntumie team"; team actions keep their reason and a country, never an address or
     device; team events are kept 2 years (was 365 days).

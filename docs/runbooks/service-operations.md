@@ -99,7 +99,8 @@ and cancel Leave; only the admin reactivates a deactivated account.
 
 The API's maintenance runs every minute: it deletes up to 25 accounts whose date has passed
 (`account.deleted` in the Audit log, actor the deployment, authority `account-maintenance`;
-telemetry `accounts.deleted`), then removes queued accounts at the sign-in service with
+telemetry `accounts.deleted`; one that fails is `accounts.deletion_failed`, warn, and is tried again
+next run while the others go on), then removes queued accounts at the sign-in service with
 `people/remove`. A removal that fails is retried with a growing wait (2, 4, 8 minutes, up to a day)
 and reported as `accounts.removal_retried` (warn, with the attempt count). Until it succeeds a
 sign-in with that account is refused (`sign_in_deleted`). With no sign-in service configured the

@@ -268,18 +268,22 @@ transaction:
    collection's, the team's) with its unsent email;
 2. their account at the sign-in service is queued in `pending_removals` (only its subject);
 3. the person is deleted, and with them what is theirs: profile, contact details, settings, sign-in
-   records, hub roles, shares and saves, share history, import drafts, and any hub they own (none
-   remain but one already being deleted);
+   records, hub roles, shares and saves, share history, import drafts, any hub they own (none
+   remain but one already being deleted), and their comments: their replies go, a question others
+   answered stays as a "[deleted]" placeholder (no longer hidden, if the team had hidden it), and
+   the rest go;
 4. an `account.deleted` row is written (actor the deployment, authority `account-maintenance`,
    before state `leaving` or `deactivated`).
 
-What stays, without their name: collections they made, links and sections they added, and comments
-they wrote in others' hubs; reports keep no reporter; audit rows keep IDs only. Issued hub handles
+What stays, without their name: collections they made in others' hubs, and links and sections they
+added; reports keep no reporter; audit rows keep IDs only. Issued hub handles
 stay reserved.
 
 `retryRemovals` then calls `people/remove` for each queued subject (25 a run), deleting the row when
 auth answers; auth answers the same for an account already gone, so a retry is safe. A failure waits
-longer each time (2, 4, 8 minutes, up to a day) and is reported (`accounts.removal_retried`).
+longer each time (2, 4, 8 minutes, up to a day) and is reported (`accounts.removal_retried`). Each
+account is deleted in its own transaction: one that fails is reported (`accounts.deletion_failed`,
+warn) and tried again next run, without stopping the others.
 Without a sign-in service configured the queue waits. Until the removal is done, a sign-in with that
 subject is refused (`sign_in_deleted`), so nobody comes back as a new, empty person.
 
