@@ -186,6 +186,21 @@ describe("Notifications (HTTP)", () => {
     );
   });
 
+  it("names a reported hub only while the reporter can see it", async () => {
+    const held = await login("held-hub");
+    const c = await collection(held, "public", "Seed fraud");
+    await as("post", "/api/v1/reports", reader)
+      .send({ kind: "hub", targetId: c.hubId, reason: "spam" })
+      .expect(201);
+    await command("hub.hold", c.hubId, 0).expect(201);
+    const outcome = (await list(reader)).find(
+      (n) => n.kind === "report_closed" && n.report?.kind === "hub",
+    );
+    expect(outcome?.report).toMatchObject({ status: "held", title: null });
+    // Its owner is told what happened to their hub, by its name.
+    expect((await list(held)).find((n) => n.kind === "hub_held")?.hub?.id).toBe(c.hubId);
+  });
+
   it("requires a session, and goes with a deleted account", async () => {
     await request(server()).get("/api/v1/notifications").expect(401);
     await request(server()).post("/api/v1/notifications/seen").expect(401);

@@ -3,6 +3,7 @@ import type { NotificationKind, NotificationView, ReportKind } from "@ntumie/typ
 import type { AuthUser } from "../../common/interfaces/auth-user.interface";
 import { PrismaService } from "../../database/prisma.service";
 import type { Notification } from "../../generated/prisma/client";
+import { hubInSight } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 
 /** Notices are kept this long (the maintenance tick purges older ones). */
@@ -14,6 +15,19 @@ const BADGE_LIMIT = 100;
 
 /** Notices about something the recipient reads: dropped once they no longer can. */
 const aboutReading = new Set<NotificationKind>(["question", "reply", "share", "publish"]);
+
+/** Notices to a hub's own people about what happened to it. */
+const aboutTheirHub = new Set<NotificationKind>([
+  "collection_held",
+  "collection_released",
+  "hub_held",
+  "hub_released",
+  "hub_handed",
+  "hub_closed",
+  "hub_reopened",
+  "hub_hidden",
+  "hub_deleting",
+]);
 
 const keptSince = () => new Date(Date.now() - notificationDays * 86_400_000);
 type Detail = Record<string, unknown>;
@@ -125,7 +139,7 @@ export class NotificationsService {
     const ids = (key: keyof Notification) => [
       ...new Set(rows.flatMap((row) => (row[key] as string | null) ?? [])),
     ];
-    const [actors, hubs, audits, reports] = await Promise.all([
+    const [actors, hubs, inSight, audits, reports] = await Promise.all([
       this.prisma.user.findMany({
         where: { id: { in: ids("actorUserId") } },
         select: { id: true, username: true },
@@ -133,6 +147,10 @@ export class NotificationsService {
       this.prisma.hub.findMany({
         where: { id: { in: ids("hubId") } },
         select: { id: true, name: true, pictureSeed: true },
+      }),
+      this.prisma.hub.findMany({
+        where: { id: { in: ids("hubId") }, ...hubInSight(user.userId) },
+        select: { id: true },
       }),
       this.prisma.auditLog.findMany({
         where: { id: { in: ids("auditLogId") } },
@@ -152,11 +170,17 @@ export class NotificationsService {
       }),
     );
     const [actor, hub, audit, report] = [byId(actors), byId(hubs), byId(audits), byId(reports)];
+    const seen = new Set(inSight.map((row) => row.id));
     return rows.map((row) => {
       const detail = row.detail as Detail;
       const title = row.collectionId ? titles.get(row.collectionId) : undefined;
       const a = row.actorUserId ? actor.get(row.actorUserId) : undefined;
-      const h = row.hubId ? hub.get(row.hubId) : undefined;
+      // A hub is named while the reader can see it; a notice to its people about what happened to
+      // it keeps the name they knew, though the hub is now out of sight.
+      const h =
+        row.hubId && (aboutTheirHub.has(row.kind as NotificationKind) || seen.has(row.hubId))
+          ? hub.get(row.hubId)
+          : undefined;
       const ev = row.auditLogId ? audit.get(row.auditLogId) : undefined;
       const r = row.reportId ? report.get(row.reportId) : undefined;
       const reportKind = text(detail, "reportKind") as ReportKind | null;
@@ -195,7 +219,11 @@ export class NotificationsService {
             ? {
                 status,
                 kind: reportKind,
-                title: r?.collectionId ? (title ?? null) : (r?.hub.name ?? null),
+                title: r?.collectionId
+                  ? (title ?? null)
+                  : r && seen.has(r.hub.id)
+                    ? r.hub.name
+                    : null,
                 targetId: r?.collectionId ?? r?.hub.id ?? null,
               }
             : null,
