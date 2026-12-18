@@ -331,6 +331,14 @@ export interface HubSubscriberView {
   subscribedAt: IsoTimestamp;
 }
 
+/** Someone blocked in a hub (Access' Blocked). */
+export interface HubBlockedView {
+  userId: string;
+  name: string;
+  username: string;
+  blockedAt: IsoTimestamp;
+}
+
 /** Access' Subscribers: how many in all, and the most recent. */
 export interface HubSubscribers {
   count: number;

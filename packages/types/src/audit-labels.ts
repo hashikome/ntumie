@@ -67,6 +67,8 @@ export const auditActionLabels = {
   "hub.transfer_started": "Started a hub transfer",
   "hub.transfer_cancelled": "Cancelled a hub transfer",
   "hub.transfer_accepted": "Accepted ownership of the hub",
+  "hub.block": "Blocked someone",
+  "hub.unblock": "Unblocked someone",
   "audit.read": "Viewed the audit log",
   "collection.created": "Started a collection",
   "collection.updated": "Changed a collection's details",
@@ -154,6 +156,10 @@ export const auditStateLabels: Record<string, string> = {
   revoked: "Revoked",
   cancelled: "Cancelled",
   expired: "Expired",
+  subscribed: "Subscribed",
+  not_subscribed: "Not subscribed",
+  blocked: "Blocked: can't subscribe, comment or be given access",
+  not_blocked: "Not blocked (not subscribed again)",
 };
 
 export const auditOutcomeLabels: Record<string, string> = {

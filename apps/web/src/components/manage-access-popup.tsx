@@ -29,11 +29,13 @@ const failure = (code?: string) =>
       ? readOnlyLine
       : code === "invitation_limit"
         ? "You've sent today's invitations. Try again tomorrow."
-        : code === "collection_held"
-          ? "Sharing is on hold. Contact support for review."
-          : code === "version_conflict"
-            ? "This collection changed since you opened it. Reload and try again."
-            : "That didn't work. Check the details and try again.";
+        : code === "person_blocked"
+          ? "They're blocked in this hub. Unblock them in Access first."
+          : code === "collection_held"
+            ? "Sharing is on hold. Contact support for review."
+            : code === "version_conflict"
+              ? "This collection changed since you opened it. Reload and try again."
+              : "That didn't work. Check the details and try again.";
 
 const settingNotice = (value: Visibility, was: Visibility) =>
   value === "public"

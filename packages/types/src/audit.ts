@@ -36,6 +36,8 @@ export type AuditAction =
   | "hub.transfer_started"
   | "hub.transfer_cancelled"
   | "hub.transfer_accepted"
+  | "hub.block"
+  | "hub.unblock"
   | "audit.read"
   // Content changes (ADR-0015): attribution is derived from these.
   | "collection.created"
@@ -135,6 +137,9 @@ export const auditKinds = {
       "collection.visibility_changed",
       "collection.published",
       "collection.unpublished",
+      // Blocking is about who may be given access (prototype manage.js), though it's the hub's.
+      "hub.block",
+      "hub.unblock",
     ],
   },
   collections: {
@@ -151,7 +156,31 @@ export const auditKinds = {
       "comment.*",
     ],
   },
-  hub: { label: "Hub", category: "content", actions: ["hub.*"] },
+  hub: {
+    label: "Hub",
+    category: "content",
+    actions: [
+      "hub.started",
+      "hub.handle_changed",
+      "hub.name_changed",
+      "hub.description_changed",
+      "hub.picture_changed",
+      "hub.member_invited",
+      "hub.member_invitation_resent",
+      "hub.member_invitation_revoked",
+      "hub.member_joined",
+      "hub.member_role_changed",
+      "hub.member_removed",
+      "hub.member_left",
+      "hub.hidden",
+      "hub.shown",
+      "hub.deleted",
+      "hub.restored",
+      "hub.transfer_started",
+      "hub.transfer_cancelled",
+      "hub.transfer_accepted",
+    ],
+  },
   import: { label: "Import", category: "content", actions: ["items.imported"] },
   account: {
     label: "Accounts",

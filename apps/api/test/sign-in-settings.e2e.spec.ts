@@ -105,8 +105,12 @@ describe("sign-in settings", () => {
       .post("sign-in/confirm/code", { code: await lastCode(email) })
       .expect(200);
     expect(confirmed.body.data.step).toBe("confirmed");
-    const session = await prisma.userSession.findFirstOrThrow({ where: { userId: juma.id } });
-    expect(session.verifiedAt).not.toBeNull();
+    // Juma has two sessions; this one, and only this one, was confirmed.
+    const sessions = await prisma.userSession.findMany({ where: { userId: juma.id } });
+    const confirmedOnes = sessions.filter((row) => row.verifiedAt);
+    expect(sessions).toHaveLength(2);
+    expect(confirmedOnes).toHaveLength(1);
+    const [session] = confirmedOnes;
     expect(session.changesUntil?.getTime()).toBeGreaterThan(Date.now());
 
     await as(juma.token).post("sign-in/password", { password: "a brand new password" }).expect(200);

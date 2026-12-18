@@ -9353,6 +9353,24 @@ it("runs Manage › Access, Comments and the Audit log across the hub, with and 
         });
         await page.getByLabel("Find a person").fill("");
       } else await browserExpect(page.getByLabel("Find a person")).toHaveCount(0);
+      // Subscribers and Blocked: Block acts at once and moves the person to Blocked.
+      const fan = await hubPerson("Sam Subscriber");
+      await prisma.hubSubscription.create({ data: { hubId: hub.id, userId: fan.id } });
+      await ready(page, "/manage/access");
+      const fans = page.locator("section[aria-labelledby=sb-h] .mg-row");
+      await browserExpect(fans).toHaveCount(1);
+      await browserExpect(fans).toContainText("Sam Subscriber");
+      await browserExpect(page.locator("section[aria-labelledby=bl-h]")).toContainText("No one.");
+      await fans.getByRole("button", { name: "Block" }).click();
+      const blockedRows = page.locator("section[aria-labelledby=bl-h] .mg-row");
+      await browserExpect(blockedRows).toContainText("Sam Subscriber");
+      await browserExpect(fans).toHaveCount(0);
+      if (js) await review(page, "manage-access-blocked");
+      await blockedRows.getByRole("button", { name: "Unblock" }).click();
+      await browserExpect(page.locator("section[aria-labelledby=bl-h]")).toContainText("No one.");
+      expect(await prisma.hubSubscription.count({ where: { hubId: hub.id, userId: fan.id } })).toBe(
+        0,
+      );
       const before = await links.locator("small").textContent();
       await links.getByRole("button", { name: "Reset link" }).click();
       await browserExpect(

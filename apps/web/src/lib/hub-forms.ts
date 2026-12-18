@@ -138,6 +138,7 @@ const peopleRefused: Partial<Record<string, string>> = {
   already_in_hub: "already-in-hub",
   already_invited: "already-invited",
   invitation_limit: "invitation-limit",
+  person_blocked: "person-blocked",
   transfer_unavailable: "transfer-unavailable",
 };
 

@@ -6,6 +6,7 @@ import { appError } from "../../common/errors/app-exception";
 import type { Prisma } from "../../generated/prisma/client";
 import { openHub } from "./availability";
 import { hubRole, runsHub } from "./current-hub";
+import { blockedIn } from "./hub-blocks.service";
 
 /** Subscriptions one account may start in a UTC day. */
 const DAILY_SUBSCRIBES = 100;
@@ -28,7 +29,8 @@ export class HubSubscriptionsService {
         select: { id: true },
       });
       if (!hub) throw appError("not_found");
-      if (await hubRole(tx, userId, hubId)) throw appError("forbidden");
+      if ((await hubRole(tx, userId, hubId)) || (await blockedIn(tx, hubId, userId)))
+        throw appError("forbidden");
       const existing = await tx.hubSubscription.findUnique({
         where: { hubId_userId: { hubId, userId } },
         select: { muted: true },

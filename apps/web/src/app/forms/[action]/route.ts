@@ -308,20 +308,26 @@ async function hubSubscribeForm(request: Request, form: URLSearchParams): Promis
   return redirectResponse(back.pathname + back.search);
 }
 
-// Access' Subscribers: Remove (the hub's owner and managers).
+// Access' Subscribers and Blocked (the hub's owner and managers): Remove and Block on a
+// subscriber's row, Unblock on a blocked one.
 async function hubSubscriberForm(request: Request, form: URLSearchParams): Promise<Response> {
   const hubId = form.get("hubId");
   const userId = form.get("userId");
   const back = new URL(safeReturn(form.get("returnTo")), "http://local.invalid");
   if (!isUuid(hubId) || !isUuid(userId)) return redirectResponse(back.pathname);
-  const result = await formPost(
-    request,
-    `/api/v1/hubs/${hubId}/subscribers/${userId}`,
-    {},
-    false,
-    "DELETE",
-  );
-  back.searchParams.set("notice", result.ok ? "subscriber-removed" : noticeFor(result));
+  const op = form.get("op");
+  const [path, method, notice] =
+    op === "block"
+      ? ([`/api/v1/hubs/${hubId}/blocks/${userId}`, "PUT", "subscriber-blocked"] as const)
+      : op === "unblock"
+        ? ([`/api/v1/hubs/${hubId}/blocks/${userId}`, "DELETE", "unblocked"] as const)
+        : ([
+            `/api/v1/hubs/${hubId}/subscribers/${userId}`,
+            "DELETE",
+            "subscriber-removed",
+          ] as const);
+  const result = await formPost(request, path, {}, false, method);
+  back.searchParams.set("notice", result.ok ? notice : noticeFor(result));
   return redirectResponse(back.pathname + back.search);
 }
 

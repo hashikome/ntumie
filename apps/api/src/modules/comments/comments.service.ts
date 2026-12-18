@@ -15,6 +15,7 @@ import { PrismaService } from "src/database/prisma.service";
 import { type Collection, type CollectionComment, Prisma } from "src/generated/prisma/client";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { rolesInHub, runsHub } from "../hubs/current-hub";
+import { blockedIn } from "../hubs/hub-blocks.service";
 import { ownedHubLinks } from "../hubs/hub-people";
 import type { CreateCommentDto, UpdateCommentDto } from "./dto/comment.dto";
 
@@ -43,6 +44,7 @@ export class CommentsService {
     const held = Boolean(await this.policy.holdReason(collection));
     return {
       moderator: access.keeps,
+      inHub: Boolean(access.hubRole),
       runs: Boolean(viewer) && runsHub(access.hubRole),
       held,
       // A link reader who wasn't added reads the discussion but can't write in it (prototype).
@@ -370,9 +372,12 @@ export class CommentsService {
     dto: CreateCommentDto,
   ) {
     const collection = await this.collection(collectionId);
-    const { moderator, held, linkOnly } = await this.viewerAccess(collection, user, token);
+    const { moderator, inHub, held, linkOnly } = await this.viewerAccess(collection, user, token);
     if (held) throw appError("collection_held");
     if (linkOnly) throw appError("comment_needs_access");
+    // Someone blocked in the hub can't comment in it (never one of its people), told neutrally.
+    if (!inHub && (await blockedIn(this.prisma, collection.hubId, user.userId)))
+      throw appError("forbidden");
     const body = dto.body.trim();
     if (!body) throw appError("bad_request");
     // Only questions name a section or attach an item; replies inherit theirs.

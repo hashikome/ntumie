@@ -20,6 +20,7 @@ const failures: Partial<Record<string, string>> = {
   already_in_hub: "They're already in this hub.",
   already_invited: "That address already has an invitation waiting.",
   invitation_limit: "You've sent today's invitations. Try again tomorrow.",
+  person_blocked: "They're blocked in this hub. Unblock them in Access first.",
   forbidden: "That isn't part of your role here.",
   not_found: "They're no longer in this hub. Reload the page.",
   transfer_unavailable: "Only a manager of at least 7 days can be given the hub.",

@@ -1,5 +1,9 @@
 import { webServerConfig } from "@ntumie/config/web-server";
-import type { HubAccess, HubSubscribers as HubSubscribersData } from "@ntumie/types";
+import type {
+  HubAccess,
+  HubBlockedView,
+  HubSubscribers as HubSubscribersData,
+} from "@ntumie/types";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { FormNotice } from "../../../../components/form-notice";
@@ -33,13 +37,14 @@ export default async function Page({
   const here = id ? `/manage/access/${id}` : "/manage/access";
   const { allowed, hub } = await manageAccess("access", here);
   if (!allowed || !hub) return <NotInRole />;
-  const [result, subscribers] = await Promise.all([
+  const [result, subscribers, blocked] = await Promise.all([
     operatorRead<HubAccess>(
       `/api/v1/hubs/${hub.id}/manage/access${id ? `?collectionId=${id}` : ""}` as ApiPath,
       here,
     ),
-    // Subscribers are the hub's, so they show only for the whole hub.
+    // Subscribers and Blocked are the hub's, so they show only for the whole hub.
     id ? null : operatorRead<HubSubscribersData>(`/api/v1/hubs/${hub.id}/manage/subscribers`, here),
+    id ? null : operatorRead<HubBlockedView[]>(`/api/v1/hubs/${hub.id}/manage/blocked`, here),
   ]);
   if (!result.ok && result.status === 404) notFound();
   if (!result.ok) return <OperatorFailure error={result} returnTo={here} />;
@@ -52,11 +57,12 @@ export default async function Page({
         origin={webServerConfig().publicOrigin}
         returnTo={here}
       />
-      {subscribers?.ok && (
+      {subscribers?.ok && blocked?.ok && (
         <HubSubscribers
           hubId={hub.id}
           count={subscribers.data.count}
           subscribers={subscribers.data.recent}
+          blocked={blocked.data}
           returnTo={here}
         />
       )}

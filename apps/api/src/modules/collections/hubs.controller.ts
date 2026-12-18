@@ -19,6 +19,7 @@ import { OptionalAuthGuard } from "src/common/guards/optional-auth.guard";
 import type { AuthUser } from "src/common/interfaces/auth-user.interface";
 import { apiOk } from "src/common/utils/response.util";
 import { CursorQueryDto } from "../../common/dto/cursor-query.dto";
+import { HubBlocksService } from "../hubs/hub-blocks.service";
 import { HubLifecycleService } from "../hubs/hub-lifecycle.service";
 import { HubPeopleService } from "../hubs/hub-people.service";
 import { HubSubscriptionsService } from "../hubs/hub-subscriptions.service";
@@ -56,6 +57,7 @@ export class HubsController {
     private readonly lifecycle: HubLifecycleService,
     private readonly transfers: HubTransferService,
     private readonly subscriptions: HubSubscriptionsService,
+    private readonly blocks: HubBlocksService,
   ) {}
 
   // Start a hub: the hub and its first collection together.
@@ -333,6 +335,33 @@ export class HubsController {
     @CurrentUser() user: AuthUser,
   ) {
     return apiOk(await this.subscriptions.remove(hubId, user.userId, subscriberId));
+  }
+
+  // Access' Blocked, for those who run the hub: Block (from a subscriber's row) and Unblock.
+  @UseGuards(AuthGuard)
+  @Get(":hubId/manage/blocked")
+  async blocked(@Param("hubId", new ParseUUIDPipe()) hubId: string, @CurrentUser() user: AuthUser) {
+    return apiOk(await this.blocks.blocked(hubId, user.userId));
+  }
+
+  @UseGuards(AuthGuard)
+  @Put(":hubId/blocks/:userId")
+  async block(
+    @Param("hubId", new ParseUUIDPipe()) hubId: string,
+    @Param("userId", new ParseUUIDPipe()) userId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return apiOk(await this.blocks.block(hubId, user.userId, userId));
+  }
+
+  @UseGuards(AuthGuard)
+  @Delete(":hubId/blocks/:userId")
+  async unblock(
+    @Param("hubId", new ParseUUIDPipe()) hubId: string,
+    @Param("userId", new ParseUUIDPipe()) userId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return apiOk(await this.blocks.unblock(hubId, user.userId, userId));
   }
 
   // The signed-in person's own subscription: Subscribe, Unsubscribe, and the bell (mute).

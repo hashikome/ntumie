@@ -633,7 +633,9 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
 - [ ] Slice 6 Hearing back (branch `slice-6`; plan below, gap map `ref/slice-6-gap-map.md`).
   - [x] Step 1, Subscriptions (18 December 2026). A signed-out Subscribe replays for whoever signs
     in (`PendingAction.anyone`); Discover's hub order stays until slice 7.
-  - [ ] Step 2, Blocking.
+  - [x] Step 2, Blocking (19 December 2026). The hub's people are told `person_blocked` when they
+    share with or invite a blocked account; the blocked person meets the action's usual refusal.
+    Blocking also drops invitations to them in the hub; the Audit log files it under Access.
   - [ ] Step 3, Notifications as events.
   - [ ] Step 4, What reaches you (Settings › Notifications).
   - [ ] Step 5, What's new.

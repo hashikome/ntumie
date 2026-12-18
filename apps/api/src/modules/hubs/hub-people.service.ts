@@ -17,6 +17,7 @@ import { emailConfig } from "../../email/config";
 import { cancelQueuedEmails, enqueueRenderedEmail } from "../../email/outbox";
 import type { Prisma } from "../../generated/prisma/client";
 import { hubRole, lockHubAs, memberRole, ownsHub, runsHub } from "./current-hub";
+import { blockedIn } from "./hub-blocks.service";
 import { hashHubToken, hubAcceptUrl, newHubToken } from "./hub-email-link";
 import { hubInvitationMail } from "./hub-invitations";
 import { hubPeopleOf } from "./hub-people";
@@ -104,6 +105,11 @@ export class HubPeopleService {
         throw appError("already_in_hub");
       if (await tx.hubInvitation.findUnique({ where: { hubId_email: { hubId, email } } }))
         throw appError("already_invited");
+      const blocked = await tx.hubBlock.findFirst({
+        where: { hubId, user: { email: { equals: email, mode: "insensitive" } } },
+        select: { userId: true },
+      });
+      if (blocked) throw appError("person_blocked");
       await spendSharingEmails(tx, userId, 1);
       const token = newHubToken();
       const now = new Date();
@@ -281,7 +287,8 @@ export class HubPeopleService {
         throw appError("not_found");
       const hubId = invitation.hubId;
       await tx.$queryRaw`SELECT 1 FROM hubs WHERE id = ${hubId}::uuid FOR UPDATE`;
-      if (!(await openToNewPeople(tx, hubId))) throw appError("not_found");
+      if (!(await openToNewPeople(tx, hubId)) || (await blockedIn(tx, hubId, userId)))
+        throw appError("not_found");
       const role = memberRole(invitation.role);
       if (!(await hubRole(tx, userId, hubId))) {
         await tx.hubMember.create({ data: { hubId, userId, role } });

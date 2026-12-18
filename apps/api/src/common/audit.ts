@@ -28,6 +28,8 @@ export function recordAudit(tx: Prisma.TransactionClient, input: AuditInput) {
       "share.granted": ["none", "direct_viewer", "direct_contributor"],
       "share.revoked": ["none", "direct_viewer", "direct_contributor"],
       "hub.member_role_changed": ["manager", "editor"],
+      "hub.block": ["subscribed", "not_subscribed", "blocked"],
+      "hub.unblock": ["blocked", "not_blocked"],
     };
     const states = input.action.startsWith("collection.transferred_")
       ? null

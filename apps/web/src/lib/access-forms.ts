@@ -43,11 +43,13 @@ const answer = (
           ? "collection-read-only"
           : result.code === "invitation_limit"
             ? "invitation-limit"
-            : result.code === "collection_held"
-              ? "collection-held"
-              : result.code === "version_conflict"
-                ? "version-conflict"
-                : "access-failed",
+            : result.code === "person_blocked"
+              ? "person-blocked"
+              : result.code === "collection_held"
+                ? "collection-held"
+                : result.code === "version_conflict"
+                  ? "version-conflict"
+                  : "access-failed",
   );
 };
 

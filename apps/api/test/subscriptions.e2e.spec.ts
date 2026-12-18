@@ -2,7 +2,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test"
 import { randomUUID } from "node:crypto";
 import { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import type { HubOverview, HubPage, HubSubscribers, SubscriptionsView } from "@ntumie/types";
+import type {
+  AuditLogEntry,
+  HubBlockedView,
+  HubOverview,
+  HubPage,
+  HubSubscribers,
+  SubscriptionsView,
+} from "@ntumie/types";
 import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
@@ -15,7 +22,7 @@ describe("Subscriptions (HTTP)", () => {
   let app: INestApplication, prisma: PrismaService;
   type Actor = { id: string; cookie: string };
   let owner: Actor, reader: Actor, other: Actor;
-  let hubId: string;
+  let hubId: string, collectionId: string;
   const origin = process.env.API_PUBLIC_ORIGIN ?? "http://localhost:4004";
   const server = () => app.getHttpServer();
   async function login(name: string): Promise<Actor> {
@@ -38,7 +45,8 @@ describe("Subscriptions (HTTP)", () => {
     const made = await as("post", "/api/v1/collections", owner)
       .send({ title: "Seed swaps", visibility: "public" })
       .expect(201);
-    hubId = (await prisma.collection.findUniqueOrThrow({ where: { id: made.body.data.id } })).hubId;
+    collectionId = made.body.data.id;
+    hubId = (await prisma.collection.findUniqueOrThrow({ where: { id: collectionId } })).hubId;
   });
   beforeEach(async () => {
     await prisma.requestBudget.deleteMany();
@@ -104,5 +112,65 @@ describe("Subscriptions (HTTP)", () => {
     await as("delete", `/api/v1/hubs/${hubId}/subscribers/${reader.id}`, reader).expect(403);
     await as("delete", `/api/v1/hubs/${hubId}/subscribers/${reader.id}`, owner).expect(200);
     expect((await page(reader)).subscribed).toBe(false);
+  });
+
+  it("blocks a subscriber hub-wide, neutrally, and unblocks without subscribing them again", async () => {
+    const { email } = await prisma.user.findUniqueOrThrow({ where: { id: reader.id } });
+    await as("put", `/api/v1/hubs/${hubId}/subscription`, reader).expect(200);
+    await as("post", `/api/v1/collections/${collectionId}/shares`, owner)
+      .send({ emails: [email], role: "contributor" })
+      .expect(201);
+    await as("put", `/api/v1/hubs/${hubId}/blocks/${reader.id}`, other).expect(403);
+    await as("put", `/api/v1/hubs/${hubId}/blocks/${owner.id}`, owner).expect(403);
+    await as("put", `/api/v1/hubs/${hubId}/blocks/${reader.id}`, owner).expect(200);
+    // Blocking again changes nothing.
+    await as("put", `/api/v1/hubs/${hubId}/blocks/${reader.id}`, owner).expect(200);
+
+    // It ended the subscription and the direct share, and is audited once.
+    expect((await page(reader)).subscribed).toBe(false);
+    expect(await prisma.collectionShare.count({ where: { collectionId, userId: reader.id } })).toBe(
+      0,
+    );
+    const audits = await prisma.auditLog.findMany({
+      where: { hubId, action: "hub.block", targetUserId: reader.id },
+    });
+    expect(audits).toMatchObject([{ beforeState: "subscribed", afterState: "blocked" }]);
+    // The Audit log files it under Access, as drawn.
+    const log = (await as("get", "/api/v1/manage/audit?limit=100&kind=access", owner).expect(200))
+      .body.data as AuditLogEntry[];
+    expect(log.find((entry) => entry.action === "hub.block")).toMatchObject({ kind: "access" });
+    const blocked = (await as("get", `/api/v1/hubs/${hubId}/manage/blocked`, owner).expect(200))
+      .body.data as HubBlockedView[];
+    expect(blocked.map((row) => row.userId)).toEqual([reader.id]);
+    await as("get", `/api/v1/hubs/${hubId}/manage/blocked`, reader).expect(403);
+
+    // The person is refused neutrally; the hub's public collection stays readable.
+    await as("put", `/api/v1/hubs/${hubId}/subscription`, reader).expect(403);
+    const comment = await as("post", `/api/v1/collections/${collectionId}/comments`, reader)
+      .send({ body: "Any tips?" })
+      .expect(403);
+    expect(comment.body.error.code).toBe("forbidden");
+    await as("get", `/api/v1/collections/${collectionId}`, reader).expect(200);
+    // The hub's people are told why they can't give access or invite.
+    const share = await as("post", `/api/v1/collections/${collectionId}/shares`, owner)
+      .send({ emails: [email], role: "viewer" })
+      .expect(409);
+    expect(share.body.error.code).toBe("person_blocked");
+    const invite = await as("post", `/api/v1/hubs/${hubId}/invitations`, owner)
+      .send({ email, role: "editor" })
+      .expect(409);
+    expect(invite.body.error.code).toBe("person_blocked");
+
+    // Unblock: audited, and the person isn't subscribed again but may subscribe.
+    await as("delete", `/api/v1/hubs/${hubId}/blocks/${reader.id}`, owner).expect(200);
+    await as("delete", `/api/v1/hubs/${hubId}/blocks/${reader.id}`, owner).expect(404);
+    expect(
+      await prisma.auditLog.count({
+        where: { hubId, action: "hub.unblock", targetUserId: reader.id },
+      }),
+    ).toBe(1);
+    expect((await page(reader)).subscribed).toBe(false);
+    await as("put", `/api/v1/hubs/${hubId}/subscription`, reader).expect(200);
+    await as("delete", `/api/v1/hubs/${hubId}/subscription`, reader).expect(200);
   });
 });

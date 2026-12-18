@@ -65,6 +65,8 @@ model User {
   collectionInvitationsSent CollectionInvitation[] @relation("CollectionInvitationsSent")
   hubMemberships            HubMember[]
   hubSubscriptions          HubSubscription[]
+  hubBlocks                 HubBlock[]             @relation("HubBlockUser")
+  hubBlocksMade             HubBlock[]             @relation("HubBlockBy")
   hubInvitationsSent        HubInvitation[]        @relation("HubInvitationsSent")
   hubTransfersSent          HubTransfer[]          @relation("HubTransfersSent")
   hubTransfersReceived      HubTransfer[]          @relation("HubTransfersReceived")
@@ -129,6 +131,7 @@ model Hub {
   hold                     HubHold?
   reports                  Report[]
   subscriptions            HubSubscription[]
+  blocks                   HubBlock[]
   dailySubscribers         HubDailySubscribers[]
   hiddenBy                 User?                 @relation("HubHiddenBy", fields: [hiddenByUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   deletedBy                User?                 @relation("HubDeletedBy", fields: [deletedByUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
@@ -142,6 +145,22 @@ model Hub {
 
 // Someone following a hub (never its own people: joining ends it, in SQL). Muted, it stays and counts
 // but its new collections never notify.
+model HubBlock {
+  hubId           String   @map("hub_id") @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  blockedByUserId String?  @map("blocked_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  hub       Hub   @relation(fields: [hubId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user      User  @relation("HubBlockUser", fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  blockedBy User? @relation("HubBlockBy", fields: [blockedByUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@id([hubId, userId])
+  @@index([userId], map: "idx_hub_blocks_user_id")
+  @@index([hubId, createdAt(sort: Desc)], map: "idx_hub_blocks_hub_created")
+  @@map("hub_blocks")
+}
+
 model HubSubscription {
   hubId     String   @map("hub_id") @db.Uuid
   userId    String   @map("user_id") @db.Uuid

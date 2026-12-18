@@ -1,5 +1,6 @@
 import { Global, Module } from "@nestjs/common";
 import { CollectionPolicyService } from "./collection-policy.service";
+import { HubBlocksService } from "./hub-blocks.service";
 import { HubLifecycleService } from "./hub-lifecycle.service";
 import { HubPeopleService } from "./hub-people.service";
 import { HubSubscriptionsService } from "./hub-subscriptions.service";
@@ -14,6 +15,7 @@ import { HubsService } from "./hubs.service";
     HubsService,
     HubPeopleService,
     HubSubscriptionsService,
+    HubBlocksService,
     HubLifecycleService,
     HubTransferService,
     CollectionPolicyService,
@@ -22,6 +24,7 @@ import { HubsService } from "./hubs.service";
     HubsService,
     HubPeopleService,
     HubSubscriptionsService,
+    HubBlocksService,
     HubLifecycleService,
     HubTransferService,
     CollectionPolicyService,

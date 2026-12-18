@@ -43,6 +43,7 @@ import {
 } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { hubRole, hubsOf, lockHubAs, runsHub } from "../hubs/current-hub";
+import { blockedIn } from "../hubs/hub-blocks.service";
 import { hubState, startHubDeletion } from "../hubs/hub-lifecycle.service";
 import { ensurePersonalHub } from "../hubs/hub-onboarding";
 import { activeHubPeople, hubPeopleOf, ownedHubLinks } from "../hubs/hub-people";
@@ -259,6 +260,17 @@ export class CollectionsService {
         (await hubPeopleOf(tx, collection.hubId)).map((person) => person.email.toLowerCase()),
       );
       const fresh = emails.filter((email) => email !== inviter.email && !inHub.has(email));
+      // Someone blocked in the hub is never given access to it; the sharer is told why.
+      if (
+        await tx.hubBlock.findFirst({
+          where: {
+            hubId: collection.hubId,
+            userId: { in: fresh.flatMap((email) => byEmail.get(email) ?? []) },
+          },
+          select: { userId: true },
+        })
+      )
+        throw appError("person_blocked");
       const existing = await tx.collectionShare.findMany({
         where: { collectionId: collection.id, userId: { in: [...byEmail.values()] } },
       });
@@ -459,6 +471,9 @@ export class CollectionsService {
         }),
       ]);
       if (held?.active || hubHeld?.active) throw appError("collection_held");
+      // Nor someone blocked in the hub, neutrally: the invitation simply isn't there for them.
+      if (await blockedIn(tx, invitation.collection.hubId, user.userId))
+        throw appError("not_found");
       // Nor does a read-only collection take anyone new; the invitation waits for it to unlock.
       await requireUnlocked(tx, invitation.collectionId);
       // The hub's people already have the collection; a share is for everyone else.
