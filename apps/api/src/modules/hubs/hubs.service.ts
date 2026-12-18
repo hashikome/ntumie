@@ -151,6 +151,7 @@ export class HubsService {
       collectionCount: await db.collection.count({
         where: await hubCollectionsFor(db, hub.id, userId),
       }),
+      subscriberCount: hub.subscriberCount,
     };
   }
 }

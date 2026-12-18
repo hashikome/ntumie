@@ -126,7 +126,7 @@ export function HubStanding({ hub }: { hub: HubProfile }) {
             openerClass="btn mg-danger"
             action="/forms/hub-state"
             question={`Delete ${hub.name}?`}
-            text={`Its page and handle, and ${hub.collectionCount === 1 ? "its collection with its" : `its ${things} with their`} links and discussion go. It's deleted on ${until}; until then you can restore it.`}
+            text={`Its page and handle, ${hub.subscriberCount ? "" : "and "}${hub.collectionCount === 1 ? "its collection with its" : `its ${things} with their`} links and discussion${hub.subscriberCount ? `, and its ${hub.subscriberCount === 1 ? "subscriber" : `${hub.subscriberCount.toLocaleString("en")} subscribers`}` : ""} go. It's deleted on ${until}; until then you can restore it.`}
             verb="Delete hub"
             danger
             fields={{ hubId: hub.id, op: "delete" }}

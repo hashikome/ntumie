@@ -20,7 +20,7 @@ const roleName = (role: ShareRole) => (role === "contributor" ? "Contributor" : 
  * and Turn off. Filtered to one collection from its Manage access or Manage › Collections. Find a
  * person narrows the list as you type (in the browser only: what is typed never reaches an
  * address). Every change is a plain form to the collection's own share and setting forms, so it
- * works without a script; Subscribers and Blocked come with subscriptions (slice 6).
+ * works without a script. The page adds Subscribers below for the whole hub.
  */
 export function HubAccessView({
   access,

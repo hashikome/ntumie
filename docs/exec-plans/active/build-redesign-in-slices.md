@@ -631,7 +631,8 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   - [x] (2026-12-18) Check recovery answers: built as Verify identity in step 8 (the answers, none
     public, matched whole; the count only; 3 checks a day and 5 a week; audited without the answers).
 - [ ] Slice 6 Hearing back (branch `slice-6`; plan below, gap map `ref/slice-6-gap-map.md`).
-  - [ ] Step 1, Subscriptions.
+  - [x] Step 1, Subscriptions (18 December 2026). A signed-out Subscribe replays for whoever signs
+    in (`PendingAction.anyone`); Discover's hub order stays until slice 7.
   - [ ] Step 2, Blocking.
   - [ ] Step 3, Notifications as events.
   - [ ] Step 4, What reaches you (Settings › Notifications).

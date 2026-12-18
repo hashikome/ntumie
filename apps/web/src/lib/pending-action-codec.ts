@@ -16,6 +16,11 @@ export interface PendingAction {
   anchor?: string;
   /** Fingerprint of the account it belongs to; it replays only for them. */
   owner?: string;
+  /**
+   * The signed-out visitor's own request (Subscribe): it replays for whoever signs in next, since
+   * they are the one who asked. Only for actions that change nothing but the person's own following.
+   */
+  anyone?: boolean;
   issued: number;
 }
 

@@ -25,6 +25,10 @@ export const apiErrors = {
   already_on_team: { status: 409, message: "They're already on the team" },
   already_invited: { status: 409, message: "That address already has an invitation waiting" },
   hub_limit: { status: 429, message: "You've started today's hubs. Try again tomorrow." },
+  subscribe_limit: {
+    status: 429,
+    message: "You've subscribed to a lot of hubs today. Try again tomorrow.",
+  },
   hub_never_empty: {
     status: 409,
     message: "A hub can't be empty: its last collection goes only with the hub, by its owner",

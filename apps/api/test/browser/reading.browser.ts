@@ -3263,7 +3263,7 @@ describe("account shell and appearance", () => {
         await page.getByRole("link", { name: "Notifications, 1 new", exact: true }).click();
         const item = page.locator("details.notification");
         await browserExpect(item.locator("summary")).toContainText(
-          "You're invited to be a service operator",
+          "You're invited to be a moderator on the Ntumie team",
         );
         await browserExpect(page.locator(".notification.unread .notification-new")).toHaveText(
           "New",
@@ -5635,7 +5635,7 @@ it("lays the reader out as the prototype: side list, sheet, discussion, and the 
   }
 }, 30000);
 
-it("ships the designed Discover and hub page, with fake doors that record interest", async () => {
+it("ships the designed Discover and hub page, and subscribing after sign-in", async () => {
   await prisma.requestBudget.deleteMany();
   const email = `fake-doors-${crypto.randomUUID()}@example.com`;
   const signed = await signInHubOwner(app.getHttpServer(), { email, name: "Door Keeper" });
@@ -5674,17 +5674,15 @@ it("ships the designed Discover and hub page, with fake doors that record intere
       ).toBeVisible();
       await ready(page, "/discover?tab=hubs");
       const hubCard = page.locator(".hub-card", { hasText: "@" }).first();
-      await browserExpect(hubCard.getByRole("button", { name: "Subscribe" })).toBeVisible();
-      // The hub's page: Subscribe is a fake door until subscriptions arrive.
+      await browserExpect(hubCard.getByRole("button", { name: /^Subscribe to / })).toBeVisible();
+      // The hub's page, signed out: Subscribe asks for sign-in first.
       await ready(page, `/h/${hubId}`);
-      const subscribers = await prisma.featureInterest.count({
-        where: { feature: "subscriptions" },
-      });
-      await page.locator(".banner-acts").getByRole("button", { name: "Subscribe" }).click();
-      await browserExpect(page.locator(".toast")).toContainText("Subscriptions are on the way");
-      expect(await prisma.featureInterest.count({ where: { feature: "subscriptions" } })).toBe(
-        subscribers + 1,
-      );
+      await browserExpect(page.locator(".banner-stats")).toContainText("0 subscribers");
+      await page
+        .locator(".banner-acts")
+        .getByRole("button", { name: /^Subscribe to / })
+        .click();
+      await browserExpect(page).toHaveURL(/\/sign-in\?returnTo=/);
       for (const width of [320, 390, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -5692,6 +5690,55 @@ it("ships the designed Discover and hub page, with fake doors that record intere
         );
       }
       await page.setViewportSize({ width: 1280, height: 900 });
+    } finally {
+      await close();
+    }
+  }
+  // A reader who pressed Subscribe signed out is subscribed once signed in; then the bell mutes it
+  // on Your home › Subscriptions, and Subscribed on the hub's page unsubscribes.
+  {
+    const readerEmail = `subscriber-${crypto.randomUUID()}@example.com`;
+    const { page, close } = await freshPage();
+    try {
+      await ready(page, `/h/${hubId}`);
+      await page
+        .locator(".banner-acts")
+        .getByRole("button", { name: /^Subscribe to / })
+        .click();
+      await browserSignIn(page, readerEmail, `/h/${hubId}`);
+      await browserExpect(page.locator(".toast")).toContainText("Subscribed");
+      const reader = await prisma.user.update({
+        where: { email: readerEmail },
+        data: { name: "Sam Subscriber" },
+      });
+      const { name: hubName } = await prisma.hub.findUniqueOrThrow({ where: { id: hubId } });
+      const key = { hubId_userId: { hubId, userId: reader.id } };
+      expect(await prisma.hubSubscription.findUnique({ where: key })).toMatchObject({
+        muted: false,
+      });
+      await browserExpect(page.locator(".banner-stats")).toContainText("1 subscriber");
+      await review(page, "hub-subscribed");
+      await ready(page, "/discover?tab=hubs");
+      await review(page, "discover-hubs-subscribed");
+      await ready(page, "/home/subscriptions");
+      await browserExpect(page.locator(".hlist.subs .hrow")).toHaveCount(1);
+      await browserExpect(
+        page.getByRole("heading", { name: "Latest from your subscriptions" }),
+      ).toBeVisible();
+      await page.getByRole("button", { name: `Mute updates from ${hubName}` }).click();
+      await browserExpect(
+        page.getByRole("button", { name: `Turn on updates from ${hubName}` }),
+      ).toHaveAttribute("aria-pressed", "true");
+      expect((await prisma.hubSubscription.findUniqueOrThrow({ where: key })).muted).toBe(true);
+      await review(page, "home-subscriptions");
+      await noOverflow(page);
+      await ready(page, `/h/${hubId}`);
+      await page
+        .locator(".banner-acts")
+        .getByRole("button", { name: /^Subscribed to / })
+        .click();
+      await browserExpect(page.locator(".toast")).toContainText("Unsubscribed");
+      expect(await prisma.hubSubscription.findUnique({ where: key })).toBeNull();
     } finally {
       await close();
     }
@@ -5876,6 +5923,7 @@ it("shows Your home with a current hub: its page, Recent, Shared with me, Saved 
         "Recent",
         "Shared with me2",
         "Saved1",
+        "Subscriptions0",
         "Communities",
         "Manage",
       ]);
@@ -5997,6 +6045,7 @@ it("shows Your home with no hub: the person's banner, what to pick up and the li
       await browserExpect(nav.getByRole("link")).toHaveText([
         "Shared with me1",
         "Saved0",
+        "Subscriptions0",
         "Communities",
       ]);
       await browserExpect(page.locator(".banner h1")).toHaveText("Neema Mushi");
@@ -6465,9 +6514,9 @@ it("lists the current hub's collections in Manage, and sums the hub up in Overvi
       await ready(page, "/manage");
       await browserExpect(page.locator("h1")).toHaveText("Overview");
       await browserExpect(page.locator(".mg-sub")).toHaveText(`${hub.name} · the last 28 days`);
-      await browserExpect(page.locator(".mg-glance dt")).toHaveText(["Saves"]);
-      await browserExpect(page.locator(".mg-glance dd")).toHaveText(["1"]);
-      await browserExpect(page.locator("main")).not.toContainText("Subscribers");
+      await browserExpect(page.locator(".mg-glance dt")).toHaveText(["Subscribers", "Saves"]);
+      await browserExpect(page.locator(".mg-glance dd")).toHaveText(["0", "1"]);
+      await browserExpect(page.locator(".mg-glance")).toContainText("+0 in 28 days");
       await browserExpect(page.locator("main")).not.toContainText("Analytics");
       const todo = page.locator('section[aria-labelledby="ov-todo"] .mg-row');
       await browserExpect(todo).toHaveText(["1 question is waiting for an answer"]);

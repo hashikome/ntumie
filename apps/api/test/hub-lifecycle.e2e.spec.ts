@@ -293,6 +293,7 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
       hubName: hub.name,
       ownerName: "amina",
       owner: true,
+      subscriberCount: 0,
     });
     const alone = await as(amina).delete(`/api/v1/collections/${only.id}`).expect(409);
     expect(alone.body.error.code).toBe("hub_never_empty");

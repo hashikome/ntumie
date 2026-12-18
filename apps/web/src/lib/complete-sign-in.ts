@@ -35,11 +35,12 @@ export async function completeSignIn(
     // is interrupted before the API command can run.
     const finish = async (target: string) =>
       redirectResponse(target, [...done, await pendingActionCookie(null)]);
-    // A waiting action runs only for the person it belongs to.
+    // A waiting action runs only for the person it belongs to, or, for a signed-out visitor's own
+    // request (Subscribe), for whoever signed in to finish it.
     if (
       !pending ||
       pending.target !== flow.returnTo ||
-      pending.owner !== accountFingerprint(flow.email)
+      (!pending.anyone && pending.owner !== accountFingerprint(flow.email))
     )
       return finish(flow.returnTo);
     const headers = new Headers(request.headers);

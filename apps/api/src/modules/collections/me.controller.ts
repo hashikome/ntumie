@@ -31,6 +31,12 @@ export class MeController {
     return apiOk(await this.collectionsService.listShared(user));
   }
 
+  // Your home › Subscriptions.
+  @Get("subscriptions")
+  async subscriptions(@CurrentUser() user: AuthUser) {
+    return apiOk(await this.collectionsService.subscriptions(user.userId));
+  }
+
   @Get("saved")
   async saved(@CurrentUser() user: AuthUser) {
     return apiOk(await this.collectionsService.listSaved(user));

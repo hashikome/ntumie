@@ -13,9 +13,8 @@ export const metadata: Metadata = { title: "Overview · Manage" };
 export const dynamic = "force-dynamic";
 
 // Manage › Overview, where Manage opens (prototype manage.js overview, YouTube Studio's dashboard):
-// the hub at a glance, what needs someone, the latest collections and comments. Subscribers, views
-// and Analytics come with subscriptions and analytics (slice 6). The service's staff without a hub
-// open on Accounts, and an editor on Collections.
+// the hub at a glance (subscribers, saves), what needs someone, the latest collections and comments.
+// The service's staff without a hub open on Accounts, and an editor on Collections.
 export default async function Page({
   searchParams,
 }: {
@@ -70,6 +69,14 @@ export default async function Page({
       <p className="set-hint mg-sub">{hub.name} · the last 28 days</p>
       <section className="mg-card" aria-label="At a glance">
         <dl className="mg-glance">
+          <div>
+            <dt>Subscribers</dt>
+            <dd>{o.subscribers.toLocaleString("en")}</dd>
+            <small>
+              {o.subscribersNet28 >= 0 ? "+" : ""}
+              {o.subscribersNet28.toLocaleString("en")} in 28 days
+            </small>
+          </div>
           <div>
             <dt>Saves</dt>
             <dd>{o.saves.toLocaleString("en")}</dd>

@@ -55,10 +55,6 @@ its own slice:
 - `search`: text search across hubs and collections (matching hubs first,
   matched words marked, tags as removable filters, a no-results state). The
   Discover band's search box posts to the fake door until then.
-- `subscriptions`: Subscribe on hubs and hub cards, per-hub bells, the owner's
-  Subscriptions tab and feed, subscriber counts (hidden until then), the
-  profile's Subscriptions switch, and "Most subscribed" ordering (Discover's
-  hub list orders by recent collection saves meanwhile).
 - `communities`: Join a community, the hub's Communities tab, the owner's
   Communities tab and the profile switch (ADR-0050, paid curators).
 
@@ -77,7 +73,6 @@ collection sidebar presents Contributors above Discussion.
   keep site sharing in the footer.
 - Keep durable ID links and distinguish public addresses from explicit access
   links; never leak an access token through a social action or reference.
-- Implement hub subscriptions and subscriber counts from authoritative data.
 - Prioritize saving/bookmarking whole collections and total collection saves as
   the engagement signal; settle Bookmark/Bookmarked and Bookmarks terminology
   in that slice. Define aggregation and public visibility rules before counts ship.

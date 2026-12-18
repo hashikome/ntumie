@@ -7,6 +7,7 @@ import { Feedback } from "../../../components/feedback";
 import { FormNotice } from "../../../components/form-notice";
 import { HomeLibrary } from "../../../components/home-library";
 import { HomeNav, type HomeSection } from "../../../components/home-nav";
+import { HomeSubscriptions } from "../../../components/home-subscriptions";
 import { Icon } from "../../../components/icon";
 import { PickCards, pickUp } from "../../../components/pick-cards";
 import { PublicHub } from "../../../components/public-hub";
@@ -14,22 +15,31 @@ import { type ApiPath, queryValue } from "../../../lib/http";
 import { hubListPath, hubSort } from "../../../lib/hub-page";
 import { serverRead } from "../../../lib/server-api";
 import { readSession } from "../../../lib/session";
+import { mySubscriptions } from "../../../lib/subscriptions";
 
 export const metadata: Metadata = { title: "Your home" };
 export const dynamic = "force-dynamic";
 
-const sections: HomeSection[] = ["hub", "recent", "shared", "saved", "communities"];
+const sections: HomeSection[] = [
+  "hub",
+  "recent",
+  "shared",
+  "saved",
+  "subscriptions",
+  "communities",
+];
 const titles = {
   hub: "",
   recent: "Pick up where you left off",
   shared: "Shared with me",
   saved: "Saved",
+  subscriptions: "Subscriptions",
   communities: "Communities",
 } as const;
 
-// Your home (prototype home.js): getting back to what you keep, what is shared with you and what you
-// saved. With a current hub, the left list opens its page (as visitors see it), Recent, Shared with
-// me, Saved and Communities, then Manage. With no hub, the person's own banner, what to pick up, and
+// Your home (prototype home.js): getting back to what you keep, what is shared with you, what you
+// saved and the hubs you follow. With a current hub, the left list opens its page (as visitors see
+// it), Recent, Shared with me, Saved, Subscriptions and Communities, then Manage. With no hub, the person's own banner, what to pick up, and
 // the same lists below it.
 export default async function Page({
   params,
@@ -51,9 +61,10 @@ export default async function Page({
   const query = await searchParams;
   const sort = hubSort(query.sort);
   const notice = queryValue(query.notice);
-  const [shared, saved, page, own] = await Promise.all([
+  const [shared, saved, subscriptions, page, own] = await Promise.all([
     serverRead<SharedCollection[]>("/api/v1/me/shared"),
     serverRead<SavedCollection[]>("/api/v1/me/saved"),
+    mySubscriptions(),
     hub && section === "hub"
       ? serverRead<HubPage>(hubListPath(`/api/v1/hubs/${hub.id}`, sort, queryValue(query.cursor)))
       : null,
@@ -68,6 +79,7 @@ export default async function Page({
       current={section}
       shared={shared.ok ? shared.data.length : null}
       saved={saved.ok ? saved.data.length : null}
+      subscriptions={subscriptions ? subscriptions.hubs.length : null}
     />
   );
   if (page?.ok)
@@ -120,6 +132,12 @@ export default async function Page({
           sort={sort}
           path={path}
         />
+      ) : (
+        failed
+      )
+    ) : section === "subscriptions" ? (
+      subscriptions ? (
+        <HomeSubscriptions data={subscriptions} path={path} />
       ) : (
         failed
       )

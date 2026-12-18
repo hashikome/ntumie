@@ -123,10 +123,12 @@ export function DeleteCollection({
           </p>
         ) : last.owner ? (
           <p className="act-t">
-            It's the hub's last collection, and a hub can't be empty, so the hub goes with it: its
-            page and its handle. Both are deleted on{" "}
-            {longDate(Date.now() + hubDeletionDays * 86_400_000)}; until then you can restore them
-            from the hub's page.
+            It's the hub's last collection, and a hub can't be empty, so the hub goes with it:{" "}
+            {last.subscriberCount
+              ? `its page, its handle and its ${last.subscriberCount === 1 ? "subscriber" : `${last.subscriberCount.toLocaleString("en")} subscribers`}`
+              : "its page and its handle"}
+            . Both are deleted on {longDate(Date.now() + hubDeletionDays * 86_400_000)}; until then
+            you can restore them from the hub's page.
           </p>
         ) : (
           <p className="act-t">

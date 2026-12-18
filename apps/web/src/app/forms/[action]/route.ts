@@ -263,6 +263,68 @@ async function collectionSaveForm(request: Request, form: URLSearchParams): Prom
   return redirectResponse(back.pathname + back.search);
 }
 
+// Subscribe and Unsubscribe (a hub's page, Discover's cards) and the bell (Your home ›
+// Subscriptions). Signed out, Subscribe signs in first and then subscribes.
+async function hubSubscribeForm(request: Request, form: URLSearchParams): Promise<Response> {
+  const hubId = form.get("hubId");
+  const back = new URL(safeReturn(form.get("returnTo")), "http://local.invalid");
+  const target = back.pathname + back.search;
+  if (!isUuid(hubId)) return redirectResponse(target);
+  const op = form.get("op");
+  const path = `/api/v1/hubs/${hubId}/subscription` as const;
+  const [method, body, notice] =
+    op === "unsubscribe"
+      ? (["DELETE", {}, "unsubscribed"] as const)
+      : op === "mute" || op === "unmute"
+        ? (["PATCH", { muted: op === "mute" }, op === "mute" ? "muted" : "unmuted"] as const)
+        : (["PUT", {}, "subscribed"] as const);
+  const result = await formPost(request, path, body, false, method);
+  if (!result.ok && result.status === 401)
+    return redirectResponse(
+      `/sign-in?returnTo=${encodeURIComponent(target)}`,
+      method === "PUT"
+        ? [
+            await pendingActionCookie({
+              path,
+              method,
+              body: {},
+              target,
+              label: "subscribe to this hub",
+              success: "subscribed",
+              anyone: true,
+              issued: Date.now(),
+            }),
+          ]
+        : [],
+    );
+  back.searchParams.set(
+    "notice",
+    result.ok
+      ? notice
+      : result.code === "subscribe_limit"
+        ? "subscribe-limit"
+        : noticeFor(result, { 403: "forbidden" }),
+  );
+  return redirectResponse(back.pathname + back.search);
+}
+
+// Access' Subscribers: Remove (the hub's owner and managers).
+async function hubSubscriberForm(request: Request, form: URLSearchParams): Promise<Response> {
+  const hubId = form.get("hubId");
+  const userId = form.get("userId");
+  const back = new URL(safeReturn(form.get("returnTo")), "http://local.invalid");
+  if (!isUuid(hubId) || !isUuid(userId)) return redirectResponse(back.pathname);
+  const result = await formPost(
+    request,
+    `/api/v1/hubs/${hubId}/subscribers/${userId}`,
+    {},
+    false,
+    "DELETE",
+  );
+  back.searchParams.set("notice", result.ok ? "subscriber-removed" : noticeFor(result));
+  return redirectResponse(back.pathname + back.search);
+}
+
 // Fake doors: record the use of a designed feature that is on the way, then
 // return; `notice` asks the page to say so (a tab says it in its panel).
 async function interestForm(request: Request, form: URLSearchParams): Promise<Response> {
@@ -908,6 +970,8 @@ const formHandlers: Record<string, FormHandler> = {
   "share-create": shareForm,
   "share-open": shareForm,
   "collection-save": collectionSaveForm,
+  "hub-subscribe": hubSubscribeForm,
+  "hub-subscriber": hubSubscriberForm,
   "collection-unsave": collectionUnsaveForm,
   interest: interestForm,
   report: reportForm,

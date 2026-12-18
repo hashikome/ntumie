@@ -2,7 +2,6 @@ import { webServerConfig } from "@ntumie/config/web-server";
 import type { HubPage, HubSort } from "@ntumie/types";
 import { readSession } from "../lib/session";
 import { longDate } from "../lib/time";
-import { FakeDoor } from "./fake-door";
 import { FormNotice } from "./form-notice";
 import { HubMark } from "./hub-mark";
 import { Icon } from "./icon";
@@ -11,6 +10,7 @@ import { ReportPopup } from "./report-popup";
 import { SharePopup } from "./share-popup";
 import { SlashFocus } from "./slash-key";
 import { SortSelect } from "./sort-select";
+import { SubscribeButton } from "./subscribe-button";
 
 /**
  * Who is looking: a visitor; someone in the hub, on its page (`member`: it shows as visitors see it,
@@ -19,9 +19,8 @@ import { SortSelect } from "./sort-select";
 export type HubView = "visitor" | "member" | "home";
 
 // A hub's page as visitors see it (prototype visitorView): its banner (picture, name, @handle,
-// description, saves and collections, then its actions), then its public collections, the same for
-// everyone. Find searches the hub; Sort orders the list. Subscribe records interest until
-// subscriptions arrive (slice 6). Its people also see a hidden or deleted hub's state, the owner
+// description, subscribers, saves and collections, then its actions), then its public collections, the same for
+// everyone. Find searches the hub; Sort orders the list. Its people also see a hidden or deleted hub's state, the owner
 // with Show it again or Restore it.
 export async function PublicHub({
   data,
@@ -115,6 +114,10 @@ export async function PublicHub({
         {hub.description && <p className="banner-about">{hub.description}</p>}
         <p className="banner-stats">
           <span>
+            <b>{hub.subscriberCount.toLocaleString("en")}</b>{" "}
+            {hub.subscriberCount === 1 ? "subscriber" : "subscribers"}
+          </span>
+          <span>
             <b>{hub.collectionSaves.toLocaleString("en")}</b> collection{" "}
             {hub.collectionSaves === 1 ? "save" : "saves"}
           </span>
@@ -132,9 +135,12 @@ export async function PublicHub({
             </a>
           ) : (
             <>
-              <FakeDoor feature="subscriptions" returnTo={path} className="btn pill primary">
-                Subscribe
-              </FakeDoor>
+              <SubscribeButton
+                hubId={hub.id}
+                hubName={hub.name}
+                subscribed={data.subscribed ?? false}
+                returnTo={path}
+              />
               {share}
               {data.reportable && (
                 <ReportPopup

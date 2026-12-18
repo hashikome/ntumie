@@ -54,6 +54,7 @@ describe("Manage › Hub: profile, overview and collections (e2e)", () => {
       role: "owner",
       state: { hidden: false, held: null, deleteAfter: null },
       collectionCount: 0,
+      subscriberCount: 0,
     });
     const handle = `garden-${randomUUID().slice(0, 8)}`;
     const saved = (

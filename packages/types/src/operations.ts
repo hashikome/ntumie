@@ -209,6 +209,7 @@ export interface OperatorHub {
   /** Its managers and editors, whom Hand over picks from. */
   members: { id: string; name: string; username: string; role: "manager" | "editor" }[];
   publicCollections: number;
+  subscribers: number;
   /** How many of its public collections are held on their own. */
   heldCollections: number;
   /** Reports on the hub itself still waiting in Reports. */

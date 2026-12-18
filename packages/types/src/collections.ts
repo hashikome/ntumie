@@ -167,7 +167,13 @@ export interface CollectionImpactRequest {
 export interface CollectionImpact {
   token: string;
   /** The hub's last collection: deleting it deletes the hub (its owner only), or nothing. */
-  lastInHub: { hubId: string; hubName: string; ownerName: string; owner: boolean } | null;
+  lastInHub: {
+    hubId: string;
+    hubName: string;
+    ownerName: string;
+    owner: boolean;
+    subscriberCount: number;
+  } | null;
   referenceCount: number;
   collections: {
     collectionId: string;
@@ -181,7 +187,6 @@ export interface CollectionImpact {
  * (POST /api/v1/interest) and the client says it is on the way.
  */
 export const interestFeatures = [
-  "subscriptions",
   "communities",
   "private_collections",
   "hub_picture",

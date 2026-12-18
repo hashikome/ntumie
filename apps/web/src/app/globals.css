@@ -2159,16 +2159,23 @@ main .action-form.search-box input[type="search"]:focus {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.hub-card-stats {
+/* Its counts, then Subscribe (prototype .dh-foot); the card's link covers it, Subscribe stays on top. */
+.hub-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   margin-top: auto;
+  padding-top: 0.5rem;
+}
+.hub-card-stats {
   color: var(--color-muted);
   font-size: 0.875rem;
 }
-/* The card's link covers it; its Subscribe button stays on top. */
-.hub-card .button {
+.hub-card-foot .inline-form {
   position: relative;
   z-index: 1;
-  align-self: flex-start;
 }
 .filter-chips {
   display: flex;
@@ -5623,6 +5630,15 @@ main.shell:has(> .home3) {
 }
 .cols-shared .hrow-cols {
   grid-template-columns: 7rem 10rem 6.5rem;
+}
+/* Subscriptions: the hub's picture, its name, then its bell; then the latest from them. */
+.hlist.subs .hrow {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.home-h2 {
+  margin: 2rem 0 0.5rem;
+  font-size: var(--text-ui);
+  font-weight: 650;
 }
 .cols-saved .hrow-cols {
   grid-template-columns: 10rem 6.5rem;

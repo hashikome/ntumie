@@ -15,6 +15,7 @@ import type {
   SavedCollection,
   ShareDescriptor,
   SharedCollection,
+  SubscriptionsView,
   Collection as WireCollection,
 } from "@ntumie/types";
 import { isUUID } from "class-validator";
@@ -37,6 +38,7 @@ import {
   hubInSight,
   notHeld,
   openCollections,
+  openHub,
   openHubJoin,
 } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
@@ -196,13 +198,19 @@ export class CollectionsService {
       return null;
     const hub = await this.prisma.hub.findUniqueOrThrow({
       where: { id: collection.hubId },
-      select: { name: true, ownerUserId: true, owner: { select: { name: true } } },
+      select: {
+        name: true,
+        ownerUserId: true,
+        subscriberCount: true,
+        owner: { select: { name: true } },
+      },
     });
     return {
       hubId: collection.hubId,
       hubName: hub.name,
       ownerName: hub.owner.name,
       owner: hub.ownerUserId === user.userId,
+      subscriberCount: hub.subscriberCount,
     };
   }
 
@@ -721,9 +729,40 @@ export class CollectionsService {
           pictureSeed: hub.pictureSeed,
           publicCollectionCount: hub.publicCollectionCount,
           collectionSaves: saves.get(hub.id) ?? 0,
+          subscriberCount: hub.subscriberCount,
         },
       ];
     });
+  }
+
+  /**
+   * Your home › Subscriptions: the hubs followed that are open to everyone (a held, hidden or deleting
+   * hub leaves the list, its subscription kept), newest first, and their 5 newest public collections.
+   */
+  async subscriptions(userId: string): Promise<SubscriptionsView> {
+    const rows = await this.prisma.hubSubscription.findMany({
+      where: { userId, hub: openHub },
+      orderBy: [{ createdAt: "desc" }, { hubId: "desc" }],
+      select: { hubId: true, muted: true, createdAt: true },
+    });
+    const ids = rows.map((row) => row.hubId);
+    const [cards, latest] = await Promise.all([
+      this.hubCards(ids),
+      this.prisma.collection.findMany({
+        where: { hubId: { in: ids }, visibility: "public", ...openCollections },
+        orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+        take: 5,
+        select: { id: true },
+      }),
+    ]);
+    const byId = new Map(cards.map((card) => [card.id, card]));
+    return {
+      hubs: rows.flatMap((row) => {
+        const hub = byId.get(row.hubId);
+        return hub ? [{ hub, muted: row.muted, subscribedAt: row.createdAt.toISOString() }] : [];
+      }),
+      latest: await this.listingsInOrder(latest.map((c) => c.id)),
+    };
   }
 
   // Tags most used across public collections active in the last 90 days
@@ -851,11 +890,17 @@ export class CollectionsService {
       }));
     if (!hub || !inSight) throw new NotFoundException("Hub not found");
     const listed: Prisma.CollectionWhereInput = { hubId: hub.id, visibility: "public", ...notHeld };
-    const [collections, publicCollectionCount, saves, role] = await Promise.all([
+    const [collections, publicCollectionCount, saves, role, subscription] = await Promise.all([
       this.listCollectionsKeyset(query, listed),
       this.prisma.collection.count({ where: listed }),
       this.hubSaves([hub.id]),
       viewer ? hubRole(this.prisma, viewer.userId, hub.id) : null,
+      viewer
+        ? this.prisma.hubSubscription.findUnique({
+            where: { hubId_userId: { hubId: hub.id, userId: viewer.userId } },
+            select: { muted: true },
+          })
+        : null,
     ]);
     return {
       hub: {
@@ -866,6 +911,7 @@ export class CollectionsService {
         pictureSeed: hub.pictureSeed,
         publicCollectionCount,
         collectionSaves: saves.get(hub.id) ?? 0,
+        subscriberCount: hub.subscriberCount,
         createdAt: hub.createdAt.toISOString(),
         updatedAt: hub.updatedAt.toISOString(),
       },
@@ -873,6 +919,7 @@ export class CollectionsService {
       state: role ? await hubState(this.prisma, hub) : null,
       // Anyone outside a hub may report it, except the product's own.
       reportable: !role && hub.id !== officialIds.hub,
+      subscribed: viewer && !role ? Boolean(subscription) : null,
       meta: collections.meta,
     };
   }

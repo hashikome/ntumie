@@ -32,12 +32,12 @@ test("every address in an event is cleaned, including clicked links", () => {
     $referrer: "https://ntumie.link/discover?q=secret",
     $initial_referrer: "https://ntumie.link/invitations/accept#token=one-time",
     $elements_chain: 'a:attr__href="/c/abc?k=share-token"nth-child="1"',
-    feature: "subscriptions",
+    feature: "communities",
     count: 2,
   });
   expect(JSON.stringify(clean)).not.toMatch(/share-token|secret|one-time/);
   expect(clean.$elements_chain).toBe('a:attr__href="/c/abc"nth-child="1"');
-  expect(clean.feature).toBe("subscriptions");
+  expect(clean.feature).toBe("communities");
   expect(clean.count).toBe(2);
 });
 

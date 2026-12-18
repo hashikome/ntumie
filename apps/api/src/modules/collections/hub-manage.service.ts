@@ -113,6 +113,8 @@ export class HubManageService {
       latest,
       comments,
       transfer,
+      hub,
+      net,
     ] = await Promise.all([
       this.prisma.collectionSave.count({ where: inHub }),
       this.prisma.collectionComment.count({
@@ -142,9 +144,18 @@ export class HubManageService {
             select: { to: { select: { id: true, name: true } } },
           })
         : null,
+      this.prisma.hub.findUniqueOrThrow({
+        where: { id: hubId },
+        select: { subscriberCount: true },
+      }),
+      this.prisma.$queryRaw<{ net: number }[]>`
+        SELECT coalesce(sum(gained - lost), 0)::int AS net FROM hub_daily_subscribers
+        WHERE hub_id = ${hubId}::uuid AND day > (now() AT TIME ZONE 'UTC')::date - 28`,
     ]);
     return {
       saves,
+      subscribers: hub.subscriberCount,
+      subscribersNet28: net[0]?.net ?? 0,
       questionsWaiting,
       importsWaiting,
       invitationsWaiting,

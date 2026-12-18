@@ -372,13 +372,22 @@ export function safeReturn(value: unknown): string {
     if (isUuid(edit)) query.set("edit", edit);
     return `${parsed.pathname}${query.size ? `?${query}` : ""}`;
   }
+  // Discover keeps its view: the tab, the order of hubs, a tag and the words searched for.
+  if (parsed.pathname === "/discover") {
+    const query = new URLSearchParams();
+    for (const key of ["tab", "order", "tag", "q"]) {
+      const value = parsed.searchParams.get(key);
+      if (value && value.length <= 200) query.set(key, value);
+    }
+    return `/discover${query.size ? `?${query}` : ""}`;
+  }
   if (parsed.pathname === "/hubs/new") {
     // Start a hub keeps the name already typed.
     const name = (parsed.searchParams.get("name") ?? "").trim().slice(0, maxHubNameLength).trim();
     return `/hubs/new${name ? `?${new URLSearchParams({ name })}` : ""}`;
   }
   if (
-    /^\/(?:home(?:\/(?:recent|shared|saved|communities))?|notifications|discover|support|manage(?:\/(?:analytics|audit|people|team|content|hub|accounts|holds|hubs|import-export(?:\/[a-f0-9-]{36}(?:\/rows\/[a-f0-9-]{36})?)?|accounts\/[a-f0-9-]{36}|hubs\/[a-f0-9-]{36}|reports(?:\/(?:collection|hub|comment)\/[a-f0-9-]{36})?))?)$/.test(
+    /^\/(?:home(?:\/(?:recent|shared|saved|subscriptions|communities))?|notifications|support|manage(?:\/(?:analytics|audit|people|team|content|hub|accounts|holds|hubs|import-export(?:\/[a-f0-9-]{36}(?:\/rows\/[a-f0-9-]{36})?)?|accounts\/[a-f0-9-]{36}|hubs\/[a-f0-9-]{36}|reports(?:\/(?:collection|hub|comment)\/[a-f0-9-]{36})?))?)$/.test(
       parsed.pathname,
     )
   )

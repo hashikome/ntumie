@@ -211,6 +211,7 @@ function Panel({ hub: h, href }: { hub: OperatorHub; href: string }) {
               )}
               {item("Managers", String(h.managers))}
               {item("Editors", String(h.editors))}
+              {item("Subscribers", h.subscribers.toLocaleString("en"))}
               {item(
                 "Public collections",
                 `${h.publicCollections}${h.heldCollections ? ` · ${h.heldCollections} held` : ""}`,

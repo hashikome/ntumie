@@ -64,6 +64,7 @@ model User {
   shares                    CollectionShare[]
   collectionInvitationsSent CollectionInvitation[] @relation("CollectionInvitationsSent")
   hubMemberships            HubMember[]
+  hubSubscriptions          HubSubscription[]
   hubInvitationsSent        HubInvitation[]        @relation("HubInvitationsSent")
   hubTransfersSent          HubTransfer[]          @relation("HubTransfersSent")
   hubTransfersReceived      HubTransfer[]          @relation("HubTransfersReceived")
@@ -102,6 +103,8 @@ model Hub {
   // and search list a hub only with a public collection.
   collectionCount       Int       @default(0) @map("collection_count")
   publicCollectionCount Int       @default(0) @map("public_collection_count")
+  // Maintained by the hub_subscriptions_count trigger; public, shown exactly.
+  subscriberCount       Int       @default(0) @map("subscriber_count")
   // Hidden by its owner: out of sight for everyone outside the hub (availability.ts).
   hiddenAt              DateTime? @map("hidden_at") @db.Timestamptz(6)
   hiddenByUserId        String?   @map("hidden_by_user_id") @db.Uuid
@@ -116,8 +119,8 @@ model Hub {
   createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
 
-  owner                    User            @relation("HubOwner", fields: [ownerUserId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  currentFor               User[]          @relation("CurrentHub")
+  owner                    User                  @relation("HubOwner", fields: [ownerUserId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  currentFor               User[]                @relation("CurrentHub")
   importDrafts             ImportDraft[]
   collections              Collection[]
   members                  HubMember[]
@@ -125,14 +128,47 @@ model Hub {
   transfer                 HubTransfer?
   hold                     HubHold?
   reports                  Report[]
-  hiddenBy                 User?           @relation("HubHiddenBy", fields: [hiddenByUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
-  deletedBy                User?           @relation("HubDeletedBy", fields: [deletedByUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
-  firstCaptureCollectionId String?         @map("first_capture_collection_id") @db.Uuid
-  firstCaptureCollection   Collection?     @relation("FirstCapture", fields: [firstCaptureCollectionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  subscriptions            HubSubscription[]
+  dailySubscribers         HubDailySubscribers[]
+  hiddenBy                 User?                 @relation("HubHiddenBy", fields: [hiddenByUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  deletedBy                User?                 @relation("HubDeletedBy", fields: [deletedByUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  firstCaptureCollectionId String?               @map("first_capture_collection_id") @db.Uuid
+  firstCaptureCollection   Collection?           @relation("FirstCapture", fields: [firstCaptureCollectionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([ownerUserId])
   @@index([deleteAfter])
   @@map("hubs")
+}
+
+// Someone following a hub (never its own people: joining ends it, in SQL). Muted, it stays and counts
+// but its new collections never notify.
+model HubSubscription {
+  hubId     String   @map("hub_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  muted     Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  hub  Hub  @relation(fields: [hubId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([hubId, userId])
+  @@index([userId], map: "idx_hub_subscriptions_user_id")
+  @@index([hubId, createdAt(sort: Desc)], map: "idx_hub_subscriptions_hub_created")
+  @@map("hub_subscriptions")
+}
+
+// Subscribers a hub gained and lost on each UTC day (the trigger's), for its Analytics: counts only.
+model HubDailySubscribers {
+  hubId  String   @map("hub_id") @db.Uuid
+  day    DateTime @db.Date
+  gained Int      @default(0)
+  lost   Int      @default(0)
+
+  hub Hub @relation(fields: [hubId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([hubId, day])
+  @@map("hub_daily_subscribers")
 }
 
 // A hub's ownership waiting to pass to one of its managers (ADR-0079): at most one per hub, no
@@ -512,6 +548,7 @@ model TeamMember {
 
   @@map("team_members")
 }
+
 /// Read by nothing since slice 5 (team_members); dropped by a held migration.
 model OperatorGrant {
   userId    String   @id @map("user_id") @db.Uuid

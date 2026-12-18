@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from "@nestjs/common";
@@ -20,13 +21,18 @@ import { apiOk } from "src/common/utils/response.util";
 import { CursorQueryDto } from "../../common/dto/cursor-query.dto";
 import { HubLifecycleService } from "../hubs/hub-lifecycle.service";
 import { HubPeopleService } from "../hubs/hub-people.service";
+import { HubSubscriptionsService } from "../hubs/hub-subscriptions.service";
 import { HubTransferService } from "../hubs/hub-transfer.service";
 import { HubsService } from "../hubs/hubs.service";
 import { CollectionsService } from "./collections.service";
 import { AcceptInvitationDto } from "./dto/create-share.dto";
 import { HandleAvailabilityDto } from "./dto/handle-availability.dto";
 import { HubCollectionsQueryDto } from "./dto/hub-collections-query.dto";
-import { HubAccessQueryDto, HubCommentsQueryDto } from "./dto/hub-manage-query.dto";
+import {
+  HubAccessQueryDto,
+  HubCommentsQueryDto,
+  SetSubscriptionDto,
+} from "./dto/hub-manage-query.dto";
 import {
   ChangeHubRoleDto,
   DeleteHubDto,
@@ -49,6 +55,7 @@ export class HubsController {
     private readonly people: HubPeopleService,
     private readonly lifecycle: HubLifecycleService,
     private readonly transfers: HubTransferService,
+    private readonly subscriptions: HubSubscriptionsService,
   ) {}
 
   // Start a hub: the hub and its first collection together.
@@ -83,7 +90,16 @@ export class HubsController {
     @Query() query: HubCollectionsQueryDto,
   ) {
     const data = await this.collectionsService.getHubPageByHandle(handle, user, query);
-    return apiOk({ hub: data.hub, collections: data.collections, state: data.state }, data.meta);
+    return apiOk(
+      {
+        hub: data.hub,
+        collections: data.collections,
+        state: data.state,
+        reportable: data.reportable,
+        subscribed: data.subscribed,
+      },
+      data.meta,
+    );
   }
 
   // A hub's page as visitors see it: its profile and its public collections (for everyone, also
@@ -96,7 +112,16 @@ export class HubsController {
     @Query() query: HubCollectionsQueryDto,
   ) {
     const data = await this.collectionsService.getHubPage(hubId, user, query);
-    return apiOk({ hub: data.hub, collections: data.collections, state: data.state }, data.meta);
+    return apiOk(
+      {
+        hub: data.hub,
+        collections: data.collections,
+        state: data.state,
+        reportable: data.reportable,
+        subscribed: data.subscribed,
+      },
+      data.meta,
+    );
   }
 
   // The owner's: Hide and Show, Delete (its handle typed) and Restore.
@@ -288,6 +313,55 @@ export class HubsController {
     @Query() query: HubAccessQueryDto,
   ) {
     return apiOk(await this.manage.access(hubId, user.userId, query));
+  }
+
+  // Access' Subscribers, for those who run the hub: the most recent, and Remove.
+  @UseGuards(AuthGuard)
+  @Get(":hubId/manage/subscribers")
+  async subscribers(
+    @Param("hubId", new ParseUUIDPipe()) hubId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return apiOk(await this.subscriptions.subscribers(hubId, user.userId));
+  }
+
+  @UseGuards(AuthGuard)
+  @Delete(":hubId/subscribers/:userId")
+  async removeSubscriber(
+    @Param("hubId", new ParseUUIDPipe()) hubId: string,
+    @Param("userId", new ParseUUIDPipe()) subscriberId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return apiOk(await this.subscriptions.remove(hubId, user.userId, subscriberId));
+  }
+
+  // The signed-in person's own subscription: Subscribe, Unsubscribe, and the bell (mute).
+  @UseGuards(AuthGuard)
+  @Put(":hubId/subscription")
+  async subscribe(
+    @Param("hubId", new ParseUUIDPipe()) hubId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return apiOk(await this.subscriptions.subscribe(hubId, user.userId));
+  }
+
+  @UseGuards(AuthGuard)
+  @Delete(":hubId/subscription")
+  async unsubscribe(
+    @Param("hubId", new ParseUUIDPipe()) hubId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return apiOk(await this.subscriptions.unsubscribe(hubId, user.userId));
+  }
+
+  @UseGuards(AuthGuard)
+  @Patch(":hubId/subscription")
+  async mute(
+    @Param("hubId", new ParseUUIDPipe()) hubId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: SetSubscriptionDto,
+  ) {
+    return apiOk(await this.subscriptions.setMuted(hubId, user.userId, dto.muted));
   }
 
   // Hub collection list: members see all; others see the public subset.

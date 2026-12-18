@@ -319,12 +319,14 @@ describe("cobalt redesign contracts", () => {
   it("records interest in features that are on the way, signed in or not", async () => {
     await request(server()).post("/api/v1/interest").send({ feature: "communities" }).expect(201);
     await auth(request(server()).post("/api/v1/interest"), reader)
-      .send({ feature: "subscriptions" })
+      .send({ feature: "data_download" })
       .expect(201);
     await request(server()).post("/api/v1/interest").send({ feature: "teleport" }).expect(400);
+    // Subscriptions are built: no longer a door.
+    await request(server()).post("/api/v1/interest").send({ feature: "subscriptions" }).expect(400);
     expect(
       await prisma.featureInterest.count({
-        where: { feature: "subscriptions", userId: reader.id },
+        where: { feature: "data_download", userId: reader.id },
       }),
     ).toBeGreaterThan(0);
   });

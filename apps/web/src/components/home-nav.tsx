@@ -1,21 +1,23 @@
 import { Icon, type IconName } from "./icon";
 import { ScrollRow } from "./scroll-row";
 
-export type HomeSection = "hub" | "recent" | "shared" | "saved" | "communities";
+export type HomeSection = "hub" | "recent" | "shared" | "saved" | "subscriptions" | "communities";
 
 // Your home's left list (prototype home.js nav): with a current hub, its page and Recent first;
-// then what's the person's own (Shared with me, Saved, Communities); then Manage for the hub. A phone
+// then what's the person's own (Shared with me, Saved, Subscriptions, Communities); then Manage for the hub. A phone
 // shows it as a row of tabs that scrolls sideways.
 export function HomeNav({
   hubName,
   current,
   shared,
   saved,
+  subscriptions,
 }: {
   hubName: string | null;
   current: HomeSection;
   shared: number | null;
   saved: number | null;
+  subscriptions: number | null;
 }) {
   const items: [HomeSection, string, string, IconName, number | null][] = [
     ...(hubName
@@ -26,6 +28,7 @@ export function HomeNav({
       : []),
     ["shared", "/home/shared", "Shared with me", "people", shared],
     ["saved", "/home/saved", "Saved", "bookmark", saved],
+    ["subscriptions", "/home/subscriptions", "Subscriptions", "bell", subscriptions],
     ["communities", "/home/communities", "Communities", "hash", null],
   ];
   return (

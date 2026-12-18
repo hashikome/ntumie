@@ -13,6 +13,8 @@ export interface HubSummary {
   publicCollectionCount: number;
   /** Saves across the hub's public collections. */
   collectionSaves: number;
+  /** People subscribed to the hub: public, exact. */
+  subscriberCount: number;
   createdAt: IsoTimestamp;
   updatedAt: IsoTimestamp;
 }
@@ -30,6 +32,8 @@ export interface HubPage {
   state: HubState | null;
   /** The viewer may report the hub: they're not in it, and it isn't the product's own. */
   reportable: boolean;
+  /** Whether the signed-in viewer subscribes (null signed out, and for the hub's own people). */
+  subscribed: boolean | null;
 }
 
 /** A hub's own state, as its people see it. */
@@ -88,8 +92,9 @@ export interface HubProfile {
   handleChangeAvailableAt: IsoTimestamp | null;
   role: import("./operations.js").HubRole;
   state: HubState;
-  /** How many collections the hub holds, which Delete hub names. */
+  /** How many collections the hub holds, and how many subscribe to it, which Delete hub names. */
   collectionCount: number;
+  subscriberCount: number;
 }
 
 /** Delete hub (DELETE /hubs/:hubId, its owner only): the hub's handle, typed to confirm. */
@@ -164,6 +169,9 @@ export interface HubComments {
 export interface HubOverview {
   /** Saves of the hub's collections, all time. */
   saves: number;
+  /** Subscribers now, and the net change over the last 28 days. */
+  subscribers: number;
+  subscribersNet28: number;
   /** Questions with no marked answer (Manage › Comments' Waiting). */
   questionsWaiting: number;
   /** The person's imports into this hub still waiting for review. */
@@ -300,4 +308,35 @@ export interface ChangeHubRoleRequest {
 /** The hub an accepted invitation joined (it becomes the person's current hub). */
 export interface AcceptHubInvitationResult {
   hubId: string;
+}
+
+/** Someone's subscription to a hub, as Your home › Subscriptions lists it. */
+export interface HubSubscriptionView {
+  hub: HubCard;
+  muted: boolean;
+  subscribedAt: IsoTimestamp;
+}
+
+/** Your home › Subscriptions: the hubs in sight, newest first, and their latest public collections. */
+export interface SubscriptionsView {
+  hubs: HubSubscriptionView[];
+  latest: Collection[];
+}
+
+/** A subscriber as the hub's owner and managers see them in Access. */
+export interface HubSubscriberView {
+  userId: string;
+  name: string;
+  username: string;
+  subscribedAt: IsoTimestamp;
+}
+
+/** Access' Subscribers: how many in all, and the most recent. */
+export interface HubSubscribers {
+  count: number;
+  recent: HubSubscriberView[];
+}
+
+export interface SetSubscriptionRequest {
+  muted: boolean;
 }

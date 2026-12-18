@@ -1,4 +1,5 @@
-import { IsIn, IsOptional, IsUUID } from "class-validator";
+import type { SetSubscriptionRequest } from "@ntumie/types";
+import { IsBoolean, IsIn, IsOptional, IsUUID } from "class-validator";
 import { CursorQueryDto } from "../../../common/dto/cursor-query.dto";
 
 /** Manage › Access: the whole hub, or one of its collections. */
@@ -14,4 +15,9 @@ export class HubCommentsQueryDto extends CursorQueryDto {
     | "waiting"
     | "answered"
     | "hidden";
+}
+
+/** Mute a subscription, or turn its updates back on. */
+export class SetSubscriptionDto implements SetSubscriptionRequest {
+  @IsBoolean() muted!: boolean;
 }

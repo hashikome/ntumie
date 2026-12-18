@@ -106,6 +106,7 @@ const hubProfileShape = {
   state: (v) =>
     typeof v === "object" && v !== null && "hidden" in v && typeof v.hidden === "boolean",
   collectionCount: number,
+  subscriberCount: number,
 } satisfies Shape<HubProfile>;
 const resourceShape = {
   id: uuid,
@@ -304,7 +305,13 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
     expect(Object.keys(byId.body.meta)).toEqual(["etag"]);
     for (const path of [`/hubs/${ownerHub.id}`, `/hubs/by-handle/${ownerHub.handle}`]) {
       const hub = await request(server).get(`/api/v1${path}`).expect(200);
-      expect(Object.keys(hub.body.data).sort()).toEqual(["collections", "hub", "state"]);
+      expect(Object.keys(hub.body.data).sort()).toEqual([
+        "collections",
+        "hub",
+        "reportable",
+        "state",
+        "subscribed",
+      ]);
       // Only the hub's people see its state.
       expect(hub.body.data.state).toBeNull();
       expect(hub.body.data.hub).toEqual({
@@ -315,6 +322,7 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
         pictureSeed: 0,
         publicCollectionCount: 1,
         collectionSaves: 0,
+        subscriberCount: 0,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       });
