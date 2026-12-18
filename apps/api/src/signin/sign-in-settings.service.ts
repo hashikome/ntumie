@@ -477,7 +477,7 @@ export class SignInSettingsService {
     await this.endOtherSessions(actor, v);
   }
 
-  /** What stops the person leaving: the hubs they own that have managers or editors. */
+  /** What stops the person leaving: every hub they own, until it's handed over or deleted. */
   async leaveBlockers(actor: AuthUser): Promise<LeaveBlockers> {
     return { hubs: await hubsToHandOver(this.prisma, actor.userId) };
   }

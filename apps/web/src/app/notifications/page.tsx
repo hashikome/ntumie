@@ -9,8 +9,7 @@ import { serverRead } from "../../lib/server-api";
 export const metadata: Metadata = { title: "Notifications" };
 export const dynamic = "force-dynamic";
 
-const roleName = (role: NotificationView["role"]) =>
-  role === "admin" ? "service admin" : "service operator";
+const roleName = (role: NotificationView["role"]) => `${role} on the Ntumie team`;
 function detail(item: NotificationView) {
   switch (item.state) {
     case "pending":

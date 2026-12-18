@@ -1,6 +1,11 @@
 "use client";
 import type { IdentityCheckResult, IdentityCheckState, OperatorAccount } from "@ntumie/types";
-import { maxReasonLength } from "@ntumie/types";
+import {
+  identityChecksADay,
+  identityChecksAWeek,
+  identityMatchesNeeded,
+  maxReasonLength,
+} from "@ntumie/types";
 import { type FormEvent, useEffect, useState } from "react";
 import { submitForm } from "../lib/http";
 import { navigateInApp } from "../lib/navigation";
@@ -17,7 +22,9 @@ function lastCheck(identity: IdentityCheckState) {
   const { last, left, weekly } = identity;
   if (!last) return "";
   const enough =
-    last.matched >= 2 ? ", enough to reset their sign-in in auth's console" : ", not enough";
+    last.matched >= identityMatchesNeeded
+      ? ", enough to reset their sign-in in auth's console"
+      : ", not enough";
   const when = weekly ? "this week" : "today";
   const remaining = left
     ? `${left} check${left === 1 ? "" : "s"} left ${when}.`
@@ -51,7 +58,7 @@ export function IdentityCheckPopup({
         opener="Verify identity"
         openerClass="btn sm"
         question={`No checks left ${identity.weekly ? "this week" : "today"}`}
-        text={`${last} Each account has 3 checks a day and 5 a week: try again ${identity.weekly ? "next week" : "tomorrow"}.`}
+        text={`${last} Each account has ${identityChecksADay} checks a day and ${identityChecksAWeek} a week: try again ${identity.weekly ? "next week" : "tomorrow"}.`}
       />
     );
   const fields = { targetId: account.id, returnTo: href };

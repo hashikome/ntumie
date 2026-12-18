@@ -43,7 +43,8 @@ resolution and every content surface. The role is read inside each request's tra
 carried in the session; team requests need the cookie session and refuse an `Authorization` header;
 team actions need the session's `verified_at` within five minutes (a sign-in with a passkey or the
 authenticator, or a Confirm it's you). Nobody acts on themselves or on someone at or above their
-rank. The admin comes only from the server (`admin:bootstrap-admin`, `admin:transfer-admin`, at an
+rank, nor works what is their own: holds, reports and comment hiding on a hub they own, manage or
+edit, or on their own comment, are refused and left to another team member. The admin comes only from the server (`admin:bootstrap-admin`, `admin:transfer-admin`, at an
 interactive terminal, audited); no address in configuration, startup, email allowlist, first user or
 SSO claim grants a role. A team invitation is accepted only by the invited address's own session; the
 role, the accepted state and the audit row commit together. Resend and Revoke invalidate old tokens.

@@ -159,6 +159,9 @@ the invitation, never the sender. Every invitation lasts 7 days; Resend starts t
   tokens, IP addresses or user agents.
 - Nobody acts on themselves or on someone at or above their own rank; the admin role moves only at
   the server.
+- Nobody on the team works what is their own: holds, reports and hidden comments on a hub they own,
+  manage or edit (open or closed), or on a comment they wrote, are another team member's; the API
+  offers no action on them and refuses one.
 - Every team action carries a reason and commits with its audit row; a failed audit write rolls the
   action back. Cleanup of old events never lifts a suspension or a hold.
 - Removing a team role never deactivates or deletes an account.

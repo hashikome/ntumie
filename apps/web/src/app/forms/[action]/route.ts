@@ -747,7 +747,7 @@ function teamRequest(
           method: "PATCH",
         }
       : null;
-  const reason = (form.get("reason") ?? "").trim().slice(0, 500);
+  const reason = (form.get("reason") ?? "").trim().slice(0, maxReasonLength);
   return reason
     ? { path: `/api/v1/operations/team/${id}/remove`, body: { operationId, version, reason } }
     : null;

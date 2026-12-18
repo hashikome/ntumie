@@ -628,14 +628,8 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     answers. Removing someone from the team never touches their account. The Audit log tells an
     owner or manager of the team's actions on every hub they run, closed ones too. The sign-in
     client's unused `account/leave` call is gone.
-  - [ ] Check recovery answers (a lost authenticator; Paul's choice of option (b), confirmed by him on
-    17 December 2026). An operator
-    action: support types the person's answers (join month and year, the name of one private
-    collection, who they last shared with or the last link they saved); the API compares them with
-    the account's records and returns only how many matched ("2 of 3 matched"; two must match).
-    Content is never shown, so operators still have no private-content access (AGENTS.md,
-    service-operations.md). Audited, and rate-limited per account so it can't be used to guess.
-    The questions live in auth's README, "A lost authenticator".
+  - [x] (2026-12-18) Check recovery answers: built as Verify identity in step 8 (the answers, none
+    public, matched whole; the count only; 3 checks a day and 5 a week; audited without the answers).
 - [ ] Slice 6 Hearing back.
 - [ ] Slice 7 Finding and moving.
 
@@ -919,6 +913,11 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   address. Removing someone's last role ends their access and schedules their deletion for the team
   only (a team member removed with no hub of their own); a hub role removed takes only that role,
   since anyone may hold a Ntumie account without one. Built in step 8 with the deletion job.
+- Decision (Paul, 18 December 2026, from the slice 5 security review): nobody on the team works
+  what is their own. Hold, Release, Dismiss, Pass and Hide are refused on a hub the member owns,
+  manages or edits, and on a comment they wrote; another team member handles it. Verify identity's
+  joining month stays an answer although Accounts shows the join date to whoever checks: an
+  outsider still needs two real answers.
 - Decision (Paul, 18 December 2026): (3) at the deletion a person's comments are erased, as the
   usual standard does (one others answered stays as "[deleted]" for its replies); the links,
   sections and collections they added to others' hubs stay without a name. Suspension withdraws

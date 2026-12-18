@@ -16,7 +16,10 @@ acts on someone at or above their own role, and no role reads private content. T
 
 The team is `team_members`, one row per member (`role` admin, manager or moderator, `since`),
 keyed by user ID. There is one admin (a partial unique index). Ranks run moderator < manager <
-admin; `team-policy.ts` holds each role's powers and the rank rule (`outranks`).
+admin; `team-policy.ts` holds each role's powers and the rank rule (`outranks`). Nobody works
+what is their own: on a hub they own, manage or edit (open or closed), and on a comment they wrote,
+Reports and Hubs offer them no action and the API refuses one (`ownStake`); another team member
+handles it. Holds lists every held collection with Release, which the API refuses on their own.
 
 | Role | Pages | May |
 | --- | --- | --- |

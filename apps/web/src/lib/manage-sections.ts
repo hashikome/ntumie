@@ -121,3 +121,7 @@ export function manageItems(session: SessionView): ManageItem[] {
     ...link("audit"),
   ];
 }
+
+/** What holding a collection does, said in the confirmation on Holds and on Reports. */
+export const collectionHoldText =
+  "It disappears from Discover, its hub and its link for everyone outside the hub until it's released. Its hub's people still open it. Its owner is told, with your reason.";

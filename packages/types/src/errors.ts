@@ -34,10 +34,6 @@ export const apiErrors = {
     status: 409,
     message: "Only a manager of at least 7 days can be given the hub",
   },
-  hub_has_people: {
-    status: 409,
-    message: "Hand over or delete the hubs you own that have managers or editors first",
-  },
   premium_required: {
     status: 403,
     message: "Only people with access is a premium feature.",

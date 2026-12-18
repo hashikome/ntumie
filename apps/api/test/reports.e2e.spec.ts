@@ -219,6 +219,33 @@ describe("Reports (HTTP)", () => {
     expect((await reports()).open.map((g) => g.targetId)).toContain(fine.id);
   });
 
+  it("never lets a team member work what is their own; another one does", async () => {
+    // Reports on the moderator's own collection, and on a comment they wrote in another's.
+    const mine = await collection(moderator);
+    await report(reader, "collection", mine.id).expect(201);
+    const theirs = await collection(owner);
+    const posted = await as("post", `/api/v1/collections/${theirs.id}/comments`, moderator)
+      .send({ body: "Join my seed swap" })
+      .expect(201);
+    const commentId = posted.body.data.id as string;
+    await report(reader, "comment", commentId).expect(201);
+    // Nothing is offered on them, and the API refuses them.
+    expect((await groupOf(mine.id, moderator)).availableActions).toEqual([]);
+    expect((await groupOf(commentId, moderator)).availableActions).toEqual([]);
+    expect((await groupOf(mine.id, manager)).availableActions).toContain("report.dismiss");
+    await command("report.dismiss", mine.id, 1, moderator).expect(403);
+    await command("collection.hold", mine.id, 0, moderator).expect(403);
+    await command("comment.hide", commentId, 1, moderator).expect(403);
+    expect(
+      await prisma.auditLog.count({
+        where: { actorUserId: moderator.id, outcome: "denied", action: "action.denied" },
+      }),
+    ).toBeGreaterThan(0);
+    // Someone else on the team works them.
+    await command("report.dismiss", mine.id, 1, manager).expect(201);
+    await command("comment.hide", commentId, 1, manager).expect(201);
+  });
+
   it("is the team's only", async () => {
     await as("get", "/api/v1/operations/reports", reader).expect(403);
   });

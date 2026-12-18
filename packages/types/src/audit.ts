@@ -1,4 +1,5 @@
 import type { IsoTimestamp } from "./envelope.js";
+import type { TeamRole } from "./operations.js";
 
 export type AuditAction =
   | "collection.published"
@@ -160,13 +161,7 @@ export const auditKinds = {
   hold: {
     label: "Holds",
     category: "operation",
-    actions: [
-      "collection.hold",
-      "collection.release",
-      "collection.restrict_access",
-      "collections.list",
-      "collection.inspect",
-    ],
+    actions: ["collection.hold", "collection.release", "collections.list", "collection.inspect"],
   },
   hubs: {
     label: "Hubs",
@@ -203,6 +198,17 @@ export const auditKinds = {
 >;
 export type AuditKind = keyof typeof auditKinds;
 export const auditKindKeys = Object.keys(auditKinds) as AuditKind[];
+
+/**
+ * The kinds of the team's own log each role reads, besides its own actions: the admin everything; a
+ * manager the account, hub, hold, report and team actions; a moderator the hub holds, holds and
+ * reports.
+ */
+export const teamAuditKinds = {
+  admin: ["account", "hubs", "hold", "reports", "staff"],
+  manager: ["account", "hubs", "hold", "reports", "staff"],
+  moderator: ["hubs", "hold", "reports"],
+} as const satisfies Record<TeamRole, readonly AuditKind[]>;
 
 /** Which kind an action of this category is, by the same rules the Kind filter uses. */
 export function auditKindOf(category: string, action: string): AuditKind | null {

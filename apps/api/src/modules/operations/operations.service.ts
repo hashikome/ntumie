@@ -12,6 +12,9 @@ import {
   type IdentityCheckRequest,
   type IdentityCheckResult,
   type IdentityCheckState,
+  identityChecksADay,
+  identityChecksAWeek,
+  identityMatchesNeeded,
   type OperationCommand,
   type OperationResult,
   type OperatorAccount,
@@ -47,12 +50,7 @@ import {
   mayVerifyIdentity,
 } from "../../operations/account-actions";
 import { deletionWaitMs } from "../../operations/account-deletion";
-import {
-  identityChecksADay,
-  identityChecksAWeek,
-  identityMatches,
-  identityMatchesNeeded,
-} from "../../operations/identity-check";
+import { identityMatches } from "../../operations/identity-check";
 import { holds, type TeamPower, teamRoleOf } from "../../operations/team-policy";
 import { revokeAccountAccess } from "../../sessions/revoke-account";
 import { sessionToken } from "../../sessions/sessions";
@@ -542,8 +540,9 @@ export class OperationsService {
    */
   listReports(req: OperatorRequest): Promise<ReportsView> {
     return this.run(req, false, async (role) => {
+      const mine = { userId: req.user.userId, hubs: await this.ownHubs(req.user.userId) };
       const [open, done] = await Promise.all([
-        reportGroups(this.prisma, waiting, role),
+        reportGroups(this.prisma, waiting, role, 200, mine),
         reportGroups(
           this.prisma,
           { closedAt: { gt: new Date(Date.now() - 30 * 86_400_000) } },
@@ -577,8 +576,12 @@ export class OperationsService {
           outcome: !key || rows.length ? "success" : "no_match",
         });
         const result = this.paged(rows, page);
+        // A hub of their own another team member works: nothing to offer them on it.
+        const own = await this.ownHubs(req.user.userId);
         return {
-          items: result.items.map(({ createdAt: _, ...hub }) => hub),
+          items: result.items.map(({ createdAt: _, ...hub }) =>
+            own.has(hub.id) ? { ...hub, availableActions: [] } : hub,
+          ),
           meta: result.meta,
         };
       },
@@ -599,7 +602,9 @@ export class OperationsService {
         });
         if (!found) return null;
         const { createdAt: _, ...hub } = found;
-        return hub;
+        return (await this.ownHubs(req.user.userId)).has(hub.id)
+          ? { ...hub, availableActions: [] }
+          : hub;
       },
       "accounts",
     );
@@ -627,6 +632,37 @@ export class OperationsService {
     };
     return { held, candidate };
   }
+  /** The hubs this team member owns or is a member of, open or closed: never theirs to work. */
+  private async ownHubs(userId: string) {
+    const [owned, member] = await Promise.all([
+      this.prisma.hub.findMany({ where: { ownerUserId: userId }, select: { id: true } }),
+      this.prisma.hubMember.findMany({ where: { userId }, select: { hubId: true } }),
+    ]);
+    return new Set([...owned.map((h) => h.id), ...member.map((m) => m.hubId)]);
+  }
+
+  /** Whether the target (a hub, a collection or a comment) is in a hub the member has a role in, or is their own comment. */
+  private async ownStake(req: OperatorRequest, targetId: string) {
+    const userId = req.user.userId;
+    const [hub, collection, comment] = await Promise.all([
+      this.prisma.hub.findUnique({ where: { id: targetId }, select: { id: true } }),
+      this.prisma.collection.findUnique({ where: { id: targetId }, select: { hubId: true } }),
+      this.prisma.collectionComment.findUnique({
+        where: { id: targetId },
+        select: { authorUserId: true, collection: { select: { hubId: true } } },
+      }),
+    ]);
+    if (comment?.authorUserId === userId) return true;
+    const hubId = hub?.id ?? collection?.hubId ?? comment?.collection.hubId;
+    if (!hubId) return false;
+    // Owner or member, the hub open or closed (a closed hub hides its roles from hubRole).
+    const [owned, member] = await Promise.all([
+      this.prisma.hub.count({ where: { id: hubId, ownerUserId: userId } }),
+      this.prisma.hubMember.count({ where: { hubId, userId } }),
+    ]);
+    return owned + member > 0;
+  }
+
   async command(req: OperatorRequest, command: OperationCommand) {
     return this.run(req, true, async (role) => {
       const { action, targetId, version, operationId } = command;
@@ -654,6 +690,10 @@ export class OperationsService {
       const collectionAction = action.startsWith("collection.");
       const hubAction = action.startsWith("hub.");
       const reportAction = action.startsWith("report.") || action === "comment.hide";
+      // Nobody works what is their own: a hub they own, manage or edit, its collections and their
+      // comments, or a comment they wrote; another team member handles it.
+      if ((collectionAction || hubAction || reportAction) && (await this.ownStake(req, targetId)))
+        throw appError("forbidden");
       let reported: { hubId: string; collectionId: string | null } | null = null;
       if (reportAction) {
         // Everything waiting on one thing at once; its version is how many are waiting.

@@ -1,8 +1,14 @@
 "use client";
-import type { TeamInvitationView, TeamPersonView, TeamView } from "@ntumie/types";
+import {
+  maxReasonLength,
+  type TeamInvitationView,
+  type TeamPersonView,
+  type TeamView,
+} from "@ntumie/types";
 import { type FormEvent, useEffect, useState } from "react";
 import { submitForm } from "../lib/http";
 import { navigateInApp } from "../lib/navigation";
+import { looksLikeEmail } from "../lib/support";
 import { teamRoleLabel } from "../lib/team-roles";
 import { Avatar } from "./avatar";
 import { ConfirmPopup, sayInPopup } from "./confirm-popup";
@@ -226,7 +232,7 @@ function ReasonField() {
       <span>
         Reason <small>(kept in the Audit log)</small>
       </span>
-      <textarea name="reason" rows={3} required maxLength={500} />
+      <textarea name="reason" rows={3} required maxLength={maxReasonLength} />
     </label>
   );
 }
@@ -246,7 +252,7 @@ function Invite({ admin, enhanced }: { admin: boolean; enhanced: boolean }) {
     const email = String(data.get("email") ?? "")
       .trim()
       .toLowerCase();
-    if (!/^\S+@\S+\.\S+$/.test(email)) return setError("Enter an email address.");
+    if (!looksLikeEmail(email)) return setError("Enter an email address.");
     setBusy(true);
     setError("");
     const role = String(data.get("role") ?? "moderator");

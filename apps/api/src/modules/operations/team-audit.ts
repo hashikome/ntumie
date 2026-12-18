@@ -1,16 +1,7 @@
-import { type AuditKind, auditKindOf, type TeamRole } from "@ntumie/types";
+import { type AuditKind, auditKindOf, type TeamRole, teamAuditKinds } from "@ntumie/types";
 import { kindSql } from "../../common/audit-search";
 import { Prisma } from "../../generated/prisma/client";
 
-/**
- * What of the team's own log each role reads, besides its own actions: the admin everything; a
- * manager the account, hub, hold, report and team actions; a moderator the hub holds, holds and
- * reports.
- */
-const teamKinds: Record<Exclude<TeamRole, "admin">, AuditKind[]> = {
-  manager: ["account", "hubs", "hold", "reports", "staff"],
-  moderator: ["hubs", "hold", "reports"],
-};
 /** The team's actions on a hub (and its collections) its owner and managers are told of. */
 const hubActions = [
   "collection.hold",
@@ -37,7 +28,7 @@ function teamSql(reader: AuditReader) {
   if (!reader.role) return Prisma.sql`FALSE`;
   if (reader.role === "admin") return Prisma.sql`a.category = 'operation'`;
   return Prisma.sql`(a.category = 'operation' AND (a.actor_user_id = ${reader.userId}::uuid
-    OR ${Prisma.join(teamKinds[reader.role].map(kindSql), " OR ")}))`;
+    OR ${Prisma.join(teamAuditKinds[reader.role].map(kindSql), " OR ")}))`;
 }
 
 /**
@@ -77,5 +68,9 @@ export function maskedFor(
   if (row.category !== "operation") return false;
   if (reader.role === "admin" || (reader.role && row.actorUserId === reader.userId)) return false;
   const kind = auditKindOf(row.category, row.action);
-  return !(reader.role && kind && teamKinds[reader.role].includes(kind));
+  return !(
+    reader.role &&
+    kind &&
+    (teamAuditKinds[reader.role] as readonly AuditKind[]).includes(kind)
+  );
 }

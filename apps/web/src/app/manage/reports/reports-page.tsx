@@ -13,6 +13,7 @@ import { OperationPopup } from "../../../components/operation-popup";
 import { OperatorFailure } from "../../../components/operator-failure";
 import { queryValue } from "../../../lib/http";
 import { manageAccess } from "../../../lib/manage-access";
+import { collectionHoldText } from "../../../lib/manage-sections";
 import { operatorRead } from "../../../lib/operator-read";
 import { plural } from "../../../lib/words";
 
@@ -34,8 +35,6 @@ const statusLabel: Record<ReportStatus, string> = {
   hidden: "Comment hidden",
   dismissed: "Dismissed",
 };
-const holdText =
-  "It disappears from Discover, its hub and its link for everyone outside the hub until it's released. Its hub's people still open it. Its owner is told, with your reason.";
 const hubHoldText =
   "Its page and every collection disappear for everyone outside the hub until it's released. Its owner, managers and editors are told, with your reason, and keep working on it. Nothing is deleted.";
 
@@ -194,7 +193,7 @@ function Panel({ g, href, hubs }: { g: OperatorReportGroup; href: string; hubs: 
               opener="Hold"
               openerClass="btn sm mg-danger"
               question={`Hold “${g.title}”?`}
-              text={holdText}
+              text={collectionHoldText}
               danger
             />
           )}

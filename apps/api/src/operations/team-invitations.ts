@@ -40,8 +40,8 @@ async function backed(db: Db, row: ServiceInvitation) {
     }));
   }
   // A manager's or moderator's: its inviter could send it when they did, so it stands whatever has
-  // happened to them since (the admin role moving on, leaving). Removing, demoting or deactivating
-  // them withdraws what they sent instead.
+  // happened to them since (the admin role moving on, a role change, leaving). Removing, suspending
+  // or deactivating them withdraws what they sent instead.
   return true;
 }
 

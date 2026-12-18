@@ -1,10 +1,5 @@
 import type { Prisma } from "../generated/prisma/client";
 
-/** Verify identity's checks an account allows a day and a week, and the answers that must match. */
-export const identityChecksADay = 3;
-export const identityChecksAWeek = 5;
-export const identityMatchesNeeded = 2;
-
 export type IdentityAnswers = { joined?: string; privateCollection?: string; last?: string };
 
 const months = [

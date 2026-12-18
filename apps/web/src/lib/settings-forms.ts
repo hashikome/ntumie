@@ -238,16 +238,16 @@ async function passkeyRemove(request: Request, form: URLSearchParams) {
   return refused(result, "passkey-remove", "remove", kept(form));
 }
 
-/**
- * Leave Ntumie: signed out at once, the deletion in 30 days; the page after says when, and that
- * signing in before then cancels it.
- */
 /** Why leaving was refused, by the card's error names: owned hubs to hand over, the admin's grant. */
 const leaveError: Record<string, string> = {
   hand_over_required: "hand-over",
   forbidden: "forbidden",
 };
 
+/**
+ * Leave Ntumie: signed out at once, the deletion in 30 days; the page after says when, and that
+ * signing in before then cancels it.
+ */
 async function leave(request: Request) {
   const result = await formPost<{ deletionOn: string }>(request, "/api/v1/me/leave", {}, true);
   if (result.ok)

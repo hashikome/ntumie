@@ -138,6 +138,11 @@ export interface IdentityCheckRequest {
   last?: string;
   reason: string;
 }
+/** Verify identity's checks an account allows a day and a week, and the answers that must match. */
+export const identityChecksADay = 3;
+export const identityChecksAWeek = 5;
+export const identityMatchesNeeded = 2;
+
 /** Only how many answers matched, of three; `needed` of them say it's the person. */
 export interface IdentityCheckResult {
   matched: number;
@@ -270,7 +275,6 @@ export const operatorAuditActions = [
   "account.suspend",
   "account.unsuspend",
   "account.deactivate",
-  "account.delete",
   "account.cancel_deletion",
   "account.deleted",
   "account.verify_identity",
@@ -279,7 +283,6 @@ export const operatorAuditActions = [
   "sessions.revoke",
   "collection.hold",
   "collection.release",
-  "collection.restrict_access",
   "hub.hold",
   "hub.release",
   "hub.hand_over",

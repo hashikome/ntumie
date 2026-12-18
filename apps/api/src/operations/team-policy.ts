@@ -4,8 +4,8 @@ import type { Prisma } from "../generated/prisma/client";
 type Db = Prisma.TransactionClient;
 
 /**
- * The service's team and what each role may do (docs/design-docs/service-operations.md). One admin
- * (the ntumie. account), managers who run accounts, hubs and moderators for the admin, and moderators
+ * The service's team and what each role may do (docs/design-docs/service-operations.md). One admin,
+ * set at the server; managers who run accounts, hubs and moderators for the admin; and moderators
  * who keep public content within the rules. Nobody acts on someone at or above their own role.
  */
 const teamRank: Record<TeamRole, number> = { moderator: 1, manager: 2, admin: 3 };
@@ -16,7 +16,7 @@ const powers = {
   content: ["admin", "manager", "moderator"],
   /** Accounts, Hubs and Team. */
   accounts: ["admin", "manager"],
-  /** What only the admin does: inviting managers, changing roles, deactivating accounts, releasing handles. */
+  /** What only the admin does: inviting managers, changing roles, deactivating accounts, handing over, closing and reopening hubs. */
   admin: ["admin"],
 } as const satisfies Record<string, readonly TeamRole[]>;
 export type TeamPower = keyof typeof powers;

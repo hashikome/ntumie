@@ -58,7 +58,7 @@ const reportRow = {
       hold: { select: { active: true, version: true } },
     },
   },
-  comment: { select: { author: { select: { name: true } } } },
+  comment: { select: { authorUserId: true, author: { select: { name: true } } } },
 } satisfies Prisma.ReportSelect;
 type Row = Prisma.ReportGetPayload<{ select: typeof reportRow }>;
 
@@ -88,12 +88,16 @@ function actionsFor(r: Row, status: ReportStatus, role: TeamRole): OperationActi
   ];
 }
 
-/** The reports matching `where`, one group for each thing reported, newest first. */
+/**
+ * The reports matching `where`, one group for each thing reported, newest first. `mine` (the reader
+ * and their hubs) offers no action on what is theirs: another team member works it.
+ */
 export async function reportGroups(
   db: Db,
   where: Prisma.ReportWhereInput,
   role: TeamRole,
   take = 200,
+  mine?: { userId: string; hubs: Set<string> },
 ): Promise<OperatorReportGroup[]> {
   const rows = await db.report.findMany({
     where,
@@ -143,7 +147,10 @@ export async function reportGroups(
         createdAt: x.createdAt.toISOString(),
         status: x.status as ReportStatus,
       })),
-      availableActions: open ? actionsFor(r, status, role) : [],
+      availableActions:
+        open && !(mine && (mine.hubs.has(r.hubId) || r.comment?.authorUserId === mine.userId))
+          ? actionsFor(r, status, role)
+          : [],
       version: rs.length,
       holdVersion:
         r.kind === "hub"

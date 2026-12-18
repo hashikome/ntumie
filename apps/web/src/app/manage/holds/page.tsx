@@ -8,13 +8,12 @@ import { OperationPopup } from "../../../components/operation-popup";
 import { OperatorFailure } from "../../../components/operator-failure";
 import { type ApiPath, queryValue } from "../../../lib/http";
 import { manageAccess } from "../../../lib/manage-access";
+import { collectionHoldText } from "../../../lib/manage-sections";
 import { operatorRead } from "../../../lib/operator-read";
 
 export const metadata: Metadata = { title: "Holds · Manage" };
 export const dynamic = "force-dynamic";
 
-const holdText =
-  "It disappears from Discover, its hub and its link for everyone outside the hub until it's released. Its hub's people still open it. Its owner is told, with your reason.";
 const links = (n: number) => `${n} link${n === 1 ? "" : "s"}`;
 
 /**
@@ -132,7 +131,7 @@ function Found({ c }: { c: HoldCandidate }) {
           opener="Hold"
           openerClass="btn sm mg-danger"
           question={`Hold “${c.title}”?`}
-          text={holdText}
+          text={collectionHoldText}
           danger
         />
       </div>

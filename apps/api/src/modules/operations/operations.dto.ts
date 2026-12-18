@@ -19,7 +19,7 @@ export class OperationDto implements OperationCommand {
   @IsUUID() operationId!: string;
   @IsOptional() @IsUUID() toUserId?: string;
 }
-/** Verify identity: at least one answer (the API says which is missing), and the reason. */
+/** Verify identity: the answers support has (at least one; an unanswered one counts as wrong), and the reason. */
 export class IdentityCheckDto implements IdentityCheckRequest {
   @IsOptional() @IsString() @MaxLength(100) joined?: string;
   @IsOptional() @IsString() @MaxLength(200) privateCollection?: string;

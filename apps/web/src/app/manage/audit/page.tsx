@@ -1,4 +1,4 @@
-import { type AuditKind, type AuditLogEntry, auditKindKeys, type TeamRole } from "@ntumie/types";
+import { type AuditKind, type AuditLogEntry, auditKindKeys, teamAuditKinds } from "@ntumie/types";
 import type { Metadata } from "next";
 import { AuditEvents } from "../../../components/audit-events";
 import { AuditFilters } from "../../../components/audit-filters";
@@ -13,13 +13,8 @@ export const metadata: Metadata = { title: "Audit log · Manage" };
 export const dynamic = "force-dynamic";
 
 const hubKinds: AuditKind[] = ["access", "collections", "hub", "import"];
-// The team's kinds each role reads (team-audit.ts); a hub's runner reads the team's holds and hub
-// actions on it, and anyone the team's actions on their account.
-const teamKinds: Record<TeamRole, AuditKind[]> = {
-  admin: ["account", "hubs", "hold", "reports", "staff"],
-  manager: ["account", "hubs", "hold", "reports", "staff"],
-  moderator: ["hubs", "hold", "reports"],
-};
+// The team reads its kinds by role (teamAuditKinds); a hub's runner the team's holds and hub actions
+// on it; anyone else the team's actions on their account.
 
 // The Audit log (prototype manage.js auditLog; ADR-0024: one log for everyone). The API decides what
 // each reader sees: the current hub's events (everyone's for those who run it, an editor's own),
@@ -51,7 +46,9 @@ export default async function Page({
       key === "signin" ||
       key === "security" ||
       (hub && hubKinds.includes(key)) ||
-      (session.teamRole ? teamKinds[session.teamRole].includes(key) : key === "account") ||
+      (session.teamRole
+        ? (teamAuditKinds[session.teamRole] as readonly AuditKind[]).includes(key)
+        : key === "account") ||
       (runs && (key === "hold" || key === "hubs")),
   );
   // What this reader's log holds, as the prototype's line says it.
