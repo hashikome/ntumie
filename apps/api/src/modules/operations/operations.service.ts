@@ -9,6 +9,9 @@ import {
   type HubOperationAction,
   type HubRole,
   hubDeletionDays,
+  type IdentityCheckRequest,
+  type IdentityCheckResult,
+  type IdentityCheckState,
   type OperationCommand,
   type OperationResult,
   type OperatorAccount,
@@ -38,8 +41,17 @@ import { readSecret, serverSecret } from "../../config/secret";
 import { authorityContext } from "../../database/authority-context";
 import { PrismaService } from "../../database/prisma.service";
 import { Prisma } from "../../generated/prisma/client";
-import { availableAccountActions, mayActOn } from "../../operations/account-actions";
+import {
+  availableAccountActions,
+  mayActOn,
+  mayVerifyIdentity,
+} from "../../operations/account-actions";
 import { deletionWaitMs } from "../../operations/account-deletion";
+import {
+  identityChecksADay,
+  identityMatches,
+  identityMatchesNeeded,
+} from "../../operations/identity-check";
 import { holds, type TeamPower, teamRoleOf } from "../../operations/team-policy";
 import { revokeAccountAccess } from "../../sessions/revoke-account";
 import { sessionToken } from "../../sessions/sessions";
@@ -348,12 +360,79 @@ export class OperationsService {
           targetUserId: account?.id,
           outcome: account ? "success" : "no_match",
         });
-        return account ? { account, subject } : null;
+        const identity =
+          account && mayVerifyIdentity({ userId: req.user.userId, role }, account)
+            ? await this.identityState(id)
+            : null;
+        return account ? { account, subject, identity } : null;
       },
       "accounts",
     );
     if (!found) return null;
-    return { ...found.account, signsInWith: await this.signsInWith(req, found.subject) };
+    return {
+      ...found.account,
+      signsInWith: await this.signsInWith(req, found.subject),
+      identity: found.identity,
+    };
+  }
+  /** Verify identity's checks on this account in the last day: the newest's count, and those left. */
+  private async identityState(id: string): Promise<IdentityCheckState> {
+    const checks = await this.prisma.auditLog.findMany({
+      where: {
+        action: "account.verify_identity",
+        targetUserId: id,
+        outcome: "success",
+        createdAt: { gt: new Date(Date.now() - 86_400_000) },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { afterState: true, createdAt: true },
+    });
+    const last = checks[0];
+    return {
+      last: last ? { matched: Number(last.afterState), at: last.createdAt.toISOString() } : null,
+      left: Math.max(0, identityChecksADay - checks.length),
+    };
+  }
+  /**
+   * Verify identity: someone who lost their way in writes to support from the account's address with
+   * three answers only they know; support types them and learns only how many matched, never the
+   * account's records or which answer was wrong. Three checks an account a day, each audited with its
+   * count and reason, never the answers.
+   */
+  async verifyIdentity(
+    req: OperatorRequest,
+    id: string,
+    dto: IdentityCheckRequest,
+  ): Promise<IdentityCheckResult> {
+    return this.run(
+      req,
+      true,
+      async (role) => {
+        const tx = authorityContext.getStore();
+        if (!tx) throw new Error("Missing authority transaction");
+        const reason = dto.reason.trim();
+        if (!reason || !(dto.joined?.trim() || dto.privateCollection?.trim() || dto.last?.trim()))
+          throw appError("bad_request");
+        const [account] = await this.accounts({ id }, 1, { userId: req.user.userId, role });
+        if (!account) throw appError("not_found");
+        if (!mayVerifyIdentity({ userId: req.user.userId, role }, account))
+          throw appError("forbidden");
+        // One check at a time per account, so the day's limit holds under a race.
+        await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${id}::uuid FOR UPDATE`;
+        const { left } = await this.identityState(id);
+        if (!left) throw appError("too_many_requests");
+        const matched = await identityMatches(tx, id, dto);
+        await this.audit(req, {
+          action: "account.verify_identity",
+          targetUserId: id,
+          reason,
+          afterState: String(matched),
+          outcome: "success",
+        });
+        return { matched, needed: identityMatchesNeeded, left: left - 1 };
+      },
+      "accounts",
+    );
   }
   private async signsInWith(req: OperatorRequest, subject: string | null) {
     if (!this.signIn || !subject) return null;

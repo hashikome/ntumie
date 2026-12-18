@@ -3,8 +3,10 @@ import { Injectable } from "@nestjs/common";
 import type { TeamInvitationView, TeamPersonView, TeamRole, TeamView } from "@ntumie/types";
 import { appError } from "../../common/errors/app-exception";
 import { invitationLifetime } from "../../common/invitations";
+import { serverSecret } from "../../config/secret";
 import { PrismaService } from "../../database/prisma.service";
 import type { Prisma } from "../../generated/prisma/client";
+import { deletionWaitMs } from "../../operations/account-deletion";
 import {
   cancelInvitations,
   invitationState,
@@ -12,6 +14,7 @@ import {
   queueInvitation,
 } from "../../operations/invitations";
 import { holds, outranks } from "../../operations/team-policy";
+import { revokeAccountAccess } from "../../sessions/revoke-account";
 import type { InviteCommandDto, InviteDto, TeamRemoveDto, TeamRoleDto } from "./administration.dto";
 import { OperationsService, type OperatorRequest } from "./operations.service";
 
@@ -39,7 +42,14 @@ export class AdministrationService {
         const [members, invitations] = await Promise.all([
           this.prisma.teamMember.findMany({
             include: {
-              user: { select: { name: true, username: true, operationsVersion: true } },
+              user: {
+                select: {
+                  name: true,
+                  username: true,
+                  operationsVersion: true,
+                  _count: { select: { ownedHubs: true, hubMemberships: true } },
+                },
+              },
             },
             orderBy: [{ since: "asc" }, { userId: "asc" }],
           }),
@@ -65,6 +75,7 @@ export class AdministrationService {
               role: memberRole,
               since: m.since.toISOString(),
               version: m.user.operationsVersion,
+              lastRole: !m.user._count.ownedHubs && !m.user._count.hubMemberships,
               actions: [
                 ...(below && holds(role, "admin") ? (["role"] as const) : []),
                 ...(below ? (["remove"] as const) : []),
@@ -262,8 +273,11 @@ export class AdministrationService {
             where: { userId: id },
             data: { role: dto.role, since: new Date() },
           });
-          // A moderator can't back the moderators' invitations a manager sent.
-          if (dto.role === "moderator") await this.cancelSentBy(id);
+          // What they sent stands (they could send it then); an offer made to them goes, so an
+          // old one can't bring back a role they've lost.
+          await cancelInvitations(this.prisma, {
+            OR: [{ inviteeUserId: id }, { email: member.user.email }],
+          });
         }
         const user = await this.prisma.user.update({
           where: { id },
@@ -285,7 +299,11 @@ export class AdministrationService {
     );
   }
 
-  /** Remove from the team: they keep their account; only a new invitation brings them back. */
+  /**
+   * Remove from the team; only a new invitation brings them back. Someone with a hub role keeps
+   * their account. The team was the last role of someone with none: they're deactivated, as the
+   * admin's Deactivate does, and deleted in 30 days unless the admin reactivates them.
+   */
   remove(req: OperatorRequest, id: string, dto: TeamRemoveDto) {
     return this.ops.run(
       req,
@@ -305,9 +323,27 @@ export class AdministrationService {
           OR: [{ inviteeUserId: id }, { email: member.user.email }],
         });
         await this.cancelSentBy(id);
+        const lastRole =
+          !(await this.prisma.hub.count({ where: { ownerUserId: id } })) &&
+          !(await this.prisma.hubMember.count({ where: { userId: id } }));
+        if (lastRole)
+          await revokeAccountAccess(this.prisma, id, member.user.email, serverSecret(), {
+            withdrawSent: true,
+          });
+        const state = lastRole ? "deactivated" : "removed";
         const user = await this.prisma.user.update({
           where: { id },
-          data: { operationsVersion: { increment: 1 } },
+          data: {
+            operationsVersion: { increment: 1 },
+            ...(lastRole
+              ? {
+                  accountState: "inactive",
+                  selfDeactivated: false,
+                  stateReason: reason,
+                  deletionScheduledFor: new Date(Date.now() + deletionWaitMs),
+                }
+              : {}),
+          },
         });
         await this.ops.audit(req, {
           action: "team.remove",
@@ -316,11 +352,11 @@ export class AdministrationService {
           payloadHash: hash,
           reason,
           beforeState: member.role,
-          afterState: "removed",
+          afterState: state,
           resultVersion: user.operationsVersion,
           outcome: "success",
         });
-        return { id, state: "removed", version: user.operationsVersion };
+        return { id, state, version: user.operationsVersion };
       },
       "accounts",
     );

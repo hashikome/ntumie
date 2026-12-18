@@ -200,6 +200,12 @@ export class SignInService {
     const authSession = step.session;
     const run = () =>
       this.prisma.$transaction(async (tx) => {
+        // An account deleted here whose account at auth is still being removed: no new person.
+        if (await tx.pendingRemoval.findUnique({ where: { authSubject: signedIn.sub } }))
+          return {
+            person: { userId: null, created: false, accountState: "deleted" },
+            session: null,
+          };
         const person = await personFor(tx, signedIn);
         if (!["active", "leaving"].includes(person.accountState)) return { person, session: null };
         const now = new Date();
@@ -253,8 +259,13 @@ export class SignInService {
     if (!result.session) {
       // A suspended or deactivated person gets no session; auth's ends too.
       await this.endAuthSession(authSession, v);
+      const { accountState } = result.person;
       throw appError(
-        result.person.accountState === "suspended" ? "sign_in_suspended" : "sign_in_deactivated",
+        accountState === "suspended"
+          ? "sign_in_suspended"
+          : accountState === "deleted"
+            ? "sign_in_deleted"
+            : "sign_in_deactivated",
       );
     }
     // After a reset, again by the person's own ID: a session may have started while it waited for

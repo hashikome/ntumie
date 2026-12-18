@@ -1,7 +1,8 @@
 "use client";
-import type { AccountOperationAction, OperatorAccount } from "@ntumie/types";
+import type { AccountOperationAction, OperatorAccountDetail } from "@ntumie/types";
 import { longDate } from "../lib/time";
 import { BlockedPopup } from "./confirm-popup";
+import { IdentityCheckPopup } from "./identity-check-popup";
 import { OperationPopup } from "./operation-popup";
 
 const notices: Record<AccountOperationAction, string> = {
@@ -14,9 +15,15 @@ const notices: Record<AccountOperationAction, string> = {
 
 /**
  * An account's one row of actions (prototype service.js ACTIONS), least to most severe: Sign out,
- * Suspend or Lift the suspension, Deactivate or Reactivate, each an OperationPopup.
+ * Verify identity, Suspend or Lift the suspension, Deactivate or Reactivate.
  */
-export function AccountActions({ account, href }: { account: OperatorAccount; href: string }) {
+export function AccountActions({
+  account,
+  href,
+}: {
+  account: OperatorAccountDetail;
+  href: string;
+}) {
   const who = account.username;
   const blocked = account.handOver.length > 0;
   const popup = (
@@ -54,6 +61,9 @@ export function AccountActions({ account, href }: { account: OperatorAccount; hr
           `Sign ${who} out of Ntumie?`,
           `Ends their ${sessions} on Ntumie; other products aren't touched. They can sign in again at once.`,
         )}
+      {account.identity && (
+        <IdentityCheckPopup account={account} identity={account.identity} href={href} />
+      )}
       {offered.has("account.suspend") &&
         popup(
           "account.suspend",

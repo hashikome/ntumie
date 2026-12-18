@@ -2411,6 +2411,46 @@ describe("management: production browser journey", () => {
   }, 30000);
 });
 
+it("verifies someone's identity in Accounts, telling only how many matched", async () => {
+  await prisma.requestBudget.deleteMany();
+  const op = await operatorFixture(`verify-${crypto.randomUUID().slice(0, 8)}`);
+  const person = await signIn(app.getHttpServer(), {
+    email: `verify-person-${crypto.randomUUID()}@example.com`,
+    name: "Verify Person",
+  });
+  const joined = (await prisma.user.findUniqueOrThrow({ where: { id: person.id } })).createdAt;
+  const month = `${joined.toLocaleString("en", { month: "long", timeZone: "UTC" })} ${joined.getUTCFullYear()}`;
+  for (const js of [true, false]) {
+    const { page, close } = await freshPage(js);
+    try {
+      await browserSignIn(page, op.email, `/manage/accounts/${person.id}`);
+      await page
+        .locator(".op-acts")
+        .getByRole("button", { name: "Verify identity", exact: true })
+        .click();
+      const dialog = page.getByRole("dialog");
+      await browserExpect(dialog).toContainText("Is this");
+      await dialog.getByLabel(/When they joined/).fill(month);
+      await dialog.getByLabel(/last shared with/).fill("someone else");
+      await dialog.getByLabel(/Reason/).fill("Lost their authenticator; wrote from their address");
+      await dialog.getByRole("button", { name: "Check the answers", exact: true }).click();
+      await browserExpect(
+        page.getByText("1 of 3 matched: not enough.", { exact: true }),
+      ).toBeVisible();
+      if (js) await review(page, "manage-accounts-identity");
+    } finally {
+      await close();
+    }
+  }
+  // Two checks were made; the answers themselves were never kept.
+  const audited = await prisma.auditLog.findMany({
+    where: { action: "account.verify_identity", targetUserId: person.id },
+  });
+  expect(audited.map((a) => a.afterState)).toEqual(["1", "1"]);
+  expect(JSON.stringify(audited)).not.toContain("someone else");
+  await prisma.teamMember.deleteMany({ where: { userId: op.id } });
+}, 60000);
+
 it("keeps native form budgets source-bound and rejects forged form origins", async () => {
   const secret = process.env.SERVER_SECRET ?? "dev-server-secret";
   await prisma.requestBudget.create({
@@ -8786,12 +8826,15 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
     const confirm = page.getByRole("dialog", { name: "Remove Juma Ali from the team?" });
     await confirm.getByRole("button", { name: "Remove", exact: true }).click();
     await browserExpect(confirm.getByRole("textbox")).toBeFocused();
+    // The team is Juma's only role, and the popup says what removing him does.
+    await browserExpect(confirm).toContainText("The team is their only role on Ntumie");
     await confirm.getByLabel(/Reason/).fill("Left the moderation rota");
     await confirm.getByRole("button", { name: "Remove", exact: true }).click();
-    await browserExpect(
-      page.getByText("Removed from the team. They keep their account."),
-    ).toBeVisible();
+    await browserExpect(page.getByText("Removed from the team.", { exact: true })).toBeVisible();
     expect(await prisma.teamMember.count({ where: { userId: juma.id } })).toBe(0);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: juma.id } })).accountState).toBe(
+      "inactive",
+    );
     expect(
       await prisma.auditLog.findFirst({
         where: { action: "team.remove", targetUserId: juma.id },

@@ -20,6 +20,23 @@ export function mayActOn(
   );
 }
 
+/**
+ * Verify identity: managers and the admin, below their own role and never on themselves, for an
+ * account that can still sign in or is suspended (someone leaving or deactivated has nothing to get
+ * back into).
+ */
+export function mayVerifyIdentity(
+  actor: Actor,
+  account: Pick<OperatorAccount, "id" | "teamRole" | "state">,
+): boolean {
+  return (
+    holds(actor.role, "accounts") &&
+    account.id !== actor.userId &&
+    outranks(actor.role, account.teamRole) &&
+    (account.state === "active" || account.state === "suspended")
+  );
+}
+
 /** What each state allows, least to most severe: someone leaving is theirs alone to cancel. */
 const byState: Record<OperatorAccount["state"], AccountOperationAction[]> = {
   active: ["sessions.revoke", "account.suspend", "account.deactivate"],

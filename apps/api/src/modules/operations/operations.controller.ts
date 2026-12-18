@@ -12,7 +12,13 @@ import {
 import { Authority } from "src/common/authority.interceptor";
 import { AuthGuard } from "../../common/guards/auth.guard";
 import { apiOk } from "../../common/utils/response.util";
-import { AccountListQueryDto, HoldsQueryDto, HubsQueryDto, OperationDto } from "./operations.dto";
+import {
+  AccountListQueryDto,
+  HoldsQueryDto,
+  HubsQueryDto,
+  IdentityCheckDto,
+  OperationDto,
+} from "./operations.dto";
 import { OperationsService, type OperatorRequest } from "./operations.service";
 
 @UseGuards(AuthGuard)
@@ -33,6 +39,13 @@ export class OperationsController {
     @Param("id", new ParseUUIDPipe()) id: string,
   ) {
     return apiOk(await this.operations.account(req, id));
+  }
+  @Post("accounts/:id/identity") async verifyIdentity(
+    @Req() req: OperatorRequest,
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Body() dto: IdentityCheckDto,
+  ) {
+    return apiOk(await this.operations.verifyIdentity(req, id, dto));
   }
   @Get("reports") async reports(@Req() req: OperatorRequest) {
     return apiOk(await this.operations.listReports(req));

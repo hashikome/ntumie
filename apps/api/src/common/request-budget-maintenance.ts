@@ -1,13 +1,19 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
+import { Inject, Injectable, OnModuleDestroy, OnModuleInit, Optional } from "@nestjs/common";
 import { PrismaService } from "../database/prisma.service";
 import { purgeDeletedHubs } from "../modules/hubs/hub-lifecycle.service";
+import { deleteDueAccounts, retryRemovals } from "../operations/account-deletion";
+import type { SignInClient } from "../signin/client";
+import { SIGN_IN_CLIENT } from "../signin/sign-in.service";
 import { emitEvent } from "./observability/telemetry";
 
 @Injectable()
 export class RequestBudgetMaintenance implements OnModuleInit, OnModuleDestroy {
   private timer?: ReturnType<typeof setInterval>;
   private pending?: Promise<void>;
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() @Inject(SIGN_IN_CLIENT) private readonly signIn: SignInClient | null = null,
+  ) {}
   onModuleInit() {
     this.timer = setInterval(() => {
       this.pending ??= this.prune()
@@ -20,6 +26,8 @@ export class RequestBudgetMaintenance implements OnModuleInit, OnModuleDestroy {
   }
   async prune(): Promise<void> {
     await purgeDeletedHubs(this.prisma);
+    await deleteDueAccounts(this.prisma);
+    await retryRemovals(this.prisma, this.signIn);
     await this.prisma.$executeRaw`
       DELETE FROM pending_action_payloads WHERE token_hash IN (
         SELECT token_hash FROM pending_action_payloads WHERE expires_at < clock_timestamp()

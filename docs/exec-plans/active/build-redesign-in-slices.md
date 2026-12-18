@@ -616,6 +616,16 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     as "The Ntumie team" (who acted is never sent, nor found by search); a team action keeps the
     country Cloudflare reports (`audit_logs.country`), never an address or device; team events kept
     two years (`team-audit.ts`).
+  - [x] (2026-12-18) Step 8, the 30-day deletion and Verify identity: the maintenance job deletes an
+    account 30 days after Leave or Deactivate (its access and every invitation it sent or was sent,
+    then the person; what they wrote in others' hubs stays without a name), queues its account at
+    auth in `pending_removals` in the same transaction and retries `people/remove` with a growing
+    wait until auth answers; a sign-in with a subject still queued is refused (`sign_in_deleted`).
+    Verify identity in Accounts (admins and managers, below their role; active or suspended
+    accounts): three answers, the count only, two needed, three checks an account a day, audited
+    with the count and reason, never the answers. Removing someone from the team when it is their
+    last role deactivates them (Team's popup says so); the board's Remove amended to match. The
+    sign-in client's unused `account/leave` call is gone.
   - [ ] Check recovery answers (a lost authenticator; Paul's choice of option (b), confirmed by him on
     17 December 2026). An operator
     action: support types the person's answers (join month and year, the name of one private
@@ -907,6 +917,13 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   address. Removing someone's last role ends their access and schedules their deletion for the team
   only (a team member removed with no hub of their own); a hub role removed takes only that role,
   since anyone may hold a Ntumie account without one. Built in step 8 with the deletion job.
+- Decision (Paul, 18 December 2026, relayed by the workspace session and confirmed with him; workspace
+  509707f, 971ce7f, d93f411): an invitation stands for as long as its sender could send it when they
+  did. Moving the admin role or a hub's ownership, and any role change, keep the invitations the
+  person sent (the new holder withdraws any they don't want); a role change withdraws invitations
+  addressed to them, so an old offer can't restore a lost role. Leaving keeps what they sent (they
+  can cancel within 30 days); removal and deactivation withdraw it, and reactivating doesn't bring
+  it back. Acceptance no longer checks the sender. Built at step 8's start.
 - Decision (Paul, 18 December 2026, at step 6): a comment the team hides stays hidden from readers;
   the hub's people still see it, marked hidden by the Ntumie team, and can't show it again. A report
   keeps its outcome; the reporter is told when slice 6 builds notifications as events.

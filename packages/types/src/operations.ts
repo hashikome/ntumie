@@ -122,6 +122,25 @@ export interface OperatorAccount {
 /** One account opened in place: how it signs in, as the sign-in service says (null if it can't). */
 export interface OperatorAccountDetail extends OperatorAccount {
   signsInWith: { passkeys: number; password: boolean; authenticator: boolean } | null;
+  /** Verify identity, when this team member may run it: the last check's count and checks left today. */
+  identity: IdentityCheckState | null;
+}
+export interface IdentityCheckState {
+  last: { matched: number; at: string } | null;
+  left: number;
+}
+/** Verify identity's three answers, as the person wrote them to support, with the reason. */
+export interface IdentityCheckRequest {
+  joined?: string;
+  privateCollection?: string;
+  last?: string;
+  reason: string;
+}
+/** Only how many answers matched, of three; `needed` of them say it's the person. */
+export interface IdentityCheckResult {
+  matched: number;
+  needed: number;
+  left: number;
 }
 /** An invitation waiting for an address an Accounts search names, answered where it leads. */
 export interface WaitingInvitation {
@@ -205,6 +224,8 @@ export interface TeamPersonView {
   role: TeamRole;
   since: string;
   version: number;
+  /** No hub role either: removing them from the team deactivates their account. */
+  lastRole: boolean;
   /** `role`: the admin's menu between Moderator and Manager; `remove`: someone below the reader. */
   actions: ("role" | "remove")[];
 }
@@ -252,6 +273,7 @@ export const operatorAuditActions = [
   "account.delete",
   "account.cancel_deletion",
   "account.deleted",
+  "account.verify_identity",
   "hub.purged",
   "account.reactivate",
   "sessions.revoke",

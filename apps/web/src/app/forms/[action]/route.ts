@@ -4,6 +4,8 @@ import type {
   CaptureLink,
   CreateCommentRequest,
   CreatedShareEntry,
+  IdentityCheckRequest,
+  IdentityCheckResult,
   OperationCommand,
   Profile,
   UpdateCommentRequest,
@@ -821,6 +823,51 @@ async function operationForm(
   );
 }
 
+// Verify identity, from Accounts: only how many of the three answers matched comes back, as the
+// notice. Its write needs a recent sign-in: without one, the person confirms it's them and the check
+// runs then.
+async function identityForm(request: Request, form: URLSearchParams): Promise<Response> {
+  const json = request.headers.get("accept")?.includes("application/json");
+  const targetId = form.get("targetId") ?? "";
+  const answer = (name: string, max: number) => (form.get(name) ?? "").trim().slice(0, max);
+  const body = {
+    joined: answer("joined", 100),
+    privateCollection: answer("privateCollection", 200),
+    last: answer("last", 2048),
+    reason: answer("reason", maxReasonLength),
+  } satisfies IdentityCheckRequest;
+  if (!isUuid(targetId) || !body.reason || !(body.joined || body.privateCollection || body.last))
+    return json
+      ? formReply({ ok: false, code: "bad_request", status: 400 })
+      : redirectResponse(
+          `/manage/accounts${isUuid(targetId) ? `/${targetId}` : ""}?notice=invalid`,
+        );
+  const path = `/api/v1/operations/accounts/${targetId}/identity` as const;
+  const target = opsReturn(form.get("returnTo"), `/manage/accounts/${targetId}`);
+  const result = await formPost<IdentityCheckResult>(request, path, body);
+  if (json) return formReply(result);
+  const pending: PendingAction = {
+    path,
+    body,
+    target,
+    label: "check these answers",
+    success: "identity-checked",
+    issued: Date.now(),
+  };
+  if (!result.ok && result.code === "recent_auth_required") return confirmFirst(pending);
+  if (!result.ok && result.status === 401) return resumeAfterSignIn(pending);
+  return redirectResponse(
+    withQuery(
+      target,
+      `notice=${
+        result.ok
+          ? `identity-${result.data.matched}`
+          : noticeFor(result, { 403: "forbidden", 429: "identity-limit" })
+      }`,
+    ),
+  );
+}
+
 // Report, from a reader: back where they were, saying it was sent, was already waiting, or can't be.
 async function reportForm(request: Request, form: URLSearchParams): Promise<Response> {
   const back = new URL(safeReturn(form.get("returnTo")), "http://local.invalid");
@@ -877,6 +924,7 @@ const formHandlers: Record<string, FormHandler> = {
   "manage-search": manageSearchForm,
   team: teamForm,
   operation: operationForm,
+  identity: identityForm,
   "access-add": accessAddForm,
   "access-role": accessRoleForm,
   "access-visibility": accessVisibilityForm,

@@ -345,6 +345,18 @@ model Resource {
   @@map("resources")
 }
 
+// An account deleted here whose account at the sign-in service is still to remove (people/remove is
+// retried until it answers); only the subject is kept.
+model PendingRemoval {
+  authSubject   String   @id @map("auth_subject") @db.VarChar(32)
+  attempts      Int      @default(0)
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([nextAttemptAt])
+  @@map("pending_removals")
+}
+
 // Ntumie's own session after a sign-in through auth: the cookie carries a random token, kept here
 // only as its hash. It lasts 7 days, renewed with use. `verifiedAt` is when a passkey or the
 // authenticator last proved the person (operator writes need it within 5 minutes); `authSession` is

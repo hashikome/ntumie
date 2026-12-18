@@ -21,6 +21,10 @@ export const eventNames = new Set([
   "imports.job_failed",
   // Deleted hubs purged after their 30 days (rows.count).
   "hubs.purged",
+  // Accounts deleted after their 30 days (rows.count), and a removal at auth to try again
+  // (rows.count: the attempts so far).
+  "accounts.deleted",
+  "accounts.removal_retried",
   // The ntumie. hub at startup (outcome), or its failure; no admin yet (hint).
   "official_hub.ensured",
   "official_hub.failed",

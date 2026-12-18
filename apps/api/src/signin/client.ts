@@ -278,11 +278,7 @@ export class SignInClient {
   async remove(v: Visitor, flow: string, method: "passkey" | "totp", id: string | null) {
     await this.call("remove", v, { flow, method, ...(id ? { id } : {}) }, empty);
   }
-  /** Deletes the account, after the product ran its own checks and deleted its own data. */
-  async leave(v: Visitor, flow: string) {
-    await this.call("account/leave", v, { flow }, empty);
-  }
-  /** An operator deleting one of the product's people, after the product deleted its own data. */
+  /** Removes one of the product's people at auth, after the product deleted its own data. */
   async removePerson(v: Visitor, sub: string) {
     await this.call("people/remove", v, { sub }, empty);
   }

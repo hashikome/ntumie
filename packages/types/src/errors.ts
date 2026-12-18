@@ -60,6 +60,7 @@ export const apiErrors = {
   sign_in_too_many_passkeys: { status: 409, message: "You have the most passkeys allowed" },
   sign_in_suspended: { status: 403, message: "This account is suspended" },
   sign_in_deactivated: { status: 403, message: "This account is deactivated" },
+  sign_in_deleted: { status: 403, message: "This account was deleted" },
   sign_in_needs_passkey: {
     status: 403,
     message: "Confirm it's you with your passkey to turn off the authenticator app",
