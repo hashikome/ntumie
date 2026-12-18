@@ -142,6 +142,10 @@ describe("Reports (HTTP)", () => {
       where: { action: "reports.list", actorUserId: moderator.id },
     });
     expect(audit).not.toBeNull();
+    // Recorded, but a routine read: the Audit log leaves it out unless reads are asked for.
+    const shown = (await as("get", "/api/v1/manage/audit?limit=100", moderator).expect(200)).body
+      .data as { action: string }[];
+    expect(shown.map((e) => e.action)).not.toContain("reports.list");
   });
 
   it("passes a hub's reports from a moderator to a manager to the admin, who holds it", async () => {
@@ -190,6 +194,21 @@ describe("Reports (HTTP)", () => {
     expect(thread.body.data.comments[0]).toMatchObject({ state: "hidden", hiddenByTeam: true });
     const forReader = await as("get", `/api/v1/collections/${c.id}/comments`, reader).expect(200);
     expect(forReader.body.data.comments.map((x: { id: string }) => x.id)).not.toContain(commentId);
+    // Answered, its author can still delete it: a placeholder for the answer, no longer hidden.
+    await prisma.collectionComment.create({
+      data: { collectionId: c.id, authorUserId: owner.id, body: "Not here.", parentId: commentId },
+    });
+    await request(server())
+      .delete(`/api/v1/comments/${commentId}`)
+      .set("Cookie", other.cookie)
+      .set("Origin", origin)
+      .expect(200);
+    expect(
+      await prisma.collectionComment.findUniqueOrThrow({
+        where: { id: commentId },
+        select: { state: true, hiddenByTeam: true },
+      }),
+    ).toEqual({ state: "deleted", hiddenByTeam: false });
     // Another collection's reports are dismissed: nothing changes for it.
     const fine = await collection(owner);
     await report(reader, "collection", fine.id, "other").expect(201);

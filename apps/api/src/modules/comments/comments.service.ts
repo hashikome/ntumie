@@ -446,9 +446,12 @@ export class CommentsService {
     if (replies)
       await this.prisma.collectionComment.update({
         where: { id },
+        // The placeholder replaces the comment, a hidden one too: its author may always delete it.
         data: {
           state: "deleted",
           body: "[deleted]",
+          hiddenByTeam: false,
+          hiddenByUserId: null,
           accepted: false,
           pinnedAt: null,
           version: { increment: 1 },

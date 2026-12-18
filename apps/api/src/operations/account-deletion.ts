@@ -18,17 +18,9 @@ const maintenance: Visitor = { ip: "127.0.0.1", agent: "account-maintenance" };
 const retryAfterMs = (attempts: number) => Math.min(2 ** attempts * 60_000, 86_400_000);
 
 /**
- * The deletion job: accounts whose 30 days after Leave or Deactivate are over are deleted. At most 25
- * a run, each in its own authority transaction that locks the person and checks again, so a
- * reactivation or a cancelled Leave that won the race keeps them. Their access goes first (sessions,
- * the team, every invitation they sent or were sent), then their comments (`eraseComments`), then the
- * person, whose foreign keys remove what is theirs (their profile, settings, hubs and collections)
- * and leave what they added to others' hubs (links, sections, collections) without a name. Their account at auth is queued in `pending_removals`, in the same
- * transaction, for `retryRemovals`. Each deletion is recorded as a deployment operation.
- */
-/**
  * A person's comments go with them: their words are theirs. As when they delete one themselves, a
- * question others answered stays as a "[deleted]" placeholder for the replies; the rest are deleted.
+ * question others answered stays as a "[deleted]" placeholder for the replies (no longer the team's
+ * hidden comment, which the placeholder replaces); the rest are deleted.
  */
 async function eraseComments(tx: Prisma.TransactionClient, userId: string) {
   await tx.collectionComment.deleteMany({
@@ -39,6 +31,7 @@ async function eraseComments(tx: Prisma.TransactionClient, userId: string) {
     data: {
       state: "deleted",
       body: "[deleted]",
+      hiddenByTeam: false,
       accepted: false,
       pinnedAt: null,
       version: { increment: 1 },
@@ -47,6 +40,15 @@ async function eraseComments(tx: Prisma.TransactionClient, userId: string) {
   await tx.collectionComment.deleteMany({ where: { authorUserId: userId, replies: { none: {} } } });
 }
 
+/**
+ * The deletion job: accounts whose 30 days after Leave or Deactivate are over are deleted. At most 25
+ * a run, each in its own authority transaction that locks the person and checks again, so a
+ * reactivation or a cancelled Leave that won the race keeps them. Their access goes first (sessions,
+ * the team, every invitation they sent or were sent), then their comments (`eraseComments`), then the
+ * person, whose foreign keys remove what is theirs (their profile, settings, hubs and collections)
+ * and leave what they added to others' hubs (links, sections, collections) without a name. Their account at auth is queued in `pending_removals`, in the same
+ * transaction, for `retryRemovals`. Each deletion is recorded as a deployment operation.
+ */
 export async function deleteDueAccounts(prisma: PrismaService, at = new Date()) {
   const due = await prisma.user.findMany({
     where: { accountState: "inactive", deletionScheduledFor: { lte: at } },
@@ -55,8 +57,15 @@ export async function deleteDueAccounts(prisma: PrismaService, at = new Date()) 
     take: 25,
   });
   let deleted = 0;
-  for (const { id } of due)
-    await prisma.withAuthority(async () => {
+  let failed = 0;
+  // One account that fails to delete never stops the others, nor the rest of the maintenance run.
+  for (const { id } of due) await deleteOne(id).catch(() => failed++);
+  if (deleted) emitEvent("accounts.deleted", { "rows.count": deleted });
+  if (failed) emitEvent("accounts.deletion_failed", { "rows.count": failed }, "warn");
+  return deleted;
+
+  function deleteOne(id: string) {
+    return prisma.withAuthority(async () => {
       const tx = authorityContext.getStore();
       if (!tx) throw new Error("Missing authority transaction");
       await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${id}::uuid FOR UPDATE`;
@@ -99,8 +108,7 @@ export async function deleteDueAccounts(prisma: PrismaService, at = new Date()) 
       });
       deleted++;
     });
-  if (deleted) emitEvent("accounts.deleted", { "rows.count": deleted });
-  return deleted;
+  }
 }
 
 /**

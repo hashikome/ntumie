@@ -152,14 +152,14 @@ export default async function Page({
 
 // Signed in within the 30 days (prototype settings.js closeSection): the date, Cancel deletion, Sign out.
 function Scheduled({ on }: { on: string }) {
+  const days = Math.max(1, Math.ceil((Date.parse(on) - Date.now()) / 86_400_000));
   return (
     <>
       <h1 id="set-h">Your account is scheduled for deletion</h1>
       <section className="card set-card">
         <div>
           <b>
-            Deleted on <LocalTime at={on} variant="day" />, in{" "}
-            {Math.max(1, Math.ceil((Date.parse(on) - Date.now()) / 86_400_000))} days
+            Deleted on <LocalTime at={on} variant="day" />, in {days} day{days === 1 ? "" : "s"}
           </b>
           <p className="set-hint">
             You're signed out everywhere and your profile is gone; what you wrote in others' hubs

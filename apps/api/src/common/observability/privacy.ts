@@ -25,6 +25,7 @@ export const eventNames = new Set([
   // (rows.count: the attempts so far).
   "accounts.deleted",
   "accounts.removal_retried",
+  "accounts.deletion_failed",
   // The ntumie. hub at startup (outcome), or its failure; no admin yet (hint).
   "official_hub.ensured",
   "official_hub.failed",

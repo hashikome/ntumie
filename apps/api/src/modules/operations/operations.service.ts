@@ -705,6 +705,9 @@ export class OperationsService {
         const [hub] = await operatorHubs(this.prisma, { id: targetId }, 1, role);
         if (!hub) throw appError("not_found");
         if (!hub.availableActions.length) throw appError("forbidden");
+        // Hand over, Close and Reopen are the admin's alone, whatever the hub's state.
+        if (action !== "hub.hold" && action !== "hub.release" && role !== "admin")
+          throw appError("forbidden");
         if (hub.version !== version) throw appError("version_conflict");
         const now = hub.closed ? "closed" : hub.hold ? "held" : "clear";
         beforeState = action === "hub.hand_over" ? hub.owner.id : now;
@@ -760,6 +763,13 @@ export class OperationsService {
               // Closed: deleted with its content after the hub's 30 days, unless reopened.
               const closing = action === "hub.close";
               if (closing) await tx.hubTransfer.deleteMany({ where: { hubId: targetId } });
+              // A live hub is never owned by an account on its way to deletion, which would take
+              // the hub with it: the admin reactivates its owner first.
+              const owner = await tx.user.findUniqueOrThrow({
+                where: { id: hub.owner.id },
+                select: { accountState: true },
+              });
+              if (!closing && owner.accountState === "inactive") throw appError("conflict");
               await tx.hub.update({
                 where: { id: targetId },
                 data: closing

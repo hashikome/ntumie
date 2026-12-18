@@ -155,7 +155,7 @@ describe("Manage › Hubs (HTTP)", () => {
       "hub.close",
     ]);
     // Only the admin hands over, and only to someone in the hub.
-    await command("hub.hand_over", hubId, 1, manager, editor.id).expect(409);
+    await command("hub.hand_over", hubId, 1, manager, editor.id).expect(403);
     await command("hub.hand_over", hubId, 1, admin, reader.id).expect(400);
     await prisma.hubMember.create({ data: { hubId, userId: editor.id, role: "editor" } });
     const hub = await hubOf(hubId);
@@ -185,7 +185,8 @@ describe("Manage › Hubs (HTTP)", () => {
     const owner = await login("closed-owner");
     const { hubId, collectionId } = await startHub(owner);
     await command("hub.hold", hubId, 0, manager).expect(201);
-    await command("hub.close", hubId, 1, manager).expect(409);
+    // Closing is the admin's alone: a manager is refused, and the refusal is audited.
+    await command("hub.close", hubId, 1, manager).expect(403);
     const closed = await command("hub.close", hubId, 1).expect(201);
     expect(closed.body.data).toMatchObject({ state: "closed", version: 2 });
     const hub = await hubOf(hubId);
@@ -206,5 +207,29 @@ describe("Manage › Hubs (HTTP)", () => {
     expect(back.body.data.state.held).toEqual({ reason: "Impersonating a seed company" });
     await as("get", `/api/v1/hubs/${hubId}`, reader).expect(404);
     expect((await hubOf(hubId)).availableActions).toContain("hub.close");
+  });
+
+  it("reopens a closed hub only while its owner's account is active", async () => {
+    const owner = await login("leaving-owner");
+    const { hubId } = await startHub(owner);
+    await command("hub.hold", hubId, 0, manager).expect(201);
+    await command("hub.close", hubId, 1).expect(201);
+    // Closed, it no longer stops its owner leaving; reopened then, the deletion would take it.
+    await prisma.user.update({
+      where: { id: owner.id },
+      data: {
+        accountState: "inactive",
+        selfDeactivated: true,
+        deletionScheduledFor: new Date(Date.now() + 30 * 86_400_000),
+      },
+    });
+    await command("hub.reopen", hubId, 2, manager).expect(403);
+    await command("hub.reopen", hubId, 2).expect(409);
+    expect((await hubOf(hubId)).closed).not.toBeNull();
+    await prisma.user.update({
+      where: { id: owner.id },
+      data: { accountState: "active", selfDeactivated: false, deletionScheduledFor: null },
+    });
+    await command("hub.reopen", hubId, 2).expect(201);
   });
 });

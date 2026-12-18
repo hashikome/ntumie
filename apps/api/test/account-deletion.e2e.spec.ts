@@ -80,6 +80,13 @@ describe("account deletion and Verify identity (HTTP)", () => {
     const lone = await comment(leaving.id, "My number is 0712 000 000.");
     const hostQuestion = await comment(host.id, "Who brings tomatoes?");
     const reply = await comment(leaving.id, "I will.", hostQuestion.id);
+    // One the team hid, answered since: its placeholder is no longer hidden.
+    const hidden = await comment(leaving.id, "Cheap loans here");
+    const warned = await comment(host.id, "Please don't.", hidden.id);
+    await prisma.collectionComment.update({
+      where: { id: hidden.id },
+      data: { state: "hidden", hiddenByTeam: true },
+    });
     const day = (offset: number) => new Date(Date.now() + offset * 86_400_000);
     // One whose 30 days are over, and one with a day still to go.
     await prisma.user.update({
@@ -107,7 +114,13 @@ describe("account deletion and Verify identity (HTTP)", () => {
       where: { collectionId: shared.id },
       select: { id: true, body: true, state: true, authorUserId: true },
     });
-    expect(left.map((c) => c.id).sort()).toEqual([answered.id, answer.id, hostQuestion.id].sort());
+    expect(left.map((c) => c.id).sort()).toEqual(
+      [answered.id, answer.id, hostQuestion.id, hidden.id, warned.id].sort(),
+    );
+    expect(left.find((c) => c.id === hidden.id)).toMatchObject({
+      body: "[deleted]",
+      state: "deleted",
+    });
     expect(left.find((c) => c.id === answered.id)).toMatchObject({
       body: "[deleted]",
       state: "deleted",

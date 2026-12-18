@@ -1,5 +1,11 @@
 "use client";
-import type { HubInvitationView, HubOwnership, HubPeople, HubPersonView } from "@ntumie/types";
+import {
+  type HubInvitationView,
+  type HubOwnership,
+  type HubPeople,
+  type HubPersonView,
+  invitationDays,
+} from "@ntumie/types";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { submitForm } from "../lib/http";
 import { hubRoleLabel } from "../lib/hub-roles";
@@ -239,7 +245,7 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
                         opener="Resend"
                         quiet={false}
                         question={`Send ${v.email} a new invitation?`}
-                        text="It lasts 30 days from now. The link in the earlier email stops working."
+                        text={`It lasts ${invitationDays} days from now. The link in the earlier email stops working.`}
                         verb="Resend"
                         fields={{ op: "resend", invitationId: v.id }}
                         hubId={hubId}
@@ -267,7 +273,8 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
             ))}
           </ul>
           <p className="set-hint">
-            An invitation lasts 30 days. They accept from the email and take the role it names.
+            An invitation lasts {invitationDays} days. They accept from the email and take the role
+            it names.
           </p>
         </section>
       )}
@@ -484,7 +491,7 @@ function Invite({
             </button>
           </div>
           <p className="act-t">
-            They take the role when they accept. The invitation lasts 30 days.
+            They take the role when they accept. The invitation lasts {invitationDays} days.
           </p>
           <label className="act-field">
             <span>Email</span>

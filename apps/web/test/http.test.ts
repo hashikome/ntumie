@@ -24,6 +24,12 @@ describe("web HTTP boundary", () => {
   });
   it("keeps a waiting collection invitation through sign-in", () => {
     expect(safeReturn("/c/invite/continue")).toBe("/c/invite/continue");
+    // A hub's public page, by handle or ID: a reader who reported it comes back to it.
+    expect(safeReturn("/@seed-swap")).toBe("/@seed-swap");
+    expect(safeReturn("/h/01a286b0-0bf9-7618-a19c-4d5fd1c8e6dd")).toBe(
+      "/h/01a286b0-0bf9-7618-a19c-4d5fd1c8e6dd",
+    );
+    expect(safeReturn("/@x")).toBe("/");
     expect(safeReturn("/c/invite/continue?token=x")).toBe("/c/invite/continue");
     expect(safeReturn("/invitations/accept/continue?token=x")).toBe("/invitations/accept/continue");
     expect(safeReturn("/c/invite/elsewhere")).toBe("/");

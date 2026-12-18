@@ -1,4 +1,4 @@
-import { handleChangeDays, hubDeletionDays } from "@ntumie/types";
+import { handleChangeDays, hubDeletionDays, invitationDays } from "@ntumie/types";
 import { Toast } from "./toast";
 
 const messages: Record<string, string> = {
@@ -68,7 +68,7 @@ const messages: Record<string, string> = {
   "version-conflict": "This collection changed since you opened it. Reload and try again.",
   "invite-accepted": "You can open it now. It's under Shared with me.",
   "hub-invited": "Invitation sent.",
-  "hub-resent": "Sent again. The invitation lasts 30 days from now.",
+  "hub-resent": `Sent again. The invitation lasts ${invitationDays} days from now.`,
   "hub-revoked": "Invitation revoked. The link in their email no longer works.",
   "hub-role-changed": "Role changed.",
   "hub-removed": "Removed. What they added stays.",

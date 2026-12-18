@@ -22,6 +22,8 @@ export interface CreateReportRequest {
   targetId: string;
   reason: ReportReason;
   details?: string;
+  /** A link reader's key to the collection, from the address they read it at. */
+  linkKey?: string;
 }
 export interface ReportResult {
   /** Sent now, or already waiting from this reader (when it was sent). */

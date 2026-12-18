@@ -1,2 +1,4 @@
-/** Every invitation lasts 7 days (the team's, a hub's, a collection's), as auth's do; Resend starts them again. */
-export const invitationLifetime = 7 * 86_400_000;
+import { invitationDays } from "@ntumie/types";
+
+/** Every invitation's lifetime (the team's, a hub's, a collection's), as auth's; Resend starts it again. */
+export const invitationLifetime = invitationDays * 86_400_000;

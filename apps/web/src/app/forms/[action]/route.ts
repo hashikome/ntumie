@@ -871,6 +871,8 @@ async function identityForm(request: Request, form: URLSearchParams): Promise<Re
 // Report, from a reader: back where they were, saying it was sent, was already waiting, or can't be.
 async function reportForm(request: Request, form: URLSearchParams): Promise<Response> {
   const back = new URL(safeReturn(form.get("returnTo")), "http://local.invalid");
+  // Back to the reported comment itself, not the top of the collection.
+  back.hash = /#comment-[a-f0-9-]{36}$/.exec(form.get("returnTo") ?? "")?.[0] ?? back.hash;
   const kind = (["collection", "hub", "comment"] as const).find((k) => k === form.get("kind"));
   const reason = reportReasons.find((r) => r === form.get("reason"));
   const targetId = form.get("targetId");
@@ -885,7 +887,7 @@ async function reportForm(request: Request, form: URLSearchParams): Promise<Resp
           reason,
           ...(details ? { details } : {}),
           ...(linkKey ? { linkKey } : {}),
-        } satisfies CreateReportRequest & { linkKey?: string })
+        } satisfies CreateReportRequest)
       : null;
   if (result && !result.ok && result.status === 401)
     return redirectResponse(`/sign-in?returnTo=${encodeURIComponent(back.pathname + back.search)}`);

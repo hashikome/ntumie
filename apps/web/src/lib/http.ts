@@ -325,6 +325,8 @@ export function safeReturn(value: unknown): string {
     return `${parsed.pathname}${query.size ? `?${query}` : ""}${composing ? "#comment-composer" : ""}`;
   }
   if (isDraftPath(parsed.pathname)) return parsed.pathname;
+  // A hub's public page, by its handle or its ID (a reader reporting it comes back to it).
+  if (/^\/(?:@[a-z0-9-]{3,60}|h\/[a-f0-9-]{36})$/.test(parsed.pathname)) return parsed.pathname;
   // A collection's or a hub's invitation waiting through sign-in (lib/access-forms.ts).
   if (
     parsed.pathname === "/c/invite/continue" ||
