@@ -622,22 +622,10 @@ async function commentForm(
   );
 }
 
-async function notificationsForm(
-  request: Request,
-  _form: URLSearchParams,
-  action: string,
-): Promise<Response> {
-  const seen = action === "notifications-seen";
-  const result = await formPost(request, `/api/v1/notifications/${seen ? "seen" : "clear"}`, {});
-  // "Seen" is a background request from the open Notifications page.
-  if (seen) return new Response(null, { status: result.ok ? 204 : result.status || 503 });
-  return redirectResponse(
-    result.ok
-      ? "/notifications?notice=cleared"
-      : result.status === 401
-        ? "/sign-in?returnTo=%2Fnotifications"
-        : "/notifications?notice=unavailable",
-  );
+// "Seen" is a background request from the open Notifications page: it resets the badge.
+async function notificationsSeenForm(request: Request): Promise<Response> {
+  const result = await formPost(request, "/api/v1/notifications/seen", {});
+  return new Response(null, { status: result.ok ? 204 : result.status || 503 });
 }
 
 async function devicePreferencesForm(request: Request, form: URLSearchParams): Promise<Response> {
@@ -986,8 +974,7 @@ const formHandlers: Record<string, FormHandler> = {
   "comment-draft": commentDraftForm,
   "start-collection": startCollectionForm,
   "capture-save": captureSaveForm,
-  "notifications-seen": notificationsForm,
-  "notifications-clear": notificationsForm,
+  "notifications-seen": notificationsSeenForm,
   "device-preferences": devicePreferencesForm,
   theme: themeForm,
   "profile-save": profileSaveForm,

@@ -3248,31 +3248,26 @@ describe("account shell and appearance", () => {
           .click();
         await browserExpect(page.locator("h1")).toHaveText("Notifications");
         await browserExpect(page).toHaveTitle("Notifications · Ntumie");
-        await browserExpect(page.locator("main")).toContainText("You're all caught up");
-        const invitation = await prisma.serviceInvitation.create({
+        await browserExpect(page.locator("main")).toContainText("Nothing yet");
+        await prisma.notification.create({
           data: {
-            role: "moderator",
-            email,
-            inviteeUserId: account.id,
-            invitedById: account.id,
-            expiresAt: new Date(Date.now() + 86400000),
+            recipientUserId: account.id,
+            kind: "import_done",
+            detail: { ready: 3, attention: 0 },
           },
         });
         await ready(page, "/settings");
         await page.getByRole("button", { name: /^Your account/ }).click();
         await page.getByRole("link", { name: "Notifications, 1 new", exact: true }).click();
-        const item = page.locator("details.notification");
-        await browserExpect(item.locator("summary")).toContainText(
-          "You're invited to be a moderator on the Ntumie team",
-        );
-        await browserExpect(page.locator(".notification.unread .notification-new")).toHaveText(
-          "New",
-        );
-        await item.locator("summary").click();
-        await browserExpect(item).toContainText("Check your inbox for the invitation email");
-        await browserExpect(item.locator("a")).toHaveCount(0);
+        const item = page.locator(".n-item");
+        await browserExpect(item).toHaveCount(1);
+        await browserExpect(item.getByRole("link")).toContainText("Your import is done");
+        await browserExpect(item.getByRole("img", { name: "New" })).toBeVisible();
+        await browserExpect(
+          page.getByRole("link", { name: "Notification settings", exact: true }),
+        ).toHaveAttribute("href", "/settings/notifications");
         if (js) {
-          // Opening Notifications resets the badge; the list stays until cleared.
+          // Opening Notifications resets the badge; the notice stays, no longer new.
           await browserExpect
             .poll(
               async () =>
@@ -3288,13 +3283,9 @@ describe("account shell and appearance", () => {
               .getByRole("link", { name: "Notifications", exact: true }),
           ).toBeVisible();
           await page.getByRole("button", { name: /^Your account/ }).click();
-          await browserExpect(page.locator(".notification.unread")).toHaveCount(0);
+          await browserExpect(page.locator(".n-dot")).toHaveCount(0);
+          await browserExpect(item).toHaveCount(1);
         }
-        await page.getByRole("button", { name: "Clear all", exact: true }).click();
-        await browserExpect(page.locator(".toast")).toContainText("Notifications cleared");
-        await browserExpect(page.locator("main")).toContainText("You're all caught up");
-        const removedInvitation = await page.request.get(`${origin}/invitations/${invitation.id}`);
-        expect(removedInvitation.status()).toBe(404);
         await page.getByRole("button", { name: /^Your account/ }).click();
         await page.getByRole("button", { name: "Sign out", exact: true }).click();
         await browserExpect(

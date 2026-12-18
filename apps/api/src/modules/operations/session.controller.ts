@@ -7,12 +7,15 @@ import { PrismaService } from "../../database/prisma.service";
 import { visibilities } from "../collections/dto/visibility";
 import { currentHub, hubForNewWork, hubsOf } from "../hubs/current-hub";
 import { rememberedVisibility } from "../hubs/plan";
-import { notificationScope } from "./notifications.controller";
+import { NotificationsService } from "../notifications/notifications.service";
 import type { OperatorRequest } from "./operations.service";
 @UseGuards(AuthGuard)
 @Controller("api/v1/session")
 export class SessionController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
   @Get() async current(@Req() req: OperatorRequest) {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: req.user.userId },
@@ -22,8 +25,6 @@ export class SessionController {
         username: true,
         email: true,
         emailVerified: true,
-        notificationsSeenAt: true,
-        notificationsClearedAt: true,
         teamMember: { select: { role: true } },
         newCollectionVisibility: true,
         plan: true,
@@ -64,16 +65,7 @@ export class SessionController {
         rememberedVisibility(user.newCollectionVisibility, user.plan),
         visibilities,
       ),
-      unreadNotifications: user.emailVerified
-        ? await this.prisma.serviceInvitation.count({
-            where: {
-              AND: [
-                notificationScope(user),
-                user.notificationsSeenAt ? { createdAt: { gt: user.notificationsSeenAt } } : {},
-              ],
-            },
-          })
-        : 0,
+      unreadNotifications: await this.notifications.unread(req.user),
     } satisfies SessionView);
   }
 }

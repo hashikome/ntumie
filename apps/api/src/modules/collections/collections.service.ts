@@ -49,6 +49,7 @@ import { ensurePersonalHub } from "../hubs/hub-onboarding";
 import { activeHubPeople, hubPeopleOf, ownedHubLinks } from "../hubs/hub-people";
 import { HubsService } from "../hubs/hubs.service";
 import { hubOwnerPlan, requireHubPlan, requireUnlocked } from "../hubs/plan";
+import { notify, publishOnce } from "../notifications/notify";
 import { applyCollectionImpact, collectionImpact } from "./collection-impact";
 import { CollectionImpactDto } from "./dto/collection-impact.dto";
 import { CreateCollectionDto } from "./dto/create-collection.dto";
@@ -129,7 +130,7 @@ export class CollectionsService {
           where: { id: collection.id, hubId: collection.hubId },
         });
         if (current.version !== collection.version) throw appError("version_conflict");
-        return tx.collection.update({
+        const updated = await tx.collection.update({
           include: collectionTags,
           where: { id: collection.id, hubId: collection.hubId, version: collection.version },
           data: {
@@ -142,6 +143,8 @@ export class CollectionsService {
             version: { increment: 1 },
           },
         });
+        if (visibility === "public") await publishOnce(tx, collection.id);
+        return updated;
       },
     );
     return this.toPublicCollection(saved);
@@ -308,6 +311,13 @@ export class CollectionsService {
           });
           added.push(email);
           if (previous?.role === role) continue; // nothing new to tell them
+          await notify(tx, [userId], {
+            kind: "share",
+            actorUserId: user.userId,
+            hubId: collection.hubId,
+            collectionId: collection.id,
+            detail: { role },
+          });
           collectionUrl = new URL(`/c/${collection.id}`, origin).href;
           identifier = `collection-share:${collection.id}:${userId}`;
         } else {
@@ -1197,6 +1207,7 @@ export class CollectionsService {
       });
       const event = { hubId, actorUserId: user.userId, collectionId: created.id };
       await recordAudit(tx, { ...event, action: "collection.created" });
+      await publishOnce(tx, created.id);
       return created;
     });
     return this.toPublicCollection(saved);

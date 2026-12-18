@@ -178,7 +178,8 @@ it("reuses comment mutation authority and returned rows", async () => {
     version: 4,
     canEdit: false,
   });
-  expect([created.count, updated.count, accepted.count, hidden.count]).toEqual([12, 12, 14, 12]);
+  // A new comment writes its notices in its own transaction: one statement, plus BEGIN and COMMIT.
+  expect([created.count, updated.count, accepted.count, hidden.count]).toEqual([14, 12, 14, 12]);
   console.log("SQL comment writes", created.count, updated.count, accepted.count, hidden.count);
 });
 

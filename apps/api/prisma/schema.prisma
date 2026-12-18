@@ -40,7 +40,6 @@ model User {
   // Notification center: the badge counts items newer than seenAt; items at or
   // before clearedAt are hidden from the list.
   notificationsSeenAt     DateTime? @map("notifications_seen_at") @db.Timestamptz(6)
-  notificationsClearedAt  DateTime? @map("notifications_cleared_at") @db.Timestamptz(6)
   lastLoginAt             DateTime? @map("last_login_at") @db.Timestamptz(6)
   createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt               DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
@@ -86,6 +85,9 @@ model User {
   reportsClosed             Report[]               @relation("ReportCloser")
   addedResources            Resource[]             @relation("ResourceAddedBy")
   featureInterest           FeatureInterest[]
+
+  notifications       Notification[] @relation("NotificationRecipient")
+  notificationsCaused Notification[] @relation("NotificationActor")
 
   @@index([deletionScheduledFor])
   @@index([currentHubId])
@@ -137,6 +139,8 @@ model Hub {
   deletedBy                User?                 @relation("HubDeletedBy", fields: [deletedByUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   firstCaptureCollectionId String?               @map("first_capture_collection_id") @db.Uuid
   firstCaptureCollection   Collection?           @relation("FirstCapture", fields: [firstCaptureCollectionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  notifications Notification[]
 
   @@index([ownerUserId])
   @@index([deleteAfter])
@@ -247,18 +251,20 @@ model HubInvitation {
 }
 
 model Collection {
-  id            String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  hubId         String   @map("hub_id") @db.Uuid
-  title         String   @db.VarChar(255)
+  id            String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  hubId         String    @map("hub_id") @db.Uuid
+  title         String    @db.VarChar(255)
   description   String?
   // Who can read it: public, link (anyone with ?k=<key>) or private (people added). Checked in SQL.
-  visibility    String   @default("public") @db.VarChar(16)
+  visibility    String    @default("public") @db.VarChar(16)
+  /// The first time it became Public; it reaches its hub's subscribers then, once.
+  publishedAt   DateTime? @map("published_at") @db.Timestamptz(6)
   // The link key is derived from it with the server secret; Reset link replaces it.
-  linkNonce     String?  @map("link_nonce") @db.VarChar(32)
-  creatorUserId String?  @map("creator_user_id") @db.Uuid
-  version       BigInt   @default(1)
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  linkNonce     String?   @map("link_nonce") @db.VarChar(32)
+  creatorUserId String?   @map("creator_user_id") @db.Uuid
+  version       BigInt    @default(1)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
 
   firstCaptureHubs Hub[]                  @relation("FirstCapture")
   hold             CollectionHold?
@@ -272,6 +278,8 @@ model Collection {
   invitations      CollectionInvitation[]
   saves            CollectionSave[]
   comments         CollectionComment[]
+
+  notifications Notification[]
 
   @@index([visibility, updatedAt(sort: Desc)], map: "idx_collections_visibility_updated_at")
   @@map("collections")
@@ -721,6 +729,8 @@ model CollectionComment {
   section    Resource?           @relation("CommentSection", fields: [sectionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   item       Resource?           @relation("CommentItem", fields: [itemId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
+  notifications Notification[]
+
   @@index([collectionId, createdAt(sort: Desc)], map: "idx_collection_comments_collection_created")
   @@index([parentId, createdAt], map: "idx_collection_comments_parent_created")
   @@map("collection_comments")
@@ -753,6 +763,8 @@ model AuditLog {
   resultVersion Int?     @map("result_version")
   /// A team action's country, as the network reports it (two letters; checked in SQL).
   country       String?  @db.VarChar(2)
+
+  notifications Notification[]
 
   @@unique([actorUserId, operationId])
   @@unique([authority, operationId])
@@ -983,6 +995,37 @@ model Report {
   reporter   User?              @relation("ReportReporter", fields: [reporterUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   closedBy   User?              @relation("ReportCloser", fields: [closedByUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
+  notifications Notification[]
+
   @@index([reporterUserId, createdAt], map: "reports_reporter_idx")
   @@map("reports")
+}
+
+/// One person's notice of one event (in the app only). Ids and a small detail, never text: the
+/// sentence is drawn when read.
+model Notification {
+  id              String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  recipientUserId String   @map("recipient_user_id") @db.Uuid
+  kind            String   @db.VarChar(32)
+  actorUserId     String?  @map("actor_user_id") @db.Uuid
+  hubId           String?  @map("hub_id") @db.Uuid
+  collectionId    String?  @map("collection_id") @db.Uuid
+  commentId       String?  @map("comment_id") @db.Uuid
+  reportId        String?  @map("report_id") @db.Uuid
+  auditLogId      String?  @map("audit_log_id") @db.Uuid
+  detail          Json     @default("{}")
+  dedupeKey       String?  @map("dedupe_key") @db.VarChar(120)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  recipient  User               @relation("NotificationRecipient", fields: [recipientUserId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  actor      User?              @relation("NotificationActor", fields: [actorUserId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  hub        Hub?               @relation(fields: [hubId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  collection Collection?        @relation(fields: [collectionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  comment    CollectionComment? @relation(fields: [commentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  report     Report?            @relation(fields: [reportId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  auditLog   AuditLog?          @relation(fields: [auditLogId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([recipientUserId, createdAt(sort: Desc), id(sort: Desc)], map: "idx_notifications_recipient_created")
+  @@index([createdAt], map: "idx_notifications_created")
+  @@map("notifications")
 }

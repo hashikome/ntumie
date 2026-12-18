@@ -253,16 +253,6 @@ export interface TeamView {
   people: TeamPersonView[];
   invitations: TeamInvitationView[];
 }
-// Notification center item. Today every notification is a service invitation;
-// newest first with unread items leading.
-export interface NotificationView {
-  id: string;
-  kind: "service_invitation";
-  role: TeamRole;
-  state: "pending" | "accepted" | "cancelled" | "expired";
-  createdAt: string;
-  unread: boolean;
-}
 export interface InvitationResult {
   id: string;
   state: string;

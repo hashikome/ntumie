@@ -13,6 +13,7 @@ import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { hubForNewWork, hubRole, hubsOf, runsHub } from "../hubs/current-hub";
 import { ensurePersonalHub } from "../hubs/hub-onboarding";
 import { requireHubPlan, requireOwnerPlan } from "../hubs/plan";
+import { notify } from "../notifications/notify";
 import { requestLinkMetadata } from "../resources/link-metadata";
 import { ResourcesService } from "../resources/resources.service";
 import {
@@ -229,11 +230,21 @@ export class ImportsService {
           const user = { userId: folder.draft.userId };
           const draft = await this.load(user, folder.draftId);
           await this.commit(user, draft.id, { version: draft.version }, folder.jobRows, true);
-          const state = await importState(this.prisma, await this.load(user, draft.id));
+          const loaded = await this.load(user, draft.id);
+          const state = await importState(this.prisma, loaded);
           const remaining = state.rows.filter(
             (r) => folder.jobRows.includes(r.id) && r.status === "ready",
           );
           if (!remaining.length) {
+            const job = state.rows.filter((r) => folder.jobRows.includes(r.id));
+            await notify(this.prisma, [user.userId], {
+              kind: "import_done",
+              hubId: loaded.hubId,
+              detail: {
+                ready: job.filter((r) => r.status === "imported").length,
+                attention: job.filter((r) => r.status === "failed").length,
+              },
+            });
             // A job selects ready rows, but completion also settles redundant
             // rows in this collection. Other collection drafts remain untouched.
             const redundant = state.rows.filter(
@@ -271,6 +282,31 @@ export class ImportsService {
         return false;
       }
     });
+  }
+  /**
+   * An import is ready to review once every link in it has been looked up: its person is told
+   * once, with how many are ready and how many need attention, as Review counts them. The worker
+   * checks the open drafts each minute.
+   */
+  async notifyReadyDrafts() {
+    const drafts = await this.prisma.$queryRaw<{ id: string; user_id: string }[]>`
+      SELECT d.id, d.user_id FROM import_drafts d
+      WHERE NOT d.closed AND d.expires_at > now()
+        AND NOT EXISTS (SELECT 1 FROM notifications n
+          WHERE n.recipient_user_id = d.user_id AND n.dedupe_key = 'import-ready:' || d.id::text)
+      ORDER BY d.created_at LIMIT 20`;
+    for (const { id, user_id: userId } of drafts) {
+      const draft = await this.load({ userId }, id).catch(() => null);
+      if (!draft) continue;
+      const { view } = await importState(this.prisma, draft);
+      if (view.counts.looking_up > 0) continue;
+      await notify(this.prisma, [userId], {
+        kind: "import_ready",
+        hubId: draft.hubId,
+        detail: { ready: view.counts.ready, attention: view.counts.failed },
+        dedupeKey: `import-ready:${id}`,
+      });
+    }
   }
   private requireEditable(draft: LoadedDraft, folderId: string) {
     const folder = draft.folders.find((f) => f.id === folderId);

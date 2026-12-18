@@ -4,6 +4,7 @@ import { PrismaService } from "src/database/prisma.service";
 import { spendDailyBudget } from "../../common/daily-budget";
 import { appError } from "../../common/errors/app-exception";
 import type { Prisma } from "../../generated/prisma/client";
+import { hubRunners, notify } from "../notifications/notify";
 import { openHub } from "./availability";
 import { hubRole, runsHub } from "./current-hub";
 import { blockedIn } from "./hub-blocks.service";
@@ -38,6 +39,13 @@ export class HubSubscriptionsService {
       if (!existing) {
         await spendDailyBudget(tx, "subscribes", userId, 1, DAILY_SUBSCRIBES, "subscribe_limit");
         await tx.hubSubscription.createMany({ data: { hubId, userId }, skipDuplicates: true });
+        // Those who run the hub hear of each subscriber once, however often they come back.
+        await notify(tx, await hubRunners(tx, hubId), {
+          kind: "subscriber",
+          actorUserId: userId,
+          hubId,
+          dedupeKey: `subscriber:${hubId}:${userId}`,
+        });
       }
       return this.state(tx, hubId, true);
     });

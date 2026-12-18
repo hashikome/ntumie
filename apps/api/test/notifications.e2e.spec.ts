@@ -1,34 +1,56 @@
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test";
 import { randomUUID } from "node:crypto";
-import type { INestApplication } from "@nestjs/common";
+import { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import type { NotificationView } from "@ntumie/types";
+import type { NotificationView, OperationAction } from "@ntumie/types";
 import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
-import { signIn, withSession } from "./fixtures/sign-in";
+import { joinTeam } from "./fixtures/operator";
+import { signIn } from "./fixtures/sign-in";
 
-describe("notification center", () => {
+// Notifications are events, written with what caused them: each person reads their own, drawn
+// when read, and loses a notice about something they can no longer read.
+describe("Notifications (HTTP)", () => {
   let app: INestApplication, prisma: PrismaService;
-  let user: { id: string; email: string; token: string };
-  const as = (method: "get" | "post", path: string, token = user.token) =>
-    request(app.getHttpServer())[method](path).set(withSession(token));
-  const unread = async () =>
-    (await as("get", "/api/v1/session").expect(200)).body.data.unreadNotifications as number;
-  const list = async () =>
-    (await as("get", "/api/v1/notifications").expect(200)).body.data as NotificationView[];
-  // Only one pending invitation may exist per email; later ones use terminal states.
-  const invite = (email = user.email, state = "pending") =>
-    prisma.serviceInvitation.create({
-      data: {
-        role: "moderator",
-        state,
-        email,
-        inviteeUserId: email === user.email ? user.id : null,
-        invitedById: user.id,
-        expiresAt: new Date(Date.now() + 86_400_000),
-      },
+  type Actor = { id: string; cookie: string; email: string };
+  let owner: Actor, reader: Actor, other: Actor, admin: Actor;
+  const origin = process.env.API_PUBLIC_ORIGIN ?? "http://localhost:4004";
+  const server = () => app.getHttpServer();
+  async function login(name: string): Promise<Actor> {
+    const email = `notify-${name}-${randomUUID()}@example.com`;
+    const r = await signIn(server(), { email, name }, { plan: "premium", authenticator: true });
+    return { id: r.id, cookie: `session=${r.token}`, email };
+  }
+  const as = (method: "get" | "post" | "put" | "patch", path: string, actor?: Actor) => {
+    const r = request(server())[method](path).set("Origin", origin);
+    return actor ? r.set("Cookie", actor.cookie) : r;
+  };
+  const list = async (actor: Actor) =>
+    (await as("get", "/api/v1/notifications", actor).expect(200)).body.data as NotificationView[];
+  const unread = async (actor: Actor) =>
+    (await as("get", "/api/v1/session", actor).expect(200)).body.data.unreadNotifications as number;
+  const kinds = async (actor: Actor) => (await list(actor)).map((n) => n.kind);
+  async function collection(actor: Actor, visibility = "public", title = "Seed swaps") {
+    const made = await as("post", "/api/v1/collections", actor)
+      .send({ title, visibility })
+      .expect(201);
+    return prisma.collection.findUniqueOrThrow({ where: { id: made.body.data.id } });
+  }
+  const setVisibility = async (id: string, visibility: string) => {
+    const { version } = await prisma.collection.findUniqueOrThrow({ where: { id } });
+    await as("patch", `/api/v1/collections/${id}`, owner)
+      .send({ visibility, version: Number(version) })
+      .expect(200);
+  };
+  const command = (action: OperationAction, targetId: string, version: number) =>
+    as("post", "/api/v1/operations/commands", admin).send({
+      action,
+      targetId,
+      version,
+      reason: "Selling fake seeds",
+      operationId: randomUUID(),
     });
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -36,42 +58,145 @@ describe("notification center", () => {
     configureApp(app);
     await app.init();
     prisma = app.get(PrismaService);
-    const email = `notify-${randomUUID()}@example.com`;
-    const signed = await signIn(app.getHttpServer(), { email });
-    user = { id: signed.id, email, token: signed.token as string };
+    [owner, reader, other, admin] = await Promise.all(
+      ["owner", "reader", "other", "admin"].map(login),
+    );
+    await joinTeam(prisma, admin.id, "admin");
+  });
+  beforeEach(async () => {
+    await prisma.requestBudget.deleteMany();
   });
   afterAll(async () => {
-    await app.close();
+    await app?.close();
   });
 
-  it("counts new items until seen, keeps them listed until cleared, then shows only newer ones", async () => {
-    expect(await unread()).toBe(0);
-    await invite(`someone-else-${randomUUID()}@example.com`);
-    const first = await invite();
-    expect(await unread()).toBe(1);
-    expect((await list()).map((item) => [item.id, item.unread])).toEqual([[first.id, true]]);
-
-    await as("post", "/api/v1/notifications/seen").expect(200);
-    expect(await unread()).toBe(0);
-    expect((await list()).map((item) => item.unread)).toEqual([false]);
-
-    await Bun.sleep(10);
-    const second = await invite(user.email, "accepted");
-    expect(await unread()).toBe(1);
-    expect((await list()).map((item) => item.id)).toEqual([second.id, first.id]);
-
-    await as("post", "/api/v1/notifications/clear").expect(200);
-    expect(await unread()).toBe(0);
-    expect(await list()).toEqual([]);
-
-    await Bun.sleep(10);
-    const third = await invite(user.email, "cancelled");
-    expect(await unread()).toBe(1);
-    expect((await list()).map((item) => item.id)).toEqual([third.id]);
+  it("tells a hub's subscribers once, the first time a collection is public", async () => {
+    const first = await collection(owner);
+    await as("put", `/api/v1/hubs/${first.hubId}/subscription`, reader).expect(200);
+    // The owner hears of the subscriber once, however often they come back.
+    await as("patch", `/api/v1/hubs/${first.hubId}/subscription`, reader).send({ muted: false });
+    expect(await kinds(owner)).toEqual(["subscriber"]);
+    const draft = await collection(owner, "link", "Bean trials");
+    expect(await kinds(reader)).toEqual([]);
+    await setVisibility(draft.id, "public");
+    await setVisibility(draft.id, "link");
+    await setVisibility(draft.id, "public");
+    const [published] = await list(reader);
+    expect(await kinds(reader)).toEqual(["publish"]);
+    expect(published).toMatchObject({
+      hub: { id: first.hubId },
+      collection: { id: draft.id, title: "Bean trials" },
+      actor: null,
+      unread: true,
+    });
+    // Out of sight again, the notice goes from the list and the badge alike.
+    expect(await unread(reader)).toBe(1);
+    await setVisibility(draft.id, "private");
+    expect(await kinds(reader)).toEqual([]);
+    expect(await unread(reader)).toBe(0);
+    // A muted subscription hears nothing new.
+    await as("patch", `/api/v1/hubs/${first.hubId}/subscription`, reader)
+      .send({ muted: true })
+      .expect(200);
+    await collection(owner, "public", "Muted news");
+    expect(await kinds(reader)).toEqual([]);
   });
 
-  it("requires a session", async () => {
-    await request(app.getHttpServer()).get("/api/v1/notifications").expect(401);
-    await request(app.getHttpServer()).post("/api/v1/notifications/seen").expect(401);
+  it("tells a collection's keepers of a question, and a thread of its replies", async () => {
+    const c = await collection(owner, "public", "Garden questions");
+    const asked = await as("post", `/api/v1/collections/${c.id}/comments`, reader)
+      .send({ body: "Which beans climb?" })
+      .expect(201);
+    const threadId = asked.body.data.id as string;
+    const [question] = await list(owner);
+    expect(question).toMatchObject({
+      kind: "question",
+      collection: { id: c.id, title: "Garden questions" },
+      threadId,
+    });
+    expect(question.actor?.userId).toBe(reader.id);
+    // The owner answers: the asker hears of a reply to their question; the owner, who wrote, not.
+    await as("post", `/api/v1/collections/${c.id}/comments`, owner)
+      .send({ body: "Runner beans.", parentId: threadId })
+      .expect(201);
+    expect((await list(reader))[0]).toMatchObject({ kind: "reply", repliedTo: "your_question" });
+    // Someone else joins in: the asker's question, and a discussion the owner is in.
+    await as("post", `/api/v1/collections/${c.id}/comments`, other)
+      .send({ body: "Peas too.", parentId: threadId })
+      .expect(201);
+    expect((await list(reader))[0]).toMatchObject({ kind: "reply", repliedTo: "your_question" });
+    expect((await list(owner))[0]).toMatchObject({ kind: "reply", repliedTo: "a_discussion" });
+    expect(await kinds(other)).not.toContain("reply");
+  });
+
+  it("tells someone a collection was shared with them, until they can't read it", async () => {
+    const c = await collection(owner, "private", "Family recipes");
+    await as("post", `/api/v1/collections/${c.id}/shares`, owner)
+      .send({ emails: [other.email], role: "contributor" })
+      .expect(201);
+    const [shared] = await list(other);
+    expect(shared).toMatchObject({
+      kind: "share",
+      role: "contributor",
+      collection: { id: c.id, title: "Family recipes" },
+    });
+    expect(shared.actor?.userId).toBe(owner.id);
+    await prisma.collectionShare.deleteMany({ where: { collectionId: c.id } });
+    expect(await kinds(other)).not.toContain("share");
+  });
+
+  it("counts new notices until Notifications is opened", async () => {
+    const fresh = await login("fresh");
+    const c = await collection(fresh, "public", "Counted");
+    await as("post", `/api/v1/collections/${c.id}/comments`, reader)
+      .send({ body: "One?" })
+      .expect(201);
+    expect(await unread(fresh)).toBe(1);
+    await as("post", "/api/v1/notifications/seen", fresh).expect(200);
+    expect(await unread(fresh)).toBe(0);
+    expect((await list(fresh)).map((n) => n.unread)).toEqual([false]);
+  });
+
+  it("tells a hub's runners what the team did, with its reason, and the reporter how it ended", async () => {
+    const c = await collection(owner, "public", "Fake seeds");
+    await as("post", "/api/v1/reports", reader)
+      .send({ kind: "collection", targetId: c.id, reason: "spam" })
+      .expect(201);
+    await command("collection.hold", c.id, 0).expect(201);
+    const [held] = await list(owner);
+    expect(held).toMatchObject({
+      kind: "collection_held",
+      actor: null,
+      reason: "Selling fake seeds",
+      collection: { id: c.id, title: "Fake seeds" },
+    });
+    // The reporter reads how it ended, never who on the team ended it.
+    const outcome = (await list(reader)).find((n) => n.kind === "report_closed");
+    expect(outcome).toMatchObject({
+      actor: null,
+      report: { status: "held", kind: "collection", title: "Fake seeds", targetId: c.id },
+    });
+    // Gone private and renamed since: the reporter reads it as the public saw it when held.
+    await prisma.collection.update({
+      where: { id: c.id },
+      data: { visibility: "private", title: "Renamed in private" },
+    });
+    expect((await list(reader)).find((n) => n.kind === "report_closed")?.report?.title).toBe(
+      "Fake seeds",
+    );
+  });
+
+  it("requires a session, and goes with a deleted account", async () => {
+    await request(server()).get("/api/v1/notifications").expect(401);
+    await request(server()).post("/api/v1/notifications/seen").expect(401);
+    await as("get", "/api/v1/notifications?cursor=nonsense", owner).expect(400);
+    const leaving = await login("leaving");
+    const c = await collection(owner, "public", "Goodbye");
+    await as("post", `/api/v1/collections/${c.id}/comments`, leaving)
+      .send({ body: "Bye?" })
+      .expect(201);
+    expect(await prisma.notification.count({ where: { actorUserId: leaving.id } })).toBe(1);
+    await prisma.user.delete({ where: { id: leaving.id } });
+    expect(await prisma.notification.count({ where: { actorUserId: leaving.id } })).toBe(0);
   });
 });

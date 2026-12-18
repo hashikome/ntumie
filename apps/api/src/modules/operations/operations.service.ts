@@ -60,6 +60,7 @@ import { visitorOf } from "../../signin/visitor";
 import { heldFromMember, hubCollectionsFor } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { currentHub, hubRole, rolesInHub, runsHub } from "../hubs/current-hub";
+import { notifyTeamAction } from "../notifications/notify";
 import { collectionIdIn } from "./collection-id";
 import { hubMatch, operatorHubs } from "./hub-operations";
 import type { AccountListQueryDto } from "./operations.dto";
@@ -932,7 +933,7 @@ export class OperationsService {
           },
         });
       }
-      await this.audit(req, {
+      const logged = await this.audit(req, {
         action,
         reason,
         outcome: beforeState === state && action !== "sessions.revoke" ? "no_change" : "success",
@@ -949,6 +950,15 @@ export class OperationsService {
         payloadHash,
         resultVersion,
       });
+      if (logged.outcome === "success")
+        await notifyTeamAction(this.prisma, {
+          action,
+          auditLogId: logged.id,
+          hubId: logged.hubId,
+          collectionId: logged.collectionId,
+          targetUserId: logged.targetUserId,
+          previousOwnerId: action === "hub.hand_over" ? beforeState : undefined,
+        });
       return { action, targetId, state, version: resultVersion } satisfies OperationResult;
     });
   }

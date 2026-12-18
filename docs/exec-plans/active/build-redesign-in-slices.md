@@ -636,7 +636,13 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   - [x] Step 2, Blocking (19 December 2026). The hub's people are told `person_blocked` when they
     share with or invite a blocked account; the blocked person meets the action's usual refusal.
     Blocking also drops invitations to them in the hub; the Audit log files it under Access.
-  - [ ] Step 3, Notifications as events.
+  - [x] Step 3, Notifications as events (19 December 2026; verify green; browser 139 pass). Rows
+    hold ids only and are drawn when read; a collection is named as the reader may see it now, or
+    by the hold's snapshot. An outcome notice outlives what it's about (hub and collection set
+    null), so it reads "a hub" or "a collection". Import has two kinds: `import_ready` (found each
+    minute once a draft's lookups settle) and `import_done`. Held and released open the
+    collection. A comment and its notices share a transaction (query budget 12 → 14). Clear all
+    and `users.notifications_cleared_at` are gone; the gear opens Settings › Notifications.
   - [ ] Step 4, What reaches you (Settings › Notifications).
   - [ ] Step 5, What's new.
   - [ ] Step 6, Analytics.

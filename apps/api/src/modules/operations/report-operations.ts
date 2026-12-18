@@ -26,15 +26,33 @@ export const reportsOn = (targetId: string): Prisma.ReportWhereInput => ({
  * Closes the waiting reports a hold elsewhere answers (Hubs' Hold hub, Holds' Hold), so they leave
  * Reports with how they ended.
  */
-export function closeReports(
-  db: Db,
+export async function closeReports(
+  db: Pick<Prisma.TransactionClient, "report" | "notification">,
   where: Prisma.ReportWhereInput,
   status: Extract<ReportStatus, "held" | "hidden" | "dismissed">,
   userId: string,
 ) {
-  return db.report.updateMany({
+  const closed = await db.report.updateManyAndReturn({
     where: { AND: [where, waiting] },
     data: { status, closedAt: new Date(), closedByUserId: userId },
+    select: { id: true, kind: true, hubId: true, collectionId: true, reporterUserId: true },
+  });
+  // Each reporter hears how their report ended, from the Ntumie team, never who on it.
+  await db.notification.createMany({
+    data: closed.flatMap((report) =>
+      report.reporterUserId
+        ? [
+            {
+              recipientUserId: report.reporterUserId,
+              kind: "report_closed",
+              hubId: report.hubId,
+              collectionId: report.collectionId,
+              reportId: report.id,
+              detail: { status, reportKind: report.kind },
+            },
+          ]
+        : [],
+    ),
   });
 }
 

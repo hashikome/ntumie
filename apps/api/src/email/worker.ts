@@ -57,6 +57,7 @@ async function main() {
   const expire = () => {
     if (expiryWork) return;
     expiryWork = expireImportDrafts(prisma)
+      .then(() => imports.notifyReadyDrafts())
       .catch(() => emitEvent("imports.cleanup_failed", {}, "warn"))
       .finally(() => {
         expiryWork = undefined;

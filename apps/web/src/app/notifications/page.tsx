@@ -1,87 +1,310 @@
 import type { NotificationView } from "@ntumie/types";
 import type { Metadata } from "next";
-import { AppForm } from "../../components/app-form";
-import { FormNotice } from "../../components/form-notice";
-import { Updated } from "../../components/local-time";
+import type { ReactNode } from "react";
+import { Avatar } from "../../components/avatar";
+import { HubMark } from "../../components/hub-mark";
+import { Icon, type IconName } from "../../components/icon";
+import { LocalTime, Updated } from "../../components/local-time";
 import { MarkNotificationsSeen } from "../../components/mark-seen";
 import { queryValue } from "../../lib/http";
 import { serverRead } from "../../lib/server-api";
 export const metadata: Metadata = { title: "Notifications" };
 export const dynamic = "force-dynamic";
 
-const roleName = (role: NotificationView["role"]) => `${role} on the Ntumie team`;
-function detail(item: NotificationView) {
-  switch (item.state) {
-    case "pending":
-      return "Check your inbox for the invitation email, and use its Accept invitation button.";
-    case "accepted":
-      return `You accepted. Your ${roleName(item.role)} access is active.`;
-    case "cancelled":
-      return "This invitation was cancelled by an admin.";
-    default:
-      return "This invitation expired. Ask an admin to send a new one if you still need access.";
+const team = <b>The Ntumie team</b>;
+const reportEnds = {
+  dismissed: "they found no rule broken",
+  hidden: "the comment is hidden",
+  held: "it's held",
+} as const;
+
+/** One sentence per notice, and the place it opens; drawn from what the recipient may see now. */
+function line(n: NotificationView): [ReactNode, string | null] {
+  const who = n.actor ? <b>{n.actor.username}</b> : null;
+  const title = <i>{n.collection?.title || "a collection"}</i>;
+  const hub = <i>{n.hub?.name ?? "a hub"}</i>;
+  const reason = n.reason ? ` · ${n.reason}` : "";
+  const collection = n.collection ? `/c/${n.collection.id}` : null;
+  const thread = collection && n.threadId ? `${collection}#comment-${n.threadId}` : collection;
+  const hubPage = n.hub ? `/h/${n.hub.id}` : null;
+  const until = n.until ? <LocalTime at={n.until} variant="day" /> : "its 30th day";
+  switch (n.kind) {
+    case "question":
+      return [
+        <>
+          {who} asked a question on {title}
+        </>,
+        thread,
+      ];
+    case "reply":
+      return [
+        <>
+          {who} replied to{" "}
+          {n.repliedTo === "your_question" ? "your question" : "a discussion you're in"} on {title}
+        </>,
+        thread,
+      ];
+    case "share":
+      return [
+        <>
+          {who} shared {title} with you · {n.role === "contributor" ? "Contributor" : "Reader"}
+        </>,
+        collection,
+      ];
+    case "publish":
+      return [
+        <>
+          <b>{n.hub?.name ?? "A hub"}</b> published {title}
+        </>,
+        collection,
+      ];
+    case "subscriber":
+      return [
+        <>
+          {who} subscribed to {hub}
+        </>,
+        "/home",
+      ];
+    case "import_ready":
+      return [
+        `Your import is ready to review: ${n.imported?.ready ?? 0} ready, ${n.imported?.attention ?? 0} need attention`,
+        "/manage/import-export?tab=review",
+      ];
+    case "import_done":
+      return ["Your import is done", "/manage/import-export"];
+    case "collection_held":
+      return [
+        <>
+          {team} held {title}: only its hub's people can open it until it's released{reason}
+        </>,
+        collection,
+      ];
+    case "collection_released":
+      return [
+        <>
+          {team} released {title}: it's public again{reason}
+        </>,
+        collection,
+      ];
+    case "hub_held":
+      return [
+        <>
+          {team} held your hub {hub}: it's hidden from everyone outside it until it's released
+          {reason}
+        </>,
+        "/home",
+      ];
+    case "hub_released":
+      return [
+        <>
+          {team} released your hub {hub}: it's back as it was
+        </>,
+        "/home",
+      ];
+    case "hub_handed":
+      return [
+        <>
+          {team} handed {hub} to {n.handedTo ?? "its new owner"}
+          {reason}
+        </>,
+        hubPage,
+      ];
+    case "hub_closed":
+      return [
+        <>
+          {team} closed {hub}: it's deleted on {until} unless it's reopened{reason}
+        </>,
+        hubPage,
+      ];
+    case "hub_reopened":
+      return [
+        <>
+          {team} reopened {hub}; it stays held until it's released{reason}
+        </>,
+        hubPage,
+      ];
+    case "hub_hidden":
+      return [
+        <>
+          {who} hid {hub}: only its people can open it and its collections until it's shown again
+        </>,
+        "/home",
+      ];
+    case "hub_deleting":
+      return [
+        <>
+          {who} is deleting {hub}: it and its collections go on {until}
+        </>,
+        "/home",
+      ];
+    case "report_closed": {
+      const r = n.report;
+      const what = r?.title ? <i>{r.title}</i> : `the ${r?.kind ?? "collection"} you reported`;
+      const target =
+        r?.targetId && r.title
+          ? r.kind === "hub"
+            ? `/h/${r.targetId}`
+            : `/c/${r.targetId}`
+          : null;
+      return [
+        <>
+          {team} looked at your report on {what}: {reportEnds[r?.status ?? "dismissed"]}. Thank you.
+        </>,
+        target,
+      ];
+    }
+    case "account_restored":
+      return [
+        <>
+          {team}{" "}
+          {n.restored === "reactivated"
+            ? "reactivated your account"
+            : "lifted your account's suspension"}
+          {reason}
+        </>,
+        null,
+      ];
   }
 }
+
+const teamKinds = new Set<NotificationView["kind"]>([
+  "collection_held",
+  "collection_released",
+  "hub_held",
+  "hub_released",
+  "hub_handed",
+  "hub_closed",
+  "hub_reopened",
+  "account_restored",
+]);
+function Lead({ n }: { n: NotificationView }) {
+  if (n.actor) return <Avatar userId={n.actor.userId} />;
+  if (n.hub && !teamKinds.has(n.kind) && n.kind !== "report_closed")
+    return (
+      <span className="n-hub" aria-hidden="true">
+        <HubMark hubId={n.hub.id} seed={n.hub.pictureSeed} size={32} />
+      </span>
+    );
+  const icon: IconName = teamKinds.has(n.kind)
+    ? "eye"
+    : n.kind === "report_closed"
+      ? "flag"
+      : "stack";
+  return (
+    <span className="n-sys" aria-hidden="true">
+      <Icon name={icon} />
+    </span>
+  );
+}
+
+function Row({ n }: { n: NotificationView }) {
+  const [text, href] = line(n);
+  const inner = (
+    <>
+      <Lead n={n} />
+      <span className="n-txt">
+        <span className="n-t">{text}</span>
+        <span className="n-d">
+          <Updated at={n.createdAt} />
+        </span>
+      </span>
+      {n.unread && <span className="n-dot" role="img" aria-label="New" />}
+    </>
+  );
+  return (
+    <li className={`n-item${n.unread ? " fresh" : ""}`}>
+      {href ? (
+        <a className="n-row" href={href}>
+          {inner}
+        </a>
+      ) : (
+        <div className="n-row">{inner}</div>
+      )}
+    </li>
+  );
+}
+
+const List = ({ items }: { items: NotificationView[] }) => (
+  <ul className="n-list">
+    {items.map((n) => (
+      <Row key={n.id} n={n} />
+    ))}
+  </ul>
+);
+const Group = ({ id, label, items }: { id: string; label: string; items: NotificationView[] }) => (
+  <section aria-labelledby={id}>
+    <h2 className="n-group" id={id}>
+      {label}
+    </h2>
+    <List items={items} />
+  </section>
+);
 
 export default async function Page({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const query = await searchParams;
-  const result = await serverRead<NotificationView[]>("/api/v1/notifications");
-  const unread = result.ok ? result.data.filter((item) => item.unread).length : 0;
+  const cursor = queryValue((await searchParams).cursor, 200);
+  const result = await serverRead<NotificationView[]>(
+    `/api/v1/notifications${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
+  );
+  const items = result.ok ? result.data : [];
+  const fresh = items.filter((n) => n.unread);
+  const before = items.filter((n) => !n.unread);
+  const next = result.ok
+    ? (result.meta as { nextCursor?: string | null } | undefined)?.nextCursor
+    : null;
   return (
-    <section className="reader notifications-page">
-      <FormNotice code={queryValue(query.notice)} />
-      <div className="page-heading notifications-heading">
-        <div>
+    <div className="home3 notifs">
+      <div className="home-main">
+        <div className="n-head">
           <h1>Notifications</h1>
-          <p>Invitations and updates for your account.</p>
-        </div>
-        {result.ok && result.data.length > 0 && (
-          <AppForm action="/forms/notifications-clear" method="post">
-            <button type="submit" className="button">
-              Clear all
-            </button>
-          </AppForm>
-        )}
-      </div>
-      {!result.ok ? (
-        <div className="feedback">
-          <p>We couldn't load your notifications.</p>
-          <a className="button" href="/notifications">
-            Try again
+          <a
+            className="btn quiet icon"
+            href="/settings/notifications"
+            aria-label="Notification settings"
+            title="Notification settings"
+          >
+            <Icon name="gear" />
           </a>
         </div>
-      ) : result.data.length ? (
-        <>
-          <MarkNotificationsSeen unread={unread} />
-          <ul className="notification-list">
-            {result.data.map((item) => (
-              <li key={item.id}>
-                <details className={`notification${item.unread ? " unread" : ""}`}>
-                  <summary>
-                    <span className="notification-title">
-                      You're invited to be a {roleName(item.role)}
-                    </span>
-                    <span className="notification-meta">
-                      {item.unread && <span className="notification-new">New</span>}
-                      <Updated at={item.createdAt} />
-                    </span>
-                  </summary>
-                  <p>{detail(item)}</p>
-                </details>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : (
-        <div className="empty">
-          <h2>You're all caught up</h2>
-          <p>New invitations and updates will appear here.</p>
-        </div>
-      )}
-    </section>
+        {!result.ok ? (
+          <section className="card n-empty">
+            <h2>We couldn't load your notifications</h2>
+            <p>
+              <a href="/notifications">Try again</a>
+            </p>
+          </section>
+        ) : !items.length ? (
+          <section className="card n-empty">
+            <h2>Nothing yet</h2>
+            <p>
+              When someone replies to you, shares a collection with you, or a hub you subscribe to
+              publishes, it shows here.
+            </p>
+          </section>
+        ) : (
+          <>
+            <MarkNotificationsSeen unread={fresh.length} />
+            {fresh.length && before.length ? (
+              <>
+                <Group id="n-new" label="New" items={fresh} />
+                <Group id="n-old" label="Earlier" items={before} />
+              </>
+            ) : (
+              <List items={items} />
+            )}
+            {next && (
+              <p className="n-more">
+                <a className="btn quiet" href={`/notifications?cursor=${encodeURIComponent(next)}`}>
+                  Show earlier
+                </a>
+              </p>
+            )}
+          </>
+        )}
+      </div>
+    </div>
   );
 }

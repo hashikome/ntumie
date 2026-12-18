@@ -17,6 +17,7 @@ import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { rolesInHub, runsHub } from "../hubs/current-hub";
 import { blockedIn } from "../hubs/hub-blocks.service";
 import { ownedHubLinks } from "../hubs/hub-people";
+import { notifyComment } from "../notifications/notify";
 import type { CreateCommentDto, UpdateCommentDto } from "./dto/comment.dto";
 
 const REPLY_LIMIT = 100;
@@ -414,15 +415,19 @@ export class CommentsService {
       )
         throw appError("bad_request");
     }
-    const created = await this.prisma.collectionComment.create({
-      data: {
-        collectionId: collection.id,
-        authorUserId: user.userId,
-        parentId: dto.parentId ?? null,
-        sectionId: dto.sectionId ?? null,
-        itemId: dto.itemId ?? null,
-        body,
-      },
+    const created = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.collectionComment.create({
+        data: {
+          collectionId: collection.id,
+          authorUserId: user.userId,
+          parentId: dto.parentId ?? null,
+          sectionId: dto.sectionId ?? null,
+          itemId: dto.itemId ?? null,
+          body,
+        },
+      });
+      await notifyComment(tx, row as typeof row & { authorUserId: string }, collection);
+      return row;
     });
     return this.single(created, collection, user, moderator);
   }

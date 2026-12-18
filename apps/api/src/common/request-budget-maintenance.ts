@@ -1,6 +1,7 @@
 import { Inject, Injectable, OnModuleDestroy, OnModuleInit, Optional } from "@nestjs/common";
 import { PrismaService } from "../database/prisma.service";
 import { purgeDeletedHubs } from "../modules/hubs/hub-lifecycle.service";
+import { notificationDays } from "../modules/notifications/notifications.service";
 import { deleteDueAccounts, retryRemovals } from "../operations/account-deletion";
 import type { SignInClient } from "../signin/client";
 import { SIGN_IN_CLIENT } from "../signin/sign-in.service";
@@ -41,6 +42,13 @@ export class RequestBudgetMaintenance implements OnModuleInit, OnModuleDestroy {
     await this.prisma.$executeRaw`
       DELETE FROM audit_logs WHERE id IN (
         SELECT id FROM audit_logs WHERE category = 'operation' AND created_at < clock_timestamp() - interval '730 days'
+        ORDER BY created_at LIMIT 1000 FOR UPDATE SKIP LOCKED
+      )`;
+    // Notifications are kept 90 days (notificationDays).
+    await this.prisma.$executeRaw`
+      DELETE FROM notifications WHERE id IN (
+        SELECT id FROM notifications
+        WHERE created_at < clock_timestamp() - make_interval(days => ${notificationDays})
         ORDER BY created_at LIMIT 1000 FOR UPDATE SKIP LOCKED
       )`;
     await this.prisma.$executeRaw`

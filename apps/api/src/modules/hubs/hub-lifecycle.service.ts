@@ -6,6 +6,7 @@ import { appError } from "../../common/errors/app-exception";
 import { emitEvent } from "../../common/observability/telemetry";
 import { authorityContext } from "../../database/authority-context";
 import type { Hub, Prisma } from "../../generated/prisma/client";
+import { hubPeople, notify } from "../notifications/notify";
 import { lockHubAs, ownsHub } from "./current-hub";
 import { endTransfer } from "./hub-transfer";
 
@@ -46,6 +47,12 @@ export class HubLifecycleService {
         data: { hiddenAt: new Date(), hiddenByUserId: userId },
       });
       await recordAudit(tx, { hubId, actorUserId: userId, action: "hub.hidden" });
+      // Its managers and editors are told; the owner did it.
+      await notify(tx, await hubPeople(tx, hubId), {
+        kind: "hub_hidden",
+        actorUserId: userId,
+        hubId,
+      });
       return saved;
     });
   }
@@ -114,6 +121,12 @@ export async function startHubDeletion(tx: Tx, hubId: string, userId: string) {
   });
   await endTransfer(tx, hubId, userId);
   await recordAudit(tx, { hubId, actorUserId: userId, action: "hub.deleted" });
+  await notify(tx, await hubPeople(tx, hubId), {
+    kind: "hub_deleting",
+    actorUserId: userId,
+    hubId,
+    detail: { until: hub.deleteAfter?.toISOString() ?? null },
+  });
   return hub;
 }
 
