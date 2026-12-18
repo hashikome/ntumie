@@ -495,7 +495,9 @@ export class SignInSettingsService {
       if ((await hubsToHandOver(tx, actor.userId)).length) throw appError("hand_over_required");
       if (await tx.teamMember.count({ where: { userId: actor.userId, role: "admin" } }))
         throw appError("forbidden");
-      await revokeAccountAccess(tx, actor.userId, session.user.email, serverSecret());
+      await revokeAccountAccess(tx, actor.userId, session.user.email, serverSecret(), {
+        withdrawSent: false,
+      });
       await tx.user.update({
         where: { id: actor.userId },
         data: {

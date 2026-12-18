@@ -6,15 +6,13 @@ import type { PrismaService } from "../database/prisma.service";
 import type { Prisma, ServiceInvitation } from "../generated/prisma/client";
 import { cancelInvitations, invitationDigest } from "./invitations";
 import { ensureOfficialHub } from "./official-hub";
-import { teamRoleOf } from "./team-policy";
 
 type Db = Prisma.TransactionClient;
 
 /**
  * An open team invitation for this token, or null: pending and unexpired, for an address whose
  * account (if it has one) is active and is the one invited, and still backed by the authority that
- * sent it (the unclaimed bootstrap for the admin's; for a manager's or moderator's, an inviter still
- * on the team).
+ * sent it (the unclaimed bootstrap for the admin's; a manager's or moderator's stands until withdrawn).
  */
 async function openInvitation(db: Db, token: string) {
   const row = await db.serviceInvitation.findUnique({
@@ -41,10 +39,10 @@ async function backed(db: Db, row: ServiceInvitation) {
       where: { role: "admin", user: { accountState: "active" } },
     }));
   }
-  // A manager's or moderator's: its inviter could send it when they did, so it stands while they're
-  // still on the team, whatever their role since (the admin role moving on keeps it). Removing,
-  // demoting or deactivating them withdraws what they sent.
-  return Boolean(row.invitedById && (await teamRoleOf(db, row.invitedById)));
+  // A manager's or moderator's: its inviter could send it when they did, so it stands whatever has
+  // happened to them since (the admin role moving on, leaving). Removing, demoting or deactivating
+  // them withdraws what they sent instead.
+  return true;
 }
 
 /** What a team invitation's card shows; null for any token that isn't an open one. */

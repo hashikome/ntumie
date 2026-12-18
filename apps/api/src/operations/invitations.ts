@@ -78,9 +78,10 @@ export async function invalidateAccountInvitations(
   tx: Prisma.TransactionClient,
   userId: string,
   email: string,
+  { withdrawSent }: { withdrawSent: boolean },
 ) {
   await cancelInvitations(tx, {
-    OR: [{ inviteeUserId: userId }, { email }, { invitedById: userId }],
+    OR: [{ inviteeUserId: userId }, { email }, ...(withdrawSent ? [{ invitedById: userId }] : [])],
   });
 }
 

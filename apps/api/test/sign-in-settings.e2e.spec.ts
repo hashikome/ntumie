@@ -291,7 +291,23 @@ describe("sign-in settings", () => {
       where: { id: hub.id },
       data: { deletedAt: new Date(), deleteAfter: new Date(Date.now() + 30 * 86_400_000) },
     });
+    // An invitation she sent, and one sent to her.
+    const invitation = (data: { email: string; invitedById: string }) =>
+      prisma.serviceInvitation.create({
+        data: { role: "moderator", ...data, expiresAt: new Date(Date.now() + 86_400_000) },
+      });
+    const sent = await invitation({ email: address("sent"), invitedById: zawadi.id });
+    const teammate = await signIn(server(), { email: address("teammate"), name: "Neema" });
+    const received = await invitation({
+      email: zawadi.email.toLowerCase(),
+      invitedById: teammate.id,
+    });
     await as(zawadi.token).post("leave").expect(200);
+    // What she sent stands, as she may still cancel her leaving; what she was sent is withdrawn.
+    const state = async (id: string) =>
+      (await prisma.serviceInvitation.findUniqueOrThrow({ where: { id } })).state;
+    expect(await state(sent.id)).toBe("pending");
+    expect(await state(received.id)).toBe("cancelled");
     const left = await prisma.user.findUniqueOrThrow({ where: { id: zawadi.id } });
     expect(left).toMatchObject({ accountState: "inactive", selfDeactivated: true });
     const days = ((left.deletionScheduledFor?.getTime() ?? 0) - Date.now()) / 86_400_000;

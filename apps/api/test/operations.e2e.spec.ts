@@ -189,10 +189,22 @@ describe("service operator authority (HTTP)", () => {
     await command("account.unsuspend", target.id, version, {}, manager).expect(201);
     expect(await read()).toMatchObject({ state: "active", stateReason: null });
 
+    // An invitation they sent: Deactivate withdraws it, and Reactivate doesn't bring it back.
+    const sent = await prisma.serviceInvitation.create({
+      data: {
+        role: "moderator",
+        email: `sent-${randomUUID()}@example.com`,
+        invitedById: target.id,
+        expiresAt: new Date(Date.now() + 86_400_000),
+      },
+    });
+    const sentState = async () =>
+      (await prisma.serviceInvitation.findUniqueOrThrow({ where: { id: sent.id } })).state;
     version = (await read()).version;
     await command("account.deactivate", target.id, version, {
       reason: "Asked by the person, from their address",
     }).expect(201);
+    expect(await sentState()).toBe("cancelled");
     // What they wrote in others' hubs keeps their name, marked Deactivated.
     const comments = await request(server()).get(`/api/v1/collections/${foreign.id}/comments`);
     const authors: unknown[] = [];
@@ -215,6 +227,7 @@ describe("service operator authority (HTTP)", () => {
     await command("account.unsuspend", target.id, deactivated.version, {}, manager).expect(409);
     await command("account.reactivate", target.id, deactivated.version).expect(201);
     expect(await read()).toMatchObject({ state: "active", deletionOn: null, stateReason: null });
+    expect(await sentState()).toBe("cancelled");
     expect(await prisma.userSession.count({ where: { userId: target.id } })).toBe(0);
   });
 

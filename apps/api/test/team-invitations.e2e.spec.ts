@@ -134,7 +134,7 @@ describe("team invitations", () => {
     });
   });
 
-  it("answers no longer for one that lapsed, or whose admin is gone", async () => {
+  it("answers no longer for one that lapsed, and still takes one whose sender left", async () => {
     const neema = await admin();
     const lapsed = await inviteModerator(neema.id, address("late"));
     const late = await tokenOf(lapsed.id);
@@ -148,11 +148,20 @@ describe("team invitations", () => {
     const orphan = await inviteModerator(neema.id, email);
     const { token } = await tokenOf(orphan.id);
     await preview(token).expect(200);
+    // The sender leaves Ntumie as Leave does (off the team, inactive, deletion waiting): what they
+    // sent stands, as they could still cancel their leaving.
     await prisma.teamMember.delete({ where: { userId: neema.id } });
-    await preview(token).expect(404);
+    await prisma.user.update({
+      where: { id: neema.id },
+      data: {
+        accountState: "inactive",
+        selfDeactivated: true,
+        deletionScheduledFor: new Date(Date.now() + 30 * 86_400_000),
+      },
+    });
+    await preview(token).expect(200);
     const juma = await signIn(server(), { email, name: "Juma Ali" });
-    await accept(juma.token, token).expect(404);
-    expect(await prisma.teamMember.count({ where: { userId: juma.id } })).toBe(0);
+    expect((await accept(juma.token, token).expect(200)).body.data).toEqual({ role: "moderator" });
   });
 
   it("invites the first admin from bootstrap-admin, re-sends it when run again, and refuses once claimed", async () => {

@@ -769,7 +769,9 @@ export class OperationsService {
         if (action === "sessions.revoke")
           await tx.userSession.deleteMany({ where: { userId: targetId } });
         else if (state !== "active")
-          await revokeAccountAccess(tx, targetId, target.email, serverSecret());
+          await revokeAccountAccess(tx, targetId, target.email, serverSecret(), {
+            withdrawSent: true,
+          });
         resultVersion = version + 1;
         await tx.user.update({
           where: { id: targetId },
