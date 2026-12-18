@@ -111,6 +111,19 @@ describe("the ntumie. hub and the admin role", () => {
     await prisma.hubMember.create({
       data: { hubId: officialIds.hub, userId: next.id, role: "editor" },
     });
+    // Invitations the admin sent: a manager's and a moderator's.
+    const invited = async (role: "manager" | "moderator") =>
+      (
+        await prisma.serviceInvitation.create({
+          data: {
+            role,
+            email: `${role}-${crypto.randomUUID()}@example.com`,
+            invitedById: adminId,
+            expiresAt: new Date(Date.now() + 86_400_000),
+          },
+        })
+      ).id;
+    const [managerInvite, moderatorInvite] = [await invited("manager"), await invited("moderator")];
     const before = await prisma.userSession.count({ where: { userId: adminId } });
     expect(before).toBeGreaterThan(0);
     expect(await transferAdmin(prisma, next.email as string, "ops@server")).toEqual({
@@ -125,6 +138,11 @@ describe("the ntumie. hub and the admin role", () => {
       role: "manager",
     });
     expect(await prisma.userSession.count({ where: { userId: adminId } })).toBe(0);
+    // Their manager's invitation is withdrawn; a manager may still send a moderator's.
+    const state = async (id: string) =>
+      (await prisma.serviceInvitation.findUniqueOrThrow({ where: { id } })).state;
+    expect(await state(managerInvite)).toBe("cancelled");
+    expect(await state(moderatorInvite)).toBe("pending");
     const hub = await prisma.hub.findUniqueOrThrow({ where: { id: officialIds.hub } });
     expect(hub.ownerUserId).toBe(next.id);
     expect(await prisma.hubMember.count({ where: { hubId: hub.id, userId: next.id } })).toBe(0);
