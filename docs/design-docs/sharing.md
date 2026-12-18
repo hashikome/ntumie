@@ -135,7 +135,7 @@ Preview returns `ShareDescriptor` directly inside `data`: resource fields plus a
 default `message`, without a tracking ID. Custom message text belongs in POST
 JSON and the response, never URL parameters. Clients render messages as text.
 The API owns configured public origin (`API_PUBLIC_ORIGIN`, fallback
-`http://localhost:3004`), URL construction, visibility, link-key validation and
+`http://ntumie.localhost:3004`), URL construction, visibility, link-key validation and
 capabilities. `access` is public, link (the collection is Anyone with the link and
 the address carries its key), or restricted (recipients need existing access).
 Unknown/inaccessible resources return 404 without a name. Public URLs never carry a

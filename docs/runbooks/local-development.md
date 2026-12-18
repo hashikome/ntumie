@@ -51,7 +51,7 @@ It delegates to each workspace's script: API
 `start:dev`, worker `email:worker:dev` and web `dev`. It prints the starting
 services and URLs; the custom web server prints `[web] Ready at ...` once it
 has bound its socket. A child failure names the process that stopped the stack.
-Open the printed web URL (normally `http://localhost:3004`); the API's structured
+Open the printed web URL (normally `http://ntumie.localhost:3004`); the API's structured
 startup logs are separate from web readiness. The first page request compiles
 that route in development.
 It refuses occupied API/web ports and shuts down its owned process groups
@@ -80,7 +80,7 @@ bun run test:browser      # isolated real-API production browser journey
 bun run verify           # source checks + unit/e2e tests + API/web builds
 ```
 
-Swagger UI: `http://localhost:4004/api/docs`.
+Swagger UI: `http://ntumie.localhost:4004/api/docs`.
 
 ## Resetting Local Data
 
@@ -164,7 +164,7 @@ features on the way (fake doors) is in the database:
 
 ## Web development
 
-Open `http://localhost:3004` after `bun run dev` for the landing page. `/discover`
+Open `http://ntumie.localhost:3004` after `bun run dev` for the landing page. `/discover`
 and `/c/<id>` are available alongside public hubs, About, Help (`/help`),
 Privacy and Terms, settings, notifications, sign-in, capture,
 Editing in place (`/c/<id>?mode=editing`), the Share popup, Manage access and
@@ -172,10 +172,11 @@ Export (the reader's toolbar), discussion and `/manage`. On start the API create
 the ntumie. hub and its five official guides when they are missing, once there is an admin to own
 them. Reviewed
 imports are available at `/manage/import-export`; preview cards remain planned. The
-root orchestrator sets `API_PUBLIC_ORIGIN=http://localhost:4004` (or `PORT`),
-`WEB_ORIGIN=http://localhost:3004` (or `WEB_PORT`)
+root orchestrator sets `API_PUBLIC_ORIGIN=http://ntumie.localhost:4004` (or `PORT`),
+`WEB_ORIGIN=http://ntumie.localhost:3004` (or `WEB_PORT`)
 and the trusted `API_INTERNAL_ORIGIN=http://127.0.0.1:4004` (or `PORT`). Use
-`localhost` for the web entry so browser origin checks match. If starting
+`ntumie.localhost` for the web entry so browser origin checks match: each product has its own
+`*.localhost` name, which browsers send to this machine with no hosts entry and treat as secure. If starting
 processes separately, give both API and web those same two explicit origin settings,
 and set the same random `WEB_SOURCE_SECRET` (at least 32 characters) for API and
 web. Root `bun run dev` supplies a fresh shared secret automatically.
@@ -240,11 +241,15 @@ product's key, at least 32 characters), `SIGNIN_ISSUER` (auth's OIDC issuer), `S
 and `SIGNIN_CLIENT_SECRET`; the key and the secret also take `_FILE` variants. Without them the API
 starts and every sign-in answers `sign_in_unavailable`. The OIDC application at auth must register
 the exact callback `<API_PUBLIC_ORIGIN>/api/v1/auth/callback`
-(`http://localhost:4004/api/v1/auth/callback` by default). Never copy these values into web
+(`http://ntumie.localhost:4004/api/v1/auth/callback` by default). Never copy these values into web
 variables, tracked files, fixtures or images; verification masks them.
 
-Use `localhost`, not a numeric loopback address, for browser passkeys; the RP ID is the public
-hostname, and a passkey made for localhost is not a production credential. Tests and the browser
+Locally, auth's development service (auth-dev) registers Ntumie as `ntumie.localhost`: its
+passkey domain, the callback above and the links in its emails. Its registration file (in auth,
+`deploy/dev/out/ntumie.json`) holds the five settings for the ignored `.env`. Use
+`ntumie.localhost`, not `localhost` or a numeric loopback address, for browser passkeys: the RP ID is
+the public hostname, a passkey is tied to it whatever the port, and one made locally is never a
+production credential. Tests and the browser
 verification use the contract's stand-in (`apps/api/test/fixtures/signin-fake.ts`), never a real
 auth.
 

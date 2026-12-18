@@ -13,9 +13,9 @@ export function publicOrigins(env: Record<string, string | undefined>) {
       throw new Error(`${name} must be a bare HTTP(S) origin`);
     return url;
   };
-  const api = parse(env.API_PUBLIC_ORIGIN || "http://localhost:4004", "API_PUBLIC_ORIGIN");
+  const api = parse(env.API_PUBLIC_ORIGIN || "http://ntumie.localhost:4004", "API_PUBLIC_ORIGIN");
   const web = parse(
-    env.WEB_ORIGIN || env.API_PUBLIC_ORIGIN || "http://localhost:3004",
+    env.WEB_ORIGIN || env.API_PUBLIC_ORIGIN || "http://ntumie.localhost:3004",
     "WEB_ORIGIN",
   );
   // Host-only cookies must reach both the API and server-rendered web pages.

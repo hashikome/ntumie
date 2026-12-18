@@ -26,8 +26,8 @@ const env = {
   WEB_SOURCE_SECRET: crypto.randomUUID() + crypto.randomUUID(),
   WEB_SOURCE_SECRET_FILE: "",
   WEB_TRUSTED_PROXY_CIDRS: "",
-  API_PUBLIC_ORIGIN: `http://localhost:${apiPort}`,
-  WEB_ORIGIN: `http://localhost:${webPort}`,
+  API_PUBLIC_ORIGIN: `http://ntumie.localhost:${apiPort}`,
+  WEB_ORIGIN: `http://ntumie.localhost:${webPort}`,
   API_INTERNAL_ORIGIN: `http://127.0.0.1:${apiPort}`,
   API_INTERNAL_ORIGIN_FILE: "",
 };
@@ -60,7 +60,9 @@ function stop(code: number) {
     process.exit(code);
   });
 }
-console.log(`Starting API at http://localhost:${apiPort} and web at http://localhost:${webPort}.`);
+console.log(
+  `Starting API at http://ntumie.localhost:${apiPort} and web at http://ntumie.localhost:${webPort}.`,
+);
 for (const [name, workspace, script] of [
   ["api", "@ntumie/api", "start:dev"],
   ["worker", "@ntumie/api", "email:worker:dev"],

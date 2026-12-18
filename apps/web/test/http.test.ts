@@ -264,8 +264,8 @@ it("separates public backend callbacks from web destinations and private transpo
 
 it("defaults local origins to allocated host ports and retains explicit container origins", () => {
   const local = webServerConfig({ WEB_SOURCE_SECRET: "s".repeat(32) });
-  expect(local.authOrigin).toBe("http://localhost:4004");
-  expect(local.publicOrigin).toBe("http://localhost:3004");
+  expect(local.authOrigin).toBe("http://ntumie.localhost:4004");
+  expect(local.publicOrigin).toBe("http://ntumie.localhost:3004");
   expect(local.apiOrigin).toBe("http://127.0.0.1:4004");
   const production = webServerConfig({
     NODE_ENV: "production",

@@ -149,7 +149,7 @@ one public origin. Next never proxies API paths (ADR-0036).
   carry exactly WEB_ORIGIN, including multipart and bodyless requests.
   Missing/null/foreign origins fail closed, the sign-in routes included.
 - Backend callbacks set host-only cookies. Local API/web addresses must use the
-  same hostname and scheme (localhost on different ports); production keeps
+  same hostname and scheme (`ntumie.localhost` on different ports); production keeps
   one public origin. No cross-site cookie attributes or sibling-domain cookie
   sharing are introduced. The sign-in service verifies passkeys for the product's own origin and
   hostname RP ID.

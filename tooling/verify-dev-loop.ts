@@ -68,7 +68,7 @@ await withTestDatabase(async ({ url }) => {
   while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error("Dev orchestrator exited early");
     try {
-      const response = await fetch(`http://localhost:${webPort}/discover`, {
+      const response = await fetch(`http://ntumie.localhost:${webPort}/discover`, {
         signal: AbortSignal.timeout(10000),
       });
       if (response.ok && (await response.text()).includes("No public collections yet.")) {
@@ -79,7 +79,7 @@ await withTestDatabase(async ({ url }) => {
     await Bun.sleep(250);
   }
   if (!ready) throw new Error("Dev web did not become ready");
-  const landing = await fetch(`http://localhost:${webPort}/`);
+  const landing = await fetch(`http://ntumie.localhost:${webPort}/`);
   const example = (await landing.text()).match(
     /<figure\b[^>]*aria-label="Example collection"[^>]*>([\s\S]*?)<\/figure>/,
   )?.[1];
@@ -110,32 +110,32 @@ await withTestDatabase(async ({ url }) => {
   if (!signIn.ok || !(await signIn.text()).includes('action="/forms/email-start"'))
     throw new Error("Dev sign-in page did not render");
   const output = await Bun.file("/tmp/w3-dev-loop.log").text();
-  if (!output.includes(`[web] Ready at http://localhost:${webPort}`))
+  if (!output.includes(`[web] Ready at http://ntumie.localhost:${webPort}`))
     throw new Error("Dev web did not announce its ready URL");
-  const direct = await fetch(`http://localhost:${apiPort}/api/v1/discover`, {
-    headers: { Origin: `http://localhost:${webPort}` },
+  const direct = await fetch(`http://ntumie.localhost:${apiPort}/api/v1/discover`, {
+    headers: { Origin: `http://ntumie.localhost:${webPort}` },
   });
   if (
     !direct.ok ||
     (await direct.json()).data.length !== 0 ||
-    direct.headers.get("access-control-allow-origin") !== `http://localhost:${webPort}`
+    direct.headers.get("access-control-allow-origin") !== `http://ntumie.localhost:${webPort}`
   )
     throw new Error("Direct API read or exact-origin CORS failed");
-  const removed = await fetch(`http://localhost:${webPort}/api/v1/discover`);
+  const removed = await fetch(`http://ntumie.localhost:${webPort}/api/v1/discover`);
   if (removed.status !== 404) throw new Error("Web still handles API paths");
-  const startEmail = await fetch(`http://localhost:${webPort}/forms/email-start`, {
+  const startEmail = await fetch(`http://ntumie.localhost:${webPort}/forms/email-start`, {
     method: "POST",
     redirect: "manual",
-    headers: { Origin: `http://localhost:${webPort}` },
+    headers: { Origin: `http://ntumie.localhost:${webPort}` },
     body: new URLSearchParams({ email: "local-ports@example.com", returnTo: "/settings" }),
   });
   const destination = new URL(
     startEmail.headers.get("location") ?? "",
-    `http://localhost:${webPort}`,
+    `http://ntumie.localhost:${webPort}`,
   );
   if (
     startEmail.status !== 303 ||
-    destination.origin !== `http://localhost:${webPort}` ||
+    destination.origin !== `http://ntumie.localhost:${webPort}` ||
     destination.pathname !== "/sign-in/continue"
   )
     throw new Error("Native email start did not redirect on the allocated web origin");
@@ -147,19 +147,22 @@ await withTestDatabase(async ({ url }) => {
     }
   };
   adoptCookies(startEmail);
-  const sendCode = await fetch(`http://localhost:${webPort}/forms/code-send`, {
+  const sendCode = await fetch(`http://ntumie.localhost:${webPort}/forms/code-send`, {
     method: "POST",
     redirect: "manual",
-    headers: { Origin: `http://localhost:${webPort}`, Cookie: [...cookies.values()].join("; ") },
+    headers: {
+      Origin: `http://ntumie.localhost:${webPort}`,
+      Cookie: [...cookies.values()].join("; "),
+    },
     body: new URLSearchParams({ email: "local-ports@example.com", returnTo: "/settings" }),
   });
   const codeDestination = new URL(
     sendCode.headers.get("location") ?? "",
-    `http://localhost:${webPort}`,
+    `http://ntumie.localhost:${webPort}`,
   );
   if (
     sendCode.status !== 303 ||
-    codeDestination.origin !== `http://localhost:${webPort}` ||
+    codeDestination.origin !== `http://ntumie.localhost:${webPort}` ||
     codeDestination.pathname !== "/sign-in/code" ||
     !["sent", "resent"].includes(codeDestination.searchParams.get("notice") ?? "")
   )

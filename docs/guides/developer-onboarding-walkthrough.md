@@ -61,11 +61,11 @@ bun run dev              # infra + API :4004 + worker + web :3004
 In a second terminal:
 
 ```bash
-curl -s localhost:4004/api/v1/health | jq     # { status: "ok" }  (liveness)
-curl -s localhost:4004/api/v1/status | jq     # postgres + redisQueue "ready"
+curl -s ntumie.localhost:4004/api/v1/health | jq     # { status: "ok" }  (liveness)
+curl -s ntumie.localhost:4004/api/v1/status | jq     # postgres + redisQueue "ready"
 ```
 
-Open http://localhost:4004/api/docs — Swagger for every route you will use
+Open http://ntumie.localhost:4004/api/docs — Swagger for every route you will use
 in Session 3.
 
 **Checkpoint 1** — you should have observed:
@@ -128,56 +128,56 @@ Goal: every core capability exercised by hand. API running (`bun run dev`).
 Requests authenticate by the session cookie alone, and a write must carry the web's
 `Origin`. With the sign-in service's settings in `apps/api/.env`
 ([local development](../runbooks/local-development.md#sign-in)), sign in at
-`http://localhost:3004/sign-in` with a fresh test account, then copy the `session`
+`http://ntumie.localhost:3004/sign-in` with a fresh test account, then copy the `session`
 cookie's value from the browser's developer tools.
 
 ```bash
 export S="<session cookie value>"
-AUTH=(-b "session=$S" -H "Origin: http://localhost:3004")
+AUTH=(-b "session=$S" -H "Origin: http://ntumie.localhost:3004")
 
 # Profile is the client entry point: username, displayName, optional handle and hubId
-curl -s localhost:4004/api/v1/profile "${AUTH[@]}" | jq
+curl -s ntumie.localhost:4004/api/v1/profile "${AUTH[@]}" | jq
 
 # Create two private collections (the default is public), then add a reference
-curl -s localhost:4004/api/v1/collections "${AUTH[@]}" \
+curl -s ntumie.localhost:4004/api/v1/collections "${AUTH[@]}" \
   -H 'content-type: application/json' \
   -d '{"title":"Software Engineering","visibility":"private"}' | jq .data.id
-curl -s localhost:4004/api/v1/collections "${AUTH[@]}" \
+curl -s ntumie.localhost:4004/api/v1/collections "${AUTH[@]}" \
   -H 'content-type: application/json' \
   -d '{"title":"Essentials","visibility":"private"}' | jq .data.id
 export GUIDE="<id1>" TARGET="<id2>"
-curl -s localhost:4004/api/v1/collections/$TARGET/resources/external \
+curl -s ntumie.localhost:4004/api/v1/collections/$TARGET/resources/external \
   "${AUTH[@]}" -H 'content-type: application/json' \
   -d '{"url":"https://roadmap.sh","position":0,"tags":["Tool"]}' | jq .data.tags
-curl -s localhost:4004/api/v1/collections/$GUIDE/resources/collection \
+curl -s ntumie.localhost:4004/api/v1/collections/$GUIDE/resources/collection \
   "${AUTH[@]}" -H 'content-type: application/json' \
   -d "{\"linkedCollectionId\":\"$TARGET\",\"position\":0}" | jq
 # Tags come back lowercased. Reuse/cycles are allowed; permissions stay independent.
 
 # Make it Public → discovery → the URL-scheme reads (the setting is version-checked)
-VERSION=$(curl -s localhost:4004/api/v1/collections/$GUIDE "${AUTH[@]}" | jq .data.version)
-curl -s -X PATCH localhost:4004/api/v1/collections/$GUIDE \
+VERSION=$(curl -s ntumie.localhost:4004/api/v1/collections/$GUIDE "${AUTH[@]}" | jq .data.version)
+curl -s -X PATCH ntumie.localhost:4004/api/v1/collections/$GUIDE \
   "${AUTH[@]}" -H 'content-type: application/json' \
   -d "{\"visibility\":\"public\",\"version\":$VERSION}" > /dev/null
-curl -s localhost:4004/api/v1/discover | jq '.data[].id'
+curl -s ntumie.localhost:4004/api/v1/discover | jq '.data[].id'
 # Read your actual hub handle from /profile; do not assume it matches your name.
-HANDLE=$(curl -s localhost:4004/api/v1/profile "${AUTH[@]}" | jq -r .data.handle)
-curl -s "localhost:4004/api/v1/hubs/by-handle/$HANDLE" | jq .data.hub
-curl -s localhost:4004/api/v1/collections/$GUIDE | jq .data.id     # permalink
-curl -s localhost:4004/api/v1/collections/$TARGET | jq .error.code # not_found: target is still private
+HANDLE=$(curl -s ntumie.localhost:4004/api/v1/profile "${AUTH[@]}" | jq -r .data.handle)
+curl -s "ntumie.localhost:4004/api/v1/hubs/by-handle/$HANDLE" | jq .data.hub
+curl -s ntumie.localhost:4004/api/v1/collections/$GUIDE | jq .data.id     # permalink
+curl -s ntumie.localhost:4004/api/v1/collections/$TARGET | jq .error.code # not_found: target is still private
 
 # Anyone with the link: the key is derived, so the owner can read it again any time
-VERSION=$(curl -s localhost:4004/api/v1/collections/$GUIDE "${AUTH[@]}" | jq .data.version)
-KEY=$(curl -s -X PATCH localhost:4004/api/v1/collections/$GUIDE \
+VERSION=$(curl -s ntumie.localhost:4004/api/v1/collections/$GUIDE "${AUTH[@]}" | jq .data.version)
+KEY=$(curl -s -X PATCH ntumie.localhost:4004/api/v1/collections/$GUIDE \
   "${AUTH[@]}" -H 'content-type: application/json' \
   -d "{\"visibility\":\"link\",\"version\":$VERSION}" | jq -r .data.linkKey)
-curl -s localhost:4004/api/v1/collections/$GUIDE | jq .error.code          # not_found without the key
-curl -s "localhost:4004/api/v1/collections/$GUIDE?k=$KEY" | jq .data.title  # readable with it
+curl -s ntumie.localhost:4004/api/v1/collections/$GUIDE | jq .error.code          # not_found without the key
+curl -s "ntumie.localhost:4004/api/v1/collections/$GUIDE?k=$KEY" | jq .data.title  # readable with it
 # Reset link makes a new key; the old address stops working at once.
-curl -s -X POST localhost:4004/api/v1/collections/$GUIDE/link/reset "${AUTH[@]}" | jq .data
+curl -s -X POST ntumie.localhost:4004/api/v1/collections/$GUIDE/link/reset "${AUTH[@]}" | jq .data
 
 # Export: the response IS the file (-OJ honors Content-Disposition)
-curl -s -OJ localhost:4004/api/v1/exports "${AUTH[@]}" \
+curl -s -OJ ntumie.localhost:4004/api/v1/exports "${AUTH[@]}" \
   -H 'content-type: application/json' \
   -d "{\"format\":\"pdf\",\"collectionIds\":[\"$GUIDE\"],\"expand\":true}"
 ls *.pdf   # open it: H1 guide, H2 section, hyperlinked lines
@@ -186,21 +186,21 @@ ls *.pdf   # open it: H1 guide, H2 section, hyperlinked lines
 
 # Import: stage a creation CSV; bad addresses await repair
 printf 'collection,section,url,tags\nReading,References,https://xyproblem.info,reference\nReading,References,not-a-url,\n' > /tmp/links.csv
-DRAFT=$(curl -s localhost:4004/api/v1/imports "${AUTH[@]}" \
+DRAFT=$(curl -s ntumie.localhost:4004/api/v1/imports "${AUTH[@]}" \
   -F sourceKind=csv -F file=@/tmp/links.csv | jq -r .data.id)
-curl -s localhost:4004/api/v1/imports/$DRAFT "${AUTH[@]}" | jq .data
-curl -s localhost:4004/api/v1/imports/$DRAFT/rows "${AUTH[@]}" | jq .data
+curl -s ntumie.localhost:4004/api/v1/imports/$DRAFT "${AUTH[@]}" | jq .data
+curl -s ntumie.localhost:4004/api/v1/imports/$DRAFT/rows "${AUTH[@]}" | jq .data
 # Let the worker resolve metadata; inspect collections and their ready counts.
 # DRAFT_COLLECTION is a draft collection ID, not a saved collection ID.
-DRAFT_COLLECTION=$(curl -s localhost:4004/api/v1/imports/$DRAFT "${AUTH[@]}" | jq -r '.data.collections[] | select(.title == "Reading") | .id')
+DRAFT_COLLECTION=$(curl -s ntumie.localhost:4004/api/v1/imports/$DRAFT "${AUTH[@]}" | jq -r '.data.collections[] | select(.title == "Reading") | .id')
 # Review at /manage/import-export/$DRAFT?collection=$DRAFT_COLLECTION.
 # Once a row is ready, queue this collection at the latest draft revision.
-VERSION=$(curl -s localhost:4004/api/v1/imports/$DRAFT "${AUTH[@]}" | jq .data.version)
-curl -s localhost:4004/api/v1/imports/$DRAFT/collections/$DRAFT_COLLECTION/commit \
+VERSION=$(curl -s ntumie.localhost:4004/api/v1/imports/$DRAFT "${AUTH[@]}" | jq .data.version)
+curl -s ntumie.localhost:4004/api/v1/imports/$DRAFT/collections/$DRAFT_COLLECTION/commit \
   "${AUTH[@]}" -H 'content-type: application/json' \
   -d "{\"version\":$VERSION,\"visibility\":\"private\"}" | jq .data
 # The worker imports ready rows in batches. Read the collection again for jobState.
-curl -s localhost:4004/api/v1/imports/$DRAFT/collections/$DRAFT_COLLECTION \
+curl -s ntumie.localhost:4004/api/v1/imports/$DRAFT/collections/$DRAFT_COLLECTION \
   "${AUTH[@]}" | jq .data.collections
 # The bad address stays for repair. A later job reuses the saved collection.
 # Drafts stay private until import; this example explicitly keeps the result private.
@@ -223,20 +223,20 @@ Goal: see the failure modes, then read the code that decides access.
 ```bash
 # Drill 1: degrade the queue Redis — the product keeps working
 docker stop ntumie-redis
-curl -s localhost:4004/api/v1/status | jq        # "degraded"; redisQueue "unavailable"
-curl -s localhost:4004/api/v1/discover | jq '.data | length'   # still serves
+curl -s ntumie.localhost:4004/api/v1/status | jq        # "degraded"; redisQueue "unavailable"
+curl -s ntumie.localhost:4004/api/v1/discover | jq '.data | length'   # still serves
 docker start ntumie-redis
-curl -s localhost:4004/api/v1/status | jq        # "ready" again
+curl -s ntumie.localhost:4004/api/v1/status | jq        # "ready" again
 # Keep the outage short: after REDIS_OUTAGE_LIMIT_MS (5 min) the worker logs a
 # fatal event and exits 1 (ADR-0071); production restarts it every 30 s until
 # Redis is back. Locally, restart `bun run dev` if it exited.
 
 # Drill 2: existence-hiding — make it private, then read anonymously
-VERSION=$(curl -s localhost:4004/api/v1/collections/$GUIDE "${AUTH[@]}" | jq .data.version)
-curl -s -X PATCH localhost:4004/api/v1/collections/$GUIDE \
+VERSION=$(curl -s ntumie.localhost:4004/api/v1/collections/$GUIDE "${AUTH[@]}" | jq .data.version)
+curl -s -X PATCH ntumie.localhost:4004/api/v1/collections/$GUIDE \
   "${AUTH[@]}" -H 'content-type: application/json' \
   -d "{\"visibility\":\"private\",\"version\":$VERSION}" > /dev/null
-curl -s localhost:4004/api/v1/collections/$GUIDE | jq .error.code   # not_found (not 403)
+curl -s ntumie.localhost:4004/api/v1/collections/$GUIDE | jq .error.code   # not_found (not 403)
 ```
 
 Now trace why, through five files (read in this order):
