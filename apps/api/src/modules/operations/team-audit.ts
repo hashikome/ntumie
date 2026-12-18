@@ -30,12 +30,7 @@ const accountActions = [
   "sessions.revoke",
 ];
 
-export type AuditReader = {
-  userId: string;
-  role: TeamRole | null;
-  /** The current hub, when the reader runs it (its owner or a manager). */
-  runsHub: string | null;
-};
+export type AuditReader = { userId: string; role: TeamRole | null };
 
 /** The team's events this team member reads as the team's own, with who did each. */
 function teamSql(reader: AuditReader) {
@@ -46,12 +41,15 @@ function teamSql(reader: AuditReader) {
 }
 
 /**
- * The team's done actions on what's the reader's (their hub, its collections, their account): read
- * as the Ntumie team's, never who on it. A refused attempt or a look stays in the team's log.
+ * The team's done actions on what's the reader's (every hub they own or manage, open or closed, its
+ * collections, their account): read as the Ntumie team's, never who on it. A refused attempt or a
+ * look stays in the team's log.
  */
 function aboutReaderSql(reader: AuditReader) {
   return Prisma.sql`(a.category = 'operation' AND a.outcome = 'success' AND (
-    (a.hub_id = ${reader.runsHub}::uuid AND a.action IN (${Prisma.join(hubActions)}))
+    (a.action IN (${Prisma.join(hubActions)}) AND a.hub_id IN (
+      SELECT id FROM hubs WHERE owner_user_id = ${reader.userId}::uuid
+      UNION SELECT hub_id FROM hub_members WHERE user_id = ${reader.userId}::uuid AND role = 'manager'))
     OR (a.target_user_id = ${reader.userId}::uuid AND a.action IN (${Prisma.join(accountActions)}))))`;
 }
 

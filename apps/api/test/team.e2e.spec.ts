@@ -7,7 +7,6 @@ import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/database/prisma.service";
-import { ensurePersonalHub } from "../src/modules/hubs/hub-onboarding";
 import { joinTeam } from "./fixtures/operator";
 import { signIn, withSession } from "./fixtures/sign-in";
 
@@ -204,21 +203,13 @@ describe("team", () => {
     await remove(admin, admin, 403);
     await remove(admin, moderator, 400, "   ");
 
-    // The team was the moderator's last role (no hub): Team says so, and removing deactivates them.
-    const listed = (await as(manager).get(team).expect(200)).body.data as TeamView;
-    expect(listed.people.find((p) => p.userId === moderator.id)?.lastRole).toBe(true);
+    // Removing someone from the team never touches their account: they stay a reader, even
+    // with no hub of their own, and stay signed in.
     await remove(manager, moderator, 201);
     expect(await prisma.teamMember.count({ where: { userId: moderator.id } })).toBe(0);
-    const gone = await prisma.user.findUniqueOrThrow({ where: { id: moderator.id } });
-    expect(gone).toMatchObject({
-      accountState: "inactive",
-      selfDeactivated: false,
-      stateReason: "No longer on the rota",
-    });
-    expect((gone.deletionScheduledFor?.getTime() ?? 0) - Date.now()).toBeGreaterThan(
-      29.9 * 86_400_000,
-    );
-    expect(await prisma.userSession.count({ where: { userId: moderator.id } })).toBe(0);
+    const kept = await prisma.user.findUniqueOrThrow({ where: { id: moderator.id } });
+    expect(kept).toMatchObject({ accountState: "active", deletionScheduledFor: null });
+    expect(await prisma.userSession.count({ where: { userId: moderator.id } })).toBeGreaterThan(0);
     expect(
       await prisma.auditLog.findFirstOrThrow({
         where: { action: "team.remove", targetUserId: moderator.id },
@@ -226,12 +217,8 @@ describe("team", () => {
       }),
     ).toEqual({ reason: "No longer on the rota", actorUserId: manager.id });
 
-    // A hub keeps the peer's account: removed, Team is no longer theirs, and nothing else changes.
-    await ensurePersonalHub(prisma, peer.id);
+    // Removed, Team is no longer theirs.
     await remove(admin, peer, 201);
     await as(peer).get(team).expect(403);
-    expect((await prisma.user.findUniqueOrThrow({ where: { id: peer.id } })).accountState).toBe(
-      "active",
-    );
   });
 });

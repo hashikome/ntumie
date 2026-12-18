@@ -8826,14 +8826,14 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
     const confirm = page.getByRole("dialog", { name: "Remove Juma Ali from the team?" });
     await confirm.getByRole("button", { name: "Remove", exact: true }).click();
     await browserExpect(confirm.getByRole("textbox")).toBeFocused();
-    // The team is Juma's only role, and the popup says what removing him does.
-    await browserExpect(confirm).toContainText("The team is their only role on Ntumie");
     await confirm.getByLabel(/Reason/).fill("Left the moderation rota");
     await confirm.getByRole("button", { name: "Remove", exact: true }).click();
-    await browserExpect(page.getByText("Removed from the team.", { exact: true })).toBeVisible();
+    await browserExpect(
+      page.getByText("Removed from the team. They keep their account.", { exact: true }),
+    ).toBeVisible();
     expect(await prisma.teamMember.count({ where: { userId: juma.id } })).toBe(0);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: juma.id } })).accountState).toBe(
-      "inactive",
+      "active",
     );
     expect(
       await prisma.auditLog.findFirst({

@@ -128,6 +128,8 @@ export interface OperatorAccountDetail extends OperatorAccount {
 export interface IdentityCheckState {
   last: { matched: number; at: string } | null;
   left: number;
+  /** The week's limit (5) binds, not the day's (3). */
+  weekly: boolean;
 }
 /** Verify identity's three answers, as the person wrote them to support, with the reason. */
 export interface IdentityCheckRequest {
@@ -224,8 +226,6 @@ export interface TeamPersonView {
   role: TeamRole;
   since: string;
   version: number;
-  /** No hub role either: removing them from the team deactivates their account. */
-  lastRole: boolean;
   /** `role`: the admin's menu between Moderator and Manager; `remove`: someone below the reader. */
   actions: ("role" | "remove")[];
 }

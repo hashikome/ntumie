@@ -226,4 +226,30 @@ describe("The team's events in the Audit log (HTTP)", () => {
     }
     expect(holds(await log(editor))).toEqual([]);
   });
+
+  it("tells an owner of the team's actions on every hub they run, a closed one too", async () => {
+    const closedOwner = await login("closed-owner", true);
+    const closed = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: closedOwner.id } });
+    await prisma.auditLog.create({
+      data: {
+        category: "operation",
+        action: "hub.close",
+        actorUserId: admin.id,
+        hubId: closed.id,
+        reason: "Selling fake seeds",
+        outcome: "success",
+      },
+    });
+    // Closed, so never their current hub again.
+    await prisma.hub.update({
+      where: { id: closed.id },
+      data: { deletedAt: new Date(), deleteAfter: new Date(Date.now() + 30 * 86_400_000) },
+    });
+    await prisma.user.update({ where: { id: closedOwner.id }, data: { currentHubId: null } });
+    const seen = (await log(closedOwner)).filter(
+      (e) => e.action === "hub.close" && e.hubId === closed.id,
+    );
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ byTeam: true, actorUserId: null });
+  });
 });

@@ -622,10 +622,11 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     auth in `pending_removals` in the same transaction and retries `people/remove` with a growing
     wait until auth answers; a sign-in with a subject still queued is refused (`sign_in_deleted`).
     Verify identity in Accounts (admins and managers, below their role; active or suspended
-    accounts): three answers, the count only, two needed, three checks an account a day, audited
-    with the count and reason, never the answers. Removing someone from the team when it is their
-    last role deactivates them (Team's popup says so); the board's Remove amended to match. The
-    sign-in client's unused `account/leave` call is gone.
+    accounts): three answers, none of them public, matched whole, the count only, two needed,
+    three checks an account a day and five a week, audited with the count and reason, never the
+    answers. Removing someone from the team never touches their account. The Audit log tells an
+    owner or manager of the team's actions on every hub they run, closed ones too. The sign-in
+    client's unused `account/leave` call is gone.
   - [ ] Check recovery answers (a lost authenticator; Paul's choice of option (b), confirmed by him on
     17 December 2026). An operator
     action: support types the person's answers (join month and year, the name of one private
@@ -917,6 +918,16 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   address. Removing someone's last role ends their access and schedules their deletion for the team
   only (a team member removed with no hub of their own); a hub role removed takes only that role,
   since anyone may hold a Ntumie account without one. Built in step 8 with the deletion job.
+- Decision (Paul, 18 December 2026, on his return): (1) the team's actions on a hub show to its
+  owner and managers for every hub they run, closed ones too, not only the current one. (2) The
+  invitation rule below stands: "while they made the invites they had the role, so just because
+  they are leaving, that doesn't nullify what they did while they were here." (4) Verify identity's
+  third answer is the email of who they last shared with (the newest share on a collection in a hub
+  they own, or the newest collection invitation they sent) or the whole address of the last link
+  they saved in a private collection; the joining month is read in UTC. (5) Removing someone from
+  the team never deactivates them: "in ntumie a user is a reader before anything else so there is
+  no case an account will have no purpose"; the admin's Deactivate in Accounts stays. (6) No answer
+  can be public (no name, username or site), and a week's limit of five joins the day's three.
 - Decision (Paul, 18 December 2026, relayed by the workspace session and confirmed with him; workspace
   509707f, 971ce7f, d93f411): an invitation stands for as long as its sender could send it when they
   did. Moving the admin role or a hub's ownership, and any role change, keep the invitations the

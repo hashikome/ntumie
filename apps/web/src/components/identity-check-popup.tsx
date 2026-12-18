@@ -8,26 +8,27 @@ import { BlockedPopup, ConfirmPopup, sayInPopup } from "./confirm-popup";
 
 const failures: Partial<Record<string, string>> = {
   forbidden: "Only someone above them on the team can do that.",
-  too_many_requests: "No checks left today for this account: try again tomorrow.",
+  too_many_requests: "No checks left for this account: try again later.",
   not_found: "That changed since you opened it. Reload the page.",
 };
 
 /** The last check, as Verify identity's popup says it (prototype service.js lastCheck). */
 function lastCheck(identity: IdentityCheckState) {
-  const { last, left } = identity;
+  const { last, left, weekly } = identity;
   if (!last) return "";
   const enough =
     last.matched >= 2 ? ", enough to reset their sign-in in auth's console" : ", not enough";
+  const when = weekly ? "this week" : "today";
   const remaining = left
-    ? `${left} check${left === 1 ? "" : "s"} left today.`
-    : "No checks left today.";
+    ? `${left} check${left === 1 ? "" : "s"} left ${when}.`
+    : `No checks left ${when}.`;
   return `Last check: ${last.matched} of 3 matched${enough}. ${remaining}`;
 }
 
 /**
  * Verify identity: support types the three answers someone wrote from the account's address, and
  * sees only how many matched (the API's count; never the account's records or which was wrong).
- * Three checks an account a day; with none left it says so, as a blocked action does. A plain form to
+ * Three checks an account a day and five a week; with none left it says so, as a blocked action does. A plain form to
  * /forms/identity without a script; with one it answers in place.
  */
 export function IdentityCheckPopup({
@@ -49,8 +50,8 @@ export function IdentityCheckPopup({
         id={id}
         opener="Verify identity"
         openerClass="btn sm"
-        question="No checks left today"
-        text={`${last} Each account has 3 checks a day: try again tomorrow.`}
+        question={`No checks left ${identity.weekly ? "this week" : "today"}`}
+        text={`${last} Each account has 3 checks a day and 5 a week: try again ${identity.weekly ? "next week" : "tomorrow"}.`}
       />
     );
   const fields = { targetId: account.id, returnTo: href };
@@ -127,7 +128,10 @@ export function IdentityCheckPopup({
         <input name="privateCollection" autoComplete="off" maxLength={200} />
       </label>
       <label className="act-field">
-        <span>Who they last shared with, or the last link they saved</span>
+        <span>
+          The email of who they last shared with, or the address of the last link they saved
+          privately
+        </span>
         <input name="last" autoComplete="off" maxLength={2048} />
       </label>
       <label className="act-field">

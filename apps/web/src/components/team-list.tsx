@@ -105,11 +105,7 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
       openerClass="btn sm quiet mg-danger"
       action="/forms/team"
       question={`Remove ${p.name} from the team?`}
-      text={
-        p.lastRole
-          ? "The team is their only role on Ntumie: they're signed out and their account is deactivated, then deleted in 30 days unless the admin reactivates it."
-          : "They keep their account and their hubs, but lose the team's pages and audit events at once. Inviting them again is the only way back."
-      }
+      text="They keep their account, but lose the team's pages and audit events at once. Inviting them again is the only way back."
       verb="Remove"
       danger
       fields={{ op: "remove", id: p.userId, version: String(p.version) }}

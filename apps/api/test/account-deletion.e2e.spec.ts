@@ -118,7 +118,7 @@ describe("account deletion and Verify identity (HTTP)", () => {
     );
   });
 
-  it("checks a person's three answers, telling only how many matched, three times a day", async () => {
+  it("checks a person's three answers, telling only how many matched, 3 a day and 5 a week", async () => {
     const support = await signIn(
       server(),
       { email: address("support"), name: "Halima" },
@@ -171,7 +171,7 @@ describe("account deletion and Verify identity (HTTP)", () => {
       await check(support, {
         joined: `${month} ${joined.getUTCFullYear()}`,
         privateCollection: "seed bank ledger",
-        last: "seedsavers.example",
+        last: "seedsavers.example/heirloom-beans/",
       }).expect(201)
     ).body.data as IdentityCheckResult;
     expect(first).toEqual({ matched: 3, needed: 2, left: 2 });
@@ -192,11 +192,26 @@ describe("account deletion and Verify identity (HTTP)", () => {
         .set(withSession(support.token))
         .expect(200)
     ).body.data as OperatorAccountDetail;
-    expect(detail.identity).toMatchObject({ last: { matched: 0 }, left: 1 });
+    expect(detail.identity).toMatchObject({ last: { matched: 0 }, left: 1, weekly: false });
 
-    // Only whole answers match: a part of the title, or of the link's address, never does.
+    // Only whole answers match: a part of the title never does, nor the link's site alone, nor
+    // anything public (a link in a public collection).
+    const open = await prisma.collection.create({
+      data: { hubId: hub.id, title: "Open list", visibility: "public", creatorUserId: person.id },
+    });
+    await prisma.resource.create({
+      data: {
+        collectionId: open.id,
+        kind: "external_link",
+        url: "https://public.example/beans",
+        position: 1,
+        addedByUserId: person.id,
+      },
+    });
     const partial = (
-      await check(support, { privateCollection: "ledger", last: "https" }).expect(201)
+      await check(support, { privateCollection: "ledger", last: "public.example/beans" }).expect(
+        201,
+      )
     ).body.data as IdentityCheckResult;
     expect(partial.matched).toBe(0);
     await check(support, { privateCollection: "Seed bank ledger" }).expect(429);
@@ -207,5 +222,21 @@ describe("account deletion and Verify identity (HTTP)", () => {
     expect(audited.map((a) => a.afterState).sort()).toEqual(["0", "0", "3"]);
     expect(audited.every((a) => a.actorUserId === support.id && a.reason)).toBe(true);
     expect(JSON.stringify(audited)).not.toContain("seedsavers");
+
+    // The week's limit: those three checks two days back leave two of the week's five.
+    await prisma.auditLog.updateMany({
+      where: { action: "account.verify_identity", targetUserId: person.id },
+      data: { createdAt: new Date(Date.now() - 2 * 86_400_000) },
+    });
+    const week = (
+      await request(server())
+        .get(`/api/v1/operations/accounts/${person.id}`)
+        .set(withSession(support.token))
+        .expect(200)
+    ).body.data as OperatorAccountDetail;
+    expect(week.identity).toMatchObject({ left: 2, weekly: true });
+    await check(support, { last: "seedsavers.example" }).expect(201);
+    await check(support, { last: "seedsavers.example" }).expect(201);
+    await check(support, { last: "seedsavers.example" }).expect(429);
   });
 });

@@ -49,6 +49,7 @@ import {
 import { deletionWaitMs } from "../../operations/account-deletion";
 import {
   identityChecksADay,
+  identityChecksAWeek,
   identityMatches,
   identityMatchesNeeded,
 } from "../../operations/identity-check";
@@ -375,28 +376,35 @@ export class OperationsService {
       identity: found.identity,
     };
   }
-  /** Verify identity's checks on this account in the last day: the newest's count, and those left. */
+  /**
+   * Verify identity's checks on this account: the newest's count, and those left (3 a day and 5 a
+   * week); `weekly` when the week's limit is the one that binds.
+   */
   private async identityState(id: string): Promise<IdentityCheckState> {
     const checks = await this.prisma.auditLog.findMany({
       where: {
         action: "account.verify_identity",
         targetUserId: id,
         outcome: "success",
-        createdAt: { gt: new Date(Date.now() - 86_400_000) },
+        createdAt: { gt: new Date(Date.now() - 7 * 86_400_000) },
       },
       orderBy: { createdAt: "desc" },
       select: { afterState: true, createdAt: true },
     });
     const last = checks[0];
+    const day = checks.filter((c) => c.createdAt.getTime() > Date.now() - 86_400_000).length;
+    const leftToday = identityChecksADay - day;
+    const leftThisWeek = identityChecksAWeek - checks.length;
     return {
       last: last ? { matched: Number(last.afterState), at: last.createdAt.toISOString() } : null,
-      left: Math.max(0, identityChecksADay - checks.length),
+      left: Math.max(0, Math.min(leftToday, leftThisWeek)),
+      weekly: leftThisWeek < leftToday,
     };
   }
   /**
    * Verify identity: someone who lost their way in writes to support from the account's address with
    * three answers only they know; support types them and learns only how many matched, never the
-   * account's records or which answer was wrong. Three checks an account a day, each audited with its
+   * account's records or which answer was wrong. Three checks an account a day and five a week, each audited with its
    * count and reason, never the answers.
    */
   async verifyIdentity(
@@ -902,11 +910,7 @@ export class OperationsService {
         // editor their own. Sign-ins and security events are each person's own; the team's
         // authority adds its events and never another hub's content.
         const everyone = hub ? runsHub(await hubRole(this.prisma, userId, hub.id)) : false;
-        const reader: AuditReader = {
-          userId,
-          role: teamRole,
-          runsHub: everyone && hub ? hub.id : null,
-        };
+        const reader: AuditReader = { userId, role: teamRole };
         const filters = await resolveAuditFilters(this.prisma, query);
         const page = auditPage(
           query,

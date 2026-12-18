@@ -1,7 +1,8 @@
 import type { Prisma } from "../generated/prisma/client";
 
-/** Verify identity's checks an account allows a day, and the answers that must match. */
+/** Verify identity's checks an account allows a day and a week, and the answers that must match. */
 export const identityChecksADay = 3;
+export const identityChecksAWeek = 5;
 export const identityMatchesNeeded = 2;
 
 export type IdentityAnswers = { joined?: string; privateCollection?: string; last?: string };
@@ -20,7 +21,13 @@ const months = [
   "november",
   "december",
 ];
-const fold = (value: string) => value.trim().toLowerCase().replace(/^@/, "");
+const fold = (value: string) => value.trim().toLowerCase();
+/** A link's whole address as people type it: without its scheme, a leading www. or a final slash. */
+const address = (value: string) =>
+  fold(value)
+    .replace(/^[a-z][a-z0-9+.-]*:\/\//, "")
+    .replace(/^www\./, "")
+    .replace(/\/+$/, "");
 
 /** A month and year as people write them ("December 2026", "dec 2026", "12/2026"), or null. */
 function monthOf(typed: string): string | null {
@@ -44,10 +51,10 @@ function same(typed: string | undefined, known: string[]): boolean {
 }
 
 /**
- * What the account's records hold for the three answers, never shown to anyone: when it joined; the
- * titles of the private collections in hubs it owns; who it last shared with (the newest share on a
- * collection in a hub it owns, or the newest collection invitation it sent) and the last link it
- * saved.
+ * What the account's records hold for the three answers, never shown to anyone, and none of it
+ * public: when it joined; the titles of the private collections in hubs it owns; the email of who it
+ * last shared with (the newest share on a collection in a hub it owns, or the newest collection
+ * invitation it sent) and the whole address of the last link it saved in a private collection.
  */
 async function recordsOf(db: Prisma.TransactionClient, userId: string) {
   const [person, privates, share, invitation, link] = await Promise.all([
@@ -59,7 +66,7 @@ async function recordsOf(db: Prisma.TransactionClient, userId: string) {
     db.collectionShare.findFirst({
       where: { collection: { hub: { ownerUserId: userId } } },
       orderBy: { createdAt: "desc" },
-      select: { user: { select: { name: true, username: true } } },
+      select: { user: { select: { email: true } } },
     }),
     db.collectionInvitation.findFirst({
       where: { invitedById: userId },
@@ -67,29 +74,17 @@ async function recordsOf(db: Prisma.TransactionClient, userId: string) {
       select: { email: true },
     }),
     db.resource.findFirst({
-      where: { addedByUserId: userId, url: { not: null } },
+      where: { addedByUserId: userId, url: { not: null }, collection: { visibility: "private" } },
       orderBy: { createdAt: "desc" },
       select: { url: true },
     }),
   ]);
-  const host = (url: string) => {
-    try {
-      return new URL(url).hostname.replace(/^www\./, "");
-    } catch {
-      return "";
-    }
-  };
   const joined = person.createdAt;
   return {
     joined: `${joined.getUTCFullYear()}-${joined.getUTCMonth() + 1}`,
     privates: privates.map((c) => fold(c.title)),
-    last: [
-      share?.user.name,
-      share?.user.username,
-      invitation?.email,
-      link?.url ?? undefined,
-      link?.url ? host(link.url) : undefined,
-    ].flatMap((v) => (v ? [fold(v)] : [])),
+    emails: [share?.user.email, invitation?.email].flatMap((v) => (v ? [fold(v)] : [])),
+    link: link?.url ? address(link.url) : null,
   };
 }
 
@@ -107,6 +102,7 @@ export async function identityMatches(
   return [
     joined !== null && joined === records.joined,
     same(answers.privateCollection, records.privates),
-    same(answers.last, records.last),
+    same(answers.last, records.emails) ||
+      (records.link !== null && !!answers.last && address(answers.last) === records.link),
   ].filter(Boolean).length;
 }
