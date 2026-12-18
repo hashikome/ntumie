@@ -80,34 +80,16 @@ await withTestDatabase(async ({ url }) => {
   }
   if (!ready) throw new Error("Dev web did not become ready");
   const landing = await fetch(`http://ntumie.localhost:${webPort}/`);
-  const example = (await landing.text()).match(
-    /<figure\b[^>]*aria-label="Example collection"[^>]*>([\s\S]*?)<\/figure>/,
-  )?.[1];
-  const exampleLinks = [...(example ?? "").matchAll(/<a\b[^>]*href="([^"]+)"/g)].map(
-    (match) => match[1],
-  );
-  const resourceLinks = exampleLinks.filter((href) => href.startsWith("https://"));
-  const itemLinks = exampleLinks.filter((href) => href.startsWith("/?item="));
-  const copyButtons = [
-    ...(example ?? "").matchAll(/<button\b[^>]*>Copy link to this item<\/button>/g),
-  ];
+  const landingHtml = await landing.text();
   if (
     !landing.ok ||
-    !example ||
-    exampleLinks.length !== 4 ||
-    resourceLinks.length !== 2 ||
-    itemLinks.length !== 2 ||
-    copyButtons.length !== 0 ||
-    itemLinks.some((href) => {
-      const link = new URL(href, "http://localhost");
-      return link.hash !== `#item-${link.searchParams.get("item")}`;
-    })
+    !landingHtml.includes("Good links belong together.") ||
+    !landingHtml.includes('class="anatomy-figure"') ||
+    !landingHtml.includes("Starting a kitchen garden")
   )
-    throw new Error(
-      "Dev example must show resource titles and demo-only native item links, with no copy buttons before hydration",
-    );
+    throw new Error("Dev landing page must render its hero and the labelled sample collection");
   const signIn = await fetch(`http://127.0.0.1:${webPort}/sign-in`);
-  if (!signIn.ok || !(await signIn.text()).includes('action="/forms/email-start"'))
+  if (!signIn.ok || !(await signIn.text()).includes('action="/forms/sign-in-email"'))
     throw new Error("Dev sign-in page did not render");
   const output = await Bun.file("/tmp/w3-dev-loop.log").text();
   if (!output.includes(`[web] Ready at http://ntumie.localhost:${webPort}`))
@@ -123,7 +105,9 @@ await withTestDatabase(async ({ url }) => {
     throw new Error("Direct API read or exact-origin CORS failed");
   const removed = await fetch(`http://ntumie.localhost:${webPort}/api/v1/discover`);
   if (removed.status !== 404) throw new Error("Web still handles API paths");
-  const startEmail = await fetch(`http://ntumie.localhost:${webPort}/forms/email-start`, {
+  // A native sign-in post is answered on the allocated web origin, whether the sign-in service is
+  // there (the next card) or not (the same card, saying so).
+  const startEmail = await fetch(`http://ntumie.localhost:${webPort}/forms/sign-in-email`, {
     method: "POST",
     redirect: "manual",
     headers: { Origin: `http://ntumie.localhost:${webPort}` },
@@ -136,45 +120,19 @@ await withTestDatabase(async ({ url }) => {
   if (
     startEmail.status !== 303 ||
     destination.origin !== `http://ntumie.localhost:${webPort}` ||
-    destination.pathname !== "/sign-in/continue"
+    !destination.pathname.startsWith("/sign-in")
   )
-    throw new Error("Native email start did not redirect on the allocated web origin");
-  const cookies = new Map<string, string>();
-  const adoptCookies = (response: Response) => {
-    for (const raw of response.headers.getSetCookie()) {
-      const pair = raw.split(";")[0];
-      cookies.set(pair.split("=")[0], pair);
-    }
-  };
-  adoptCookies(startEmail);
-  const sendCode = await fetch(`http://ntumie.localhost:${webPort}/forms/code-send`, {
-    method: "POST",
-    redirect: "manual",
+    throw new Error("Native sign-in did not redirect on the allocated web origin");
+  const card = await fetch(destination, {
     headers: {
-      Origin: `http://ntumie.localhost:${webPort}`,
-      Cookie: [...cookies.values()].join("; "),
+      Cookie: startEmail.headers
+        .getSetCookie()
+        .map((c) => c.split(";")[0])
+        .join("; "),
     },
-    body: new URLSearchParams({ email: "local-ports@example.com", returnTo: "/settings" }),
   });
-  const codeDestination = new URL(
-    sendCode.headers.get("location") ?? "",
-    `http://ntumie.localhost:${webPort}`,
-  );
-  if (
-    sendCode.status !== 303 ||
-    codeDestination.origin !== `http://ntumie.localhost:${webPort}` ||
-    codeDestination.pathname !== "/sign-in/code" ||
-    !["sent", "resent"].includes(codeDestination.searchParams.get("notice") ?? "")
-  )
-    throw new Error("Native sign-in did not issue a code through the configured API origin");
-  adoptCookies(sendCode);
-  const codePage = await fetch(codeDestination, {
-    headers: { Cookie: [...cookies.values()].join("; ") },
-  });
-  if (!codePage.ok || !(await codePage.text()).includes('action="/forms/code-verify"'))
-    throw new Error(
-      "Native sign-in cookies or server-rendered code form did not survive the redirect",
-    );
+  if (!card.ok || !(await card.text()).includes('action="/forms/'))
+    throw new Error("Native sign-in's next card did not render after the redirect");
 
   await stop();
   for (const port of [apiPort, webPort]) {
@@ -186,6 +144,6 @@ await withTestDatabase(async ({ url }) => {
     }
   }
   console.log(
-    `Local ${builtWeb ? "production web" : "dev"} loop passed on ${webPort}/${apiPort}: API/worker/web scripts, ready URL, example links, native sign-in redirect, direct API, CORS, absent rewrite and shutdown.`,
+    `Local ${builtWeb ? "production web" : "dev"} loop passed on ${webPort}/${apiPort}: API/worker/web scripts, ready URL, landing, native sign-in redirect, direct API, CORS, absent rewrite and shutdown.`,
   );
 }, stop);

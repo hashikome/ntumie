@@ -81,10 +81,9 @@ classes/parameters; it stays enabled for `packages/*`, `tooling/`, and
 `biome check --write`).
 
 Requirements: `bun run infra:up` (PostgreSQL + Redis) for the e2e stage.
-For shared reader/preview changes, also run `bun run test:dev`: it checks the
-development-rendered example for fictional record links and copy buttons being
-absent before hydration, in addition to the
-production browser journey.
+For changes to the landing page or the sign-in forms, also run `bun run test:dev`: it checks the
+development-rendered landing page and its sample collection, and that a native sign-in post is
+answered on the web origin, in addition to the production browser journey.
 
 ## Local Enforcement
 
