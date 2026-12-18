@@ -609,6 +609,13 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     answers, and a hub's panel shows its open reports. A comment the team hid stays hidden: its hub's
     people see it marked and can't show it again (`hidden_by_team`). The reporter hears back in
     slice 6.
+  - [x] (2026-12-18) Step 7, Audit log: the team's events by role (the admin all; a manager account,
+    hub, hold, report and team actions; a moderator hub holds, holds and reports; each their own);
+    sign-ins each person's own, the admin also the team's (no one else's); a hub's owner and
+    managers read the team's holds and hub actions on it, and anyone its actions on their account,
+    as "The Ntumie team" (who acted is never sent, nor found by search); a team action keeps the
+    country Cloudflare reports (`audit_logs.country`), never an address or device; team events kept
+    two years (`team-audit.ts`).
   - [ ] Check recovery answers (a lost authenticator; Paul's choice of option (b), confirmed by him on
     17 December 2026). An operator
     action: support types the person's answers (join month and year, the name of one private
@@ -1166,6 +1173,8 @@ Removes, each in its step:
 - `GET operations/collections/:id` (step 4)
 - the operator-sees-every-sign-in branch of the audit (step 7)
 - ADR-0013, 0009, 0023, 0022 and the superseded parts of `service-operations.md` (step 9)
+- the retention lines in `docs/SECURITY.md` and `service-operations.md` that keep the team's events
+  365 days (step 7 keeps them two years, as the Audit log and the privacy page say) (step 9)
 
 ## Concrete Steps
 

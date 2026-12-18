@@ -1,9 +1,11 @@
 import { createServer } from "node:http";
 import { webServerConfig } from "@ntumie/config/web-server";
 import next from "next";
+import proxyaddr from "proxy-addr";
 import { applyEdgeCachePolicy } from "./server/edge-cache";
 import { runEdgeCacheScope } from "./server/edge-cache-scope";
 import { sourceAttribution } from "./server/source";
+import { visitorCountry } from "./src/lib/visitor-source";
 
 const config = webServerConfig();
 const dev = process.argv.includes("--dev");
@@ -13,6 +15,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535)
 const hostname = process.env.WEB_HOST ?? "127.0.0.1";
 const attribute = sourceAttribution(config.sourceSecret, config.trustedProxies);
 const formAttribute = sourceAttribution(config.sourceSecret, config.trustedProxies, "form");
+const fromProxy = proxyaddr.compile(config.trustedProxies);
 const app = next({ dev, hostname, port, ...(dev ? { webpack: true } : {}) });
 await app.prepare();
 const handle = app.getRequestHandler();
@@ -26,6 +29,13 @@ const server = createServer((request, response) => {
   // or rendering. This header is server-only and carries no session authority.
   request.headers["x-web-read-source"] = attribute(request);
   request.headers["x-web-form-source"] = formAttribute(request);
+  // The country Cloudflare reports, for the team's actions in the Audit log: only from a trusted
+  // proxy, never one a client set.
+  const country = fromProxy(request.socket.remoteAddress ?? "", 0)
+    ? visitorCountry(request.headers["cf-ipcountry"])
+    : null;
+  if (country) request.headers["x-visitor-country"] = country;
+  else delete request.headers["x-visitor-country"];
   // Signed-out public pages may be cached at the edge; all else stays private.
   const scope = { cacheable: true };
   applyEdgeCachePolicy(request, response, scope);

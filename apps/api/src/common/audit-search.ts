@@ -28,7 +28,7 @@ const actionIs = (patterns: readonly string[]) =>
   );
 
 /** The Kind filter (auditKinds): its category and actions, or every other action of its category. */
-function kindSql(key: AuditKind) {
+export function kindSql(key: AuditKind) {
   const kind = auditKinds[key];
   if (kind.actions)
     return Prisma.sql`(a.category = ${kind.category} AND (${actionIs(kind.actions)}))`;
@@ -51,6 +51,8 @@ export async function auditSearchIds(
   page: ReturnType<typeof auditPage>,
   access: Prisma.Sql,
   titles: { hubId: string; except: string[] } | null,
+  /** Rows shown as the Ntumie team's: never found by who on the team acted. */
+  masked: Prisma.Sql = Prisma.sql`FALSE`,
 ): Promise<string[]> {
   if (!access) throw new Error("Audit search requires authorization");
   const target = Prisma.sql`CASE
@@ -62,11 +64,13 @@ export async function auditSearchIds(
     ELSE NULL::uuid END`;
   const read = Prisma.sql`a.action IN (${Prisma.join([...auditReadActions])})`;
   const actorFallback = Prisma.sql`COALESCE(a.authority, a.actor_kind)`;
+  const actorText = Prisma.sql`CASE WHEN ${masked} THEN 'The Ntumie team'
+    ELSE COALESCE(a.actor_user_id::text, ${actorFallback}) END`;
   const state = Prisma.sql`concat_ws(' → ',
     ${label(Prisma.sql`a.before_state`, auditStateLabels)},
     ${label(Prisma.sql`a.after_state`, auditStateLabels)})`;
   const text = Prisma.sql`lower(concat_ws(' ',
-    u.username, c.title, COALESCE(a.actor_user_id::text, ${actorFallback}),
+    u.username, c.title, ${actorText},
     ${label(Prisma.sql`a.action`, auditActionLabels)},
     COALESCE((${target})::text, CASE WHEN ${read} THEN 'No individual target' ELSE 'Not recorded' END),
     COALESCE(${label(Prisma.sql`a.outcome`, auditOutcomeLabels)}, 'Not recorded'),
@@ -84,7 +88,8 @@ export async function auditSearchIds(
   ))`;
   const conditions: Prisma.Sql[] = [access, Prisma.sql`a.created_at <= ${new Date(page.cutoff)}`];
   if (filters.hub) conditions.push(Prisma.sql`a.hub_id = ${filters.hub}::uuid`);
-  if (filters.actor) conditions.push(Prisma.sql`a.actor_user_id = ${filters.actor}::uuid`);
+  if (filters.actor)
+    conditions.push(Prisma.sql`(a.actor_user_id = ${filters.actor}::uuid AND NOT (${masked}))`);
   if (filters.targetId)
     conditions.push(
       Prisma.sql`${filters.targetId}::uuid IN (a.target_user_id, a.collection_id, a.invitation_id, a.resource_id, a.hub_id)`,
@@ -102,7 +107,7 @@ export async function auditSearchIds(
   for (const term of filters.q?.split(/\s+/) ?? [])
     conditions.push(Prisma.sql`strpos(${text}, ${term}) > 0`);
   const rows = await db.$queryRaw<{ id: string }[]>(Prisma.sql`
-    SELECT a.id FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id
+    SELECT a.id FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id AND NOT (${masked})
     LEFT JOIN collections c ON c.id = a.collection_id AND a.category = 'content'
       AND a.hub_id = ${titles?.hubId ?? null}::uuid AND c.hub_id = ${titles?.hubId ?? null}::uuid
       AND c.id <> ALL(${titles?.except ?? []}::uuid[])

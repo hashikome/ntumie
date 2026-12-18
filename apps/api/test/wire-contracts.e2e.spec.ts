@@ -179,6 +179,8 @@ const auditShape = {
   resourceId: nullableString,
   invitationId: nullableString,
   authority: nullableString,
+  byTeam: (v: unknown) => typeof v === "boolean",
+  country: nullableString,
   reason: nullableString,
   beforeState: nullableString,
   afterState: nullableString,

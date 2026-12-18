@@ -32,8 +32,9 @@ import type { CursorQueryDto } from "../../common/dto/cursor-query.dto";
 import { AppException, appError } from "../../common/errors/app-exception";
 import type { AuthUser } from "../../common/interfaces/auth-user.interface";
 import type { RequestWithId } from "../../common/middleware/request-id";
+import { verifiedWebReadSource } from "../../common/middleware/web-read-source";
 import { decodeCursor, encodeCursor } from "../../common/utils/cursor.util";
-import { serverSecret } from "../../config/secret";
+import { readSecret, serverSecret } from "../../config/secret";
 import { authorityContext } from "../../database/authority-context";
 import { PrismaService } from "../../database/prisma.service";
 import { Prisma } from "../../generated/prisma/client";
@@ -52,6 +53,13 @@ import { collectionIdIn } from "./collection-id";
 import { hubMatch, operatorHubs } from "./hub-operations";
 import type { AccountListQueryDto } from "./operations.dto";
 import { closeReports, reportGroups, reportsOn, waiting } from "./report-operations";
+import {
+  type AuditReader,
+  authenticationAccessSql,
+  maskedFor,
+  maskedSql,
+  operationAccessSql,
+} from "./team-audit";
 
 export type OperatorRequest = RequestWithId & { user: AuthUser };
 @Injectable()
@@ -129,14 +137,27 @@ export class OperationsService {
             })
           )?.hubId
         : undefined);
+    const category = data.category ?? "operation";
+    // The team's own actions keep the country the network reports, never an address or device:
+    // only as the web's server passed it on (its signed source proves the request came through it).
+    const throughWeb = verifiedWebReadSource(
+      req.headers["x-web-form-source"] as string | undefined,
+      readSecret("WEB_SOURCE_SECRET"),
+      Date.now(),
+      "form",
+    );
+    const country = throughWeb ? req.headers["x-visitor-country"] : undefined;
     return this.prisma.auditLog.create({
       data: {
-        category: "operation",
         ...data,
+        category,
         hubId,
         actorKind: "user",
         actorUserId: req.user.userId,
         requestId: (req as RequestWithId).requestId,
+        ...(category === "operation" && typeof country === "string" && /^[A-Z]{2}$/.test(country)
+          ? { country }
+          : {}),
       },
     });
   }
@@ -792,29 +813,37 @@ export class OperationsService {
   async managedAudit(req: OperatorRequest, query: AuditLogQueryDto) {
     const result = await this.prisma.withAuthority(async () => {
       const userId = req.user.userId;
-      const operator = (await teamRoleOf(this.prisma, userId)) !== null;
+      const teamRole = await teamRoleOf(this.prisma, userId);
+      const operator = teamRole !== null;
       const work = async () => {
         const hub = await currentHub(this.prisma, userId);
         // The current hub's own events: those who run it read everyone's in it, an
         // editor their own. Sign-ins and security events are each person's own; the team's
         // authority adds its events and never another hub's content.
         const everyone = hub ? runsHub(await hubRole(this.prisma, userId, hub.id)) : false;
+        const reader: AuditReader = {
+          userId,
+          role: teamRole,
+          runsHub: everyone && hub ? hub.id : null,
+        };
         const filters = await resolveAuditFilters(this.prisma, query);
         const page = auditPage(
           query,
           `global:${userId}:${operator}:${hub?.id ?? ""}:${everyone}:${JSON.stringify(filters)}`,
         );
-        // One table and one keyset. Category preserves the existing authority boundary.
+        // One table and one keyset: the hub's own events, sign-ins (team-audit.ts), and the team's
+        // events by role, with what the team did to what's the reader's.
         const accessSql = Prisma.sql`((a.category = 'content' AND a.hub_id = ${hub?.id ?? null}::uuid
             AND (${everyone} OR a.actor_user_id = ${userId}::uuid))
-          OR (a.category = 'authentication' AND a.actor_user_id = ${userId}::uuid)
-          OR (${operator} AND a.category IN ('operation', 'authentication')))`;
+          OR ${authenticationAccessSql(reader)}
+          OR ${operationAccessSql(reader)})`;
         const searchIds = await auditSearchIds(
           this.prisma,
           filters,
           page,
           accessSql,
           hub ? { hubId: hub.id, except: await heldFromMember(this.prisma, userId) } : null,
+          maskedSql(reader),
         );
         const rows = await this.prisma.auditLog.findMany({
           // Filtering (including the exact PostgreSQL timestamp cursor) already ran in SQL.
@@ -831,9 +860,16 @@ export class OperationsService {
             ...(operator || !hub ? { outcome: "success" } : {}),
           },
         });
-        const usernames = await auditUsernames(this.prisma, rows);
+        // Who on the team acted stays the team's: such a row is the Ntumie team's, with no country.
+        const masked = new Set(rows.filter((r) => maskedFor(reader, r)).map((r) => r.id));
+        const usernames = await auditUsernames(
+          this.prisma,
+          rows.map((r) => (masked.has(r.id) ? { ...r, actorUserId: null } : r)),
+        );
         // Titles and roles only for the current hub's own events, whose readers are in it.
         const own = rows.filter((r) => r.category === "content" && hub && r.hubId === hub.id);
+        // The team's actions on the hub's own collections name them for those who run it.
+        const team = rows.filter((r) => masked.has(r.id) && hub && r.hubId === hub.id);
         const [titles, roles] = hub
           ? await Promise.all([
               this.prisma.collection
@@ -841,7 +877,13 @@ export class OperationsService {
                   where: {
                     AND: [
                       await hubCollectionsFor(this.prisma, hub.id, userId),
-                      { id: { in: own.flatMap((r) => (r.collectionId ? [r.collectionId] : [])) } },
+                      {
+                        id: {
+                          in: [...own, ...team].flatMap((r) =>
+                            r.collectionId ? [r.collectionId] : [],
+                          ),
+                        },
+                      },
                     ],
                   },
                   select: { id: true, title: true },
@@ -858,9 +900,21 @@ export class OperationsService {
           id: r.id,
           createdAt: r.createdAt.toISOString(),
           actorKind: r.actorKind,
-          actorUserId: r.actorUserId,
-          actorUsername: usernames.get(r.actorUserId ?? "") ?? null,
-          authority: r.authority,
+          ...(masked.has(r.id)
+            ? {
+                actorUserId: null,
+                actorUsername: null,
+                authority: null,
+                byTeam: true,
+                country: null,
+              }
+            : {
+                actorUserId: r.actorUserId,
+                actorUsername: usernames.get(r.actorUserId ?? "") ?? null,
+                authority: r.authority,
+                byTeam: false,
+                country: r.country,
+              }),
           hubId: r.hubId,
           targetUserId: r.targetUserId,
           targetUsername: usernames.get(r.targetUserId ?? "") ?? null,
@@ -879,7 +933,12 @@ export class OperationsService {
                 collectionTitle: titles.get(r.collectionId ?? "") ?? null,
                 actorRole: roles.get(r.actorUserId ?? "") ?? null,
               }
-            : { collectionTitle: null, actorRole: null }),
+            : {
+                collectionTitle: team.includes(r)
+                  ? (titles.get(r.collectionId ?? "") ?? null)
+                  : null,
+                actorRole: null,
+              }),
         }));
         return auditResult(this.prisma, items, page, filters);
       };

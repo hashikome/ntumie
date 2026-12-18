@@ -1,4 +1,4 @@
-import { type AuditKind, type AuditLogEntry, auditKindKeys } from "@ntumie/types";
+import { type AuditKind, type AuditLogEntry, auditKindKeys, type TeamRole } from "@ntumie/types";
 import type { Metadata } from "next";
 import { AuditEvents } from "../../../components/audit-events";
 import { AuditFilters } from "../../../components/audit-filters";
@@ -13,18 +13,25 @@ export const metadata: Metadata = { title: "Audit log · Manage" };
 export const dynamic = "force-dynamic";
 
 const hubKinds: AuditKind[] = ["access", "collections", "hub", "import"];
-const teamKinds: AuditKind[] = ["account", "hold", "staff"];
+// The team's kinds each role reads (team-audit.ts); a hub's runner reads the team's holds and hub
+// actions on it, and anyone the team's actions on their account.
+const teamKinds: Record<TeamRole, AuditKind[]> = {
+  admin: ["account", "hubs", "hold", "reports", "staff"],
+  manager: ["account", "hubs", "hold", "reports", "staff"],
+  moderator: ["hubs", "hold", "reports"],
+};
 
 // The Audit log (prototype manage.js auditLog; ADR-0024: one log for everyone). The API decides what
 // each reader sees: the current hub's events (everyone's for those who run it, an editor's own),
-// their own sign-ins and security events, and the team's events for the team. Retention is
-// docs/SECURITY.md's (sign-ins 90 days, the team's events a year, changes kept), not the prototype's.
+// their own sign-ins and security events (the admin also the team's), the team's events by role, and
+// what the team did to what's theirs, as the Ntumie team's.
 export default async function Page({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { allowed, hub, role, session } = await manageAccess("audit", "/manage/audit");
+  const runs = hub !== null && role !== "editor";
   if (!allowed) return <NotInRole />;
   const query = await searchParams;
   const { filters } = auditQuery(query);
@@ -44,7 +51,8 @@ export default async function Page({
       key === "signin" ||
       key === "security" ||
       (hub && hubKinds.includes(key)) ||
-      (session.teamRole !== null && teamKinds.includes(key)),
+      (session.teamRole ? teamKinds[session.teamRole].includes(key) : key === "account") ||
+      (runs && (key === "hold" || key === "hubs")),
   );
   // What this reader's log holds, as the prototype's line says it.
   const holds = [
@@ -56,9 +64,13 @@ export default async function Page({
     "your sign-ins",
     session.teamRole === "admin"
       ? "everything the team does or is refused"
-      : session.teamRole
-        ? "the team's actions"
-        : "",
+      : session.teamRole === "manager"
+        ? "the team's account, hub, hold, report and staff actions"
+        : session.teamRole
+          ? "the team's hub holds, holds and reports, and your own"
+          : runs
+            ? "anything the Ntumie team does to your hub"
+            : "",
   ].filter(Boolean);
   const line = `${holds.length > 1 ? `${holds.slice(0, -1).join(", ")} and ${holds.at(-1)}` : holds[0]}`;
   return (
@@ -66,7 +78,7 @@ export default async function Page({
       <h1 id="mg-h">Audit log</h1>
       <p className="set-hint mg-sub">
         {line.charAt(0).toUpperCase() + line.slice(1)}. Never edited; sign-ins are kept for 90 days
-        {session.teamRole ? " and the team's events for a year" : ""}.
+        and the team's events for two years.
       </p>
       <AuditFilters
         q={queryValue(query.q) ?? queryValue(query.actor) ?? queryValue(query.targetId) ?? ""}

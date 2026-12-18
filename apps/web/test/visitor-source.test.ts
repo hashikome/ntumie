@@ -2,7 +2,7 @@ import { expect, it } from "bun:test";
 import { createHmac } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import { sourceAttribution } from "../server/source";
-import { visitorHeaders } from "../src/lib/visitor-source";
+import { visitorCountry, visitorHeaders } from "../src/lib/visitor-source";
 
 const secret = "synthetic-source-secret";
 function incoming(source: string, issued = Date.now()) {
@@ -66,4 +66,15 @@ it("renews expired ingress proofs for interleaved visitors at forwarding time", 
     expect(results[i].get("cookie")).toBe("session=example");
     expect(results[i].get("x-action-recovery")).toBe("service-proof");
   }
+});
+
+it("forwards only a country Cloudflare could have named", () => {
+  expect(visitorCountry("tz")).toBe("TZ");
+  for (const value of [undefined, "", "XX", "T1", "TZA", "1A", ["TZ"]])
+    expect(visitorCountry(value)).toBeNull();
+  const headers = incoming("192.0.2.1");
+  headers.set("x-visitor-country", "KE");
+  expect(visitorHeaders(headers, {}, secret).get("x-visitor-country")).toBe("KE");
+  headers.set("x-visitor-country", "<script>");
+  expect(visitorHeaders(headers, {}, secret).get("x-visitor-country")).toBeNull();
 });

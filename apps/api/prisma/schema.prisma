@@ -683,6 +683,8 @@ model AuditLog {
   operationId   String?  @map("operation_id") @db.Uuid
   payloadHash   String?  @map("payload_hash") @db.VarChar(64)
   resultVersion Int?     @map("result_version")
+  /// A team action's country, as the network reports it (two letters; checked in SQL).
+  country       String?  @db.VarChar(2)
 
   @@unique([actorUserId, operationId])
   @@unique([authority, operationId])

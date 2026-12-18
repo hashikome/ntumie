@@ -80,6 +80,13 @@ export interface AuditLogEntry {
   actorUserId: string | null;
   actorUsername: string | null;
   authority: string | null;
+  /**
+   * The Ntumie team's action on what's the reader's (their hub, its collections, their account),
+   * shown as the team's: who on it acted is never sent.
+   */
+  byTeam: boolean;
+  /** The country a team member acted from, as the network reports it (two letters). */
+  country: string | null;
   hubId: string | null;
   targetUserId: string | null;
   targetUsername: string | null;

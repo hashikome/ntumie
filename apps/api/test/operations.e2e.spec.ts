@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test"
 import { createHash, randomUUID } from "node:crypto";
 import { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import type { OperationAction } from "@ntumie/types";
+import type { AuditLogEntry, OperationAction } from "@ntumie/types";
 import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
@@ -525,7 +525,7 @@ describe("service operator authority (HTTP)", () => {
     await command("collection.hold", c.id, 0).expect(201);
     await prisma.auditLog.updateMany({
       where: { collectionId: c.id },
-      data: { createdAt: new Date(Date.now() - 366 * 86400000) },
+      data: { createdAt: new Date(Date.now() - 731 * 86400000) },
     });
     await app.get(RequestBudgetMaintenance).prune();
     expect(
@@ -682,13 +682,17 @@ describe("service operator authority (HTTP)", () => {
     expect(
       (await as("get", `/api/v1/manage/audit?hub=${hub.id}`, reader).expect(200)).body.data,
     ).toEqual([]);
-    const ownerEvents = await as(
-      "get",
-      `/api/v1/manage/audit?targetId=${c.id}&limit=1`,
-      owner,
-    ).expect(200);
-    expect(ownerEvents.body.data[0].actorUserId).toBe(owner.id);
-    expect(ownerEvents.body.data[0].actorUsername).toBeString();
+    // The owner reads their own events with who did them, and the team's on their collection as
+    // the Ntumie team's: who on the team acted is never sent.
+    const ownerEvents = (
+      await as("get", `/api/v1/manage/audit?targetId=${c.id}`, owner).expect(200)
+    ).body.data as AuditLogEntry[];
+    const own = ownerEvents.find((e) => e.actorUserId === owner.id);
+    expect(own?.actorUsername).toBeString();
+    const team = ownerEvents.filter((e) => e.byTeam);
+    expect(team.length).toBeGreaterThan(0);
+    expect(team.every((e) => e.actorUserId === null && e.actorUsername === null)).toBe(true);
+    expect(JSON.stringify(ownerEvents)).not.toContain(operator.id);
     const foreign = await as("get", `/api/v1/manage/audit?targetId=${c.id}`, reader).expect(200);
     expect(foreign.body.data).toEqual([]);
     // Deleted/unavailable identities retain the immutable reference without a fake name.

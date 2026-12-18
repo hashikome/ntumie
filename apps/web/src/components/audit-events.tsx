@@ -21,8 +21,18 @@ const kindIcon: Record<string, IconName> = {
   import: "stack",
   account: "people",
   hold: "eye",
+  hubs: "grid",
+  reports: "flag",
   staff: "gear",
 };
+const countries = new Intl.DisplayNames(["en"], { type: "region" });
+// Why a reader outside the team sees one of its actions.
+const why = (event: AuditLogEntry) =>
+  event.kind === "account"
+    ? "It was your account"
+    : event.action.startsWith("hub.")
+      ? "It was your hub"
+      : "It was your collection";
 const refused = (event: AuditLogEntry) =>
   event.outcome === "denied" || event.outcome === "rejected";
 // A change's field, as the row's detail names it.
@@ -37,7 +47,10 @@ const field = (event: AuditLogEntry) =>
           ? "General access"
           : event.action.startsWith("link.")
             ? "Link"
-            : event.kind === "account" || event.kind === "hold" || event.kind === "staff"
+            : event.kind === "account" ||
+                event.kind === "hold" ||
+                event.kind === "hubs" ||
+                event.kind === "staff"
               ? "Status"
               : "Value";
 
@@ -46,7 +59,8 @@ const field = (event: AuditLogEntry) =>
  * an icon for its kind (sign-ins and security stand out, a refused attempt is marked), who did it,
  * what it acted on, and its time; a row opens in place to what happened, what changed, who, when and
  * its reference. Rows are details elements, so they open without a script. Load more continues the
- * same filters; where-from (address, device) and sessions aren't recorded, so they aren't shown.
+ * same filters. Addresses, devices and sessions aren't recorded; the team's own actions keep a rough
+ * country. The team's actions on what's the reader's are the Ntumie team's, never who on it acted.
  */
 export function AuditEvents({
   initial,
@@ -151,6 +165,7 @@ export function AuditEvents({
     if (event.collectionTitle)
       return <a href={`/c/${event.collectionId}`}>{event.collectionTitle}</a>;
     if (event.action.startsWith("hub.") && hub && event.hubId === hub.id) return hub.name;
+    if (event.byTeam && event.kind === "account") return "your account";
     if (event.kind === "account" && event.targetUserId && event.targetUsername)
       return operator ? (
         <a href={`/manage/accounts/${event.targetUserId}`}>{event.targetUsername}</a>
@@ -160,7 +175,7 @@ export function AuditEvents({
     return null;
   };
   const actor = (event: AuditLogEntry) =>
-    event.actorUsername ??
+    (event.byTeam ? "The Ntumie team" : event.actorUsername) ??
     event.authority ??
     (event.actorKind === "user" ? "Deleted account" : event.actorKind);
 
@@ -227,10 +242,15 @@ export function AuditEvents({
             )}
           </div>
           <div>
-            {section("Who", [
-              row("Person", actor(event)),
-              event.actorRole && row("Role", hubRoleLabel[event.actorRole]),
-            ])}
+            {section(
+              "Who",
+              event.byTeam
+                ? [row("By", "The Ntumie team"), row("Why you see this", why(event))]
+                : [
+                    row("Person", actor(event)),
+                    event.actorRole && row("Role", hubRoleLabel[event.actorRole]),
+                  ],
+            )}
             {section("When", [
               row(
                 "Local time",
@@ -240,6 +260,14 @@ export function AuditEvents({
             ])}
           </div>
         </div>
+        {/* The team's own actions keep a rough country only, never an address or device. */}
+        {event.country &&
+          section("Where from", [
+            row(
+              "Country",
+              `${countries.of(event.country) ?? event.country} (approximate, from the network)`,
+            ),
+          ])}
         {section("Reference", [row("Event ID", <code>{event.id}</code>)])}
         {!outcome && !changed && (
           <p className="set-hint">No more details were recorded for this event.</p>

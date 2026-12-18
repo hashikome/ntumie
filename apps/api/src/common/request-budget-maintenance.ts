@@ -32,7 +32,7 @@ export class RequestBudgetMaintenance implements OnModuleInit, OnModuleDestroy {
       )`;
     await this.prisma.$executeRaw`
       DELETE FROM audit_logs WHERE id IN (
-        SELECT id FROM audit_logs WHERE category = 'operation' AND created_at < clock_timestamp() - interval '365 days'
+        SELECT id FROM audit_logs WHERE category = 'operation' AND created_at < clock_timestamp() - interval '730 days'
         ORDER BY created_at LIMIT 1000 FOR UPDATE SKIP LOCKED
       )`;
     await this.prisma.$executeRaw`

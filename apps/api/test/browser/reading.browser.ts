@@ -7098,6 +7098,7 @@ it("normalizes hub and service audit identities with full ID copying and stable 
       reason: "spam",
     },
   });
+  const { username: opName } = await prisma.user.findUniqueOrThrow({ where: { id: op.id } });
   for (const js of [true, false]) {
     const { page, close } = await freshPage(js);
     try {
@@ -7112,7 +7113,9 @@ it("normalizes hub and service audit identities with full ID copying and stable 
       await link.locator("summary .au-ic").click();
       await browserExpect(link.locator(".au-exp")).toContainText("item.link_added");
       await browserExpect(link.locator(".au-exp")).toContainText("Owner");
-      const suspended = rows.filter({ hasText: "suspended an account" });
+      const suspended = rows
+        .filter({ hasText: "suspended an account" })
+        .filter({ hasText: opName });
       await suspended.locator("summary .au-ic").click();
       await browserExpect(suspended.locator(".au-exp")).toContainText("spam");
       await browserExpect(suspended.locator(".au-changes")).toContainText("Active");
@@ -8887,6 +8890,16 @@ it("runs Hubs: find a hub, hold it with its reason shown to its people, release 
           await browserExpect(mine.page.locator(".held-note").first()).toContainText(
             `Held by the Ntumie team. ${reason}`,
           );
+          // And in their Audit log, the hold is the Ntumie team's, never who on it held it.
+          await ready(mine.page, "/manage/audit");
+          const held = mine.page.locator(".au-row").filter({ hasText: "The Ntumie team" });
+          await browserExpect(held).toHaveCount(1);
+          await held.locator("summary .au-ic").click();
+          await browserExpect(held.locator(".au-exp")).toContainText("It was your hub");
+          await browserExpect(held.locator(".au-exp")).toContainText(reason);
+          const { username } = await prisma.user.findUniqueOrThrow({ where: { id: admin.id } });
+          await browserExpect(held.locator(".au-exp")).not.toContainText(username);
+          await review(mine.page, "manage-audit-by-team");
         } finally {
           await mine.close();
         }
