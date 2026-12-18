@@ -127,6 +127,9 @@ describe("Reports (HTTP)", () => {
     const done = await groupOf(c.id, moderator);
     expect(done).toMatchObject({ status: "held", availableActions: [] });
     expect(done.closedAt).not.toBeNull();
+    // Gone private since, its title is no longer the team's to read.
+    await prisma.collection.update({ where: { id: c.id }, data: { visibility: "private" } });
+    expect((await groupOf(c.id, moderator)).title).toBe("A private collection");
     const audit = await prisma.auditLog.findFirst({
       where: { action: "reports.list", actorUserId: moderator.id },
     });

@@ -62,6 +62,9 @@ const reportRow = {
 } satisfies Prisma.ReportSelect;
 type Row = Prisma.ReportGetPayload<{ select: typeof reportRow }>;
 
+/** What the team reads in place of a private collection's title, which is never theirs to read. */
+export const privateTitle = "A private collection";
+
 const targetOf = (r: Row) => r.commentId ?? r.collectionId ?? r.hubId;
 
 /** What this team member may do with what's waiting on one thing. */
@@ -116,12 +119,15 @@ export async function reportGroups(
             : "open"
         : r.status
     ) as ReportStatus;
+    // Reported while anyone could read it; gone private since, its title is no longer the team's.
+    const collectionTitle =
+      r.collection?.visibility === "private" ? privateTitle : (r.collection?.title ?? "");
     const title =
       r.kind === "hub"
         ? r.hub.name
         : r.kind === "collection"
-          ? (r.collection?.title ?? "")
-          : `${r.comment?.author?.name.split(" ")[0] ?? "Someone"}'s comment on ${r.collection?.title ?? ""}`;
+          ? collectionTitle
+          : `${r.comment?.author?.name.split(" ")[0] ?? "Someone"}'s comment on ${collectionTitle}`;
     return {
       kind: r.kind as OperatorReportGroup["kind"],
       targetId: targetOf(r),

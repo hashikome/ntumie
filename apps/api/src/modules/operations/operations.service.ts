@@ -65,7 +65,7 @@ import { currentHub, hubRole, rolesInHub, runsHub } from "../hubs/current-hub";
 import { collectionIdIn } from "./collection-id";
 import { hubMatch, operatorHubs } from "./hub-operations";
 import type { AccountListQueryDto } from "./operations.dto";
-import { closeReports, reportGroups, reportsOn, waiting } from "./report-operations";
+import { closeReports, privateTitle, reportGroups, reportsOn, waiting } from "./report-operations";
 import {
   type AuditReader,
   authenticationAccessSql,
@@ -305,7 +305,7 @@ export class OperationsService {
           role: true,
           createdAt: true,
           expiresAt: true,
-          collection: { select: { id: true, title: true, hubId: true } },
+          collection: { select: { id: true, title: true, hubId: true, visibility: true } },
         },
         orderBy: { createdAt: "desc" },
         take: 20,
@@ -334,7 +334,11 @@ export class OperationsService {
         email: v.email,
         kind: "collection" as const,
         role: v.role,
-        to: { id: v.collection.id, name: v.collection.title },
+        // The team never reads a private collection's title.
+        to: {
+          id: v.collection.id,
+          name: v.collection.visibility === "private" ? privateTitle : v.collection.title,
+        },
         hubId: v.collection.hubId,
         sentAt: v.createdAt.toISOString(),
         expiresAt: v.expiresAt.toISOString(),

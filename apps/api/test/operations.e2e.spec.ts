@@ -367,6 +367,35 @@ describe("service operator authority (HTTP)", () => {
     expect(
       (await as("get", `/api/v1/operations/accounts?q=${randomUUID()}`).expect(200)).body.data,
     ).toEqual({ accounts: [], invitations: [] });
+    // An invitation waiting on a private collection never shows its title to the team.
+    const ownHub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
+    const secret = await prisma.collection.create({
+      data: {
+        hubId: ownHub.id,
+        title: "Clinic rota, not for sharing",
+        visibility: "private",
+        creatorUserId: owner.id,
+      },
+    });
+    const invitee = `waiting-${randomUUID()}@example.com`;
+    await prisma.collectionInvitation.create({
+      data: {
+        collectionId: secret.id,
+        email: invitee,
+        role: "viewer",
+        invitedById: owner.id,
+        tokenHash: createHash("sha256").update(randomUUID()).digest("hex"),
+        expiresAt: new Date(Date.now() + 86_400_000),
+      },
+    });
+    const waitingFor = await as("get", `/api/v1/operations/accounts?q=${invitee}`).expect(200);
+    expect(waitingFor.body.data.invitations).toEqual([
+      expect.objectContaining({
+        kind: "collection",
+        to: { id: secret.id, name: "A private collection" },
+      }),
+    ]);
+    expect(JSON.stringify(waitingFor.body)).not.toContain("Clinic rota");
     await prisma.userSession.updateMany({
       where: { userId: operator.id },
       data: { verifiedAt: new Date(Date.now() - 360000) },
