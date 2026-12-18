@@ -8668,7 +8668,7 @@ it("lets a new address invited to a hub give its names, confirm a code, choose a
     );
     // Both names first.
     await page.getByLabel("First name", { exact: true }).fill("Wanjiru");
-    await page.getByRole("button", { name: "Accept invitation", exact: true }).click();
+    await page.getByRole("button", { name: "Continue to Ntumie", exact: true }).click();
     await browserExpect(page.locator("#au-names-err")).toHaveText(
       "Enter your first and last name.",
     );
@@ -8676,13 +8676,13 @@ it("lets a new address invited to a hub give its names, confirm a code, choose a
     await page.getByLabel("Last name", { exact: true }).fill("Kamau");
     // A refusal at auth comes back to the card, worded.
     await authRefuses("sign-up/start", "too-many", 60);
-    await page.getByRole("button", { name: "Accept invitation", exact: true }).click();
+    await page.getByRole("button", { name: "Continue to Ntumie", exact: true }).click();
     await browserExpect(page.locator("#au-accept-err")).toHaveText(
       "Too many tries. Wait a moment and try again.",
     );
     await page.getByLabel("First name", { exact: true }).fill("Wanjiru");
     await page.getByLabel("Last name", { exact: true }).fill("Kamau");
-    await page.getByRole("button", { name: "Accept invitation", exact: true }).click();
+    await page.getByRole("button", { name: "Continue to Ntumie", exact: true }).click();
     await enterSignUpCode(page, invitee);
     await browserExpect(page.locator("h1")).toHaveText("Choose how you'll sign in");
     await browserExpect(page.locator(".au-lead")).toHaveText(`For ${invitee}.`);
@@ -8758,7 +8758,7 @@ it("lets the address an admin invited join the team from the card, after signing
       `Neema Juma invited ${moderator.email} to be a moderator.`,
     );
     await browserExpect(page.getByText("Then sign in as usual.")).toBeVisible();
-    await page.getByRole("button", { name: "Accept invitation", exact: true }).click();
+    await page.getByRole("button", { name: "Continue to Ntumie", exact: true }).click();
     await signInWithPassword(page);
     await page.waitForURL(`${origin}/manage?notice=team-joined`);
     expect(

@@ -161,7 +161,7 @@ export default async function Page({
         )}
         {refused}
         <button type="submit" className="btn primary au-wide">
-          Accept invitation
+          Continue to Ntumie
         </button>
       </NativeForm>
       {!preview.account ? (

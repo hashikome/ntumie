@@ -13,7 +13,7 @@ before starting the API and email worker.
    the email worker delivers the invitation. No role is created until it's accepted,
    and it lasts 7 days.
 2. Open **Set up your sign-in** in the email. The card shows the invitation;
-   **Accept invitation** signs the account in (it confirms the address with a code
+   **Continue to Ntumie** signs the account in (it confirms the address with a code
    and chooses a passkey or password the first time), and the admin role is given
    then. `/manage` opens.
 3. Open **Manage → Invitations** to invite moderators. Each opens the same card
