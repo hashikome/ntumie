@@ -197,7 +197,8 @@ summary of what changed after completed work has been promoted out of `ref/`.
   - The privacy page says who sees subscribers, how reading is counted, and that counts are kept
     180 days and notifications 90.
   - Migrations: `hub_subscriptions`, `hub_blocks`, `notifications` (replacing
-    `notifications_cleared_at`), `notification_settings`, `reading_counts`.
+    `notifications_cleared_at`), `notification_settings`, `reading_counts`, `saves_by_keepers` (whether a save was a keeper's,
+    fixed when saved, so a later role never moves a count).
 - Email is sent with Ntumie's own Resend key (`ntumie_resend_20261215_v1`).
 - Local development, CI (verify, browser) and the release-image rehearsal run Redis 8.6.3, the
   version production's queue moved to on 6 December 2026, so every environment matches.

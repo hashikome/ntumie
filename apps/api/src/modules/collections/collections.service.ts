@@ -601,11 +601,13 @@ export class CollectionsService {
     await this.prisma.collectionSave.upsert({
       where: { collectionId_userId: { collectionId: collection.id, userId: user.userId } },
       update: { linkNonce, title: collection.title },
+      // Whether it is a reader's save is decided now, once: a role given later changes no count.
       create: {
         collectionId: collection.id,
         userId: user.userId,
         linkNonce,
         title: collection.title,
+        byKeeper: access.keeps,
       },
     });
     return { collectionId: collection.id, saved: true };

@@ -20,7 +20,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import { readerSaves, sum, viewsSince } from "../analytics/reading-counts";
 import { hubCollectionsFor } from "../hubs/availability";
 import { hubRole, runsHub } from "../hubs/current-hub";
-import { hubPeople, hubPeopleOf } from "../hubs/hub-people";
+import { hubPeopleOf } from "../hubs/hub-people";
 import type { HubAccessQueryDto, HubCommentsQueryDto } from "./dto/hub-manage-query.dto";
 import { visibilities } from "./dto/visibility";
 import { linkKey } from "./link-key";
@@ -83,7 +83,6 @@ export class HubManageService {
     await this.requireRole(hubId, userId);
     const after = await afterRecent(this.prisma, query.cursor);
     const inHub = await hubCollectionsFor(this.prisma, hubId, userId);
-    const people = await hubPeople(this.prisma, hubId);
     const [total, rows] = await Promise.all([
       this.prisma.collection.count({ where: inHub }),
       this.prisma.collection.findMany({
@@ -98,7 +97,6 @@ export class HubManageService {
     const saves = await readerSaves(
       this.prisma,
       page.map((c) => c.id),
-      people,
     );
     return {
       data: { total, collections: page.map((c) => toRow(c, saves.get(c.id)?.n ?? 0)) },
@@ -111,7 +109,6 @@ export class HubManageService {
     const role = await this.requireRole(hubId, userId, true);
     const hubCollections = await hubCollectionsFor(this.prisma, hubId, userId);
     const inHub = { collection: hubCollections };
-    const people = await hubPeople(this.prisma, hubId);
     const [
       questionsWaiting,
       importsWaiting,
@@ -162,7 +159,7 @@ export class HubManageService {
     ).map((c) => c.id);
     const [views, saves] = await Promise.all([
       viewsSince(this.prisma, ids, 28),
-      readerSaves(this.prisma, ids, people),
+      readerSaves(this.prisma, ids),
     ]);
     return {
       saves: readerCount(sum([...saves.values()].map((row) => row.n))),

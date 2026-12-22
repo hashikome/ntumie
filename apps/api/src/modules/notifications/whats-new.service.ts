@@ -7,7 +7,6 @@ import { readerSaves } from "../analytics/reading-counts";
 import { hubCollectionsFor, openCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { currentHub, hubRole, runsHub } from "../hubs/current-hub";
-import { hubPeople } from "../hubs/hub-people";
 
 const WEEK = 7 * 86_400_000;
 const SHOWN = 6;
@@ -36,8 +35,6 @@ export class WhatsNewService {
     const hub = await currentHub(this.prisma, user.userId);
     const role = hub ? await hubRole(this.prisma, user.userId, hub.id) : null;
     const inHub = hub && role ? await hubCollectionsFor(this.prisma, hub.id, user.userId) : null;
-    // Saves count readers': the hub's own people and a collection's contributors are not news.
-    const people = hub && inHub ? await hubPeople(this.prisma, hub.id) : [];
     const [questions, published, gained, saves] = await Promise.all([
       this.questions(user, inHub),
       this.prisma.collection.findMany({
@@ -67,7 +64,7 @@ export class WhatsNewService {
             _max: { createdAt: true },
           })
         : null,
-      inHub ? this.savesSince(inHub, people, weekAgo) : [],
+      inHub ? this.savesSince(inHub, weekAgo) : [],
     ]);
     const saved = new Map(
       (
@@ -106,11 +103,11 @@ export class WhatsNewService {
 
   /** The collections readers saved most since a time, each from five saves (fewer would come near
    * to saying who). */
-  private async savesSince(inHub: Prisma.CollectionWhereInput, people: string[], since: Date) {
+  private async savesSince(inHub: Prisma.CollectionWhereInput, since: Date) {
     const ids = (await this.prisma.collection.findMany({ where: inHub, select: { id: true } })).map(
       (c) => c.id,
     );
-    return [...(await readerSaves(this.prisma, ids, people, since))]
+    return [...(await readerSaves(this.prisma, ids, since))]
       .map(([collectionId, row]) => ({ collectionId, ...row }))
       .filter((row) => row.n >= fewestShown)
       .sort((a, b) => b.n - a.n || a.collectionId.localeCompare(b.collectionId))

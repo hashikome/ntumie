@@ -28,25 +28,22 @@ export async function viewsSince(
 export const sum = (counts: number[]) => counts.reduce((total, n) => total + n, 0);
 
 /**
- * A save is a reader's (`collection_saves s`): not by the hub's own people, nor by a contributor of
- * the collection, as their views aren't counted either.
+ * A reader's save (`collection_saves s`): not made by someone who kept the collection when they
+ * saved it (its hub's people, its contributors). Fixed at save time, so a role given or taken later
+ * can't move a count and reveal whether someone saved.
  */
-export const readerSave = (people: string[]) => Prisma.sql`
-  s.user_id <> ALL(${people}::uuid[])
-  AND NOT EXISTS (SELECT 1 FROM collection_shares cs
-    WHERE cs.collection_id = s.collection_id AND cs.user_id = s.user_id AND cs.role = 'contributor')`;
+export const readerSave = Prisma.sql`NOT s.by_keeper`;
 
 /** Each collection's readers' saves since a time (all time without one), and the latest. */
 export async function readerSaves(
   db: Db,
   collectionIds: string[],
-  people: string[],
   since?: Date,
 ): Promise<Map<string, { n: number; last: Date }>> {
   if (!collectionIds.length) return new Map();
   const rows = await db.$queryRaw<{ collection_id: string; n: number; last: Date }[]>`
     SELECT s.collection_id, count(*)::int AS n, max(s.saved_at) AS last FROM collection_saves s
-    WHERE s.collection_id = ANY(${collectionIds}::uuid[]) AND ${readerSave(people)}
+    WHERE s.collection_id = ANY(${collectionIds}::uuid[]) AND ${readerSave}
       ${since ? Prisma.sql`AND s.saved_at >= ${since}` : Prisma.empty}
     GROUP BY s.collection_id`;
   return new Map(rows.map((row) => [row.collection_id, { n: row.n, last: row.last }]));

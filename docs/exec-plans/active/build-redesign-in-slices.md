@@ -686,7 +686,9 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     published as made; owning the ntumie. hub ends its new owner's subscription; the toolbar's
     Analytics shows only for the current hub's collections.
     Paul, 23 December 2026: a collection's contributors' saves are not readers' saves either
-    (`readerSave`, one home for Analytics, Overview, Collections and What's new).
+    (`readerSave`, one home for Analytics, Overview, Collections and What's new). Whose save it
+    is is fixed when saved (`collection_saves.by_keeper`, migration `saves_by_keepers`), so adding
+    or removing a role can't reveal by difference whether someone saved.
 - [ ] Slice 7 Finding and moving.
 
 ## Surprises & Discoveries

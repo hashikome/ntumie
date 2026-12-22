@@ -262,8 +262,9 @@ describe("Notifications (HTTP)", () => {
     // One reader's save is not news: saves show from five, so no one is singled out.
     expect(items.slice(1).map((item) => item.kind)).toEqual(["subscribers"]);
     expect(items[1]).toMatchObject({ count: 1 });
-    for (const name of ["s1", "s2", "s3", "s4"])
-      await as("post", `/api/v1/collections/${c.id}/save`, await login(`news-${name}`)).expect(201);
+    const savers = await Promise.all(["s1", "s2", "s3", "s4"].map((name) => login(`news-${name}`)));
+    for (const saver of savers)
+      await as("post", `/api/v1/collections/${c.id}/save`, saver).expect(201);
     // A contributor of the collection saving it is not a reader either.
     const helper = await login("news-contributor");
     await prisma.collectionShare.create({
@@ -273,6 +274,14 @@ describe("Notifications (HTTP)", () => {
     expect((await whatsNew(keeper)).find((item) => item.kind === "saves")).toMatchObject({
       count: 5,
       collection: { id: c.id },
+    });
+    // Making a reader who saved a contributor later moves no count: whose save it is was decided
+    // when it was made, so a count never tells whether someone saved.
+    await prisma.collectionShare.create({
+      data: { collectionId: c.id, userId: savers[0].id, role: "contributor" },
+    });
+    expect((await whatsNew(keeper)).find((item) => item.kind === "saves")).toMatchObject({
+      count: 5,
     });
     // The asker sees nothing of their own question; the collections their subscription published
     // this week are news for them, newest first.

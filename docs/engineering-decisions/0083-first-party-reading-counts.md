@@ -29,8 +29,10 @@ to be exact, private and Ntumie's to keep.
   days (`reading_events`), so a retry counts once. No reader, address, browser or link key is kept.
 - The policy decides what counts: a reader who may read the collection, including by link key; not
   the hub's own people or the collection's contributors. **Saves** are readers' saves, from
-  `collection_saves`, the hub's people and the collection's contributors left out
-  (`readerSave`). Subscribers come from `hub_daily_subscribers`.
+  `collection_saves`, leaving out saves made by someone who kept the collection then (a hub role
+  or a direct contributor; `collection_saves.by_keeper`, fixed when saved). Deciding it at save
+  time matters: a role the owner gives or takes later would otherwise move an exact count and
+  reveal whether that person saved. Subscribers come from `hub_daily_subscribers`.
 - Owners and managers read them through `GET /api/v1/hubs/:hubId/analytics`, for 7, 28 or 90 days
   with the period before. Views, clicks and subscribers are exact. A count of saves from 1 to 4 reads
   "fewer than 5" (the API's `few`) wherever it is shown, and a change involving one is not shown.

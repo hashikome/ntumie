@@ -373,6 +373,9 @@ model CollectionSave {
   linkNonce    String?  @map("link_nonce") @db.VarChar(32)
   // The title as the person last saw it: what an unavailable save shows, never the live one.
   title        String   @default("") @db.VarChar(255)
+  // Saved by someone who kept the collection then (a hub role or a direct contributor): not a
+  // reader's save. Fixed when saved, so a later role never changes a count (ADR-0083).
+  byKeeper     Boolean  @default(false) @map("by_keeper")
 
   collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   user       User       @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
