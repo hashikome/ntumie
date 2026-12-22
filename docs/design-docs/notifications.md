@@ -1,57 +1,62 @@
 # Notifications
 
-Status: service-role invitation notifications are implemented at `/notifications`.
-The additional inbox kinds and configurable preferences below are planned.
-Settings has a Notifications section showing invitations as always on. Person labels and hub
-subscriptions follow [people and hubs](people-and-hubs.md).
+Status: implemented at `/notifications`, with preferences in Settings › Notifications.
+Decision: [ADR-0082](../engineering-decisions/0082-notifications-are-stored-events.md).
+Subscriptions and blocking follow [hub home and subscriptions](hub-home-and-following.md).
 
-Notifications are one inbox for everything that happened that concerns you,
-with preferences in **Settings › Notifications** (`/settings`). Like [Manage](manage-workspace.md), the kinds
-you see and can configure follow your roles.
+Notifications are one inbox for what happened that concerns you. Each is a row in
+`notifications` holding ids and a small detail (recipient, kind, actor, hub, collection,
+comment, report or audit row), never text: the sentence is drawn when it is read, from what the
+reader may see then.
 
 ## Kinds
 
-| Kind | Who receives it | Example |
+| Kind | Who is told | Group in Settings |
 | --- | --- | --- |
-| Subscriptions | Subscribers of a hub | "@namestarlit published *Backend building blocks*" |
-| Comments | Owner and contributors of the collection; the author of the comment replied to | "reader asked a question on *How the web reaches you*"; "curator replied to your comment"; "Your reply was marked as the answer" |
-| Saves and subscriptions | Hub owner | "reader saved *Accessibility from the start*"; "reader subscribed to your hub" |
-| Sharing | The person shared with | "namestarlit shared *Code style* with you (Can contribute)" |
-| Invitations | Invited people | "You're invited to be a service admin" |
-| Imports | The importing owner | "Your import is ready to review: 184 ready, 12 need attention" |
-| Service | The Ntumie team | Invitation accepted or declined; a held collection was corrected by its owner |
+| `question` | Whoever keeps the collection: its hub's owner and managers, and its contributors | Questions and comments |
+| `reply` | Everyone who wrote earlier in the discussion; its author reads "your question" | Questions and comments |
+| `share` | The person added to a collection | Shared with you |
+| `publish` | The hub's subscribers who haven't muted it, once per collection: the first time it is Public while it and its hub are open (`collections.published_at`) | New from hubs you subscribe to |
+| `subscriber` | The hub's owner and managers | New subscribers |
+| `import_ready`, `import_done` | The person who imported (ready to review once a draft's lookups settle; done once committed) | Imports |
+| `collection_held`, `collection_released`, `hub_held`, `hub_released`, `hub_handed`, `hub_closed`, `hub_reopened` | The hub's owner and managers (a hand-over, the owner until then too), as "The Ntumie team", with the team's reason | Always on |
+| `hub_hidden`, `hub_deleting` | The hub's managers and editors | Always on |
+| `report_closed` | The person who reported, with what came of it | Always on |
+| `account_restored` | The person whose suspension was lifted or account reactivated | Always on |
 
-New kinds are added here with their recipients. A notification never reveals
-anything its recipient couldn't otherwise read: a comment notice for a
-collection you lost access to drops out of your inbox.
+The actor is never told of their own act. Recipients are fixed when the event happens, in its
+own transaction, so a later change of role doesn't rewrite who was told; a `publish` reaches every
+subscriber in one statement. New kinds are added to `notificationKinds` and
+`notificationGroupOf` in `@ntumie/types`, and here.
+
+## Reading
+
+The page lists **New** (since the page was last opened) and **Earlier**, newest first, each row with the actor's avatar
+or the hub's picture and a dot while new; opening the page marks them seen. The badge counts
+the same rows the page shows. A notice about something its reader can no longer read (a
+collection, a discussion, a hub out of sight) drops out of the list; an outcome (a report's,
+the team's acts) never does, and names "a hub" or "a collection" once what it was about is gone.
+The gear opens Settings › Notifications. Notices are kept 90 days (the maintenance tick).
 
 ## Settings
 
-The Notifications page is the inbox only. A **Notifications** section in
-`/settings` owns all notification preferences; there is no separate
-`/notifications/settings` route. Planned controls:
+**Settings › Notifications** owns the preferences; there is no other settings page.
 
-- one switch per kind you can receive (for example, turn off "Saves and
-  subscriptions");
-- **Subscriptions**: each subscribed hub with its own switch (on by default, like
-  YouTube's bell), also reachable from the hub's Subscribe button;
-- invitations and security notices (sign-in and account changes) are always
-  on.
+- One switch per group a person can receive: Questions and comments, Shared with you, New from
+  hubs you subscribe to, and for those who run a hub New subscribers and Imports. The always-on
+  row (what the Ntumie team did to what is yours, a hub you help run hidden or deleted, what came
+  of your report) has no switch. Off groups are kept in `users.notifications_off` and filtered
+  when read, from the list and the badge.
+- **Hubs you subscribe to**, each with its own switch: the same mute as the bell on Your home's
+  Subscriptions.
 
-Settings save as they are changed, like the rest of Settings.
-
-## Delivery
-
-In-app first: a notification row per recipient, written by the same
-transaction as the event when there are few recipients, and fanned out by the
-worker when there are many (a hub's subscribers). Email carries codes and service invitations. Targeted share invitations
-and security notices require their own workflows.
+A switch saves as it changes; without a script, each card has Save.
 
 ## Email
 
-Notifications are in-app. Email carries sign-in codes and service invitations; targeted shares and
-security notices are planned. A weekly email digest
-may follow later as a per-kind opt-in, if people ask for it.
+Notifications are in-app only. Email carries invitations and Support messages
+([transactional email](transactional-email.md)); sign-in mail is the sign-in service's. A weekly
+digest may follow as a per-group opt-in, if people ask for it.
 
 ## Link-health updates (planned)
 
@@ -60,4 +65,4 @@ unavailability, recovery and redirects awaiting review. Group repeated observati
 into an issue; avoid an alert on every check. Monitoring never changes the saved
 URL. The owner approves or dismisses redirects in the authorized review workflow.
 Channels, digest cadence and reminder policy remain to be set; audience-wide
-updates are not implied. Existing notification preferences continue to apply.
+updates are not implied. Notification preferences apply to them.

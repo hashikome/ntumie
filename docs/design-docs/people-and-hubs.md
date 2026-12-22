@@ -1,9 +1,8 @@
 # People and hubs
 
-Status: identity and optional hubs implemented; subscriptions remain
-planned in the home/subscriptions slice. Decision:
+Status: identity, optional hubs and subscriptions implemented. Decision:
 [ADR-0079](../engineering-decisions/0079-hubs-run-by-owners-managers-and-editors.md), which also lets a person own, manage
-or edit several hubs (slice 3 of the redesign; this document follows it as it lands).
+or edit several hubs and subscribe to hubs.
 Collection grants use `viewer` and `contributor`.
 
 ## Two identities
@@ -12,9 +11,9 @@ Collection grants use `viewer` and `contributor`.
 | --- | --- | --- |
 | Identity | **username** and a name | **Hub name** and its own **@handle** |
 | Has one? | Everyone with an account | Optional — created with a collection, never empty (ADR-0079); a person may own, manage or edit several |
-| Owns | Account identity and private collection bookmarks | Every collection in it; planned hub subscriptions target its immutable ID |
+| Owns | Account identity, private collection bookmarks and subscriptions | Every collection in it; subscriptions target its immutable ID |
 | Shows up as | Commenters, contributors, audit entries (`username` as plain text; a comment author's name links to their hub whenever that hub is public); invited viewers and contributors in the owner's access list (name and email) | Collection pages, Discover, its own page (`Hub name @handle`, at `/@handle`) |
-| Others can | Add them to a collection, or invite their email address | **Subscribe** (planned) |
+| Others can | Add them to a collection, or invite their email address | **Subscribe**; its owner and managers can remove or block a subscriber |
 | Transferable | — | By its owner, to a manager of at least 7 days who accepts; its collections stay in it |
 
 The hub is the face: wherever something it owns appears, it shows as the hub.
@@ -36,8 +35,8 @@ Like YouTube channels (`/@handle`):
   API path words (`api`, `discover`, `hubs`, `collections`, …). Both reserve
   `ntumie`, Ntumie's own account and hub.
 - **The hub page** (`/@handle`, `/h/<hubId>`) is the same for everyone: its
-  picture, name, @handle, description, collection saves and count, Subscribe (a
-  fake door until subscriptions exist) and Share, then its public collections as
+  picture, name, @handle, description, subscribers, collection saves and count, Subscribe
+  and Share, then its public collections as
   rows, with **Find in <hub>** opening the hub's search and Sort (Last updated or
   Name). A hub with none says "No public collections yet." People in the hub see
   it as visitors do, with **Back to your hub** in place of the actions.
@@ -98,7 +97,7 @@ the same saved limit.
 
 ## Subscriptions
 
-Planned: people subscribe to hubs (like YouTube), with a per-hub notifications toggle;
+People subscribe to hubs (like YouTube), with a per-hub bell to mute its notices;
 subscriptions belong to the person, subscribers to the hub. People are not
 followed. See [hub home and subscriptions](hub-home-and-following.md).
 

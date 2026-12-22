@@ -168,6 +168,36 @@ summary of what changed after completed work has been promoted out of `ref/`.
     (`restart_policy: any`).
   - Local development runs on `http://ntumie.localhost:3004` (web) and `:4004` (API), so passkeys
     work locally.
+- The redesign's sixth slice, Hearing back (built on `slice-6`, released with the complete version;
+  ADR-0082 and ADR-0083 added, ADR-0079 widened, ADR-0070 amended):
+  - Subscriptions: Subscribe on a hub's page and Discover's hub cards (signed out, after signing
+    in), Your home › Subscriptions with each hub's bell and "Latest from your subscriptions",
+    subscriber counts on the hub's banner, Overview, the team's Hubs and Delete hub's warning.
+    Joining a hub ends a subscription to it. The subscriptions fake door and its interest key are
+    gone.
+  - Manage › Access lists Subscribers (Remove, Block) and Blocked (Unblock). A block ends the
+    account's subscription, shares and invitations in the hub and refuses its subscribe, comment,
+    share and invitation there with the usual neutral refusal; audited as `hub.block` and
+    `hub.unblock`.
+  - Notifications are stored events drawn when read: questions and replies, shares, new from
+    subscriptions (once, the first time a collection is public), new subscribers, imports ready and
+    done, the team's holds and hub actions with their reason, a hub hidden or being deleted, a
+    report's outcome, an account restored. New and Earlier, the badge counting the same, kept 90
+    days. Clear all and `users.notifications_cleared_at` are gone; the gear opens Settings.
+  - Settings › Notifications: a switch per group and per subscribed hub, saved as it changes; the
+    always-on row has none.
+  - What's new on Your home: waiting questions, new subscribers, new from subscriptions and this
+    week's saves, six at most; a card beside the library without a hub.
+  - Manage › Analytics for owners and managers: views, link clicks, saves and new subscribers over
+    7, 28 or 90 days against the period before, the chart and its table, top collections, where
+    readers come from, the links they open most and subscribers; per collection from the reader's
+    toolbar. Counted from first-party beacons as daily totals, never who; the hub's people aren't
+    counted; saves under 5 read "fewer than 5" (also on Overview, Collections and What's new).
+    Overview gains Views. The team's sharing figures become Analytics › The service.
+  - The privacy page says who sees subscribers, how reading is counted, and that counts are kept
+    180 days and notifications 90.
+  - Migrations: `hub_subscriptions`, `hub_blocks`, `notifications` (replacing
+    `notifications_cleared_at`), `notification_settings`, `reading_counts`.
 - Email is sent with Ntumie's own Resend key (`ntumie_resend_20261215_v1`).
 - Local development, CI (verify, browser) and the release-image rehearsal run Redis 8.6.3, the
   version production's queue moved to on 6 December 2026, so every environment matches.

@@ -3,7 +3,8 @@
 **Status:** accepted 14 December 2026 (owner decisions of 7 and 14 December 2026); built in slice 3 of
 the redesign ([build plan](../exec-plans/active/build-redesign-in-slices.md)); the owner's account,
 invitations and the team's part brought up to date with slice 5 on 18 December 2026
-([ADR-0081](0081-the-ntumie-team-and-the-account-lifecycle.md))
+([ADR-0081](0081-the-ntumie-team-and-the-account-lifecycle.md)); widened with subscriptions and
+blocking in slice 6 on 23 December 2026
 
 **Replaces:** ADR-0001 (Google-Drive tenancy, one hub per user), ADR-0014 (one management workspace),
 ADR-0017 (hubs as entities with members, rejected), ADR-0018 (people and hubs are separate
@@ -157,6 +158,20 @@ Each hub has exactly one **owner** (`hubs.owner_user_id`), and any number of **m
   reopened).
 - **Out of sight**, holds included, is one rule in one home (`modules/hubs/availability.ts`), used by
   the policy, the hub's page, Manage, the Audit log, imports, Discover, search and name links.
+
+### Subscribers and blocking
+
+- A person **subscribes** to a hub, never to a person. A subscription is the person's
+  (`hub_subscriptions`, keyed by the hub's id, so a rename never breaks it) and carries a mute (the
+  bell): muted, they stay subscribed without its notices. The hub's own people don't subscribe to
+  it: joining a hub ends a subscription to it. A hub's subscriber count is public
+  (`hubs.subscriber_count`, kept by a trigger); who subscribes is seen only by its owner and
+  managers, who can remove a subscriber.
+- **Blocking** is the hub's, by its owner or a manager: it ends the account's subscription, direct
+  shares and invitations in the hub, and while it lasts the hub refuses the account's subscribe,
+  comment, share and invitation with each action's own neutral refusal, so the person is never told.
+  Reading settings still apply to it as to everyone: blocking is not a way to unpublish. The hub's
+  own people are removed, never blocked. Block and Unblock are audited.
 
 ### Manage and the audit log
 

@@ -46,7 +46,15 @@
   checks its deadline again (a Restore that won the race keeps it), so a rerun is a
   no-op; each purge is a deployment operation in the audit.
 - Exports are synchronous (programmatic renderers, file in the response) and
-  do not queue. Other notification workflows remain separate product work.
+  do not queue.
+- Notices are written in their event's transaction (a publish reaches every unmuted subscriber in
+  one statement, once, guarded by `collections.published_at`), so an event never commits without
+  its notices ([ADR-0082](engineering-decisions/0082-notifications-are-stored-events.md)).
+- Reading beacons are idempotent: each carries a random event id recorded once in `reading_events`
+  (`createMany` with `skipDuplicates`) before its daily row is incremented by one upsert, so a
+  retried view or click counts once
+  ([ADR-0083](engineering-decisions/0083-first-party-reading-counts.md)). A failed beacon is
+  dropped; counting never delays reading or opening a link.
 - Queue Redis (when production-shaped) runs with AOF persistence and
   `noeviction`, and is never reused as a cache.
 - Email delivery includes leases, bounded retries, crash recovery, terminal
@@ -88,7 +96,8 @@
   process. Monitor backlog before raising limits or public traffic.
 - Auth audit records expire after 90 days; delivery metadata expires after
   30 days; the team's events expire after 2 years (730 days). Content audit has no automatic
-  expiry. Thirty days after Leave Ntumie or the admin's Deactivate, the maintenance job deletes the
+  expiry. Notices expire after 90 days; daily reading counts and daily subscriber totals after
+  180 days; beacon event ids after 2 days. Thirty days after Leave Ntumie or the admin's Deactivate, the maintenance job deletes the
   account (at most 25 a run, each in its own transaction that locks the person and checks again),
   erasing their comments (one others answered stays as a "[deleted]" placeholder) and leaving
   their other contributions without a name, and queues its removal at the sign-in service in

@@ -2,6 +2,7 @@
 
 Status: Accepted
 Date: 2026-10-15
+Amended by: [ADR-0083](0083-first-party-reading-counts.md) (owners' reading counts are Ntumie's own)
 
 ## Context
 
@@ -35,7 +36,8 @@ analytics to decide what to build next, set up "just enough" and polished later.
 
 ## Consequences
 
-- `feature_interest` is the source of truth for demand; PostHog is for trends.
+- `feature_interest` is the source of truth for demand; PostHog is for trends. What a hub's owners
+  see of their own collections is first-party ([ADR-0083](0083-first-party-reading-counts.md)).
 - Turning on identification, session replay or cookies is a new decision
   (privacy notice and consent first).
 - The production stack passes `POSTHOG_PROJECT_TOKEN`; releases accept it as an

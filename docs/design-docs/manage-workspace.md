@@ -20,7 +20,8 @@ Navigation is server-rendered and permission-scoped, including without JavaScrip
 | Section | Audience and context |
 | --- | --- |
 | Accounts | The team's managers and admin: search by user ID, name, username, email or hub handle; a row opens in place with the person's hubs, how they sign in, devices, team role and state, and one row of actions ([service operations](service-operations.md#accounts)) |
-| Access | Those who run the current hub (owner, managers): everyone with access across its collections, by person (each collection with Reader / Contributor / Remove; managers and editors with their fixed hub role; invited addresses), and Shared by link (Copy link, Reset link, Turn off). `/manage/access/<collection>` filters it to one collection; Find a person narrows the list in the browser only. Changes go through the collection's own share and setting forms |
+| Overview | `/manage`, for the current hub's people: Subscribers, Views (the last 28 days, across its collections) and Saves; its latest collections, each with its views, saves and an Analytics link; the discussions waiting for an answer |
+| Access | Those who run the current hub (owner, managers): everyone with access across its collections, by person (each collection with Reader / Contributor / Remove; managers and editors with their fixed hub role; invited addresses), and Shared by link (Copy link, Reset link, Turn off). For the whole hub, also **Subscribers** (newest first, with Remove and Block) and **Blocked** (with Unblock). `/manage/access/<collection>` filters it to one collection; Find a person narrows the list in the browser only. Changes go through the collection's own share and setting forms |
 | Comments | Those who run the current hub: every discussion on its collections, newest first, with a collection select and All / Waiting / Answered / Hidden (counted across the hub); Hide or Show through the discussion's own moderation; a row opens its discussion |
 | Collections | Those in the current hub: its collections, visibility and edit links |
 | Hubs, Holds, Reports | The team's Service group: Hubs (managers and the admin), Holds and Reports (everyone on the team) ([service operations](service-operations.md)) |
@@ -28,7 +29,7 @@ Navigation is server-rendered and permission-scoped, including without JavaScrip
 | People | Everyone in the current hub (editors read only, with Leave): its owner, managers and editors (those who run it also see inactive ones, marked "Inactive", to remove them), invitations waiting, and for the owner the Ownership card: Transfer to a manager of at least 7 days (the popup warns about the free plan when the hub has private collections), or the transfer waiting with Cancel transfer; the transfer's manager keeps no role menu meanwhile |
 | Profile | Those who run the current hub: picture, name, description, handle (owner). The owner's Hide hub (or Hidden, with Show hub) and Delete hub (its handle typed; which answers on the hub's own page; then "Deleted on …" with Restore hub while it is the hub chosen in the switcher) |
 | Team | The team's managers and admin: the team by role, Invite, Remove, the admin's role menu, and pending invitations with Resend and Revoke ([service operations](service-operations.md#team)) |
-| Analytics | The team: all-time share requests and reported opens, grouped by resource kind and destination; Refresh reloads counts |
+| Analytics | Those who run the current hub, after Comments: how its collections are read ([below](#analytics)). The team's pages add **The service** (`/manage/analytics/service`): all-time share requests and reported opens, by resource kind and destination, with Refresh; a team member who also runs a hub sees both as tabs |
 | Audit log | The current hub's events (owner and managers: everyone's; editors: their own), each person's own sign-ins and security events, the team's events by role, and the team's actions on what is the reader's as "The Ntumie team" ([service operations](service-operations.md#audit-log)). Days as headings, one sentence a row that opens in place (what happened, what changed, who, when, the event ID). Search (actor, action, collection title in the hub, outcome, change), Kind, and When (All time, Today, Last 7 or 30 days, Custom days in the reader's time zone) |
 
 Audit Log is one permission-scoped timeline with no context tabs, backed by one AuditLog model. Collections uses one viewer-scoped list with an ID/link search and backend-provided actions.
@@ -47,7 +48,6 @@ still has the team's pages; an ordinary hubless reader does not need Manage.
 | --- | --- |
 | Collection extensions | Bulk export and richer filtering; single-collection actions are implemented |
 | Invitations | Send and track collection-access invitations; show the invited collection, viewer/contributor access, recipient and status; resend or revoke pending invitations |
-| Access extensions | **Subscribers** (remove, block) and **Blocked** (unblock), with subscriptions (slice 6) |
 | Export extensions | Several collections at once (one document each, zipped), optionally including referenced collections; API export exists, web downloads remain planned |
 | Audit extensions | Richer item labels for the implemented hub audit ([attribution-and-activity.md](attribution-and-activity.md)); identity filters and current person usernames are implemented |
 
@@ -71,26 +71,47 @@ role on the Ntumie team; owner invitations grant access to a specific collection
 and its resources. Acceptance does not create hub membership or grant access to
 other collections. The collection policy remains authoritative.
 
-## Planned: blocking someone from a hub
+## Blocking someone from a hub
 
-The owner blocks someone where that person appears — a comment's menu
-(**Block username**), a subscriber row, an access request (**Decline and block**),
-a collaborator row — like Instagram or TikTok; Manage › Access lists blocked
-accounts to unblock. The block applies to the whole hub. Blocking keeps the
-account from taking part: it cannot comment on, subscribe, collaborate on, or open
-link-only collections of that hub, and existing collaborations and subscriptions
-end. Public collections stay readable to everyone, the blocked account
-included — Public is for the public, not only the people you like.
-Blocking is private (the blocked person is not told) and reversible.
+The hub's owner or a manager blocks an account from its subscriber row in Manage › Access;
+**Blocked** lists blocked accounts to unblock. The block applies to the whole hub and ends the
+account's subscription, its direct shares of the hub's collections and its invitations there.
+While blocked, the account cannot subscribe to the hub, comment in it, or be shared with or
+invited into it, and each refusal is the one the action already gives, so blocking stays private
+(the blocked person is not told). The hub's own people are removed, never blocked. Public and
+link-only collections stay readable as before: a reading setting is for everyone it names.
+Block and Unblock are audited (`hub.block`, `hub.unblock`, under Access); when someone in the hub
+shares with or invites a blocked account, they are told it is blocked. Blocking from a comment's
+menu, an access request or a collaborator row is not built.
+
+## Analytics
+
+`/manage/analytics` for the whole hub, `/manage/analytics/<collection>` for one of its
+collections (the reader's toolbar links there for those who run the hub); owners and managers
+only. A period of 7, 28 (the default) or 90 days, each tile compared with the period before:
+**Views**, **Link clicks**, **Saves** and, for the whole hub, **New subscribers**. Pressing a tile
+charts its count by day, with the numbers as a table. Then **Top collections** (or **This
+collection**), **Where readers come from** (Discover, Shared links, Search, Your hub page, Other
+sites, as shares of the period's views), **Links readers open most** and, for the whole hub,
+**Subscribers** (now, gained and lost, net).
+
+Counts only, never who ([ADR-0083](../engineering-decisions/0083-first-party-reading-counts.md)):
+a view is one beacon from a collection page shown to a reader, a click one opened external link;
+the hub's own people and the collection's contributors are not counted, link-key readers are.
+Saves are readers' saves (the hub's people left out); a count of saves from 1 to 4 reads "fewer
+than 5", here, on Overview, in Collections and in What's new, and its change is then not shown.
+Views, clicks and subscribers are exact. Days are UTC dates; rows are kept 180 days.
 
 ## Routes
 
 `/manage` opens the current hub's pages for its people; with no hub, a moderator opens Holds and
 the team's managers and admin Hubs. The team's sections are
-`/manage/{hubs,holds,reports,team,accounts,analytics,audit}`. Analytics sits immediately before Audit Log and reads `/api/v1/share/analytics?scope=service`; empty activity shows zero totals and guidance for trying a share. Audit Log uses
+`/manage/{hubs,holds,reports,team,accounts,analytics/service,audit}`; the service's Analytics
+reads `/api/v1/share/analytics?scope=service`, and empty activity shows zero totals. A hub's
+Analytics reads `/api/v1/hubs/:hubId/analytics?period&collection`. Audit Log uses
 `/api/v1/manage/audit` with one set of filters and one chronological cursor. Owner reads derive scope server-side through the current session.
 Service APIs stay under `/api/v1/operations/*`; the hub's pages read
-`/api/v1/hubs/:hubId/manage/{overview,collections,comments,access}`, each checking the
+`/api/v1/hubs/:hubId/manage/{overview,collections,comments,access,subscribers,blocked}`, each checking the
 reader's role in the named hub, and collection reads use the existing hub policy.
 Future owner invitations will share the Invitations section with explicit
 context, without conflating team roles and collection access.

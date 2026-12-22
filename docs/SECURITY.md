@@ -33,6 +33,10 @@
   Otherwise return not found.
 - `contributor` shares are content-only: no publication, no share management, no
   deletion, no wider hub access.
+- A hub's block refuses the account's subscribe, comment, share and invitation in that hub
+  with each action's usual neutral refusal, so blocking is never revealed; it never changes what
+  a reading setting grants. Analytics, subscribers and blocks are for the hub's owner and
+  managers (`runsHub`), each request checked against the named hub.
 - Prefer `404` over `403` for resources the caller cannot know exist.
 
 ## The Ntumie team's boundary
@@ -294,6 +298,14 @@ never external telemetry payloads.
   belongs to the hub.
 - Logs and API telemetry use a strict allowlist; request IDs are
   server-generated and never echo caller input.
+- Reading counts keep no reader: daily totals by collection and source category, and by link;
+  no referrer, address, browser, account or link key (the beacon's key travels as `k` only to be
+  checked). Who subscribes to a hub is seen only by its owner and managers; who saved a
+  collection by no one. A count of saves under 5 is shown as "fewer than 5"
+  ([ADR-0083](engineering-decisions/0083-first-party-reading-counts.md)).
+- A notice stores ids, never text, and is drawn for its reader through the same access rules as
+  what it names; a notice about what the reader can no longer read is not shown
+  ([ADR-0082](engineering-decisions/0082-notifications-are-stored-events.md)).
 
 
 ## Interrupted actions and step-up verification

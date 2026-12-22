@@ -672,7 +672,12 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     Saves count readers only: the hub's people are left out, as from views. Manage › Analytics after Comments for runners, the
     team's service tab beside it; Overview's Views tile, Analytics link and each latest row's
     views; the reader toolbar's chart icon. The team-only page and its CSS are gone.
-  - [ ] Step 7, Docs and close-out.
+  - [x] Step 7, Docs and close-out (23 December 2026). ADR-0082 (notifications as stored events)
+    and ADR-0083 (first-party reading counts, amending ADR-0070); ADR-0079 widened with
+    subscriptions and blocking; notifications, hub home and subscriptions, people and hubs, Manage,
+    PRODUCT, RELIABILITY, SECURITY, the privacy page (who sees subscribers; counts 180 days,
+    notifications 90) and the CHANGELOG. Help already says what Subscribe does; the board adds no
+    topic.
 - [ ] Slice 7 Finding and moving.
 
 ## Surprises & Discoveries

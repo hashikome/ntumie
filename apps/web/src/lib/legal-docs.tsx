@@ -61,12 +61,15 @@ export function PrivacyBody({ email }: { email: string }) {
           </li>
           <li>
             <b>Saves and subscriptions, from you:</b> the collections you save and the hubs you
-            subscribe to. They are private: no one else sees who saved what.
+            subscribe to. Saves are private: no one else sees who saved what. A hub's owner and
+            managers see who subscribes to it, so they can remove or block a subscriber.
           </li>
           <li>
-            <b>Counts of reading, from how Ntumie is used:</b> how often collections are viewed,
-            which links are opened, and saves and subscribers. Owners see counts only, never who,
-            and a count under 5 reads “fewer than 5”.
+            <b>Counts of reading, from how Ntumie is used:</b> how often collections are viewed and
+            from where (Discover, search, the hub's page, a shared link or elsewhere, never the
+            address you came from), which links are opened, and saves and subscribers. A hub's owner
+            and managers see counts only, never who, and a count of saves under 5 reads “fewer than
+            5”.
           </li>
           <li>
             <b>Sign-ins and security, from your device:</b> when you sign in, your IP address,
@@ -173,7 +176,10 @@ export function PrivacyBody({ email }: { email: string }) {
             prepared, emailed to you as a link that works for 7 days, and then deleted.
           </li>
           <li>
-            <b>Analytics:</b> <ToConfirm>period to confirm</ToConfirm>.
+            <b>Counts of reading:</b> daily totals for 180 days.
+          </li>
+          <li>
+            <b>Notifications:</b> 90 days.
           </li>
           <li>
             <b>Messages to Support:</b> <ToConfirm>period to confirm</ToConfirm>.

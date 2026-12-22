@@ -74,9 +74,8 @@ sent to every new member); the person who keeps a community group supplied
 with links; people gathering resources from the open web at scale (scraping,
 crawling, research datasets).
 
-Needs (planned, through a Curator account):
+Needs (planned, through a Curator account, beyond Analytics, which every hub has):
 
-- See how their collections are used: views, link clicks, saves, subscriptions.
 - Give members-only access to their best collections.
 - Bring in and keep large libraries healthy: bulk work at scale, dead-link
   alerts, AI curation.
@@ -472,8 +471,7 @@ Built; access requests Planned. Decisions:
 
 ### 1.6 Discover, Subscriptions And Your Home
 
-Purpose: find good collections and come back to them. Status: Discover, Save
-and Shared with me and Saved Built; subscriptions Planned
+Purpose: find good collections and come back to them. Status: Built
 (`docs/design-docs/hub-home-and-following.md`).
 
 - **Discover** lists public collections, newest first, page by page, and
@@ -483,12 +481,15 @@ and Shared with me and Saved Built; subscriptions Planned
   No date-range filter.
 - **Search this hub** (Ctrl K in the reader) finds the collections, sections
   and links the viewer can read in that hub.
-- **Public hub page:** the hub's name, handle, description, the planned **Join community** action, and
-  public collections. One Share popup serves hubs, collections and the site,
-  with site sharing on the About Ntumie page. Planned
-  hub counts prioritize subscribers and total collection saves: readers saving
-  curated collections to return to. Individual resource copies are a separate
-  action and do not contribute to collection-save counts.
+- **Public hub page:** the hub's name, handle, description, subscribers, **Subscribe**, the
+  planned **Join community** action, and public collections. One Share popup serves hubs,
+  collections and the site, with site sharing on the About Ntumie page. Collection saves count
+  readers saving curated collections to return to; individual resource copies are a separate
+  action and do not contribute to them.
+- **Subscribe** to a hub (its page and Discover's hub cards; signed out, sign in first): its
+  new public collections reach your Subscriptions and you are told when it first publishes one;
+  the bell mutes its notices. Not for the hub's own people or a blocked account; joining a hub
+  ends a subscription to it.
 - **Join community** *(accepted direction; not implemented)*: owners invite people
   by email; a hub can contain distinct, goal-specific communities. Join requests
   require owner approval and an invitation. Accepted
@@ -509,8 +510,10 @@ and Shared with me and Saved Built; subscriptions Planned
   it stays in Saved as "Currently unavailable", showing only its title as you
   last saw it and when you saved it (no live title, setting or activity); it
   can be removed, and it comes back when you can read it again.
-- **Your home:** your own hub page, Google-Drive style — **My collections**,
-  **Shared with me**, **Saved**, **Subscriptions**. Settings offers "View your public hub".
+- **Your home:** Google-Drive style — the current hub's page, **Recent**, **What's new** (up to
+  six things to act on: questions waiting, new subscribers, new from your subscriptions, saves
+  this week), **Shared with me**, **Saved**, **Subscriptions**, and Communities as a fake door.
+  Without a hub, What's new is a card beside what to pick up.
 
 ### 1.7 Discussion
 
@@ -538,16 +541,16 @@ Purpose: questions and answers next to the resources. Status: Built.
 
 ### 1.8 Notifications
 
-Purpose: one inbox for everything that concerns you. Status: invitation
-notifications Built; the rest Planned (`docs/design-docs/notifications.md`).
+Purpose: one inbox for everything that concerns you. Status: Built
+(`docs/design-docs/notifications.md`, ADR-0082).
 
-- Kinds, scoped by role: subscriptions (a subscribed hub made a collection public), comments, saves
-  and subscriptions to your hub, sharing, invitations, imports, and service notices
-  for the Ntumie team.
-- **Settings › Notifications** at `/settings`: a switch per kind and per subscribed
-  hub; invitations and security notices are always on.
-- Notifications are in-app. Email is kept for sign-in codes, invitations,
-  targeted shares and security notices.
+- Kinds, scoped by role: questions and replies, shares, new from hubs you subscribe to, new
+  subscribers and imports for those who run a hub, and always: what the Ntumie team did to what
+  is yours (with its reason), a hub you help run hidden or deleted, and what came of your report.
+- A notice shows only what its reader may still see; outcomes stay. Kept 90 days.
+- **Settings › Notifications**: a switch per group and per subscribed hub (the bell); the
+  always-on group has none.
+- Notifications are in-app. Email is kept for invitations and Support messages.
 
 ### 1.9 Manage
 
@@ -566,16 +569,20 @@ The hub's pages:
   **Audit log**. A collection's row has **Edit**, **Add a link** and, for those who may, **Delete**.
 - **People:** the hub's owner, managers and editors, invitations waiting, and Transfer (the owner's).
   The owner invites managers and editors; a manager invites editors.
-- **Access:** every share and link-only collection in the hub.
+- **Access:** every share and link-only collection in the hub, its **Subscribers** (Remove,
+  Block) and **Blocked** (Unblock).
+- **Analytics** (owners and managers): views, link clicks, saves and new subscribers over 7, 28
+  or 90 days against the period before, by day, per collection, where readers come from and the
+  links they open; counts only, never who; saves under 5 read "fewer than 5" (ADR-0083).
 - **Profile:** the hub's picture, name, description and handle (the owner's), Hide hub and Delete
   hub (the owner's). A deleted hub can be restored for 30 days and takes nothing new meanwhile.
 - **Import** (those who run the hub).
 - Editors see Collections, People and their own part of the Audit log.
-- *(planned)* Access requests, subscribers, blocked accounts and analytics for the hub.
-- **Blocking** *(planned)* happens where a person appears — a comment, a subscriber, an
-  access request, a share — and is undone in Access. A blocked account can't
-  comment, subscribe, be shared into or open link-only collections; public
-  collections stay public to everyone.
+- *(planned)* Access requests.
+- **Blocking** from a subscriber row, undone in Access: the account's subscription, shares and
+  invitations in the hub end, and it can't subscribe, comment, or be shared with or invited there;
+  it is never told. Reading settings apply to it as to everyone. Blocking from a comment or an
+  access request is planned.
 
 ### 1.10 Download And Export
 
@@ -899,7 +906,7 @@ are scoped, revocable and rate-limited per plan.
 - Saved links must be public addresses; link previews are text only and never
   make readers' browsers contact linked sites.
 - Activity records hold ids, never names, emails or authored text.
-- Analytics (planned) count in aggregate, never per reader.
+- Analytics count in aggregate, never per reader: daily totals kept 180 days (ADR-0083).
 
 ### Auditability And Retention
 
@@ -950,9 +957,9 @@ Nothing is deployed; everything built runs and is verified locally. The API
 | 1.6 Discover | Built | Built |
 | 1.6 Saves, shared with me | Built | Built |
 | 1.6 Search: Discover and in-hub | Built | Built |
-| 1.6 Subscriptions, your home | Planned | Planned |
+| 1.6 Subscriptions, your home, What's new | Built | Built |
 | 1.7 Discussion | Built | Built |
-| 1.8 Notifications | Invitations only | Invitations only |
+| 1.8 Notifications | Built | Built |
 | 1.9 Manage | Core built; extensions planned | Core built; extensions planned |
 | 1.10 Download and export | Built (one collection) | Built |
 | People and hubs: usernames, optional hub | Built | Built |
@@ -983,8 +990,7 @@ Delivery sequence and remaining work (completed foundations are marked):
    ([attribution-and-activity](docs/design-docs/attribution-and-activity.md)).
 3. **People and hubs** — done: separate usernames, and several hubs per person run by an owner,
    managers and editors, each with its own name and @handle
-   ([people-and-hubs](docs/design-docs/people-and-hubs.md)). Subscriptions remain
-   in the home/subscriptions slice below.
+   ([people-and-hubs](docs/design-docs/people-and-hubs.md)).
 4. **Collaborators and routes** — done: collection roles are **viewer** and
    **contributor**; every collection lives at `/c/<collectionId>`, its links and
    sections as anchors.
@@ -993,11 +999,11 @@ Delivery sequence and remaining work (completed foundations are marked):
    [manage-workspace](docs/design-docs/manage-workspace.md).
 6. **Bulk import** (§1.2) — built;
    [deliver-bulk-import](docs/exec-plans/completed/deliver-bulk-import.md).
-7. **Notifications** (§1.8) —
+7. **Notifications** (§1.8) — done:
    [notifications](docs/design-docs/notifications.md).
-8. **Your home and subscriptions** (§1.6) —
-   [hub-home-and-following](docs/design-docs/hub-home-and-following.md):
-   subscribers, collection bookmarks/saves and meaningful hub engagement counts.
+8. **Your home and subscriptions** (§1.6) — done:
+   [hub-home-and-following](docs/design-docs/hub-home-and-following.md), with Manage's
+   Analytics.
 9. **Link preview cards** (§1.4), with Add to my collection.
 10. **Keeping a collection** (§1.3, §1.5, §1.10) — done: read settings, Manage
     access with invitations by email, Editing in place and one collection's

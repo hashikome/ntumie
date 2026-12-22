@@ -64,7 +64,7 @@ discovery use case.
 
 ## Sharing and hub engagement
 
-Revisit in the home/subscriptions and web-sharing slices in `PRODUCT.md` §5.
+Revisit in the web-sharing slice in `PRODUCT.md` §5.
 Profiles, hubs, collections and the site use one contextual Share page with
 Copy link. Social destinations and footer social links remain deferred; the
 collection sidebar presents Contributors above Discussion.
