@@ -28,7 +28,7 @@ left list, with a current hub (chosen in the account menu's Your hubs):
   answer on the hub's collections and those you contribute to (not your own; up to 5, first),
   then, newest first, people who subscribed this week (for its owner and managers; someone
   subscribing again counts once), collections your unmuted subscriptions first published this
-  week (up to 4), and this week's saves of the hub's collections by people outside the hub (up
+  week (up to 4), and this week's readers' saves of the hub's collections (not its people's or contributors'; up
   to 2, each from five saves). `GET /api/v1/me/whats-new` works them out when asked.
 - **Shared with me** — collections people added you to in hubs you have no role
   in; opening a link never puts a collection here.

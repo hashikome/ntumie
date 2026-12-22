@@ -264,6 +264,12 @@ describe("Notifications (HTTP)", () => {
     expect(items[1]).toMatchObject({ count: 1 });
     for (const name of ["s1", "s2", "s3", "s4"])
       await as("post", `/api/v1/collections/${c.id}/save`, await login(`news-${name}`)).expect(201);
+    // A contributor of the collection saving it is not a reader either.
+    const helper = await login("news-contributor");
+    await prisma.collectionShare.create({
+      data: { collectionId: c.id, userId: helper.id, role: "contributor" },
+    });
+    await as("post", `/api/v1/collections/${c.id}/save`, helper).expect(201);
     expect((await whatsNew(keeper)).find((item) => item.kind === "saves")).toMatchObject({
       count: 5,
       collection: { id: c.id },

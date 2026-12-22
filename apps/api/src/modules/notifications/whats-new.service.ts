@@ -2,6 +2,8 @@ import { Injectable } from "@nestjs/common";
 import { fewestShown, type WhatsNewItem } from "@ntumie/types";
 import type { AuthUser } from "../../common/interfaces/auth-user.interface";
 import { PrismaService } from "../../database/prisma.service";
+import type { Prisma } from "../../generated/prisma/client";
+import { readerSaves } from "../analytics/reading-counts";
 import { hubCollectionsFor, openCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { currentHub, hubRole, runsHub } from "../hubs/current-hub";
@@ -34,7 +36,7 @@ export class WhatsNewService {
     const hub = await currentHub(this.prisma, user.userId);
     const role = hub ? await hubRole(this.prisma, user.userId, hub.id) : null;
     const inHub = hub && role ? await hubCollectionsFor(this.prisma, hub.id, user.userId) : null;
-    // Saves count readers: the hub's own people saving its collections are not news.
+    // Saves count readers': the hub's own people and a collection's contributors are not news.
     const people = hub && inHub ? await hubPeople(this.prisma, hub.id) : [];
     const [questions, published, gained, saves] = await Promise.all([
       this.questions(user, inHub),
@@ -65,18 +67,7 @@ export class WhatsNewService {
             _max: { createdAt: true },
           })
         : null,
-      inHub
-        ? this.prisma.collectionSave.groupBy({
-            by: ["collectionId"],
-            where: { savedAt: { gte: weekAgo }, collection: inHub, userId: { notIn: people } },
-            _count: { _all: true },
-            _max: { savedAt: true },
-            // Saves are private: fewer than five would come near to saying who.
-            having: { collectionId: { _count: { gte: fewestShown } } },
-            orderBy: [{ _count: { collectionId: "desc" } }, { collectionId: "asc" }],
-            take: SAVES,
-          })
-        : [],
+      inHub ? this.savesSince(inHub, people, weekAgo) : [],
     ]);
     const saved = new Map(
       (
@@ -105,19 +96,25 @@ export class WhatsNewService {
       })),
       ...saves.flatMap((row) => {
         const c = saved.get(row.collectionId);
-        return c && row._max.savedAt
-          ? [
-              {
-                kind: "saves" as const,
-                collection: c,
-                count: row._count._all,
-                at: row._max.savedAt.toISOString(),
-              },
-            ]
+        return c
+          ? [{ kind: "saves" as const, collection: c, count: row.n, at: row.last.toISOString() }]
           : [];
       }),
     ].sort((a, b) => b.at.localeCompare(a.at));
     return [...questions, ...news].slice(0, SHOWN);
+  }
+
+  /** The collections readers saved most since a time, each from five saves (fewer would come near
+   * to saying who). */
+  private async savesSince(inHub: Prisma.CollectionWhereInput, people: string[], since: Date) {
+    const ids = (await this.prisma.collection.findMany({ where: inHub, select: { id: true } })).map(
+      (c) => c.id,
+    );
+    return [...(await readerSaves(this.prisma, ids, people, since))]
+      .map(([collectionId, row]) => ({ collectionId, ...row }))
+      .filter((row) => row.n >= fewestShown)
+      .sort((a, b) => b.n - a.n || a.collectionId.localeCompare(b.collectionId))
+      .slice(0, SAVES);
   }
 
   /**

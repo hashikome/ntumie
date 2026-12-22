@@ -17,7 +17,7 @@ import { readTimeIdCursor, timeIdCursor } from "../../common/utils/cursor.util";
 import { wireToken } from "../../common/utils/wire-token";
 import { PrismaService } from "../../database/prisma.service";
 import type { Prisma } from "../../generated/prisma/client";
-import { sum, viewsSince } from "../analytics/reading-counts";
+import { readerSaves, sum, viewsSince } from "../analytics/reading-counts";
 import { hubCollectionsFor } from "../hubs/availability";
 import { hubRole, runsHub } from "../hubs/current-hub";
 import { hubPeople, hubPeopleOf } from "../hubs/hub-people";
@@ -28,21 +28,14 @@ import { afterRecent, recentCursor, recentFirst } from "./recent-page";
 
 const PAGE = 50;
 const LATEST = 3;
-// Saves count readers': the hub's own people saving its collections are left out, as views are.
-const rowSelect = (people: string[]) =>
-  ({
-    id: true,
-    title: true,
-    visibility: true,
-    updatedAt: true,
-    hold: { select: { active: true } },
-    _count: {
-      select: {
-        resources: { where: { kind: { not: ResourceKind.HEADING } } },
-        saves: { where: { userId: { notIn: people } } },
-      },
-    },
-  }) satisfies Prisma.CollectionSelect;
+const rowSelect = {
+  id: true,
+  title: true,
+  visibility: true,
+  updatedAt: true,
+  hold: { select: { active: true } },
+  _count: { select: { resources: { where: { kind: { not: ResourceKind.HEADING } } } } },
+} satisfies Prisma.CollectionSelect;
 
 // A discussion is a question (a top-level comment) with its replies; deleted ones stay out. One
 // definition of each state serves Comments' segments and Overview's waiting count.
@@ -95,15 +88,20 @@ export class HubManageService {
       this.prisma.collection.count({ where: inHub }),
       this.prisma.collection.findMany({
         where: { AND: [inHub, after] },
-        select: rowSelect(people),
+        select: rowSelect,
         orderBy: recentFirst,
         take: PAGE + 1,
       }),
     ]);
     const page = rows.slice(0, PAGE);
     const last = page.at(-1);
+    const saves = await readerSaves(
+      this.prisma,
+      page.map((c) => c.id),
+      people,
+    );
     return {
-      data: { total, collections: page.map(toRow) },
+      data: { total, collections: page.map((c) => toRow(c, saves.get(c.id)?.n ?? 0)) },
       nextCursor: rows.length > PAGE && last ? await recentCursor(this.prisma, last) : null,
     };
   }
@@ -115,7 +113,6 @@ export class HubManageService {
     const inHub = { collection: hubCollections };
     const people = await hubPeople(this.prisma, hubId);
     const [
-      saves,
       questionsWaiting,
       importsWaiting,
       invitationsWaiting,
@@ -125,7 +122,6 @@ export class HubManageService {
       hub,
       net,
     ] = await Promise.all([
-      this.prisma.collectionSave.count({ where: { ...inHub, userId: { notIn: people } } }),
       this.prisma.collectionComment.count({
         where: { ...inHub, parentId: null, ...discussionStates.waiting },
       }),
@@ -135,7 +131,7 @@ export class HubManageService {
       this.prisma.hubInvitation.count({ where: { hubId, expiresAt: { gt: new Date() } } }),
       this.prisma.collection.findMany({
         where: hubCollections,
-        select: rowSelect(people),
+        select: rowSelect,
         orderBy: recentFirst,
         take: LATEST,
       }),
@@ -164,9 +160,12 @@ export class HubManageService {
     const ids = (
       await this.prisma.collection.findMany({ where: hubCollections, select: { id: true } })
     ).map((c) => c.id);
-    const views = await viewsSince(this.prisma, ids, 28);
+    const [views, saves] = await Promise.all([
+      viewsSince(this.prisma, ids, 28),
+      readerSaves(this.prisma, ids, people),
+    ]);
     return {
-      saves: readerCount(saves),
+      saves: readerCount(sum([...saves.values()].map((row) => row.n))),
       views28: sum([...views.values()]),
       collections: ids.length,
       subscribers: hub.subscriberCount,
@@ -176,7 +175,7 @@ export class HubManageService {
       invitationsWaiting,
       transferTo: transfer ? { userId: transfer.to.id, name: transfer.to.name } : null,
       latestCollections: latest.map((c) => ({
-        ...toRow(c),
+        ...toRow(c, saves.get(c.id)?.n ?? 0),
         views28: views.get(c.id) ?? 0,
       })),
       latestComments: comments.map(toDiscussion),
@@ -391,7 +390,8 @@ function toDiscussion(
 }
 
 function toRow(
-  c: Prisma.CollectionGetPayload<{ select: ReturnType<typeof rowSelect> }>,
+  c: Prisma.CollectionGetPayload<{ select: typeof rowSelect }>,
+  saves: number,
 ): HubCollectionRow {
   return {
     id: c.id,
@@ -399,7 +399,7 @@ function toRow(
     visibility: wireToken(c.visibility, visibilities),
     held: c.hold?.active ?? false,
     links: c._count.resources,
-    saves: readerCount(c._count.saves),
+    saves: readerCount(saves),
     updatedAt: c.updatedAt.toISOString(),
   };
 }

@@ -100,7 +100,7 @@ sites, as shares of the period's views), **Links readers open most** and, for th
 Counts only, never who ([ADR-0083](../engineering-decisions/0083-first-party-reading-counts.md)):
 a view is one beacon from a collection page shown to a reader, a click one opened external link;
 the hub's own people and the collection's contributors are not counted, link-key readers are.
-Saves are readers' saves (the hub's people left out); a count of saves from 1 to 4 reads "fewer
+Saves are readers' saves (the hub's people and the collection's contributors left out); a count of saves from 1 to 4 reads "fewer
 than 5", here, on Overview, in Collections and in What's new, and its change is then not shown.
 Views, clicks and subscribers are exact. Days are UTC dates; rows are kept 180 days.
 

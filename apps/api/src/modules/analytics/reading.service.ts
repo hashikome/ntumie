@@ -18,7 +18,7 @@ import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { hubRole, runsHub } from "../hubs/current-hub";
 import { hubPeople } from "../hubs/hub-people";
 import type { HubAnalyticsQueryDto } from "./dto/reading.dto";
-import { sum, utcDay } from "./reading-counts";
+import { readerSave, sum, utcDay } from "./reading-counts";
 
 const TOP = 6;
 const LINKS = 8;
@@ -122,9 +122,9 @@ export class ReadingService {
           WHERE r.collection_id = ANY(${ids}::uuid[]) AND c.day >= ${from}::date GROUP BY c.day`,
         this.prisma.$queryRaw<DayCount[]>`
           SELECT to_char((saved_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS day, count(*)::int AS n
-          FROM collection_saves
-          WHERE collection_id = ANY(${ids}::uuid[]) AND user_id <> ALL(${people}::uuid[])
-            AND (saved_at AT TIME ZONE 'UTC')::date >= ${from}::date
+          FROM collection_saves s
+          WHERE s.collection_id = ANY(${ids}::uuid[]) AND ${readerSave(people)}
+            AND (s.saved_at AT TIME ZONE 'UTC')::date >= ${from}::date
           GROUP BY 1`,
         this.prisma.$queryRaw<KeyCount[]>`
           SELECT source AS key, sum(count)::int AS n FROM collection_daily_views
@@ -139,10 +139,10 @@ export class ReadingService {
           WHERE r.collection_id = ANY(${ids}::uuid[]) AND c.day >= ${start}::date
           GROUP BY r.collection_id`,
         this.prisma.$queryRaw<KeyCount[]>`
-          SELECT collection_id::text AS key, count(*)::int AS n FROM collection_saves
-          WHERE collection_id = ANY(${ids}::uuid[]) AND user_id <> ALL(${people}::uuid[])
-            AND (saved_at AT TIME ZONE 'UTC')::date >= ${start}::date
-          GROUP BY collection_id`,
+          SELECT s.collection_id::text AS key, count(*)::int AS n FROM collection_saves s
+          WHERE s.collection_id = ANY(${ids}::uuid[]) AND ${readerSave(people)}
+            AND (s.saved_at AT TIME ZONE 'UTC')::date >= ${start}::date
+          GROUP BY s.collection_id`,
         this.prisma.$queryRaw<
           {
             id: string;
