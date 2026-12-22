@@ -13,6 +13,7 @@ export * from "./imports.js";
 export * from "./links.js";
 export * from "./notifications.js";
 export * from "./operations.js";
+export * from "./reading.js";
 export * from "./reports.js";
 export * from "./resources.js";
 export * from "./search.js";

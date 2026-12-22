@@ -657,7 +657,19 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     saves of the hub's collections by people outside the hub (up to 2).
     Six at most. With a hub, `/home/new` after Recent; without, a card beside the library (the
     page redirects to `/home`).
-  - [ ] Step 6, Analytics.
+  - [x] Step 6, Analytics (22 December 2026; verify green). `collection_daily_views` (by source
+    category: discover, search, hub, shared, other; never the referrer) and `resource_daily_clicks`
+    (external links only), counted once per beacon through `reading_events` (the event id alone,
+    kept two days); daily rows kept 180 days by the maintenance tick, `hub_daily_subscribers` too.
+    `POST collections/:id/views` and `POST resources/:id/clicks` check the policy (a link key goes as
+    `k`, never kept) and skip the hub's people and contributors (`keeps`); the web sends the view
+    once the page is visible and the click with `keepalive`, the link staying direct. `GET
+    hubs/:hubId/analytics?period&collection` for owners and managers; a reader count from 1 to 4
+    is "few" ("fewer than 5") in tiles, series, tables, Overview, Manage's saves and What's new
+    (its saves row from five); subscriber counts exact; a change is hidden when either side is
+    under five; sources only from five views. Manage › Analytics after Comments for runners, the
+    team's service tab beside it; Overview's Views tile, Analytics link and each latest row's
+    views; the reader toolbar's chart icon. The team-only page and its CSS are gone.
   - [ ] Step 7, Docs and close-out.
 - [ ] Slice 7 Finding and moving.
 

@@ -5938,8 +5938,9 @@ it("shows Your home with a current hub: its page, Recent, Shared with me, Saved 
     .post(`/api/v1/collections/${saved.id}/save`)
     .set(withSession(token))
     .expect(201);
-  // What's new for Amina: Neema asks about, subscribes to and saves from her hub, and Amina
-  // subscribes to Neema's, which published Backend building blocks this week.
+  // What's new for Amina: Neema asks about, subscribes to and saves from her hub (one save is not
+  // news: saves show from five), and Amina subscribes to Neema's, which published Backend building
+  // blocks this week.
   const garden = await prisma.collection.findFirstOrThrow({
     where: { hubId: hub.id, title: "Starting a kitchen garden" },
   });
@@ -6011,13 +6012,12 @@ it("shows Your home with a current hub: its page, Recent, Shared with me, Saved 
       const rows = page.locator(".needs .need-row");
       await browserExpect(rows.locator(".need-t")).toHaveText([
         /asked: “Which beds drain best\?”$/,
-        "1 person saved Starting a kitchen garden",
         `1 new subscriber to ${hub.name}`,
         "Backend building blocks",
       ]);
-      await browserExpect(rows.nth(2)).toHaveAttribute("href", "/home");
-      await browserExpect(rows.nth(3)).toContainText("New from ");
-      await browserExpect(rows.nth(3)).toHaveAttribute("href", `/c/${saved.id}`);
+      await browserExpect(rows.nth(1)).toHaveAttribute("href", "/home");
+      await browserExpect(rows.nth(2)).toContainText("New from ");
+      await browserExpect(rows.nth(2)).toHaveAttribute("href", `/c/${saved.id}`);
       if (js) await review(page, "home-new");
       await noOverflow(page);
 
@@ -6570,7 +6570,7 @@ it("lists the current hub's collections in Manage, and sums the hub up in Overvi
       const gardenRow = rows.filter({ hasText: "Starting a kitchen garden" });
       await browserExpect(gardenRow.locator(".hpill")).toHaveCount(0);
       await browserExpect(gardenRow.locator(".ov-links")).toHaveText("1 link");
-      await browserExpect(gardenRow.locator(".ov-saves")).toHaveText("1 save");
+      await browserExpect(gardenRow.locator(".ov-saves")).toHaveText("fewer than 5 saves");
       await browserExpect(gardenRow.locator(".ov-updated")).not.toBeEmpty();
       // One width for every page, and columns the rows share.
       await page.setViewportSize({ width: 1440, height: 900 });
@@ -6593,10 +6593,19 @@ it("lists the current hub's collections in Manage, and sums the hub up in Overvi
       await ready(page, "/manage");
       await browserExpect(page.locator("h1")).toHaveText("Overview");
       await browserExpect(page.locator(".mg-sub")).toHaveText(`${hub.name} · the last 28 days`);
-      await browserExpect(page.locator(".mg-glance dt")).toHaveText(["Subscribers", "Saves"]);
-      await browserExpect(page.locator(".mg-glance dd")).toHaveText(["0", "1"]);
+      await browserExpect(page.locator(".mg-glance dt")).toHaveText([
+        "Subscribers",
+        "Views",
+        "Saves",
+      ]);
+      await browserExpect(page.locator(".mg-glance dd")).toHaveText(["0", "0", "fewer than 5"]);
       await browserExpect(page.locator(".mg-glance")).toContainText("+0 in 28 days");
-      await browserExpect(page.locator("main")).not.toContainText("Analytics");
+      await browserExpect(page.locator(".mg-glance")).toContainText("Across 3 collections");
+      const glance = page.locator('section[aria-label="At a glance"]');
+      await browserExpect(glance.getByRole("link", { name: "Analytics" })).toHaveAttribute(
+        "href",
+        "/manage/analytics",
+      );
       const todo = page.locator('section[aria-labelledby="ov-todo"] .mg-row');
       await browserExpect(todo).toHaveText(["1 question is waiting for an answer"]);
       await browserExpect(todo.locator("a")).toHaveAttribute(
@@ -6606,7 +6615,11 @@ it("lists the current hub's collections in Manage, and sums the hub up in Overvi
       const latest = page.locator('section[aria-labelledby="ov-latest"] .mg-row');
       await browserExpect(latest).toHaveCount(3);
       await browserExpect(latest.first()).toContainText("saves");
-      await browserExpect(latest.first()).not.toContainText("views");
+      await browserExpect(latest.first()).toContainText("0 views");
+      await browserExpect(latest.first().getByRole("link", { name: "Analytics" })).toHaveAttribute(
+        "href",
+        /^\/manage\/analytics\/[a-f0-9-]{36}$/,
+      );
       const comment = page.locator('section[aria-labelledby="ov-cm"] .mg-row');
       await browserExpect(comment).toHaveCount(1);
       await browserExpect(comment.locator(".mg-cm-q")).toHaveText("Which beans grow best in pots?");
@@ -6955,6 +6968,7 @@ it("frames Manage by role: the owner's side list, a page outside the role, and n
         "Overview",
         "Collections",
         "Comments",
+        "Analytics",
         "Audit log",
       ]);
       await browserExpect(nav.getByRole("link", { name: "Overview" })).toHaveAttribute(
@@ -7727,7 +7741,7 @@ it("records authenticated copy links and successful opens across all share targe
   }
 }, 60000);
 
-it("shows sharing analytics to operators and admins and refreshes after copying and opening", async () => {
+it("shows the service's sharing to the team beside their hub's, and refreshes after copying and opening", async () => {
   await prisma.shareEntry.deleteMany();
   const operator = await signInHubOwner(app.getHttpServer(), {
     email: `analytics-op-${crypto.randomUUID()}@example.com`,
@@ -7754,12 +7768,22 @@ it("shows sharing analytics to operators and admins and refreshes after copying 
     await recipient.page.goto(`${origin}/manage/analytics`);
     await browserExpect(recipient.page).toHaveURL(/\/sign-in\?/);
     expect(new URL(recipient.page.url()).searchParams.get("returnTo")).toBe("/manage/analytics");
+    // The operator runs a hub: its Analytics first, the service's beside it.
     await ready(page, "/manage/analytics");
-    await browserExpect(page.locator("[data-metric=shares]")).toHaveText("0");
-    await browserExpect(page.locator("[data-metric=opens]")).toHaveText("0");
-    await browserExpect(page.getByText(/No shares recorded yet/)).toBeVisible();
+    const scope = page.getByRole("navigation", { name: "Whose analytics" });
+    await browserExpect(scope.getByRole("link")).toHaveText([
+      (await prisma.hub.findFirstOrThrow({ where: { ownerUserId: operator.id } })).name,
+      "The service",
+    ]);
+    await scope.getByRole("link", { name: "The service" }).click();
+    await browserExpect(page).toHaveURL(`${origin}/manage/analytics/service`);
+    const tiles = page.locator(".an-tile b");
+    await browserExpect(tiles).toHaveText(["0", "0", "0%"]);
     const nav = page.getByRole("navigation", { name: "Manage", exact: true });
-    expect((await nav.getByRole("link").allTextContents()).slice(-2)).toEqual([
+    expect(await nav.getByRole("link").allTextContents()).toEqual([
+      "Overview",
+      "Collections",
+      "Comments",
       "Analytics",
       "Audit log",
     ]);
@@ -7780,8 +7804,7 @@ it("shows sharing analytics to operators and admins and refreshes after copying 
       "Share site",
     );
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
-    await browserExpect(page.locator("[data-metric=shares]")).toHaveText("1");
-    await browserExpect(page.locator("[data-metric=opens]")).toHaveText("0");
+    await browserExpect(tiles).toHaveText(["1", "0", "0%"]);
     await recipient.page.goto(link);
     await browserExpect
       .poll(
@@ -7790,13 +7813,13 @@ it("shows sharing analytics to operators and admins and refreshes after copying 
       )
       .toBe(1);
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
-    await browserExpect(page.locator("[data-metric=opens]")).toHaveText("1");
-    await browserExpect(page.getByRole("table", { name: "Sharing by destination" })).toContainText(
-      "Copy link",
-    );
-    await browserExpect(page.getByRole("table", { name: "Sharing by resource" })).toContainText(
-      "Site",
-    );
+    await browserExpect(tiles).toHaveText(["1", "1", "100%"]);
+    await browserExpect(
+      page.getByRole("region", { name: "By where" }).getByRole("row").nth(1),
+    ).toHaveText("Copied link1100%");
+    await browserExpect(
+      page.getByRole("region", { name: "By what" }).getByRole("row").nth(1),
+    ).toHaveText("Site1100%");
     await page.screenshot({ path: "/tmp/manage-analytics-light.png", fullPage: true });
     await recipient.page.reload();
     await browserExpect
@@ -7805,8 +7828,12 @@ it("shows sharing analytics to operators and admins and refreshes after copying 
           (await prisma.shareEntry.findUniqueOrThrow({ where: { id: shareId } })).openCount,
       )
       .toBe(2);
+    // The admin runs no hub: the service alone, with no tabs.
     await ready(adminBrowser.page, "/manage/analytics");
-    await browserExpect(adminBrowser.page.locator("[data-metric=opens]")).toHaveText("2");
+    await browserExpect(adminBrowser.page.locator(".an-tile b")).toHaveText(["1", "2", "200%"]);
+    await browserExpect(
+      adminBrowser.page.getByRole("navigation", { name: "Whose analytics" }),
+    ).toHaveCount(0);
     expect(
       (
         await adminBrowser.page
@@ -7816,7 +7843,7 @@ it("shows sharing analytics to operators and admins and refreshes after copying 
       ).slice(-2),
     ).toEqual(["Analytics", "Audit log"]);
     await adminBrowser.page.getByRole("button", { name: "Refresh", exact: true }).click();
-    await browserExpect(adminBrowser.page.locator("[data-metric=shares]")).toHaveText("1");
+    await browserExpect(adminBrowser.page.locator(".an-tile b").first()).toHaveText("1");
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ colorScheme: "dark" });
     await page.reload();
@@ -7824,21 +7851,168 @@ it("shows sharing analytics to operators and admins and refreshes after copying 
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
     await page.screenshot({ path: "/tmp/manage-analytics-dark-phone.png", fullPage: true });
+    // Out of the team, the service's is refused; the hub's own stays.
     await prisma.teamMember.delete({ where: { userId: operator.id } });
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
     await browserExpect(page.locator("h1")).toHaveText("Not available");
-    await ready(page, "/manage/holds");
-    await browserExpect(
-      page
-        .getByRole("navigation", { name: "Manage", exact: true })
-        .getByRole("link", { name: "Analytics", exact: true }),
-    ).toHaveCount(0);
+    await ready(page, "/manage/analytics");
+    await browserExpect(page.locator(".mg-sub")).toHaveText(
+      "How your hub is doing. Counts only: never who.",
+    );
+    await browserExpect(page.getByRole("navigation", { name: "Whose analytics" })).toHaveCount(0);
   } finally {
     await operatorBrowser.close();
     await adminBrowser.close();
     await recipient.close();
   }
 }, 60000);
+
+it("counts a reader's views and clicks and shows the hub's Analytics as drawn", async () => {
+  await prisma.requestBudget.deleteMany();
+  const signed = await signInHubOwner(app.getHttpServer(), {
+    email: `analytics-hub-${crypto.randomUUID()}@example.com`,
+    name: "Amina Hassan",
+  });
+  const make = async (title: string) =>
+    (
+      await request(app.getHttpServer())
+        .post("/api/v1/collections")
+        .set(withSession(signed.token))
+        .send({ title, visibility: "public" })
+        .expect(201)
+    ).body.data as { id: string; hubId: string };
+  const garden = await make("Starting a kitchen garden");
+  const compost = await make("Composting at home");
+  const link = await prisma.resource.create({
+    data: {
+      collectionId: garden.id,
+      kind: "external_link",
+      url: "https://seeds.example/choosing-a-spot",
+      titleOverride: "Choosing a spot",
+      position: 1,
+    },
+  });
+  // Four weeks of reading before today, so the page has something to draw.
+  const day = (back: number) => {
+    const d = new Date();
+    d.setUTCHours(0, 0, 0, 0);
+    d.setUTCDate(d.getUTCDate() - back);
+    return d;
+  };
+  await prisma.collectionDailyViews.createMany({
+    data: Array.from({ length: 27 }, (_, i) => [
+      { collectionId: garden.id, day: day(i + 1), source: "discover", count: 6 + (i % 7) },
+      { collectionId: garden.id, day: day(i + 1), source: "shared", count: 3 + (i % 3) },
+      { collectionId: compost.id, day: day(i + 1), source: "search", count: 2 + (i % 4) },
+    ]).flat(),
+  });
+  await prisma.resourceDailyClicks.createMany({
+    data: Array.from({ length: 27 }, (_, i) => ({
+      resourceId: link.id,
+      day: day(i + 1),
+      count: 2 + (i % 5),
+    })),
+  });
+  // A signed-out reader opens the garden and its link: one view, one click, never who.
+  const reader = await freshPage();
+  try {
+    await reader.page
+      .context()
+      .route("https://seeds.example/**", (route) =>
+        route.fulfill({ status: 200, contentType: "text/html", body: "<title>Seeds</title>" }),
+      );
+    await ready(reader.page, `/c/${garden.id}`);
+    const views = () =>
+      prisma.collectionDailyViews.findMany({ where: { collectionId: garden.id, day: day(0) } });
+    await browserExpect
+      .poll(async () => (await views()).map((row) => [row.source, row.count]))
+      .toEqual([["other", 1]]);
+    // The link stays direct: the click is counted as the reader leaves for it.
+    await reader.page.locator(`#item-${link.id} a.res-a`).click();
+    await browserExpect
+      .poll(async () =>
+        (
+          await prisma.resourceDailyClicks.findMany({ where: { resourceId: link.id, day: day(0) } })
+        ).map((row) => row.count),
+      )
+      .toEqual([1]);
+  } finally {
+    await reader.close();
+  }
+  for (const js of [true, false]) {
+    const { page, close } = await signedPage(js, signed);
+    try {
+      // The owner's own view of the garden counts nothing; the toolbar leads to its Analytics.
+      await ready(page, `/c/${garden.id}`);
+      await browserExpect(page.getByRole("link", { name: "Analytics" })).toHaveAttribute(
+        "href",
+        `/manage/analytics/${garden.id}`,
+      );
+      await ready(page, "/manage/analytics");
+      await browserExpect(page.locator("h1")).toHaveText("Analytics");
+      await browserExpect(page.locator(".mg-sub")).toHaveText(
+        "How your hub is doing. Counts only: never who.",
+      );
+      const tiles = page.locator(".an-tile");
+      await browserExpect(tiles.locator(".an-tl")).toHaveText([
+        "Views",
+        "Link clicks",
+        "Saves",
+        "New subscribers",
+      ]);
+      await browserExpect(tiles.first()).toContainText("New this period");
+      await browserExpect(tiles.nth(2).locator("b")).toHaveText("0");
+      await browserExpect(page.locator("#an-ch-h")).toHaveText("Views, by day");
+      await browserExpect(page.locator("#an-top-h")).toHaveText("Top collections");
+      await browserExpect(
+        page.locator(".an-table").nth(1).locator("tbody tr td:first-child"),
+      ).toHaveText(["Starting a kitchen garden", "Composting at home"]);
+      await browserExpect(page.locator(".an-bl")).toHaveText([
+        "Discover",
+        "Shared links",
+        "Search",
+        "Your hub page",
+        "Other sites",
+      ]);
+      const links = page.getByRole("region", { name: "Links readers open most" });
+      await browserExpect(links.locator("tbody tr")).toHaveCount(1);
+      await browserExpect(links.locator("tbody td").first()).toHaveText(
+        "Choosing a spotseeds.example",
+      );
+      await browserExpect(page.getByRole("region", { name: "Subscribers" })).toContainText(
+        "net, last 28 days",
+      );
+      if (js) await review(page, "analytics");
+      await noOverflow(page);
+      // A tile charts its count; the chart's numbers as a table.
+      await tiles.nth(1).click();
+      await browserExpect(page).toHaveURL(`${origin}/manage/analytics?metric=clicks`);
+      await browserExpect(page.locator("#an-ch-h")).toHaveText("Link clicks, by day");
+      await browserExpect(page.locator(".an-tile").nth(1)).toHaveAttribute("aria-pressed", "true");
+      await page.getByText("Show as a table").click();
+      await browserExpect(page.locator(".an-tablev tbody tr")).toHaveCount(28);
+      await browserExpect(
+        page.locator(".an-tablev tbody tr").last().locator("td").last(),
+      ).toHaveText("fewer than 5");
+      // One collection: its own counts, no subscribers.
+      await page.locator("#an-col").selectOption(compost.id);
+      if (!js) await page.getByRole("button", { name: "Show" }).first().click();
+      await browserExpect(page).toHaveURL(`${origin}/manage/analytics/${compost.id}?metric=clicks`);
+      await browserExpect(page.locator("#an-top-h")).toHaveText("This collection");
+      await browserExpect(page.locator(".an-tl")).toHaveText(["Views", "Link clicks", "Saves"]);
+      await browserExpect(page.getByRole("region", { name: "Subscribers" })).toHaveCount(0);
+      await browserExpect(links).toContainText("No links yet.");
+      await page.locator("#an-period").selectOption("7");
+      if (!js) await page.getByRole("button", { name: "Show" }).last().click();
+      await browserExpect(page).toHaveURL(
+        `${origin}/manage/analytics/${compost.id}?metric=clicks&period=7`,
+      );
+      await browserExpect(page.locator(".an-tile").first()).toContainText("vs the 7 days before");
+    } finally {
+      await close();
+    }
+  }
+}, 90000);
 
 describe("reading by link", () => {
   for (const js of [true, false]) {

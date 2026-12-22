@@ -1,5 +1,7 @@
 import { Inject, Injectable, OnModuleDestroy, OnModuleInit, Optional } from "@nestjs/common";
 import { PrismaService } from "../database/prisma.service";
+import { Prisma } from "../generated/prisma/client";
+import { readingDays } from "../modules/analytics/reading-counts";
 import { purgeDeletedHubs } from "../modules/hubs/hub-lifecycle.service";
 import { notificationDays } from "../modules/notifications/notifications.service";
 import { deleteDueAccounts, retryRemovals } from "../operations/account-deletion";
@@ -49,6 +51,28 @@ export class RequestBudgetMaintenance implements OnModuleInit, OnModuleDestroy {
       DELETE FROM notifications WHERE id IN (
         SELECT id FROM notifications
         WHERE created_at < clock_timestamp() - make_interval(days => ${notificationDays})
+        ORDER BY created_at LIMIT 1000 FOR UPDATE SKIP LOCKED
+      )`;
+    // Reading counts are kept 180 days (readingDays); a beacon's event id two days.
+    const oldest = Prisma.sql`(now() AT TIME ZONE 'UTC')::date - ${readingDays}::int`;
+    await this.prisma.$executeRaw`
+      DELETE FROM collection_daily_views WHERE (collection_id, day, source) IN (
+        SELECT collection_id, day, source FROM collection_daily_views WHERE day < ${oldest}
+        LIMIT 1000 FOR UPDATE SKIP LOCKED
+      )`;
+    await this.prisma.$executeRaw`
+      DELETE FROM resource_daily_clicks WHERE (resource_id, day) IN (
+        SELECT resource_id, day FROM resource_daily_clicks WHERE day < ${oldest}
+        LIMIT 1000 FOR UPDATE SKIP LOCKED
+      )`;
+    await this.prisma.$executeRaw`
+      DELETE FROM hub_daily_subscribers WHERE (hub_id, day) IN (
+        SELECT hub_id, day FROM hub_daily_subscribers WHERE day < ${oldest}
+        LIMIT 1000 FOR UPDATE SKIP LOCKED
+      )`;
+    await this.prisma.$executeRaw`
+      DELETE FROM reading_events WHERE event_id IN (
+        SELECT event_id FROM reading_events WHERE created_at < clock_timestamp() - interval '2 days'
         ORDER BY created_at LIMIT 1000 FOR UPDATE SKIP LOCKED
       )`;
     await this.prisma.$executeRaw`

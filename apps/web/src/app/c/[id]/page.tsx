@@ -2,6 +2,7 @@ import type { Collection } from "@ntumie/types";
 import type { Metadata } from "next";
 import { CollectionFeedback } from "../../../components/collection-feedback";
 import { CollectionReader, startCollectionReads } from "../../../components/collection-reader";
+import { CollectionView } from "../../../components/collection-view";
 import { ShareOpen } from "../../../components/share-open";
 import { collectionPath, failure, permalink, queryValue } from "../../../lib/http";
 import { readShared } from "../../../lib/server-api";
@@ -32,6 +33,7 @@ export default async function Page({
         resourceId={id}
         token={queryValue(query.k, 64)}
       />
+      <CollectionView id={id} token={queryValue(query.k, 64)} />
       <CollectionReader collection={result.data} query={query} reads={reads} />
     </>
   );

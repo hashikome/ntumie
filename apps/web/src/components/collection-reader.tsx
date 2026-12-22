@@ -237,6 +237,7 @@ export async function CollectionReader({
             view={view}
             canEdit={canEdit}
             editing={editing}
+            analytics={owner}
             exportAction={
               (canEdit || readOnly) && signedIn ? (
                 <ExportCollection id={id} title={collection.title} returnTo={returnTo} />

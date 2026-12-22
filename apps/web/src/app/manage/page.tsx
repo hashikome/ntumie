@@ -9,11 +9,13 @@ import { OperatorFailure } from "../../components/operator-failure";
 import { type ApiPath, queryValue } from "../../lib/http";
 import { manageAccess } from "../../lib/manage-access";
 import { operatorRead } from "../../lib/operator-read";
+import { plural, readerNumber } from "../../lib/words";
 export const metadata: Metadata = { title: "Overview · Manage" };
 export const dynamic = "force-dynamic";
 
 // Manage › Overview, where Manage opens (prototype manage.js overview, YouTube Studio's dashboard):
-// the hub at a glance (subscribers, saves), what needs someone, the latest collections and comments.
+// the hub at a glance (subscribers, views, saves), what needs someone, the latest collections with
+// their views and Analytics, and the latest comments.
 // The service's staff without a hub open on Accounts, and an editor on Collections.
 export default async function Page({
   searchParams,
@@ -78,11 +80,21 @@ export default async function Page({
             </small>
           </div>
           <div>
+            <dt>Views</dt>
+            <dd>{readerNumber(o.views28)}</dd>
+            <small>Across {plural(o.collections, "collection")}</small>
+          </div>
+          <div>
             <dt>Saves</dt>
-            <dd>{o.saves.toLocaleString("en")}</dd>
+            <dd>{readerNumber(o.saves)}</dd>
             <small>Of its collections, all time</small>
           </div>
         </dl>
+        <p>
+          <a className="linkish" href="/manage/analytics">
+            Analytics
+          </a>
+        </p>
       </section>
       <section className="mg-card" aria-labelledby="ov-todo">
         <h2 id="ov-todo">Needs your attention</h2>
@@ -103,7 +115,7 @@ export default async function Page({
         {o.latestCollections.length ? (
           <ul className="mg-rows">
             {o.latestCollections.map((row) => (
-              <HubCollectionLine key={row.id} row={row} />
+              <HubCollectionLine key={row.id} row={row} analytics />
             ))}
           </ul>
         ) : (

@@ -5,6 +5,8 @@ const pageOnlyActions = new Set([
   "manage-search",
   "share-create",
   "share-open",
+  "collection-view",
+  "link-click",
   "capture-save",
   "interest",
   "feedback",

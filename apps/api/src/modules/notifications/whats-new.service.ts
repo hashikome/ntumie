@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import type { WhatsNewItem } from "@ntumie/types";
+import { fewestShown, type WhatsNewItem } from "@ntumie/types";
 import type { AuthUser } from "../../common/interfaces/auth-user.interface";
 import { PrismaService } from "../../database/prisma.service";
 import { hubCollectionsFor, openCollections } from "../hubs/availability";
@@ -71,6 +71,8 @@ export class WhatsNewService {
             where: { savedAt: { gte: weekAgo }, collection: inHub, userId: { notIn: people } },
             _count: { _all: true },
             _max: { savedAt: true },
+            // Saves are private: fewer than five would come near to saying who.
+            having: { collectionId: { _count: { gte: fewestShown } } },
             orderBy: [{ _count: { collectionId: "desc" } }, { collectionId: "asc" }],
             take: SAVES,
           })

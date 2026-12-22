@@ -1,5 +1,6 @@
 "use client";
 import { createContext, type ReactNode, useContext, useState } from "react";
+import { sendLinkClick } from "../lib/reading";
 
 const ResourceNavigation = createContext({
   newTab: true,
@@ -28,14 +29,20 @@ export function useResourceNavigation() {
   return useContext(ResourceNavigation);
 }
 
+// A collection's link: direct (no redirect through Ntumie), with a click counted for its hub's
+// Analytics as the reader opens it.
 export function ResourceLink({
   href,
   children,
   className,
+  resourceId,
+  token,
 }: {
   href: string;
   children: string;
   className?: string;
+  resourceId: string;
+  token?: string;
 }) {
   const { newTab, publicOrigin } = useResourceNavigation();
   const opensNewTab =
@@ -49,6 +56,10 @@ export function ResourceLink({
       referrerPolicy="no-referrer"
       title={opensNewTab ? "Opens in a new tab" : undefined}
       aria-label={opensNewTab ? `${children} (opens in a new tab)` : undefined}
+      onClick={() => sendLinkClick(resourceId, token)}
+      onAuxClick={(event) => {
+        if (event.button === 1) sendLinkClick(resourceId, token);
+      }}
     >
       {children}
     </a>

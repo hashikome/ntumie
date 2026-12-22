@@ -26,12 +26,14 @@ export type ManageItem =
   | { group: string; label: string; icon: IconName; pages: ManageLink[] };
 
 // The hub's part of Manage for each role (prototype manage.js SECTIONS). Owners and managers run the
-// hub: its everyday pages, then Hub › (Access, People, Profile), then Import. Editors work on its
-// collections: Collections, People (read only, with Leave) and the Audit log.
+// hub: its everyday pages (Overview, Collections, Comments, Analytics), then Hub › (Access, People,
+// Profile), then Import. Editors work on its collections: Collections, People (read only, with
+// Leave) and the Audit log.
 const runnerPages = [
   "overview",
   "content",
   "comments",
+  "analytics",
   "access",
   "people",
   "profile",
@@ -94,8 +96,9 @@ export function managePages(session: SessionView): Set<ManagePage> {
 }
 
 /**
- * The side list (prototype manage.js render): the hub's everyday pages, then the Hub item with its
- * pages, Import with its steps, the team's Service and Platform groups, and the Audit log last.
+ * The side list (prototype manage.js render): the hub's everyday pages, Analytics among them (the
+ * team's too: the hub's and the service's), then the Hub item with its pages, Import with its
+ * steps, the team's Service and Platform groups, and the Audit log last.
  * A group with one page is that page.
  */
 export function manageItems(session: SessionView): ManageItem[] {
@@ -113,11 +116,11 @@ export function manageItems(session: SessionView): ManageItem[] {
     ...link("overview"),
     ...link("content"),
     ...link("comments"),
+    ...link("analytics"),
     ...group("hub", "Hub", "grid", ["access", "people", "profile"]),
     ...group("import", "Import", "stack", ["import", "import-review"]),
     ...group("service", "Service", "flag", ["hubs", "holds", "reports"]),
     ...group("platform", "Platform", "stack", ["team", "accounts"]),
-    ...link("analytics"),
     ...link("audit"),
   ];
 }

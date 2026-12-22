@@ -9,6 +9,7 @@ import type {
   HubComments,
   HubOverview,
 } from "@ntumie/types";
+import { readerCount } from "@ntumie/types";
 import { CursorQueryDto } from "../../common/dto/cursor-query.dto";
 import { ResourceKind } from "../../common/enums/resource-kind.enum";
 import { appError } from "../../common/errors/app-exception";
@@ -16,6 +17,7 @@ import { readTimeIdCursor, timeIdCursor } from "../../common/utils/cursor.util";
 import { wireToken } from "../../common/utils/wire-token";
 import { PrismaService } from "../../database/prisma.service";
 import type { Prisma } from "../../generated/prisma/client";
+import { viewsSince } from "../analytics/reading-counts";
 import { hubCollectionsFor } from "../hubs/availability";
 import { hubRole, runsHub } from "../hubs/current-hub";
 import { hubPeopleOf } from "../hubs/hub-people";
@@ -152,15 +154,24 @@ export class HubManageService {
         SELECT coalesce(sum(gained - lost), 0)::int AS net FROM hub_daily_subscribers
         WHERE hub_id = ${hubId}::uuid AND day > (now() AT TIME ZONE 'UTC')::date - 28`,
     ]);
+    const ids = (
+      await this.prisma.collection.findMany({ where: hubCollections, select: { id: true } })
+    ).map((c) => c.id);
+    const views = await viewsSince(this.prisma, ids, 28);
     return {
-      saves,
+      saves: readerCount(saves),
+      views28: readerCount(sum([...views.values()])),
+      collections: ids.length,
       subscribers: hub.subscriberCount,
       subscribersNet28: net[0]?.net ?? 0,
       questionsWaiting,
       importsWaiting,
       invitationsWaiting,
       transferTo: transfer ? { userId: transfer.to.id, name: transfer.to.name } : null,
-      latestCollections: latest.map(toRow),
+      latestCollections: latest.map((c) => ({
+        ...toRow(c),
+        views28: readerCount(views.get(c.id) ?? 0),
+      })),
       latestComments: comments.map(toDiscussion),
     };
   }
@@ -379,7 +390,9 @@ function toRow(c: Prisma.CollectionGetPayload<{ select: typeof rowSelect }>): Hu
     visibility: wireToken(c.visibility, visibilities),
     held: c.hold?.active ?? false,
     links: c._count.resources,
-    saves: c._count.saves,
+    saves: readerCount(c._count.saves),
     updatedAt: c.updatedAt.toISOString(),
   };
 }
+
+const sum = (counts: number[]) => counts.reduce((total, n) => total + n, 0);

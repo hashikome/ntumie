@@ -233,6 +233,32 @@ async function shareForm(
   });
 }
 
+// A reader's view of a collection, or click on one of its links, for its hub's Analytics. The
+// link key goes to the API as `k` and is never kept.
+async function readingForm(
+  request: Request,
+  form: URLSearchParams,
+  action: string,
+): Promise<Response> {
+  const id = form.get("id");
+  if (!isUuid(id)) return Response.json({ ok: false, code: "validation_failed" }, { status: 400 });
+  const token = form.get("token");
+  const query = token ? `?${new URLSearchParams({ k: token })}` : "";
+  const result =
+    action === "collection-view"
+      ? await formPost(request, `/api/v1/collections/${id}/views${query}`, {
+          eventId: form.get("eventId"),
+          source: form.get("source"),
+        })
+      : await formPost(request, `/api/v1/resources/${id}/clicks${query}`, {
+          eventId: form.get("eventId"),
+        });
+  return Response.json(result, {
+    status: result.ok ? 200 : result.status || 503,
+    headers: { "Cache-Control": "private, no-store" },
+  });
+}
+
 // Remove a saved collection (the owner's Saved tab).
 async function collectionUnsaveForm(request: Request, form: URLSearchParams): Promise<Response> {
   const id = form.get("id");
@@ -997,6 +1023,8 @@ type FormHandler = (request: Request, form: URLSearchParams, action: string) => 
 const formHandlers: Record<string, FormHandler> = {
   "share-create": shareForm,
   "share-open": shareForm,
+  "collection-view": readingForm,
+  "link-click": readingForm,
   "collection-save": collectionSaveForm,
   "hub-subscribe": hubSubscribeForm,
   "hub-subscriber": hubSubscriberForm,

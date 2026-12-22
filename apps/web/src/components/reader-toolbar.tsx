@@ -17,6 +17,7 @@ export function ReaderToolbar({
   editing,
   ownerActions,
   exportAction,
+  analytics = false,
   saved,
   savable,
   reportable,
@@ -30,6 +31,8 @@ export function ReaderToolbar({
   ownerActions?: React.ReactNode;
   /** Export, for the owner and contributors (prototype toolbar's corner). */
   exportAction?: React.ReactNode;
+  /** Analytics filtered to the collection, for those who run its hub. */
+  analytics?: boolean;
   saved: boolean;
   /** Only a public collection can be saved, and only when whether it's saved could be read. */
   savable: boolean;
@@ -149,6 +152,16 @@ export function ReaderToolbar({
           />
         )}
         {exportAction}
+        {analytics && (
+          <a
+            className="btn quiet icon"
+            href={`/manage/analytics/${id}`}
+            aria-label="Analytics"
+            title="Analytics"
+          >
+            <Icon name="chart" />
+          </a>
+        )}
         <a
           className="btn quiet icon"
           href={readerHref(id, view, { focus: !view.focus })}

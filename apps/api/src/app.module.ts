@@ -5,6 +5,7 @@ import { AuthorityInterceptor } from "./common/authority.interceptor";
 import { RequestBudgetMaintenance } from "./common/request-budget-maintenance";
 import { validateEnv } from "./config/env.validation";
 import { PrismaModule } from "./database/prisma.module";
+import { AnalyticsModule } from "./modules/analytics/analytics.module";
 import { AvatarsModule } from "./modules/avatars/avatars.module";
 import { CollectionsModule } from "./modules/collections/collections.module";
 import { CommentsModule } from "./modules/comments/comments.module";
@@ -36,6 +37,7 @@ import { SignInModule } from "./signin/sign-in.module";
     PrismaModule,
     SignInModule,
     AvatarsModule,
+    AnalyticsModule,
     HubsModule,
     UsersModule,
     OperationsModule,

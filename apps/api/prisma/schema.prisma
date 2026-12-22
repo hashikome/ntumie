@@ -283,6 +283,8 @@ model Collection {
 
   notifications Notification[]
 
+  dailyViews CollectionDailyViews[]
+
   @@index([visibility, updatedAt(sort: Desc)], map: "idx_collections_visibility_updated_at")
   @@map("collections")
 }
@@ -404,6 +406,8 @@ model Resource {
   addedBy          User?               @relation("ResourceAddedBy", fields: [addedByUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   sectionComments  CollectionComment[] @relation("CommentSection")
   itemComments     CollectionComment[] @relation("CommentItem")
+
+  dailyClicks ResourceDailyClicks[]
 
   @@unique([collectionId, position], map: "resources_collection_position_unique")
   @@index([collectionId, updatedAt(sort: Desc)], map: "idx_resources_collection_updated_at")
@@ -1030,4 +1034,40 @@ model Notification {
   @@index([recipientUserId, createdAt(sort: Desc), id(sort: Desc)], map: "idx_notifications_recipient_created")
   @@index([createdAt], map: "idx_notifications_created")
   @@map("notifications")
+}
+
+/// A collection's views per UTC day by where readers came from; counts only, never who.
+model CollectionDailyViews {
+  collectionId String   @map("collection_id") @db.Uuid
+  day          DateTime @db.Date
+  source       String   @db.VarChar(16)
+  count        Int      @default(0)
+
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([collectionId, day, source])
+  @@index([day], map: "idx_collection_daily_views_day")
+  @@map("collection_daily_views")
+}
+
+/// A link's clicks per UTC day; the link itself stays direct.
+model ResourceDailyClicks {
+  resourceId String   @map("resource_id") @db.Uuid
+  day        DateTime @db.Date
+  count      Int      @default(0)
+
+  resource Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([resourceId, day])
+  @@index([day], map: "idx_resource_daily_clicks_day")
+  @@map("resource_daily_clicks")
+}
+
+/// A view or click beacon's event id, kept two days so a retry counts once.
+model ReadingEvent {
+  eventId   String   @id @map("event_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([createdAt], map: "idx_reading_events_created_at")
+  @@map("reading_events")
 }

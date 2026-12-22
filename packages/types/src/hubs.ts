@@ -1,5 +1,6 @@
 import type { Collection } from "./collections.js";
 import type { IsoTimestamp } from "./envelope.js";
+import type { ReaderCount } from "./reading.js";
 
 // A hub holds collections under one name; a person may have a role in several (ADR-0079), and
 // sharing also happens per collection (see collections.ts).
@@ -127,7 +128,9 @@ export interface HubCollectionRow {
   /** Held by the service (out of sight for everyone outside the hub). */
   held: boolean;
   links: number;
-  saves: number;
+  saves: ReaderCount;
+  /** Views over the last 28 days (Overview's latest collections only). */
+  views28?: ReaderCount;
   updatedAt: IsoTimestamp;
 }
 
@@ -168,7 +171,10 @@ export interface HubComments {
 /** Manage › Overview: the hub at a glance and what needs someone. */
 export interface HubOverview {
   /** Saves of the hub's collections, all time. */
-  saves: number;
+  saves: ReaderCount;
+  /** Views of its collections over the last 28 days, and how many collections it has. */
+  views28: ReaderCount;
+  collections: number;
   /** Subscribers now, and the net change over the last 28 days. */
   subscribers: number;
   subscribersNet28: number;

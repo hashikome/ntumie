@@ -47,6 +47,22 @@ export async function submitPasskey<T>(path: PasskeyPath, body: unknown = {}): P
 
 // Progressive enhancement for native forms: same origin, bounded wait and no
 // automatic redirect that could turn a sign-in document into a successful save.
+/**
+ * Sends a form as the page may be leaving (a link's click): the browser finishes it after unload,
+ * and nothing waits for or reports its answer.
+ */
+export function sendFormBeacon(path: `/forms/${string}`, body: URLSearchParams) {
+  if (!/^\/forms\/[a-z-]+$/.test(path)) throw new Error("Invalid form path");
+  void fetch(path, {
+    method: "POST",
+    headers: { Accept: "application/json" },
+    body,
+    credentials: "same-origin",
+    cache: "no-store",
+    keepalive: true,
+  }).catch(() => {});
+}
+
 export async function submitForm<T>(
   path: `/forms/${string}`,
   body: URLSearchParams,
@@ -387,7 +403,7 @@ export function safeReturn(value: unknown): string {
     return `/hubs/new${name ? `?${new URLSearchParams({ name })}` : ""}`;
   }
   if (
-    /^\/(?:home(?:\/(?:recent|new|shared|saved|subscriptions|communities))?|notifications|support|manage(?:\/(?:analytics|audit|people|team|content|hub|accounts|holds|hubs|import-export(?:\/[a-f0-9-]{36}(?:\/rows\/[a-f0-9-]{36})?)?|accounts\/[a-f0-9-]{36}|hubs\/[a-f0-9-]{36}|reports(?:\/(?:collection|hub|comment)\/[a-f0-9-]{36})?))?)$/.test(
+    /^\/(?:home(?:\/(?:recent|new|shared|saved|subscriptions|communities))?|notifications|support|manage(?:\/(?:analytics(?:\/(?:service|[a-f0-9-]{36}))?|audit|people|team|content|hub|accounts|holds|hubs|import-export(?:\/[a-f0-9-]{36}(?:\/rows\/[a-f0-9-]{36})?)?|accounts\/[a-f0-9-]{36}|hubs\/[a-f0-9-]{36}|reports(?:\/(?:collection|hub|comment)\/[a-f0-9-]{36})?))?)$/.test(
       parsed.pathname,
     )
   )

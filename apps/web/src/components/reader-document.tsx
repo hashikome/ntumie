@@ -256,7 +256,7 @@ function ReaderItem({
   return (
     <li className="res" id={`item-${item.id}`}>
       {href ? (
-        <ResourceLink className="res-a" href={href}>
+        <ResourceLink className="res-a" href={href} resourceId={item.id} token={view.token}>
           {title}
         </ResourceLink>
       ) : (

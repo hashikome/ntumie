@@ -256,15 +256,13 @@ describe("Notifications (HTTP)", () => {
       collection: { id: c.id, title: "Seed library" },
       author: { userId: fan.id },
     });
-    expect(
-      items
-        .slice(1)
-        .map((item) => item.kind)
-        .sort(),
-    ).toEqual(["saves", "subscribers"]);
-    expect(items.find((item) => item.kind === "subscribers")).toMatchObject({ count: 1 });
-    expect(items.find((item) => item.kind === "saves")).toMatchObject({
-      count: 1,
+    // One reader's save is not news: saves show from five, so no one is singled out.
+    expect(items.slice(1).map((item) => item.kind)).toEqual(["subscribers"]);
+    expect(items[1]).toMatchObject({ count: 1 });
+    for (const name of ["s1", "s2", "s3", "s4"])
+      await as("post", `/api/v1/collections/${c.id}/save`, await login(`news-${name}`)).expect(201);
+    expect((await whatsNew(keeper)).find((item) => item.kind === "saves")).toMatchObject({
+      count: 5,
       collection: { id: c.id },
     });
     // The asker sees nothing of their own question; the collections their subscription published

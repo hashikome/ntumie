@@ -281,13 +281,13 @@ describe("Manage › Hub: profile, overview and collections (e2e)", () => {
       await as(request(server()).get(`/api/v1/hubs/${hub.id}/manage/overview`), eshe).expect(200)
     ).body.data as HubOverview;
     expect(overview).toMatchObject({
-      saves: 1,
+      saves: "few",
       questionsWaiting: 1,
       importsWaiting: 1,
       invitationsWaiting: 1,
     });
     expect(overview.latestCollections.map((row) => row.title)).toEqual(["Latest", "Older"]);
-    expect(overview.latestCollections[0]).toMatchObject({ saves: 1, visibility: "public" });
+    expect(overview.latestCollections[0]).toMatchObject({ saves: "few", visibility: "public" });
     expect(overview.latestComments.map((row) => [row.body, row.state, row.replies])).toEqual([
       ["Spam", "hidden", 0],
       ["Is compost enough?", "waiting", 0],

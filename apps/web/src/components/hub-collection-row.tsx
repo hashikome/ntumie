@@ -1,20 +1,23 @@
 import type { HubCollectionRow } from "@ntumie/types";
 import { readSettings } from "../lib/read-settings";
-import { plural } from "../lib/words";
+import { plural, readerPlural } from "../lib/words";
 import { Icon } from "./icon";
 import { Updated } from "./local-time";
 
 // A collection's row in Manage (prototype manage.js content and overview): its title, with Held
 // in Collections; then its read setting (there too) when it isn't public, its counts and when it was
-// updated, in columns the rows share; Access (Manage › Access filtered to it) for those who run the hub.
+// updated, in columns the rows share (Overview's with its views over 28 days); Access (Manage › Access
+// filtered to it) or Analytics (filtered to it) for those who run the hub.
 export function HubCollectionLine({
   row,
   full = false,
   access = false,
+  analytics = false,
 }: {
   row: HubCollectionRow;
   full?: boolean;
   access?: boolean;
+  analytics?: boolean;
 }) {
   const read = readSettings[row.visibility];
   return (
@@ -36,7 +39,10 @@ export function HubCollectionLine({
           </span>
         )}
         {full && <span className="set-hint ov-links">{plural(row.links, "link")}</span>}
-        <span className="set-hint ov-saves">{plural(row.saves, "save")}</span>
+        {row.views28 !== undefined && (
+          <span className="set-hint ov-views">{readerPlural(row.views28, "view")}</span>
+        )}
+        <span className="set-hint ov-saves">{readerPlural(row.saves, "save")}</span>
         <span className="set-hint ov-updated">
           <Updated at={row.updatedAt} />
         </span>
@@ -44,6 +50,11 @@ export function HubCollectionLine({
       {access && (
         <a className="linkish" href={`/manage/access/${row.id}`}>
           Access
+        </a>
+      )}
+      {analytics && (
+        <a className="linkish" href={`/manage/analytics/${row.id}`}>
+          Analytics
         </a>
       )}
     </li>
