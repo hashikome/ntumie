@@ -114,6 +114,30 @@ describe("Subscriptions (HTTP)", () => {
     expect((await page(reader)).subscribed).toBe(false);
   });
 
+  it("never lets a block remove an invitation its blocker couldn't revoke", async () => {
+    const invitee = await login("invitee");
+    const { email } = await prisma.user.findUniqueOrThrow({ where: { id: invitee.id } });
+    await prisma.hubMember.create({ data: { hubId, userId: other.id, role: "manager" } });
+    await as("post", `/api/v1/hubs/${hubId}/invitations`, owner)
+      .send({ email, role: "manager" })
+      .expect(201);
+    const revoked = () =>
+      prisma.auditLog.count({ where: { hubId, action: "hub.member_invitation_revoked" } });
+    const before = await revoked();
+    // A manager's block leaves the owner's manager invitation in place, and the blocked person
+    // can't accept it.
+    await as("put", `/api/v1/hubs/${hubId}/blocks/${invitee.id}`, other).expect(200);
+    expect(await prisma.hubInvitation.count({ where: { hubId, email } })).toBe(1);
+    expect(await revoked()).toBe(before);
+    await as("delete", `/api/v1/hubs/${hubId}/blocks/${invitee.id}`, owner).expect(200);
+    // The owner's block withdraws it, as a revoke does: audited.
+    await as("put", `/api/v1/hubs/${hubId}/blocks/${invitee.id}`, owner).expect(200);
+    expect(await prisma.hubInvitation.count({ where: { hubId, email } })).toBe(0);
+    expect(await revoked()).toBe(before + 1);
+    await as("delete", `/api/v1/hubs/${hubId}/blocks/${invitee.id}`, owner).expect(200);
+    await prisma.hubMember.delete({ where: { hubId_userId: { hubId, userId: other.id } } });
+  });
+
   it("blocks a subscriber hub-wide, neutrally, and unblocks without subscribing them again", async () => {
     const { email } = await prisma.user.findUniqueOrThrow({ where: { id: reader.id } });
     await as("put", `/api/v1/hubs/${hubId}/subscription`, reader).expect(200);

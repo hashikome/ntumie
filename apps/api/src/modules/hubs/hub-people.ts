@@ -4,6 +4,15 @@ import { openHub } from "./availability";
 
 type Db = Pick<Prisma.TransactionClient, "hub" | "hubMember">;
 
+/** Who runs a hub: its owner and managers. */
+export async function hubRunners(tx: Db, hubId: string): Promise<string[]> {
+  const [hub, managers] = await Promise.all([
+    tx.hub.findUnique({ where: { id: hubId }, select: { ownerUserId: true } }),
+    tx.hubMember.findMany({ where: { hubId, role: "manager" }, select: { userId: true } }),
+  ]);
+  return [...(hub ? [hub.ownerUserId] : []), ...managers.map((row) => row.userId)];
+}
+
 /** A hub's people: its owner, managers and editors. */
 export async function hubPeople(tx: Db, hubId: string): Promise<string[]> {
   const [hub, members] = await Promise.all([

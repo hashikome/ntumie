@@ -82,7 +82,7 @@ ref/               disposable, git-ignored implementation context
 | `signin` (`apps/api/src/signin`) | the sign-in service's client and OIDC application, sign-in and account creation (`/api/v1/auth`), linking a person (`accounts.ts`), Settings › Sign-in and security and Leave Ntumie (`/api/v1/me/sign-in`, `/api/v1/me/leave`) |
 | `sessions` (`apps/api/src/sessions`) | `user_sessions`, the `session` and `signin` cookies, sealing with the server's key, revoking an account's access |
 | `common/guards` | `AuthGuard`/`OptionalAuthGuard` via `resolveSessionUser` |
-| `hubs` | hubs, their owner, managers and editors, and handle management (`HubsService`), the hub owner's plan (`plan.ts`: private is premium, read-only on the free plan), collection access policy — hub role → direct share → link key → public, independently for each collection (`CollectionPolicyService`) |
+| `hubs` | hubs, their owner, managers and editors, and handle management (`HubsService`), the hub owner's plan (`plan.ts`: private is premium, read-only on the free plan), collection access policy — hub role → direct share → link key → public, independently for each collection (`CollectionPolicyService`); subscriptions (`hub_subscriptions`, the mute, subscriber counts) and blocks in a hub (`blockedIn`) |
 | `email` (`apps/api/src/email`) | encrypted PostgreSQL outbox, BullMQ relay/worker, capture/Resend providers, signed delivery webhooks and cleanup |
 | `sharing` | canonical previews (`site`, `hub`, `collection`), share entries and reported opens at `/share`; creator/resource-owner analytics and admin metadata obey existing access boundaries |
 | `users` | self-service profile at `/profile` (username, full name, optional hub identity); there is no public person endpoint |
@@ -94,7 +94,9 @@ ref/               disposable, git-ignored implementation context
 | `avatars` | public active-account Gravatar proxy at immutable user-ID URLs; deterministic SVG fallback from safe seeds |
 | `health` | liveness (`/health`) + per-dependency readiness (`/status`: postgres, queue Redis → ready/degraded/unavailable; 503 when postgres is down) |
 | `comments` | collection discussion: questions, replies, accepted answers, one pinned question, hiding |
-| `operations` | the Ntumie team (one admin, managers, moderators; `team-policy.ts` ranks): Team, Accounts and Verify identity, Holds, Hubs, Reports, the Audit log's team scopes, invitations, notifications |
+| `operations` | the Ntumie team (one admin, managers, moderators; `team-policy.ts` ranks): Team, Accounts and Verify identity, Holds, Hubs, Reports, the Audit log's team scopes, invitations |
+| `notifications` | notices as id-only events written in their event's transaction (`notify.ts`) and drawn for their reader when read, the groups a person turns off, What's new (`/me/whats-new`) |
+| `analytics` | reading counts: view and click beacons (once per event id) and a hub's Analytics for its owner and managers (`/hubs/:hubId/analytics`) |
 | `support` | Help's Contact support (`POST /api/v1/support`): a message to the `SUPPORT_EMAIL` inbox through the email outbox, Reply-To the writer |
 | `operations/` (`apps/api/src/operations`) | release and account jobs (the 30-day deletion and retried removal at the sign-in service, `account-deletion.ts`); the admin's server commands (`bootstrap-admin`, `transfer-admin`); at startup, creates the ntumie. hub and five official guides for the admin when missing, never overwriting them |
 
@@ -153,6 +155,13 @@ CaptureReceipt  — user-scoped retry identity for Save a link (ids and an input
                   fingerprint only).
 Team tables     — TeamMember, ServiceInvitation, CollectionHold, HubHold, Report,
                   PendingRemoval (`docs/design-docs/service-operations.md`).
+HubSubscription — (hubId, userId, muted). A person's subscription to a hub;
+                  hubs.subscriber_count follows it by trigger, HubDailySubscribers
+                  keeps each day's gained and lost. HubBlock — (hubId, userId).
+Notification    — one notice: recipient, kind, ids and a small detail, never text
+                  (ADR-0082).
+CollectionDailyViews/ResourceDailyClicks — daily reading totals, never who;
+                  ReadingEvent makes a beacon count once (ADR-0083).
 ```
 
 (No export entity: exports are synchronous and stateless — see `docs/design-docs/exports.md`.)

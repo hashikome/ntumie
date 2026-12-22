@@ -183,6 +183,9 @@ describe("Notifications (HTTP)", () => {
     });
     expect((await list(reader)).find((n) => n.kind === "report_closed")?.report?.title).toBe(
       "Fake seeds",
+    ); // Its owner, who reads it, sees it named as it is now.
+    expect((await list(owner)).find((n) => n.kind === "collection_held")?.collection?.title).toBe(
+      "Renamed in private",
     );
   });
 

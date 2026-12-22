@@ -236,15 +236,7 @@ export class ImportsService {
             (r) => folder.jobRows.includes(r.id) && r.status === "ready",
           );
           if (!remaining.length) {
-            const job = state.rows.filter((r) => folder.jobRows.includes(r.id));
-            await notify(this.prisma, [user.userId], {
-              kind: "import_done",
-              hubId: loaded.hubId,
-              detail: {
-                ready: job.filter((r) => r.status === "imported").length,
-                attention: job.filter((r) => r.status === "failed").length,
-              },
-            });
+            await notify(this.prisma, [user.userId], { kind: "import_done", hubId: loaded.hubId });
             // A job selects ready rows, but completion also settles redundant
             // rows in this collection. Other collection drafts remain untouched.
             const redundant = state.rows.filter(
@@ -286,26 +278,32 @@ export class ImportsService {
   /**
    * An import is ready to review once every link in it has been looked up: its person is told
    * once, with how many are ready and how many need attention, as Review counts them. The worker
-   * checks the open drafts each minute.
+   * checks every open draft each minute, a page at a time, so one that never settles holds up none.
    */
   async notifyReadyDrafts() {
-    const drafts = await this.prisma.$queryRaw<{ id: string; user_id: string }[]>`
-      SELECT d.id, d.user_id FROM import_drafts d
-      WHERE NOT d.closed AND d.expires_at > now()
-        AND NOT EXISTS (SELECT 1 FROM notifications n
-          WHERE n.recipient_user_id = d.user_id AND n.dedupe_key = 'import-ready:' || d.id::text)
-      ORDER BY d.created_at LIMIT 20`;
-    for (const { id, user_id: userId } of drafts) {
-      const draft = await this.load({ userId }, id).catch(() => null);
-      if (!draft) continue;
-      const { view } = await importState(this.prisma, draft);
-      if (view.counts.looking_up > 0) continue;
-      await notify(this.prisma, [userId], {
-        kind: "import_ready",
-        hubId: draft.hubId,
-        detail: { ready: view.counts.ready, attention: view.counts.failed },
-        dedupeKey: `import-ready:${id}`,
-      });
+    let after = "00000000-0000-0000-0000-000000000000";
+    for (;;) {
+      const drafts = await this.prisma.$queryRaw<{ id: string; user_id: string }[]>`
+        SELECT d.id, d.user_id FROM import_drafts d
+        WHERE NOT d.closed AND d.expires_at > now() AND d.id > ${after}::uuid
+          AND NOT EXISTS (SELECT 1 FROM notifications n
+            WHERE n.recipient_user_id = d.user_id AND n.dedupe_key = 'import-ready:' || d.id::text)
+        ORDER BY d.id LIMIT 50`;
+      for (const { id, user_id: userId } of drafts) {
+        // A draft its person can no longer open (they stopped running its hub) is not news.
+        const draft = await this.load({ userId }, id).catch(() => null);
+        if (!draft) continue;
+        const { view } = await importState(this.prisma, draft);
+        if (view.counts.looking_up > 0) continue;
+        await notify(this.prisma, [userId], {
+          kind: "import_ready",
+          hubId: draft.hubId,
+          detail: { ready: view.counts.ready, attention: view.counts.failed },
+          dedupeKey: `import-ready:${id}`,
+        });
+      }
+      if (drafts.length < 50) return;
+      after = drafts[drafts.length - 1].id;
     }
   }
   private requireEditable(draft: LoadedDraft, folderId: string) {

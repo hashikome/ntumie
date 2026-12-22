@@ -1,6 +1,7 @@
 import type { NotificationKind } from "@ntumie/types";
 import type { Prisma } from "../../generated/prisma/client";
 import { openHubJoin } from "../hubs/availability";
+import { hubRunners } from "../hubs/hub-people";
 
 type Tx = Pick<
   Prisma.TransactionClient,
@@ -50,15 +51,6 @@ export async function notify(tx: Tx, recipients: Iterable<string>, facts: Notice
     })),
     skipDuplicates: true,
   });
-}
-
-/** Who runs a hub: its owner and managers. */
-export async function hubRunners(tx: Tx, hubId: string): Promise<string[]> {
-  const [hub, managers] = await Promise.all([
-    tx.hub.findUnique({ where: { id: hubId }, select: { ownerUserId: true } }),
-    tx.hubMember.findMany({ where: { hubId, role: "manager" }, select: { userId: true } }),
-  ]);
-  return [...(hub ? [hub.ownerUserId] : []), ...managers.map((row) => row.userId)];
 }
 
 /**

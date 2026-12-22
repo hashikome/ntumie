@@ -18,7 +18,7 @@ import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { hubRole, runsHub } from "../hubs/current-hub";
 import { hubPeople } from "../hubs/hub-people";
 import type { HubAnalyticsQueryDto } from "./dto/reading.dto";
-import { utcDay } from "./reading-counts";
+import { sum, utcDay } from "./reading-counts";
 
 const TOP = 6;
 const LINKS = 8;
@@ -250,8 +250,6 @@ export class ReadingService {
   }
 }
 
-const sum = (counts: number[]) => counts.reduce((total, n) => total + n, 0);
-
 const host = (url: string | null) => {
   try {
     return url ? new URL(url).hostname.replace(/^www\./, "") : "";
@@ -263,15 +261,8 @@ const host = (url: string | null) => {
 /** A tile: the period's count and its change from the period before. */
 function tile(now: number, before: number, exact: boolean): AnalyticsTile {
   const few = (n: number) => !exact && n > 0 && n < fewestShown;
-  return {
-    now: exact ? now : readerCount(now),
-    change:
-      few(now) || few(before)
-        ? null
-        : before === 0
-          ? now > 0
-            ? "new"
-            : null
-          : Math.round(((now - before) / before) * 100),
-  };
+  const shown = exact ? now : readerCount(now);
+  if (few(now) || few(before)) return { now: shown, change: null };
+  if (before === 0) return { now: shown, change: now > 0 ? "new" : null };
+  return { now: shown, change: Math.round(((now - before) / before) * 100) };
 }

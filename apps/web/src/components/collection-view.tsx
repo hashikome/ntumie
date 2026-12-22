@@ -17,7 +17,7 @@ export function CollectionView({ id, token }: { id: string; token?: string }) {
       const body = new URLSearchParams({
         id,
         eventId: crypto.randomUUID(),
-        source: viewSource(window.location, document.referrer),
+        source: viewSource(window.location),
       });
       if (token) body.set("token", token);
       // The same event id makes the retry count once.

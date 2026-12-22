@@ -4,10 +4,11 @@ import { PrismaService } from "src/database/prisma.service";
 import { spendDailyBudget } from "../../common/daily-budget";
 import { appError } from "../../common/errors/app-exception";
 import type { Prisma } from "../../generated/prisma/client";
-import { hubRunners, notify } from "../notifications/notify";
+import { notify } from "../notifications/notify";
 import { openHub } from "./availability";
 import { hubRole, runsHub } from "./current-hub";
 import { blockedIn } from "./hub-blocks.service";
+import { hubRunners } from "./hub-people";
 
 /** Subscriptions one account may start in a UTC day. */
 const DAILY_SUBSCRIBES = 100;

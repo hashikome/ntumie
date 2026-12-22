@@ -148,6 +148,13 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
       deleteAfter: null,
     });
     expect(await audited(hub.id, "hub.hidden")).toBe(1);
+    // Its editor is told; its owner, who hid it, is not.
+    const told = (kind: string) =>
+      prisma.notification.findMany({
+        where: { hubId: hub.id, kind },
+        select: { recipientUserId: true },
+      });
+    expect(await told("hub_hidden")).toEqual([{ recipientUserId: editor.id }]);
 
     // Out of sight: its page by id and handle, its collections (shared or not), Discover, search.
     await page(null, hub.id).expect(404);
@@ -218,6 +225,13 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
     ).body.data as HubProfile["state"];
     expect(Date.parse(deleted.deleteAfter as string) - Date.now()).toBeGreaterThan(29 * 86_400_000);
     expect(await audited(hub.id, "hub.deleted")).toBe(1);
+    // Its manager is told it is being deleted.
+    expect(
+      await prisma.notification.findMany({
+        where: { hubId: hub.id, kind: "hub_deleting" },
+        select: { recipientUserId: true },
+      }),
+    ).toEqual([{ recipientUserId: manager.id }]);
 
     // Only the owner sees it now: managers lose their role until it is restored.
     await page(null, hub.id).expect(404);

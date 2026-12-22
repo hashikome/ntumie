@@ -168,7 +168,9 @@ Each hub has exactly one **owner** (`hubs.owner_user_id`), and any number of **m
   (`hubs.subscriber_count`, kept by a trigger); who subscribes is seen only by its owner and
   managers, who can remove a subscriber.
 - **Blocking** is the hub's, by its owner or a manager: it ends the account's subscription, direct
-  shares and invitations in the hub, and while it lasts the hub refuses the account's subscribe,
+  shares and collection invitations in the hub, and the hub invitations its blocker could revoke
+  (a manager's block leaves the owner's invitation to be a manager, which a blocked account can't
+  accept); while it lasts the hub refuses the account's subscribe,
   comment, share and invitation with each action's own neutral refusal, so the person is never told.
   Reading settings still apply to it as to everyone: blocking is not a way to unpublish. The hub's
   own people are removed, never blocked. Block and Unblock are audited.

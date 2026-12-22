@@ -630,7 +630,7 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     client's unused `account/leave` call is gone.
   - [x] (2026-12-18) Check recovery answers: built as Verify identity in step 8 (the answers, none
     public, matched whole; the count only; 3 checks a day and 5 a week; audited without the answers).
-- [ ] Slice 6 Hearing back (branch `slice-6`; plan below, gap map `ref/slice-6-gap-map.md`).
+- [x] Slice 6 Hearing back (branch `slice-6`, merged into local `main` 23 December 2026; plan below).
   - [x] Step 1, Subscriptions (18 December 2026). A signed-out Subscribe replays for whoever signs
     in (`PendingAction.anyone`); Discover's hub order stays until slice 7.
   - [x] Step 2, Blocking (19 December 2026). The hub's people are told `person_blocked` when they
@@ -678,6 +678,13 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     PRODUCT, RELIABILITY, SECURITY, the privacy page (who sees subscribers; counts 180 days,
     notifications 90) and the CHANGELOG. Help already says what Subscribe does; the board adds no
     topic.
+  - [x] Close-out (finish-work, 23 December 2026). The reviews' fixes: a block removes only the hub
+    invitations its blocker could revoke, audited as revoked; a notice names a readable collection
+    by its current title; every open draft is checked for "ready" each minute, so stuck drafts
+    hold up none (`import_done` carries no counts); a view's source comes from an in-memory trail
+    of in-app addresses (`PageTrail`), since the referrer carries only the origin; seeded guides are
+    published as made; owning the ntumie. hub ends its new owner's subscription; the toolbar's
+    Analytics shows only for the current hub's collections.
 - [ ] Slice 7 Finding and moving.
 
 ## Surprises & Discoveries

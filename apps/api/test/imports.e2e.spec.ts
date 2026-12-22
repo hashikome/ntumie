@@ -503,6 +503,25 @@ describe("reviewed imports", () => {
       .attach("file", Buffer.alloc(10 * 1024 * 1024 + 1), "big.csv")
       .expect(413);
   });
+  it("tells a person once when their import is ready, whatever older drafts still wait", async () => {
+    const stuck = await person();
+    const waiting = await draft([url()], stuck.token);
+    const ready = await person();
+    const address = url();
+    const d = await draft([address], ready.token);
+    await resolve([address]);
+    const service = app.get(ImportsService);
+    await service.notifyReadyDrafts();
+    await service.notifyReadyDrafts();
+    const notices = await db.notification.findMany({
+      where: { recipientUserId: { in: [stuck.id, ready.id] }, kind: "import_ready" },
+    });
+    expect(notices).toMatchObject([
+      { recipientUserId: ready.id, detail: { ready: 1, attention: 0 } },
+    ]);
+    expect(waiting.counts.looking_up).toBe(1);
+    expect(d.counts.looking_up).toBe(1);
+  });
   it("revalidates failed metadata and discards only draft state", async () => {
     const address = url();
     let d = await draft([address]);

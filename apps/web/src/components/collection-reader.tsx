@@ -237,7 +237,8 @@ export async function CollectionReader({
             view={view}
             canEdit={canEdit}
             editing={editing}
-            analytics={owner}
+            // Manage's Analytics is the current hub's: a collection of another hub has no way there.
+            analytics={owner && signedIn?.currentHubId === collection.hubId}
             exportAction={
               (canEdit || readOnly) && signedIn ? (
                 <ExportCollection id={id} title={collection.title} returnTo={returnTo} />

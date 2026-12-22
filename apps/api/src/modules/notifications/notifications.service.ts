@@ -172,10 +172,11 @@ export class NotificationsService {
         })
       : [];
     const access = await this.policy.resolveMany(collections, user);
-    // Named as the recipient reads it, or as the public saw it when it was held; otherwise unnamed.
+    // Named as the recipient reads it now; one they can't read, as the public saw it when it was
+    // held; otherwise unnamed.
     const titles = new Map(
       collections.flatMap((c) => {
-        const title = access.get(c.id)?.canRead ? (c.hold?.title ?? c.title) : c.hold?.title;
+        const title = access.get(c.id)?.canRead ? c.title : c.hold?.title;
         return title ? [[c.id, title] as const] : [];
       }),
     );
@@ -285,7 +286,7 @@ export class NotificationsService {
               }
             : null,
         imported:
-          row.kind === "import_ready" || row.kind === "import_done"
+          row.kind === "import_ready"
             ? { ready: Number(detail.ready ?? 0), attention: Number(detail.attention ?? 0) }
             : null,
         restored:

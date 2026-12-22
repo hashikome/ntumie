@@ -51,11 +51,13 @@ export async function transferAdmin(
       // The old admin's invitations stand: they had the role when they sent them, and the new
       // admin withdraws any they don't want.
       await cancelInvitations(tx, { role: "admin" });
-      // The ntumie. hub goes with the role; the new owner is no longer one of its members.
+      // The ntumie. hub goes with the role; the new owner is no longer one of its members, nor a
+      // subscriber (a hub's own people don't subscribe to it).
       const hub = await tx.hub.findUnique({ where: { id: officialIds.hub }, select: { id: true } });
       if (hub) {
         await tx.hubTransfer.deleteMany({ where: { hubId: hub.id } });
         await tx.hubMember.deleteMany({ where: { hubId: hub.id, userId: to.id } });
+        await tx.hubSubscription.deleteMany({ where: { hubId: hub.id, userId: to.id } });
         await tx.hub.update({ where: { id: hub.id }, data: { ownerUserId: to.id } });
       }
       await tx.auditLog.create({

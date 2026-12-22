@@ -17,7 +17,7 @@ import { readTimeIdCursor, timeIdCursor } from "../../common/utils/cursor.util";
 import { wireToken } from "../../common/utils/wire-token";
 import { PrismaService } from "../../database/prisma.service";
 import type { Prisma } from "../../generated/prisma/client";
-import { viewsSince } from "../analytics/reading-counts";
+import { sum, viewsSince } from "../analytics/reading-counts";
 import { hubCollectionsFor } from "../hubs/availability";
 import { hubRole, runsHub } from "../hubs/current-hub";
 import { hubPeople, hubPeopleOf } from "../hubs/hub-people";
@@ -403,5 +403,3 @@ function toRow(
     updatedAt: c.updatedAt.toISOString(),
   };
 }
-
-const sum = (counts: number[]) => counts.reduce((total, n) => total + n, 0);

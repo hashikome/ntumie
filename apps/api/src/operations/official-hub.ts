@@ -79,6 +79,8 @@ export async function ensureOfficialHub(
             title: guide.title,
             description: guide.about,
             visibility: "public",
+            // Published as it is made, so a later edit never announces it as new.
+            publishedAt: new Date(),
             creatorUserId: owner,
           },
         });

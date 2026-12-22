@@ -80,6 +80,8 @@ describe("the ntumie. hub and the admin role", () => {
     expect(guides.every((g) => g.visibility === "public" && g.creatorUserId === adminId)).toBe(
       true,
     );
+    // Published as they are made: a later edit tells no subscriber they're new.
+    expect(guides.every((g) => g.publishedAt !== null)).toBe(true);
     const first = guides[0].resources;
     expect(first[0]).toMatchObject({ kind: "heading", titleOverride: "Your first collection" });
     expect(first[1]).toMatchObject({
@@ -128,6 +130,8 @@ describe("the ntumie. hub and the admin role", () => {
         },
       })
     ).id;
+    // The next admin subscribed to the ntumie. hub; owning it ends that.
+    await prisma.hubSubscription.create({ data: { hubId: officialIds.hub, userId: next.id } });
     const before = await prisma.userSession.count({ where: { userId: adminId } });
     expect(before).toBeGreaterThan(0);
     expect(await transferAdmin(prisma, next.email as string, "ops@server")).toEqual({
@@ -142,6 +146,9 @@ describe("the ntumie. hub and the admin role", () => {
       role: "manager",
     });
     expect(await prisma.userSession.count({ where: { userId: adminId } })).toBe(0);
+    expect(
+      await prisma.hubSubscription.count({ where: { hubId: officialIds.hub, userId: next.id } }),
+    ).toBe(0);
     // The manager's invitation they sent as the admin still stands, and is accepted.
     expect(await acceptTeamInvitation(prisma, invitee.id, token)).toMatchObject({
       role: "manager",

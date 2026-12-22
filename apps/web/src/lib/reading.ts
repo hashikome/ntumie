@@ -1,23 +1,34 @@
 import type { ViewSource } from "@ntumie/types";
 import { sendFormBeacon } from "./http";
 
+// The last two in-app addresses (path and query), kept in memory as pages change, never stored:
+// the document's referrer carries only the origin (`strict-origin`), and moving inside the app
+// doesn't change it.
+const trail: string[] = [];
+
+/** Remember the address the reader has just reached (`PageTrail`, in the root layout). */
+export function notePage(address: string) {
+  if (trail.at(-1) === address) return;
+  trail.push(address);
+  if (trail.length > 2) trail.shift();
+}
+
 /**
  * Where a collection's reader came from, as a category only: a shared link (it carries `via`),
- * Ntumie's Discover, search or a hub page, else another site or none. The referrer itself is never
- * sent.
+ * Discover, a search (Discover's or a hub's), a hub's page, else another site or none. The address
+ * itself is never sent.
  */
-export function viewSource(location: Location, referrer: string): ViewSource {
+export function viewSource(location: Pick<Location, "pathname" | "search">): ViewSource {
   if (new URLSearchParams(location.search).has("via")) return "shared";
-  let from: URL;
-  try {
-    from = new URL(referrer);
-  } catch {
-    return "other";
-  }
-  if (from.origin !== location.origin) return "other";
-  if (from.pathname === "/discover" || from.pathname.startsWith("/discover/")) return "discover";
-  if (from.pathname === "/search") return "search";
-  if (from.pathname.startsWith("/h/")) return "hub";
+  const query = new URLSearchParams(location.search).toString();
+  const here = query ? `${location.pathname}?${query}` : location.pathname;
+  const from = trail.at(-1) === here ? trail.at(-2) : trail.at(-1);
+  if (!from) return "other";
+  const url = new URL(from, "https://ntumie.invalid");
+  if (url.pathname === "/discover" || url.pathname.startsWith("/discover/"))
+    return url.searchParams.get("q") ? "search" : "discover";
+  if (/^\/h\/[^/]+\/search/.test(url.pathname)) return "search";
+  if (url.pathname.startsWith("/h/") || url.pathname.startsWith("/@")) return "hub";
   return "other";
 }
 

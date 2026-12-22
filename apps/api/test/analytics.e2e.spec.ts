@@ -70,9 +70,13 @@ describe("Analytics (HTTP)", () => {
     expect((await view(c.id, reader, "search", eventId).expect(200)).body.data).toEqual({
       counted: true,
     });
-    // A retry counts once; the owner and an editor never; a signed-out reader does.
+    // A retry counts once; the owner, an editor and a contributor never; a signed-out reader does.
     await view(c.id, reader, "search", eventId).expect(200);
-    for (const actor of [owner, editor])
+    const contributor = await login("contributor");
+    await prisma.collectionShare.create({
+      data: { collectionId: c.id, userId: contributor.id, role: "contributor" },
+    });
+    for (const actor of [owner, editor, contributor])
       expect((await view(c.id, actor).expect(200)).body.data).toEqual({ counted: false });
     await view(c.id).expect(200);
     const rows = await prisma.collectionDailyViews.findMany({ where: { collectionId: c.id } });

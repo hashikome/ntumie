@@ -7,6 +7,7 @@ import { ApiOriginProvider } from "../components/api-origin";
 import { AppNavigation } from "../components/app-navigation";
 import { Bar } from "../components/bar";
 import { FocusMode } from "../components/focus-mode";
+import { PageTrail } from "../components/page-trail";
 import { ReportNotice } from "../components/report-popup";
 import { ResourceNavigationProvider } from "../components/resource-navigation";
 import { RouteCodePreload } from "../components/route-code-preload";
@@ -61,6 +62,9 @@ export default async function Layout({
     >
       <body>
         {analyticsToken && <Analytics token={analyticsToken} />}
+        <Suspense>
+          <PageTrail />
+        </Suspense>
         <ApiOriginProvider origin={authOrigin}>
           <ResourceNavigationProvider initialNewTab={resourceNewTab} publicOrigin={publicOrigin}>
             <TimeZoneProvider

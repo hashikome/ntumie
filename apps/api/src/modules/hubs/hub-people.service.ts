@@ -5,7 +5,6 @@ import type {
   AuditAction,
   HubMemberRole,
   HubPeople,
-  HubRole,
   InvitationPreview,
 } from "@ntumie/types";
 import { PrismaService } from "src/database/prisma.service";
@@ -14,12 +13,12 @@ import { appError } from "../../common/errors/app-exception";
 import { invitationLifetime } from "../../common/invitations";
 import { spendSharingEmails } from "../../common/sharing-emails";
 import { emailConfig } from "../../email/config";
-import { cancelQueuedEmails, enqueueRenderedEmail } from "../../email/outbox";
+import { enqueueRenderedEmail } from "../../email/outbox";
 import type { Prisma } from "../../generated/prisma/client";
 import { hubRole, lockHubAs, memberRole, ownsHub, runsHub } from "./current-hub";
 import { blockedIn } from "./hub-blocks.service";
 import { hashHubToken, hubAcceptUrl, newHubToken } from "./hub-email-link";
-import { hubInvitationMail } from "./hub-invitations";
+import { hubInvitationMail, mayInvite, revokeHubInvitation } from "./hub-invitations";
 import { hubPeopleOf } from "./hub-people";
 import { endTransfer } from "./hub-transfer";
 
@@ -164,11 +163,7 @@ export class HubPeopleService {
       const { role: actor } = await lockHubAs(tx, hubId, userId);
       const invitation = await this.invitation(tx, hubId, invitationId);
       if (!mayInvite(actor, memberRole(invitation.role))) throw appError("forbidden");
-      await tx.hubInvitation.delete({ where: { id: invitation.id } });
-      await cancelQueuedEmails(tx, emailConfig().secret, [hubInvitationMail(invitation.id)]);
-      await audit(tx, hubId, userId, "hub.member_invitation_revoked", {
-        role: memberRole(invitation.role),
-      });
+      await revokeHubInvitation(tx, hubId, userId, invitation);
       return { id: invitation.id, revoked: true };
     });
   }
@@ -344,10 +339,6 @@ export class HubPeopleService {
     });
   }
 }
-
-// The owner invites anyone; a manager invites (and resends or revokes) editors only.
-const mayInvite = (actor: HubRole, role: HubMemberRole) =>
-  actor === "owner" || (runsHub(actor) && role === "editor");
 
 function audit(
   tx: Tx,

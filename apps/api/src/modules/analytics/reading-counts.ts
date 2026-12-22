@@ -24,3 +24,5 @@ export async function viewsSince(
     GROUP BY collection_id`;
   return new Map(rows.map((row) => [row.collection_id, row.n]));
 }
+
+export const sum = (counts: number[]) => counts.reduce((total, n) => total + n, 0);

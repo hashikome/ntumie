@@ -75,7 +75,9 @@ other collections. The collection policy remains authoritative.
 
 The hub's owner or a manager blocks an account from its subscriber row in Manage › Access;
 **Blocked** lists blocked accounts to unblock. The block applies to the whole hub and ends the
-account's subscription, its direct shares of the hub's collections and its invitations there.
+account's subscription, its direct shares of the hub's collections, its invitations to them, and
+the hub invitations the blocker could revoke (audited as revoked); a blocked account can't accept
+the rest.
 While blocked, the account cannot subscribe to the hub, comment in it, or be shared with or
 invited into it, and each refusal is the one the action already gives, so blocking stays private
 (the blocked person is not told). The hub's own people are removed, never blocked. Public and
