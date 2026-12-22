@@ -7993,7 +7993,7 @@ it("counts a reader's views and clicks and shows the hub's Analytics as drawn", 
       await browserExpect(page.locator(".an-tablev tbody tr")).toHaveCount(28);
       await browserExpect(
         page.locator(".an-tablev tbody tr").last().locator("td").last(),
-      ).toHaveText("fewer than 5");
+      ).toHaveText("1");
       // One collection: its own counts, no subscribers.
       await page.locator("#an-col").selectOption(compost.id);
       if (!js) await page.getByRole("button", { name: "Show" }).first().click();

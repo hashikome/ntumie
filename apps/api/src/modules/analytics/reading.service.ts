@@ -31,7 +31,7 @@ type SubscriberDay = { day: string; gained: number; lost: number };
  * Reading counts for a hub's owners and managers (ADR: first-party reading counts): a view of a
  * collection and a click on one of its links, each counted once per beacon, by day, with no reader,
  * address or agent kept. The hub's own people and its contributors are not counted. Analytics reads
- * them back with the period before, and gives a count of readers' actions from 1 to 4 as "few".
+ * them back with the period before, and gives a count of saves from 1 to 4 as "few".
  */
 @Injectable()
 export class ReadingService {
@@ -182,7 +182,8 @@ export class ReadingService {
       saves: byDay(saves),
       ...(only ? {} : { subscribers: days.map((day) => gained.get(day) ?? 0) }),
     };
-    const exact = (metric: AnalyticsMetric) => metric === "subscribers";
+    // Saves name readers' choices, so under five they read "few"; views and clicks keep no reader.
+    const exact = (metric: AnalyticsMetric) => metric !== "saves";
     const tiles: HubAnalytics["tiles"] = {};
     const series: HubAnalytics["series"] = {};
     for (const [metric, counts] of Object.entries(daily) as [AnalyticsMetric, number[]][]) {
@@ -207,8 +208,8 @@ export class ReadingService {
       .map((row) => ({
         id: row.id,
         title: titles.get(row.id) ?? "",
-        views: readerCount(row.views),
-        clicks: readerCount(row.clicks),
+        views: row.views,
+        clicks: row.clicks,
         saves: readerCount(row.saves),
       }));
     const seen = sum(sources.map((row) => row.n));
@@ -222,9 +223,8 @@ export class ReadingService {
       tiles,
       series,
       top,
-      // Below five views, shares of them would give the counts away.
       sources:
-        seen < fewestShown
+        seen === 0
           ? null
           : viewSources
               .map((source) => ({
@@ -237,7 +237,7 @@ export class ReadingService {
         title: row.title ?? row.url ?? "",
         site: row.site ?? host(row.url),
         collection: { id: row.collection_id, title: titles.get(row.collection_id) ?? "" },
-        clicks: readerCount(row.n),
+        clicks: row.n,
       })),
       subscribers: only
         ? null

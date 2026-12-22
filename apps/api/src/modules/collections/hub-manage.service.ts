@@ -167,7 +167,7 @@ export class HubManageService {
     const views = await viewsSince(this.prisma, ids, 28);
     return {
       saves: readerCount(saves),
-      views28: readerCount(sum([...views.values()])),
+      views28: sum([...views.values()]),
       collections: ids.length,
       subscribers: hub.subscriberCount,
       subscribersNet28: net[0]?.net ?? 0,
@@ -177,7 +177,7 @@ export class HubManageService {
       transferTo: transfer ? { userId: transfer.to.id, name: transfer.to.name } : null,
       latestCollections: latest.map((c) => ({
         ...toRow(c),
-        views28: readerCount(views.get(c.id) ?? 0),
+        views28: views.get(c.id) ?? 0,
       })),
       latestComments: comments.map(toDiscussion),
     };

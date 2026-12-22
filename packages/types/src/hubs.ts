@@ -130,7 +130,7 @@ export interface HubCollectionRow {
   links: number;
   saves: ReaderCount;
   /** Views over the last 28 days (Overview's latest collections only). */
-  views28?: ReaderCount;
+  views28?: number;
   updatedAt: IsoTimestamp;
 }
 
@@ -173,7 +173,7 @@ export interface HubOverview {
   /** Saves of the hub's collections, all time. */
   saves: ReaderCount;
   /** Views of its collections over the last 28 days, and how many collections it has. */
-  views28: ReaderCount;
+  views28: number;
   collections: number;
   /** Subscribers now, and the net change over the last 28 days. */
   subscribers: number;

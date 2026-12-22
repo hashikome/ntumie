@@ -266,7 +266,7 @@ function HubView({
               ))}
             </ul>
           ) : (
-            <p className="set-hint">Fewer than 5 views in this period.</p>
+            <p className="set-hint">No views in this period.</p>
           )}
           <p className="set-hint">Shared links count WhatsApp, email and copied links together.</p>
         </section>

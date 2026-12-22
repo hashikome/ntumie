@@ -11,10 +11,11 @@ export type AnalyticsPeriod = (typeof analyticsPeriods)[number];
 export const viewSources = ["discover", "search", "hub", "shared", "other"] as const;
 export type ViewSource = (typeof viewSources)[number];
 
-/** A count of readers' actions: from 1 to 4 it reads "fewer than 5" ("few"), so no one is singled out. */
+/** A count of readers' saves: from 1 to 4 it reads "fewer than 5" ("few"), so no one is singled out.
+ * Views and clicks are exact: they keep no reader. */
 export type ReaderCount = number | "few";
 
-/** Below this, a count of readers' actions is not given exactly. */
+/** Below this, a count of saves is not given exactly. */
 export const fewestShown = 5;
 
 export const readerCount = (n: number): ReaderCount => (n > 0 && n < fewestShown ? "few" : n);
@@ -25,7 +26,7 @@ export type AnalyticsMetric = (typeof analyticsMetrics)[number];
 export interface AnalyticsTile {
   now: ReaderCount;
   /** Percent change from the period before; "new" when the period before had none; null when
-   * either side is below five (the change would give the count away). */
+   * either side is "few" (the change would give the count away). */
   change: number | "new" | null;
 }
 
@@ -37,12 +38,12 @@ export interface HubAnalytics {
   collections: { id: string; title: string }[];
   /** The period's days, oldest first (UTC dates, YYYY-MM-DD). */
   days: string[];
-  /** Subscribers are the hub's: absent for one collection. Subscriber counts are exact. */
+  /** Subscribers are the hub's: absent for one collection. Only saves are ever "few". */
   tiles: Partial<Record<AnalyticsMetric, AnalyticsTile>>;
   series: Partial<Record<AnalyticsMetric, ReaderCount[]>>;
   /** The most viewed of the period, up to 6. */
-  top: { id: string; title: string; views: ReaderCount; clicks: ReaderCount; saves: ReaderCount }[];
-  /** Each source's share of the period's views, in percent; null below five views. */
+  top: { id: string; title: string; views: number; clicks: number; saves: ReaderCount }[];
+  /** Each source's share of the period's views, in percent; null with no views. */
   sources: { source: ViewSource; percent: number }[] | null;
   /** The links readers opened most, up to 8. */
   links: {
@@ -50,7 +51,7 @@ export interface HubAnalytics {
     title: string;
     site: string;
     collection: { id: string; title: string };
-    clicks: ReaderCount;
+    clicks: number;
   }[];
   subscribers: { now: number; gained: number; lost: number } | null;
 }

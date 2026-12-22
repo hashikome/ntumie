@@ -11,7 +11,7 @@ import { utcDay } from "../src/modules/analytics/reading-counts";
 import { signIn } from "./fixtures/sign-in";
 
 // Reading counts: a reader's views and clicks counted once per beacon by day, never who; the hub's
-// own people not counted; Analytics with the period before, and "few" below five.
+// own people not counted; Analytics with the period before, and saves "few" below five.
 describe("Analytics (HTTP)", () => {
   let app: INestApplication, prisma: PrismaService;
   type Actor = { id: string; cookie: string };
@@ -146,10 +146,11 @@ describe("Analytics (HTTP)", () => {
       saves: { now: "few", change: null },
       subscribers: { now: 0, change: null },
     });
-    expect(week.series.views).toEqual([0, 0, 0, 0, "few", "few", 9]);
+    expect(week.series.views).toEqual([0, 0, 0, 0, 3, 3, 9]);
+    expect(week.series.saves).toEqual([0, 0, 0, 0, 0, 0, "few"]);
     expect(week.top.map((row) => [row.title, row.views, row.clicks, row.saves])).toEqual([
       ["Kitchen garden", 12, 7, "few"],
-      ["Composting", "few", 0, 0],
+      ["Composting", 3, 0, 0],
     ]);
     expect(week.sources).toEqual([
       { source: "discover", percent: 60 },
@@ -172,9 +173,9 @@ describe("Analytics (HTTP)", () => {
     const one = await analytics(a.hubId, `?period=28&collection=${b.id}`);
     expect(one.tiles.subscribers).toBeUndefined();
     expect(one.subscribers).toBeNull();
-    expect(one.tiles.views).toEqual({ now: "few", change: null });
+    expect(one.tiles.views).toEqual({ now: 3, change: "new" });
     expect(one.tiles.saves).toEqual({ now: 0, change: null });
-    expect(one.sources).toBeNull();
+    expect(one.sources?.[0]).toEqual({ source: "search", percent: 100 });
     expect(one.top.map((row) => row.title)).toEqual(["Composting"]);
     // Overview: views over 28 days, the hub's and each latest collection's.
     const overview = (await as("get", `/api/v1/hubs/${a.hubId}/manage/overview`, owner).expect(200))
@@ -183,7 +184,7 @@ describe("Analytics (HTTP)", () => {
     expect(overview.saves).toBe("few");
     expect(
       Object.fromEntries(overview.latestCollections.map((row) => [row.title, row.views28])),
-    ).toEqual({ "Kitchen garden": 18, Composting: "few" });
+    ).toEqual({ "Kitchen garden": 18, Composting: 3 });
     expect(overview.latestCollections.find((row) => row.title === "Composting")?.saves).toBe(0);
     // Not for an editor or a stranger; not another hub's collection; not a period it doesn't keep.
     await prisma.hubMember.create({ data: { hubId: a.hubId, userId: editor.id, role: "editor" } });

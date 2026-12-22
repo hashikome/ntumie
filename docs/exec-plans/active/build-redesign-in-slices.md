@@ -664,10 +664,12 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     `POST collections/:id/views` and `POST resources/:id/clicks` check the policy (a link key goes as
     `k`, never kept) and skip the hub's people and contributors (`keeps`); the web sends the view
     once the page is visible and the click with `keepalive`, the link staying direct. `GET
-    hubs/:hubId/analytics?period&collection` for owners and managers; a reader count from 1 to 4
-    is "few" ("fewer than 5") in tiles, series, tables, Overview, Manage's saves and What's new
-    (its saves row from five); subscriber counts exact; a change is hidden when either side is
-    under five; sources only from five views. Manage › Analytics after Comments for runners, the
+    hubs/:hubId/analytics?period&collection` for owners and managers. Views, clicks and
+    subscribers are exact; a count of saves from 1 to 4 is "few" ("fewer than 5") in Analytics,
+    Overview, Manage's collections and What's new (its saves row from five), and a saves change
+    is hidden when either side is "few" (Paul, 23 December 2026: hide saves only; the rule is
+    what the page shows, not a guarantee, since a day's few can be worked back from a total).
+    Saves count readers only: the hub's people are left out, as from views. Manage › Analytics after Comments for runners, the
     team's service tab beside it; Overview's Views tile, Analytics link and each latest row's
     views; the reader toolbar's chart icon. The team-only page and its CSS are gone.
   - [ ] Step 7, Docs and close-out.
