@@ -61,15 +61,6 @@ export async function hubRunners(tx: Tx, hubId: string): Promise<string[]> {
   return [...(hub ? [hub.ownerUserId] : []), ...managers.map((row) => row.userId)];
 }
 
-/** A hub's people: its owner, managers and editors. */
-export async function hubPeople(tx: Tx, hubId: string): Promise<string[]> {
-  const [hub, members] = await Promise.all([
-    tx.hub.findUnique({ where: { id: hubId }, select: { ownerUserId: true } }),
-    tx.hubMember.findMany({ where: { hubId }, select: { userId: true } }),
-  ]);
-  return [...(hub ? [hub.ownerUserId] : []), ...members.map((row) => row.userId)];
-}
-
 /**
  * A new comment, in one statement. A thread is a question to whoever keeps the collection (its hub's
  * owner and managers, and its contributors); a reply tells everyone who wrote in the thread before

@@ -135,6 +135,8 @@ describe("Analytics (HTTP)", () => {
       data: { resourceId: link.id, day: new Date(utcDay(0)), count: 7 },
     });
     await as("post", `/api/v1/collections/${a.id}/save`, reader).expect(201);
+    // The owner's own save is not a reader's: it counts nowhere.
+    await as("post", `/api/v1/collections/${b.id}/save`, owner).expect(201);
     const week = await analytics(a.hubId, "?period=7");
     expect(week.days).toHaveLength(7);
     expect(week.days.at(-1)).toBe(utcDay(0));
@@ -171,6 +173,7 @@ describe("Analytics (HTTP)", () => {
     expect(one.tiles.subscribers).toBeUndefined();
     expect(one.subscribers).toBeNull();
     expect(one.tiles.views).toEqual({ now: "few", change: null });
+    expect(one.tiles.saves).toEqual({ now: 0, change: null });
     expect(one.sources).toBeNull();
     expect(one.top.map((row) => row.title)).toEqual(["Composting"]);
     // Overview: views over 28 days, the hub's and each latest collection's.
@@ -181,6 +184,7 @@ describe("Analytics (HTTP)", () => {
     expect(
       Object.fromEntries(overview.latestCollections.map((row) => [row.title, row.views28])),
     ).toEqual({ "Kitchen garden": 18, Composting: "few" });
+    expect(overview.latestCollections.find((row) => row.title === "Composting")?.saves).toBe(0);
     // Not for an editor or a stranger; not another hub's collection; not a period it doesn't keep.
     await prisma.hubMember.create({ data: { hubId: a.hubId, userId: editor.id, role: "editor" } });
     await as("get", `/api/v1/hubs/${a.hubId}/analytics`, editor).expect(403);

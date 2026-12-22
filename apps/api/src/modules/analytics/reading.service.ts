@@ -16,6 +16,7 @@ import { PrismaService } from "../../database/prisma.service";
 import { hubCollectionsFor } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { hubRole, runsHub } from "../hubs/current-hub";
+import { hubPeople } from "../hubs/hub-people";
 import type { HubAnalyticsQueryDto } from "./dto/reading.dto";
 import { utcDay } from "./reading-counts";
 
@@ -103,6 +104,8 @@ export class ReadingService {
     const only = query.collection ?? null;
     if (only && !collections.some((c) => c.id === only)) throw appError("not_found");
     const ids = only ? [only] : collections.map((c) => c.id);
+    // Saves count readers': the hub's own people are left out, as they are from views.
+    const people = await hubPeople(this.prisma, hubId);
     // Oldest first: the period before, then the period.
     const days = Array.from({ length: 2 * period }, (_, i) => utcDay(2 * period - 1 - i));
     const from = days[0];
@@ -120,7 +123,8 @@ export class ReadingService {
         this.prisma.$queryRaw<DayCount[]>`
           SELECT to_char((saved_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS day, count(*)::int AS n
           FROM collection_saves
-          WHERE collection_id = ANY(${ids}::uuid[]) AND (saved_at AT TIME ZONE 'UTC')::date >= ${from}::date
+          WHERE collection_id = ANY(${ids}::uuid[]) AND user_id <> ALL(${people}::uuid[])
+            AND (saved_at AT TIME ZONE 'UTC')::date >= ${from}::date
           GROUP BY 1`,
         this.prisma.$queryRaw<KeyCount[]>`
           SELECT source AS key, sum(count)::int AS n FROM collection_daily_views
@@ -136,7 +140,8 @@ export class ReadingService {
           GROUP BY r.collection_id`,
         this.prisma.$queryRaw<KeyCount[]>`
           SELECT collection_id::text AS key, count(*)::int AS n FROM collection_saves
-          WHERE collection_id = ANY(${ids}::uuid[]) AND (saved_at AT TIME ZONE 'UTC')::date >= ${start}::date
+          WHERE collection_id = ANY(${ids}::uuid[]) AND user_id <> ALL(${people}::uuid[])
+            AND (saved_at AT TIME ZONE 'UTC')::date >= ${start}::date
           GROUP BY collection_id`,
         this.prisma.$queryRaw<
           {

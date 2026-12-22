@@ -5,7 +5,7 @@ import { PrismaService } from "../../database/prisma.service";
 import { hubCollectionsFor, openCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { currentHub, hubRole, runsHub } from "../hubs/current-hub";
-import { hubPeople } from "./notify";
+import { hubPeople } from "../hubs/hub-people";
 
 const WEEK = 7 * 86_400_000;
 const SHOWN = 6;

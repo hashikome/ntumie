@@ -20,7 +20,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import { viewsSince } from "../analytics/reading-counts";
 import { hubCollectionsFor } from "../hubs/availability";
 import { hubRole, runsHub } from "../hubs/current-hub";
-import { hubPeopleOf } from "../hubs/hub-people";
+import { hubPeople, hubPeopleOf } from "../hubs/hub-people";
 import type { HubAccessQueryDto, HubCommentsQueryDto } from "./dto/hub-manage-query.dto";
 import { visibilities } from "./dto/visibility";
 import { linkKey } from "./link-key";
@@ -28,16 +28,21 @@ import { afterRecent, recentCursor, recentFirst } from "./recent-page";
 
 const PAGE = 50;
 const LATEST = 3;
-const rowSelect = {
-  id: true,
-  title: true,
-  visibility: true,
-  updatedAt: true,
-  hold: { select: { active: true } },
-  _count: {
-    select: { resources: { where: { kind: { not: ResourceKind.HEADING } } }, saves: true },
-  },
-} satisfies Prisma.CollectionSelect;
+// Saves count readers': the hub's own people saving its collections are left out, as views are.
+const rowSelect = (people: string[]) =>
+  ({
+    id: true,
+    title: true,
+    visibility: true,
+    updatedAt: true,
+    hold: { select: { active: true } },
+    _count: {
+      select: {
+        resources: { where: { kind: { not: ResourceKind.HEADING } } },
+        saves: { where: { userId: { notIn: people } } },
+      },
+    },
+  }) satisfies Prisma.CollectionSelect;
 
 // A discussion is a question (a top-level comment) with its replies; deleted ones stay out. One
 // definition of each state serves Comments' segments and Overview's waiting count.
@@ -85,11 +90,12 @@ export class HubManageService {
     await this.requireRole(hubId, userId);
     const after = await afterRecent(this.prisma, query.cursor);
     const inHub = await hubCollectionsFor(this.prisma, hubId, userId);
+    const people = await hubPeople(this.prisma, hubId);
     const [total, rows] = await Promise.all([
       this.prisma.collection.count({ where: inHub }),
       this.prisma.collection.findMany({
         where: { AND: [inHub, after] },
-        select: rowSelect,
+        select: rowSelect(people),
         orderBy: recentFirst,
         take: PAGE + 1,
       }),
@@ -107,6 +113,7 @@ export class HubManageService {
     const role = await this.requireRole(hubId, userId, true);
     const hubCollections = await hubCollectionsFor(this.prisma, hubId, userId);
     const inHub = { collection: hubCollections };
+    const people = await hubPeople(this.prisma, hubId);
     const [
       saves,
       questionsWaiting,
@@ -118,7 +125,7 @@ export class HubManageService {
       hub,
       net,
     ] = await Promise.all([
-      this.prisma.collectionSave.count({ where: inHub }),
+      this.prisma.collectionSave.count({ where: { ...inHub, userId: { notIn: people } } }),
       this.prisma.collectionComment.count({
         where: { ...inHub, parentId: null, ...discussionStates.waiting },
       }),
@@ -128,7 +135,7 @@ export class HubManageService {
       this.prisma.hubInvitation.count({ where: { hubId, expiresAt: { gt: new Date() } } }),
       this.prisma.collection.findMany({
         where: hubCollections,
-        select: rowSelect,
+        select: rowSelect(people),
         orderBy: recentFirst,
         take: LATEST,
       }),
@@ -383,7 +390,9 @@ function toDiscussion(
   };
 }
 
-function toRow(c: Prisma.CollectionGetPayload<{ select: typeof rowSelect }>): HubCollectionRow {
+function toRow(
+  c: Prisma.CollectionGetPayload<{ select: ReturnType<typeof rowSelect> }>,
+): HubCollectionRow {
   return {
     id: c.id,
     title: c.title,

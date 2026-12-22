@@ -6,8 +6,9 @@ import { appError } from "../../common/errors/app-exception";
 import { emitEvent } from "../../common/observability/telemetry";
 import { authorityContext } from "../../database/authority-context";
 import type { Hub, Prisma } from "../../generated/prisma/client";
-import { hubPeople, notify } from "../notifications/notify";
+import { notify } from "../notifications/notify";
 import { lockHubAs, ownsHub } from "./current-hub";
+import { hubPeople } from "./hub-people";
 import { endTransfer } from "./hub-transfer";
 
 type Tx = Prisma.TransactionClient;
