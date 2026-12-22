@@ -1,4 +1,10 @@
-import type { Collection, HubPage, SavedCollection, SharedCollection } from "@ntumie/types";
+import type {
+  Collection,
+  HubPage,
+  SavedCollection,
+  SharedCollection,
+  WhatsNewItem,
+} from "@ntumie/types";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Avatar } from "../../../components/avatar";
@@ -11,6 +17,7 @@ import { HomeSubscriptions } from "../../../components/home-subscriptions";
 import { Icon } from "../../../components/icon";
 import { PickCards, pickUp } from "../../../components/pick-cards";
 import { PublicHub } from "../../../components/public-hub";
+import { WhatsNewList } from "../../../components/whats-new";
 import { type ApiPath, queryValue } from "../../../lib/http";
 import { hubListPath, hubSort } from "../../../lib/hub-page";
 import { serverRead } from "../../../lib/server-api";
@@ -23,6 +30,7 @@ export const dynamic = "force-dynamic";
 const sections: HomeSection[] = [
   "hub",
   "recent",
+  "new",
   "shared",
   "saved",
   "subscriptions",
@@ -31,6 +39,7 @@ const sections: HomeSection[] = [
 const titles = {
   hub: "",
   recent: "Pick up where you left off",
+  new: "What's new",
   shared: "Shared with me",
   saved: "Saved",
   subscriptions: "Subscriptions",
@@ -39,8 +48,8 @@ const titles = {
 
 // Your home (prototype home.js): getting back to what you keep, what is shared with you, what you
 // saved and the hubs you follow. With a current hub, the left list opens its page (as visitors see
-// it), Recent, Shared with me, Saved, Subscriptions and Communities, then Manage. With no hub, the person's own banner, what to pick up, and
-// the same lists below it.
+// it), Recent, What's new, Shared with me, Saved, Subscriptions and Communities, then Manage. With
+// no hub, the person's own banner, what to pick up and the same lists below it, What's new beside.
 export default async function Page({
   params,
   searchParams,
@@ -55,13 +64,14 @@ export default async function Page({
   const session = await readSession();
   if (!session) redirect(`/sign-in?returnTo=${encodeURIComponent(path)}`);
   const hub = session.hubs.find((row) => row.id === session.currentHubId) ?? null;
-  // With no hub there is no hub page or Recent: the library starts at Shared with me.
-  if (!hub && asked === "recent") redirect("/home");
+  // With no hub there is no hub page, Recent or What's new page (What's new is a card beside the
+  // library): the library starts at Shared with me.
+  if (!hub && (asked === "recent" || asked === "new")) redirect("/home");
   const section: HomeSection = asked ?? (hub ? "hub" : "shared");
   const query = await searchParams;
   const sort = hubSort(query.sort);
   const notice = queryValue(query.notice);
-  const [shared, saved, subscriptions, page, own] = await Promise.all([
+  const [shared, saved, subscriptions, page, own, news] = await Promise.all([
     serverRead<SharedCollection[]>("/api/v1/me/shared"),
     serverRead<SavedCollection[]>("/api/v1/me/saved"),
     mySubscriptions(),
@@ -71,6 +81,7 @@ export default async function Page({
     hub && section === "recent"
       ? serverRead<Collection[]>(`/api/v1/hubs/${hub.id}/collections?limit=9` as ApiPath)
       : null,
+    !hub || section === "new" ? serverRead<WhatsNewItem[]>("/api/v1/me/whats-new") : null,
   ]);
   if (page && !page.ok) return <Feedback error={page} resetPath={path} />;
   const nav = (
@@ -162,7 +173,13 @@ export default async function Page({
           <h1 id="home-h" className="home-list-h">
             {titles[section]}
           </h1>
-          {section !== "recent" ? (
+          {section === "new" ? (
+            news?.ok ? (
+              <WhatsNewList items={news.data} card />
+            ) : (
+              failed
+            )
+          ) : section !== "recent" ? (
             library
           ) : own && !own.ok ? (
             failed
@@ -177,7 +194,7 @@ export default async function Page({
   }
   const open = picks(3);
   return (
-    <div className="home3 home2">
+    <div className="home3 with-side">
       {nav}
       <div className="home-main">
         <FormNotice code={notice} />
@@ -211,6 +228,10 @@ export default async function Page({
         <h2 className="home-list-h">{titles[section]}</h2>
         {library}
       </div>
+      <aside className="home-side card" aria-labelledby="side-h">
+        <h2 id="side-h">What's new</h2>
+        {news?.ok ? <WhatsNewList items={news.data} /> : failed}
+      </aside>
     </div>
   );
 }

@@ -648,7 +648,14 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     list and the badge. `GET|PATCH /api/v1/notifications/settings`; a hub's switch is its
     subscription's mute. Each card is one form: a switch saves it as it changes, Save without a
     script (not offered on the hubs card while its switches are disabled).
-  - [ ] Step 5, What's new.
+  - [x] Step 5, What's new (22 December 2026; verify green). `GET /api/v1/me/whats-new` works
+    each item out: waiting questions (Overview's "waiting": no accepted answer) on the current
+    hub's collections and those the person contributes to, not their own, up to 5, first; then,
+    newest first, the hub's subscribers gained this week (owner and managers,
+    `hub_daily_subscribers`), collections their unmuted subscriptions first published in 7 days
+    (`published_at`, open hubs, up to 4) and this week's saves of the hub's collections (up to 2).
+    Six at most. With a hub, `/home/new` after Recent; without, a card beside the library (the
+    page redirects to `/home`).
   - [ ] Step 6, Analytics.
   - [ ] Step 7, Docs and close-out.
 - [ ] Slice 7 Finding and moving.

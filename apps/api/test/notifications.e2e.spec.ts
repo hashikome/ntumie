@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test"
 import { randomUUID } from "node:crypto";
 import { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import type { NotificationView, OperationAction } from "@ntumie/types";
+import type { NotificationView, OperationAction, WhatsNewItem } from "@ntumie/types";
 import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
@@ -230,6 +230,57 @@ describe("Notifications (HTTP)", () => {
       expect.objectContaining({ id: c.hubId, name: expect.any(String), muted: true }),
     );
     expect(mine.body.data.runsHub).toBe(false);
+  });
+
+  it("shows What's new: waiting questions first, then the hub's week and subscriptions' news", async () => {
+    const keeper = await login("news-keeper");
+    const fan = await login("news-fan");
+    const c = await collection(keeper, "public", "Seed library");
+    const whatsNew = async (actor: Actor) =>
+      (await as("get", "/api/v1/me/whats-new", actor).expect(200)).body.data as WhatsNewItem[];
+    expect(await whatsNew(keeper)).toEqual([]);
+    const asked = await as("post", `/api/v1/collections/${c.id}/comments`, fan)
+      .send({ body: "Do you swap by post?" })
+      .expect(201);
+    await as("put", `/api/v1/hubs/${c.hubId}/subscription`, fan).expect(200);
+    await as("post", `/api/v1/collections/${c.id}/save`, fan).expect(201);
+    const items = await whatsNew(keeper);
+    expect(items[0]).toMatchObject({
+      kind: "question",
+      threadId: asked.body.data.id,
+      body: "Do you swap by post?",
+      collection: { id: c.id, title: "Seed library" },
+      author: { userId: fan.id },
+    });
+    expect(
+      items
+        .slice(1)
+        .map((item) => item.kind)
+        .sort(),
+    ).toEqual(["saves", "subscribers"]);
+    expect(items.find((item) => item.kind === "subscribers")).toMatchObject({ count: 1 });
+    expect(items.find((item) => item.kind === "saves")).toMatchObject({
+      count: 1,
+      collection: { id: c.id },
+    });
+    // The asker sees nothing of their own question; the collections their subscription published
+    // this week are news for them, newest first.
+    expect(await whatsNew(fan)).toMatchObject([
+      { kind: "published", collection: { id: c.id }, hub: { id: c.hubId } },
+    ]);
+    const fresh = await collection(keeper, "public", "Bean trials");
+    const news = await whatsNew(fan);
+    expect(news.map((item) => item.kind === "published" && item.collection.id)).toEqual([
+      fresh.id,
+      c.id,
+    ]);
+    // An accepted answer ends the wait.
+    const answer = await as("post", `/api/v1/collections/${c.id}/comments`, keeper)
+      .send({ body: "Yes.", parentId: asked.body.data.id })
+      .expect(201);
+    await as("post", `/api/v1/comments/${answer.body.data.id}/accept`, keeper).expect(200);
+    expect((await whatsNew(keeper)).map((item) => item.kind)).not.toContain("question");
+    await request(server()).get("/api/v1/me/whats-new").expect(401);
   });
 
   it("requires a session, and goes with a deleted account", async () => {

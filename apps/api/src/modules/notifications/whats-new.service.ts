@@ -1,0 +1,164 @@
+import { Injectable } from "@nestjs/common";
+import type { WhatsNewItem } from "@ntumie/types";
+import type { AuthUser } from "../../common/interfaces/auth-user.interface";
+import { PrismaService } from "../../database/prisma.service";
+import { hubCollectionsFor, openCollections } from "../hubs/availability";
+import { CollectionPolicyService } from "../hubs/collection-policy.service";
+import { currentHub, hubRole, runsHub } from "../hubs/current-hub";
+
+const WEEK = 7 * 86_400_000;
+const SHOWN = 6;
+const QUESTIONS = 5;
+const PUBLISHED = 4;
+const SAVES = 2;
+/** A question as What's new quotes it. */
+const EXCERPT = 140;
+
+/**
+ * Your home's What's new: what is true now and worth the person's attention, six items at most,
+ * each one link, with no read state. Questions waiting on what they keep or contribute to come
+ * first (Overview's "waiting": no accepted answer); then, newest first, their hub's new subscribers
+ * this week, collections their unmuted subscriptions first published in the last 7 days, and this
+ * week's saves of their hub's collections.
+ */
+@Injectable()
+export class WhatsNewService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly policy: CollectionPolicyService,
+  ) {}
+
+  async read(user: AuthUser): Promise<WhatsNewItem[]> {
+    const weekAgo = new Date(Date.now() - WEEK);
+    const hub = await currentHub(this.prisma, user.userId);
+    const role = hub ? await hubRole(this.prisma, user.userId, hub.id) : null;
+    const inHub = hub && role ? await hubCollectionsFor(this.prisma, hub.id, user.userId) : null;
+    const [questions, published, gained, saves] = await Promise.all([
+      this.questions(user, inHub),
+      this.prisma.collection.findMany({
+        where: {
+          visibility: "public",
+          publishedAt: { gte: weekAgo },
+          // Both name the hub, so neither may overwrite the other.
+          AND: [
+            { hub: { subscriptions: { some: { userId: user.userId, muted: false } } } },
+            openCollections,
+          ],
+        },
+        orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
+        take: PUBLISHED,
+        select: {
+          id: true,
+          title: true,
+          publishedAt: true,
+          hub: { select: { id: true, name: true, pictureSeed: true } },
+        },
+      }),
+      hub && runsHub(role)
+        ? this.prisma.hubDailySubscribers.findMany({
+            where: { hubId: hub.id, day: { gte: weekAgo }, gained: { gt: 0 } },
+            orderBy: { day: "desc" },
+          })
+        : [],
+      inHub
+        ? this.prisma.collectionSave.groupBy({
+            by: ["collectionId"],
+            where: { savedAt: { gte: weekAgo }, collection: inHub },
+            _count: { _all: true },
+            _max: { savedAt: true },
+            orderBy: [{ _count: { collectionId: "desc" } }, { collectionId: "asc" }],
+            take: SAVES,
+          })
+        : [],
+    ]);
+    const saved = new Map(
+      (
+        await this.prisma.collection.findMany({
+          where: { id: { in: saves.map((row) => row.collectionId) } },
+          select: { id: true, title: true },
+        })
+      ).map((row) => [row.id, row]),
+    );
+    const news: WhatsNewItem[] = [
+      ...(hub && gained.length
+        ? [
+            {
+              kind: "subscribers" as const,
+              hub: { id: hub.id, name: hub.name },
+              count: gained.reduce((sum, day) => sum + day.gained, 0),
+              at: gained[0].day.toISOString(),
+            },
+          ]
+        : []),
+      ...published.map((c) => ({
+        kind: "published" as const,
+        collection: { id: c.id, title: c.title },
+        hub: c.hub,
+        at: (c.publishedAt as Date).toISOString(),
+      })),
+      ...saves.flatMap((row) => {
+        const c = saved.get(row.collectionId);
+        return c && row._max.savedAt
+          ? [
+              {
+                kind: "saves" as const,
+                collection: c,
+                count: row._count._all,
+                at: row._max.savedAt.toISOString(),
+              },
+            ]
+          : [];
+      }),
+    ].sort((a, b) => b.at.localeCompare(a.at));
+    return [...questions, ...news].slice(0, SHOWN);
+  }
+
+  /**
+   * Questions waiting on the person: on their current hub's collections (those not held from them)
+   * and on collections they contribute to, not their own, with no accepted answer; newest first.
+   */
+  private async questions(
+    user: AuthUser,
+    inHub: Awaited<ReturnType<typeof hubCollectionsFor>> | null,
+  ): Promise<WhatsNewItem[]> {
+    const rows = await this.prisma.collectionComment.findMany({
+      where: {
+        parentId: null,
+        state: "visible",
+        replies: { none: { accepted: true, state: "visible" } },
+        authorUserId: { not: user.userId },
+        collection: {
+          OR: [
+            ...(inHub ? [inHub] : []),
+            { shares: { some: { userId: user.userId, role: "contributor" } } },
+          ],
+        },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: QUESTIONS * 2,
+      select: {
+        id: true,
+        body: true,
+        createdAt: true,
+        collection: true,
+        author: { select: { id: true, username: true } },
+      },
+    });
+    // The policy has the last word: a contributor whose access ended, or a held collection.
+    const access = await this.policy.resolveMany(
+      [...new Map(rows.map((row) => [row.collection.id, row.collection])).values()],
+      user,
+    );
+    return rows
+      .filter((row) => row.author && access.get(row.collection.id)?.keeps)
+      .slice(0, QUESTIONS)
+      .map((row) => ({
+        kind: "question" as const,
+        collection: { id: row.collection.id, title: row.collection.title },
+        threadId: row.id,
+        author: { userId: row.author?.id ?? "", username: row.author?.username ?? "" },
+        body: row.body.length > EXCERPT ? `${row.body.slice(0, EXCERPT - 1).trimEnd()}…` : row.body,
+        at: row.createdAt.toISOString(),
+      }));
+  }
+}

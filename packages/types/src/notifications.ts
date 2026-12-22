@@ -117,3 +117,25 @@ export interface NotificationSettingsUpdate {
   /** Hubs to turn on or off, each still subscribed. */
   hubs?: { hubId: string; muted: boolean }[];
 }
+
+/**
+ * One item of Your home's What's new: true now and worth attention, never an event list. Questions
+ * waiting on what the person keeps come first; then the hub's week and their subscriptions' news.
+ */
+export type WhatsNewItem =
+  | {
+      kind: "question";
+      collection: { id: string; title: string };
+      threadId: string;
+      author: { userId: string; username: string };
+      body: string;
+      at: IsoTimestamp;
+    }
+  | { kind: "subscribers"; hub: { id: string; name: string }; count: number; at: IsoTimestamp }
+  | {
+      kind: "published";
+      collection: { id: string; title: string };
+      hub: { id: string; name: string; pictureSeed: number };
+      at: IsoTimestamp;
+    }
+  | { kind: "saves"; collection: { id: string; title: string }; count: number; at: IsoTimestamp };

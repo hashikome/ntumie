@@ -5732,6 +5732,122 @@ a.n-row:hover .n-t {
   }
 }
 
+/* ---------- What's new (prototype home.js): a card beside the library without a hub, a page of its
+   own in the left list with one. Each row is one link, newest first after the waiting questions. */
+.home3.with-side {
+  grid-template-columns: 15rem minmax(0, 1fr) 20rem;
+  max-width: 96rem;
+}
+/* Both are cards, as every list of rows is (the web has no general .card). */
+.home-side,
+.needs.card {
+  background: var(--sheet);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-panel);
+}
+.home-side {
+  position: sticky;
+  top: calc(var(--bar-h) + 1rem);
+  padding: 1rem 1.125rem;
+}
+.home-side h2 {
+  margin: 0 0 0.5rem;
+  font-size: var(--text-section);
+  line-height: var(--text-section--line-height);
+}
+.needs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.needs.card {
+  padding: 0.5rem 1.125rem;
+}
+.need {
+  border-top: 1px solid var(--color-divider);
+}
+.need:first-child {
+  border-top: 0;
+}
+.need-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0.875rem;
+  margin: 0 -0.5rem;
+  padding: 0.75rem 0.5rem;
+  border-radius: var(--radius-control);
+  color: inherit;
+  text-decoration: none;
+}
+.need-row:hover {
+  background: color-mix(in oklch, var(--color-ink) 5%, transparent);
+}
+.need-txt {
+  min-width: 0;
+}
+.need-ic {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  margin-top: 0.0625rem;
+  border-radius: 50%;
+  color: var(--color-muted);
+}
+.need-ic .avatar,
+.need-ic .hub-mark {
+  display: block;
+  width: 2rem;
+  height: 2rem;
+}
+.need-ic.hubdot {
+  overflow: hidden;
+  border-radius: 0.5rem;
+}
+.need-t {
+  display: block;
+  overflow: hidden;
+  color: var(--color-ink);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.need-row:hover .need-t {
+  color: var(--color-link);
+}
+.home-side .need-t {
+  white-space: normal;
+}
+.need-d {
+  display: block;
+  margin: 0.125rem 0 0;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
+@media (max-width: 87.99rem) {
+  .home3.with-side {
+    grid-template-columns: 13rem minmax(0, 1fr) 17rem;
+  }
+}
+@media (max-width: 74.99rem) {
+  .home3.with-side {
+    grid-template-columns: 12rem minmax(0, 1fr);
+  }
+  .home-side {
+    position: static;
+    grid-column: 2;
+  }
+}
+@media (max-width: 47.99rem) {
+  .home3.with-side {
+    grid-template-columns: 1fr;
+  }
+  .home-side {
+    grid-column: 1;
+  }
+}
+
 /* ---------- Manage (prototype manage.js): Your home's frame, a side list with chevron items ---------- */
 /* Not available has no side list: its card takes the page's one measure (60rem, as .home3 leaves
    beside the list). */

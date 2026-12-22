@@ -5946,6 +5946,7 @@ it("shows Your home with a current hub: its page, Recent, Shared with me, Saved 
       await browserExpect(nav.getByRole("link")).toHaveText([
         hub.name,
         "Recent",
+        "What's new",
         "Shared with me2",
         "Saved1",
         "Subscriptions0",
@@ -5980,6 +5981,13 @@ it("shows Your home with a current hub: its page, Recent, Shared with me, Saved 
       );
       if (js) await review(page, "home-hub");
       await noOverflow(page);
+
+      // What's new: a page of its own in the list, worked out by the API.
+      await nav.getByRole("link", { name: "What's new" }).click();
+      await browserExpect(page).toHaveURL(`${origin}/home/new`);
+      await browserExpect(page.locator("h1")).toHaveText("What's new");
+      await browserExpect(page.locator(".needs, .home-empty").first()).toBeVisible();
+      await browserExpect(page.locator("main")).not.toContainText("couldn't load");
 
       // Recent: what she keeps, contributes to and saved, most recent first.
       await nav.getByRole("link", { name: "Recent" }).click();
@@ -6062,6 +6070,10 @@ it("shows Your home with no hub: the person's banner, what to pick up and the li
   await prisma.collectionShare.create({
     data: { collectionId: shared.id, userId: me.id, role: "contributor" },
   });
+  // A question waiting on what she contributes to: What's new, beside the library.
+  const question = await prisma.collectionComment.create({
+    data: { collectionId: shared.id, authorUserId: other.id, body: "Which database first?" },
+  });
   for (const js of [true, false]) {
     const { page, close } = await signedPage(js, signed);
     try {
@@ -6086,10 +6098,20 @@ it("shows Your home with no hub: the person's banner, what to pick up and the li
       await browserExpect(page.locator(".pick-m")).toContainText("Contributor · Updated");
       await browserExpect(page.locator("h2.home-list-h")).toHaveText("Shared with me");
       await browserExpect(page.locator(".cols-shared .hrow")).toHaveCount(1);
+      const side = page.getByRole("complementary", { name: "What's new" });
+      await browserExpect(side.locator(".need")).toHaveCount(1);
+      await browserExpect(side.locator(".need-t")).toHaveText(/asked: “Which database first\?”$/);
+      await browserExpect(side.locator(".need-d")).toContainText("Backend building blocks · ");
+      await browserExpect(side.getByRole("link")).toHaveAttribute(
+        "href",
+        `/c/${shared.id}#comment-${question.id}`,
+      );
       if (js) await review(page, "home-hubless");
       await noOverflow(page);
-      // No hub: no Recent of its own, and the menu offers Start a hub.
+      // No hub: no Recent or What's new page of its own, and the menu offers Start a hub.
       await ready(page, "/home/recent");
+      await browserExpect(page).toHaveURL(`${origin}/home`);
+      await ready(page, "/home/new");
       await browserExpect(page).toHaveURL(`${origin}/home`);
       await page.getByRole("button", { name: /^Your account/ }).click();
       const menu = page.getByRole("navigation", { name: "Account navigation" });
