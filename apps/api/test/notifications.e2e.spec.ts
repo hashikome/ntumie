@@ -23,7 +23,7 @@ describe("Notifications (HTTP)", () => {
     const r = await signIn(server(), { email, name }, { plan: "premium", authenticator: true });
     return { id: r.id, cookie: `session=${r.token}`, email };
   }
-  const as = (method: "get" | "post" | "put" | "patch", path: string, actor?: Actor) => {
+  const as = (method: "get" | "post" | "put" | "patch" | "delete", path: string, actor?: Actor) => {
     const r = request(server())[method](path).set("Origin", origin);
     return actor ? r.set("Cookie", actor.cookie) : r;
   };
@@ -244,6 +244,10 @@ describe("Notifications (HTTP)", () => {
       .expect(201);
     await as("put", `/api/v1/hubs/${c.hubId}/subscription`, fan).expect(200);
     await as("post", `/api/v1/collections/${c.id}/save`, fan).expect(201);
+    // Subscribing again counts once; the hub's own save is not a reader's.
+    await as("delete", `/api/v1/hubs/${c.hubId}/subscription`, fan).expect(200);
+    await as("put", `/api/v1/hubs/${c.hubId}/subscription`, fan).expect(200);
+    await as("post", `/api/v1/collections/${c.id}/save`, keeper).expect(201);
     const items = await whatsNew(keeper);
     expect(items[0]).toMatchObject({
       kind: "question",
@@ -274,6 +278,15 @@ describe("Notifications (HTTP)", () => {
       fresh.id,
       c.id,
     ]);
+    // A held collection drops out, and a muted subscription brings nothing.
+    await command("collection.hold", fresh.id, 0).expect(201);
+    expect(
+      (await whatsNew(fan)).map((item) => item.kind === "published" && item.collection.id),
+    ).toEqual([c.id]);
+    await as("patch", `/api/v1/hubs/${c.hubId}/subscription`, fan)
+      .send({ muted: true })
+      .expect(200);
+    expect(await whatsNew(fan)).toEqual([]);
     // An accepted answer ends the wait.
     const answer = await as("post", `/api/v1/collections/${c.id}/comments`, keeper)
       .send({ body: "Yes.", parentId: asked.body.data.id })

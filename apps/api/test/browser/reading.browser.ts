@@ -5938,6 +5938,28 @@ it("shows Your home with a current hub: its page, Recent, Shared with me, Saved 
     .post(`/api/v1/collections/${saved.id}/save`)
     .set(withSession(token))
     .expect(201);
+  // What's new for Amina: Neema asks about, subscribes to and saves from her hub, and Amina
+  // subscribes to Neema's, which published Backend building blocks this week.
+  const garden = await prisma.collection.findFirstOrThrow({
+    where: { hubId: hub.id, title: "Starting a kitchen garden" },
+  });
+  await request(app.getHttpServer())
+    .post(`/api/v1/collections/${garden.id}/comments`)
+    .set(withSession(otherToken))
+    .send({ body: "Which beds drain best?" })
+    .expect(201);
+  for (const [as, hubId] of [
+    [otherToken, hub.id],
+    [token, (await prisma.collection.findUniqueOrThrow({ where: { id: saved.id } })).hubId],
+  ] as const)
+    await request(app.getHttpServer())
+      .put(`/api/v1/hubs/${hubId}/subscription`)
+      .set(withSession(as))
+      .expect(200);
+  await request(app.getHttpServer())
+    .post(`/api/v1/collections/${garden.id}/save`)
+    .set(withSession(otherToken))
+    .expect(201);
   for (const js of [true, false]) {
     const { page, close } = await signedPage(js, signed);
     try {
@@ -5949,7 +5971,7 @@ it("shows Your home with a current hub: its page, Recent, Shared with me, Saved 
         "What's new",
         "Shared with me2",
         "Saved1",
-        "Subscriptions0",
+        "Subscriptions1",
         "Communities",
         "Manage",
       ]);
@@ -5986,8 +6008,18 @@ it("shows Your home with a current hub: its page, Recent, Shared with me, Saved 
       await nav.getByRole("link", { name: "What's new" }).click();
       await browserExpect(page).toHaveURL(`${origin}/home/new`);
       await browserExpect(page.locator("h1")).toHaveText("What's new");
-      await browserExpect(page.locator(".needs, .home-empty").first()).toBeVisible();
-      await browserExpect(page.locator("main")).not.toContainText("couldn't load");
+      const rows = page.locator(".needs .need-row");
+      await browserExpect(rows.locator(".need-t")).toHaveText([
+        /asked: “Which beds drain best\?”$/,
+        "1 person saved Starting a kitchen garden",
+        `1 new subscriber to ${hub.name}`,
+        "Backend building blocks",
+      ]);
+      await browserExpect(rows.nth(2)).toHaveAttribute("href", "/home");
+      await browserExpect(rows.nth(3)).toContainText("New from ");
+      await browserExpect(rows.nth(3)).toHaveAttribute("href", `/c/${saved.id}`);
+      if (js) await review(page, "home-new");
+      await noOverflow(page);
 
       // Recent: what she keeps, contributes to and saved, most recent first.
       await nav.getByRole("link", { name: "Recent" }).click();

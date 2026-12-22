@@ -5,6 +5,7 @@ import { PrismaService } from "../../database/prisma.service";
 import { hubCollectionsFor, openCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { currentHub, hubRole, runsHub } from "../hubs/current-hub";
+import { hubPeople } from "./notify";
 
 const WEEK = 7 * 86_400_000;
 const SHOWN = 6;
@@ -17,9 +18,9 @@ const EXCERPT = 140;
 /**
  * Your home's What's new: what is true now and worth the person's attention, six items at most,
  * each one link, with no read state. Questions waiting on what they keep or contribute to come
- * first (Overview's "waiting": no accepted answer); then, newest first, their hub's new subscribers
- * this week, collections their unmuted subscriptions first published in the last 7 days, and this
- * week's saves of their hub's collections.
+ * first (Overview's "waiting": no accepted answer); then, newest first, the people who subscribed to
+ * their hub this week (shown to its owner and managers), collections their unmuted subscriptions
+ * first published in the last 7 days, and this week's saves of their hub's collections by readers.
  */
 @Injectable()
 export class WhatsNewService {
@@ -33,6 +34,8 @@ export class WhatsNewService {
     const hub = await currentHub(this.prisma, user.userId);
     const role = hub ? await hubRole(this.prisma, user.userId, hub.id) : null;
     const inHub = hub && role ? await hubCollectionsFor(this.prisma, hub.id, user.userId) : null;
+    // Saves count readers: the hub's own people saving its collections are not news.
+    const people = hub && inHub ? await hubPeople(this.prisma, hub.id) : [];
     const [questions, published, gained, saves] = await Promise.all([
       this.questions(user, inHub),
       this.prisma.collection.findMany({
@@ -54,16 +57,18 @@ export class WhatsNewService {
           hub: { select: { id: true, name: true, pictureSeed: true } },
         },
       }),
+      // People subscribed now who subscribed this week: subscribing again doesn't count twice.
       hub && runsHub(role)
-        ? this.prisma.hubDailySubscribers.findMany({
-            where: { hubId: hub.id, day: { gte: weekAgo }, gained: { gt: 0 } },
-            orderBy: { day: "desc" },
+        ? this.prisma.hubSubscription.aggregate({
+            where: { hubId: hub.id, createdAt: { gte: weekAgo } },
+            _count: { _all: true },
+            _max: { createdAt: true },
           })
-        : [],
+        : null,
       inHub
         ? this.prisma.collectionSave.groupBy({
             by: ["collectionId"],
-            where: { savedAt: { gte: weekAgo }, collection: inHub },
+            where: { savedAt: { gte: weekAgo }, collection: inHub, userId: { notIn: people } },
             _count: { _all: true },
             _max: { savedAt: true },
             orderBy: [{ _count: { collectionId: "desc" } }, { collectionId: "asc" }],
@@ -80,13 +85,13 @@ export class WhatsNewService {
       ).map((row) => [row.id, row]),
     );
     const news: WhatsNewItem[] = [
-      ...(hub && gained.length
+      ...(hub && gained?._max.createdAt
         ? [
             {
               kind: "subscribers" as const,
               hub: { id: hub.id, name: hub.name },
-              count: gained.reduce((sum, day) => sum + day.gained, 0),
-              at: gained[0].day.toISOString(),
+              count: gained._count._all,
+              at: gained._max.createdAt.toISOString(),
             },
           ]
         : []),

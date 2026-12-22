@@ -651,9 +651,10 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
   - [x] Step 5, What's new (22 December 2026; verify green). `GET /api/v1/me/whats-new` works
     each item out: waiting questions (Overview's "waiting": no accepted answer) on the current
     hub's collections and those the person contributes to, not their own, up to 5, first; then,
-    newest first, the hub's subscribers gained this week (owner and managers,
-    `hub_daily_subscribers`), collections their unmuted subscriptions first published in 7 days
-    (`published_at`, open hubs, up to 4) and this week's saves of the hub's collections (up to 2).
+    newest first, the people subscribed now who subscribed in the last 7 days (owner and managers;
+    from `hub_subscriptions`, so subscribing again counts once), collections their unmuted
+    subscriptions first published in 7 days (`published_at`, open hubs, up to 4) and this week's
+    saves of the hub's collections by people outside the hub (up to 2).
     Six at most. With a hub, `/home/new` after Recent; without, a card beside the library (the
     page redirects to `/home`).
   - [ ] Step 6, Analytics.
