@@ -457,6 +457,17 @@ describe("Undo", () => {
     expect(await db.collection.count({ where: { id: announced.id } })).toBe(1);
     expect(await db.collection.count({ where: { id: shared.id } })).toBe(1);
     expect(await db.auditLog.count({ where: { hubId: me.hubId, action: "import.undo" } })).toBe(1);
+    // Imported again, the links go back into the collections it kept, and Fresh is made again.
+    await step(me, data.id, "commit");
+    await work();
+    for (const title of ["Announced", "Shared", "Fresh"])
+      expect(await db.collection.count({ where: { hubId: me.hubId, title } })).toBe(1);
+    expect(
+      await db.resource.count({ where: { collectionId: announced.id, kind: "external_link" } }),
+    ).toBe(1);
+    expect(
+      await db.resource.count({ where: { collectionId: shared.id, kind: "external_link" } }),
+    ).toBe(1);
   });
 
   it("keeps a hub's only collection, and ends when the next import starts", async () => {

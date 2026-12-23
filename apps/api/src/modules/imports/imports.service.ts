@@ -616,11 +616,13 @@ export class ImportsService {
         },
       },
     });
+    // The ones kept stay this import's, so importing again fills them rather than making another.
+    const kept: string[] = [];
     for (const c of collections) {
       const inHub = await this.prisma.collection.count({ where: { hubId: draft.hubId } });
       // Kept once anyone else may have found it: announced, shared, saved, discussed or linked to.
-      if (c.publishedAt || Object.values(c._count).some(Boolean) || inHub <= 1) continue;
-      await this.collections.remove(c.id, user);
+      if (c.publishedAt || Object.values(c._count).some(Boolean) || inHub <= 1) kept.push(c.id);
+      else await this.collections.remove(c.id, user);
     }
     await recordAudit(this.prisma as unknown as Prisma.TransactionClient, {
       hubId: draft.hubId,
@@ -631,7 +633,7 @@ export class ImportsService {
       job: null,
       stage: "review",
       jobAttempts: 0,
-      madeCollections: [],
+      madeCollections: kept,
       madeSections: [],
     });
   }
@@ -674,7 +676,6 @@ export class ImportsService {
     }
   }
 
-  /** The collections this import made, by their title now (a person may have renamed one). */
   /** The collections this import made that can still be written into, by their lowercase title. */
   private async madeCollections(draft: LoadedDraft, candidates: ImportCandidate[]) {
     const made = new Set(draft.madeCollections);

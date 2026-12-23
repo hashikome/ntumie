@@ -1,6 +1,6 @@
 import { publicOrigins } from "@ntumie/config/public-origins";
 import { renderFileReady } from "@ntumie/email";
-import type { HubExportFormat } from "@ntumie/types";
+import { exportFormatPhrases, type HubExportFormat } from "@ntumie/types";
 import { Gzip } from "fflate";
 import { emitEvent } from "src/common/observability/telemetry";
 import type { PrismaService } from "src/database/prisma.service";
@@ -10,7 +10,7 @@ import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { hubRole, runsHub } from "../hubs/current-hub";
 import { DataTooBig, writeDataExport } from "./data-export";
 import { exportCollections, loadExport, measureExport } from "./export-loader";
-import { FORMAT_NAMES, writeHubExport } from "./render";
+import { writeHubExport } from "./render";
 
 type Push = (chunk: Uint8Array) => void;
 
@@ -114,7 +114,7 @@ export class ExportJobs {
       kind: job.kind,
       what:
         job.kind === "export"
-          ? `${job.label}, as ${FORMAT_NAMES[job.format as HubExportFormat]}`
+          ? `${job.label}, as ${exportFormatPhrases[job.format as HubExportFormat]}`
           : undefined,
       // A copy of the person's data downloads from Settings › Account, which says when it expired.
       downloadUrl: new URL(

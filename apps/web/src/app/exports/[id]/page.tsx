@@ -1,4 +1,4 @@
-import type { ExportJob } from "@ntumie/types";
+import { type ExportJob, exportFormatPhrases } from "@ntumie/types";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AuthCard } from "../../../components/auth-card";
@@ -8,14 +8,6 @@ import { operatorRead } from "../../../lib/operator-read";
 import { isUuid } from "../../../lib/validation";
 export const metadata: Metadata = { title: "Your export" };
 export const dynamic = "force-dynamic";
-
-const formatName: Record<ExportJob["format"], string> = {
-  xlsx: "an Excel workbook",
-  bookmarks: "browser bookmarks",
-  markdown: "Markdown",
-  csv: "CSV",
-  zip: "a zip file",
-};
 
 // Where "Your export is ready" leads: the download, only for the person who asked (signed in); an
 // export past its 7 days, or never theirs, says it has expired, with a way back to Export.
@@ -41,7 +33,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         </a>
       </AuthCard>
     );
-  const what = `${job.label}, as ${formatName[job.format]}`;
+  const what = `${job.label}, as ${exportFormatPhrases[job.format]}`;
   if (job.state === "preparing")
     return (
       <AuthCard kind="signin" back="/manage/export">

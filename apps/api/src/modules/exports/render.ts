@@ -132,10 +132,3 @@ export function inMemory() {
     body: () => Buffer.concat(chunks),
   };
 }
-
-export const FORMAT_NAMES: Record<HubExportFormat, string> = {
-  xlsx: "an Excel workbook",
-  bookmarks: "browser bookmarks",
-  markdown: "Markdown",
-  csv: "CSV",
-};

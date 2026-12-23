@@ -5,6 +5,15 @@ export type DocumentFormat = "pdf" | "docx" | "markdown";
 /** Manage › Tools › Export: many collections at once. */
 export type HubExportFormat = "xlsx" | "bookmarks" | "markdown" | "csv";
 
+/** A prepared file's format as its email and page say it: "All collections (5), as CSV". */
+export const exportFormatPhrases: Record<HubExportFormat | "zip", string> = {
+  xlsx: "an Excel workbook",
+  bookmarks: "browser bookmarks",
+  markdown: "Markdown",
+  csv: "CSV",
+  zip: "a zip file",
+};
+
 export interface DocumentExportRequest {
   collectionId: string;
   format: DocumentFormat;
