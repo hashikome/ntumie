@@ -3,280 +3,207 @@ import {
   type DiscoverOverview,
   type HubCard as HubCardData,
   maxSearchLength,
+  type PopularTag,
 } from "@ntumie/types";
 import type { Metadata } from "next";
+import { ChipRow } from "../../components/chip-row";
 import { CollectionCard } from "../../components/collection-card";
-import { DiscoverSearch, SearchBox, TagFilter } from "../../components/discover-search";
+import { HubCards, Section } from "../../components/discover-parts";
+import { DiscoverSearch } from "../../components/discover-search";
 import { Feedback } from "../../components/feedback";
 import { FormNotice } from "../../components/form-notice";
-import { HubCard } from "../../components/hub-card";
+import { OrderSelect } from "../../components/order-select";
 import { PaginatedList } from "../../components/paginated-list";
 import { type ApiPath, queryValue, withCursor } from "../../lib/http";
 import { serverRead } from "../../lib/server-api";
+import { plural } from "../../lib/words";
 
 export const metadata: Metadata = { title: "Discover" };
 export const dynamic = "force-dynamic";
 
 type Tab = "everything" | "popular" | "newest" | "hubs";
-const tabs: Array<[Tab, string]> = [
-  ["everything", "Everything"],
-  ["popular", "Popular"],
-  ["newest", "Newest"],
-  ["hubs", "Hubs"],
-];
-const tabPath = (tab: Tab) => (tab === "everything" ? "/discover" : `/discover?tab=${tab}`);
+type Order = "popular" | "newest";
+const address = (params: Record<string, string | undefined>) => {
+  const query = new URLSearchParams(
+    Object.entries(params).filter((entry): entry is [string, string] => Boolean(entry[1])),
+  );
+  return query.size ? `/discover?${query}` : "/discover";
+};
 
-export default async function Page({
+// Discover (prototype discover.js, YouTube's layout): the search is in the bar; the page opens on a
+// row of topics (All, Hubs, the most used tags) with an Order where a list has one, then For you,
+// Popular this month, Hubs worth subscribing to and Newest collections, each with See all.
+export default async function DiscoverPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const query = await searchParams;
-  const requested = queryValue(query.tab);
-  const tag = queryValue(query.tag, 80)?.trim().toLowerCase() || undefined;
   const q = queryValue(query.q, maxSearchLength)?.trim();
-  if (q) return <DiscoverSearch q={q} tag={tag} query={query} />;
-  const cursor = queryValue(query.cursor);
-  // A list cursor only continues the newest list (older links carry no tab).
-  const tab: Tab = tabs.some(([key]) => key === requested)
-    ? (requested as Tab)
-    : cursor
-      ? "newest"
+  if (q) return <DiscoverSearch q={q} query={query} />;
+  const tag = queryValue(query.tag, 80)?.trim().toLowerCase() || undefined;
+  const requested = queryValue(query.tab);
+  const tab: Tab =
+    requested === "popular" || requested === "newest" || requested === "hubs"
+      ? requested
       : "everything";
-  const here = tag ? `/discover?tag=${encodeURIComponent(tag)}` : tabPath(tab);
-  const order = queryValue(query.order) === "newest" ? "newest" : "subscribers";
+  const order: Order = queryValue(query.order) === "newest" ? "newest" : "popular";
+  const hubOrder = queryValue(query.order) === "newest" ? "newest" : "subscribers";
+  const cursor = queryValue(query.cursor);
+  const here = tag
+    ? address({ tag, order: order === "newest" ? "newest" : undefined })
+    : address({
+        tab: tab === "everything" ? undefined : tab,
+        order: tab === "hubs" && hubOrder === "newest" ? "newest" : undefined,
+      });
+  const listPath = (by: Order, extra = "") => `/api/v1/discover?order=${by}${extra}` as ApiPath;
   // One read per view; a failed read shows the page-level error.
-  const read = tag
-    ? await serverRead<Collection[]>(
-        withCursor(`/api/v1/discover?tag=${encodeURIComponent(tag)}` as ApiPath, cursor),
-      )
-    : tab === "popular"
-      ? await serverRead<Collection[]>("/api/v1/discover?order=popular&limit=24")
-      : tab === "newest"
-        ? await serverRead<Collection[]>(withCursor("/api/v1/discover?order=newest", cursor))
+  const [read, tags] = await Promise.all([
+    tag
+      ? serverRead<Collection[]>(
+          withCursor(listPath(order, `&tag=${encodeURIComponent(tag)}`), cursor),
+        )
+      : tab === "popular" || tab === "newest"
+        ? serverRead<Collection[]>(withCursor(listPath(tab), cursor))
         : tab === "hubs"
-          ? await serverRead<HubCardData[]>(`/api/v1/discover/hubs?limit=24&order=${order}`)
-          : await serverRead<DiscoverOverview>("/api/v1/discover/overview");
+          ? serverRead<HubCardData[]>(`/api/v1/discover/hubs?limit=24&order=${hubOrder}`)
+          : serverRead<DiscoverOverview>("/api/v1/discover/overview"),
+    serverRead<PopularTag[]>("/api/v1/discover/tags?limit=12"),
+  ]);
   if (!read.ok) return <Feedback error={read} resetPath={here} />;
-  const overview = tab === "everything" && !tag ? (read.data as DiscoverOverview) : null;
+  const topTags = tags.ok ? tags.data.map((row) => row.name) : [];
+  // A chosen tag outside the most used goes first.
+  if (tag && !topTags.includes(tag)) topTags.unshift(tag);
+  const orderControl = tag ? (
+    <OrderSelect
+      name="order"
+      value={order}
+      options={[
+        ["popular", "Popular this month"],
+        ["newest", "Newest"],
+      ]}
+      keep={{ tag }}
+    />
+  ) : tab === "hubs" ? (
+    <OrderSelect
+      name="order"
+      value={hubOrder}
+      options={[
+        ["subscribers", "Most subscribed"],
+        ["newest", "Newest"],
+      ]}
+      keep={{ tab: "hubs" }}
+    />
+  ) : tab === "popular" || tab === "newest" ? (
+    <OrderSelect
+      name="tab"
+      value={tab}
+      options={[
+        ["popular", "Popular this month"],
+        ["newest", "Newest"],
+      ]}
+    />
+  ) : null;
+  const chip = (key: string, label: string, href: string, on: boolean) => (
+    <a key={key} href={href} aria-current={on ? "page" : undefined}>
+      {label}
+    </a>
+  );
   return (
-    <div className="band-page discover-page" data-reader>
+    <div className="discover">
       <FormNotice code={queryValue(query.notice)} />
-      <section className="brand-band page-band discover-band" aria-labelledby="discover-title">
-        <h1 id="discover-title">Discover</h1>
-        <p className="band-lead">
-          Guides people put together around one idea, and the hubs that make them.
-        </p>
-        <SearchBox tag={tag} />
-        {overview && overview.tags.length > 0 && (
-          <nav className="popular-tags" aria-label="Popular tags">
-            <span>Popular:</span>
-            {overview.tags.map(({ name }) => (
-              <a
-                key={name}
-                href={`/discover?tag=${encodeURIComponent(name)}`}
-                aria-current={tag === name ? "page" : undefined}
-              >
-                {name}
-              </a>
-            ))}
-          </nav>
-        )}
-        {!tag && (
-          <nav className="discover-tabs" aria-label="Discover">
-            {tabs.map(([key, label]) => (
-              <a key={key} href={tabPath(key)} aria-current={key === tab ? "page" : undefined}>
-                {label}
-              </a>
-            ))}
-          </nav>
-        )}
-      </section>
-      <div className="band-body">
-        {tag ? (
-          <Tagged tag={tag} items={read.data as Collection[]} nextCursor={read.meta?.nextCursor} />
-        ) : tab === "popular" ? (
-          <Popular items={read.data as Collection[]} />
-        ) : tab === "newest" ? (
-          <Newest items={read.data as Collection[]} nextCursor={read.meta?.nextCursor} />
-        ) : tab === "hubs" ? (
-          <Hubs hubs={read.data as HubCardData[]} order={order} />
-        ) : (
-          overview && <Everything overview={overview} />
-        )}
+      <h1 className="sr-only">Discover</h1>
+      <div className="d-row">
+        <ChipRow label="Topics">
+          {chip("all", "All", "/discover", !tag && tab !== "hubs")}
+          {chip("hubs", "Hubs", "/discover?tab=hubs", !tag && tab === "hubs")}
+          {topTags.map((name) => chip(name, name, address({ tag: name }), tag === name))}
+        </ChipRow>
+        {orderControl}
       </div>
+      {tag ? (
+        <Section id="tag" title={`${plural(read.meta?.total ?? 0, "collection")} tagged “${tag}”`}>
+          <PaginatedList
+            layout="cards"
+            path={listPath(order, `&tag=${encodeURIComponent(tag)}`)}
+            initial={read.data as Collection[]}
+            nextCursor={read.meta?.nextCursor}
+            pageParams={{ tag, ...(order === "newest" ? { order } : {}) }}
+            returnTo={here}
+          />
+        </Section>
+      ) : tab === "popular" || tab === "newest" ? (
+        <Section id={tab} title={tab === "popular" ? "Popular this month" : "Newest collections"}>
+          <PaginatedList
+            layout="cards"
+            path={listPath(tab)}
+            initial={read.data as Collection[]}
+            nextCursor={read.meta?.nextCursor}
+            pageParams={{ tab }}
+            returnTo={here}
+          />
+        </Section>
+      ) : tab === "hubs" ? (
+        <Section id="hubs" title="Hubs">
+          <HubCards hubs={read.data as HubCardData[]} returnTo={here} />
+        </Section>
+      ) : (
+        <Everything overview={read.data as DiscoverOverview} />
+      )}
     </div>
   );
 }
 
-// Everything: a taste of each list, each with its way to see all.
 function Everything({ overview }: { overview: DiscoverOverview }) {
-  const { popular, hubs, newest } = overview;
+  const { forYou, popular, hubs, newest } = overview;
+  const cards = (items: Collection[]) => (
+    <ul className="picks d-cols">
+      {items.map((item) => (
+        <CollectionCard key={item.id} item={item} returnTo="/discover" />
+      ))}
+    </ul>
+  );
   return (
     <>
-      {popular.length > 0 && (
-        <section className="discover-section" aria-labelledby="popular-title">
-          <SectionHead
-            id="popular-title"
-            title="Popular this month"
-            more="See all popular"
-            href={tabPath("popular")}
-          />
-          <ul className="collection-cards cards-3">
-            {popular.map((item) => (
-              <CollectionCard key={item.id} item={item} />
+      {forYou.length > 0 && (
+        <Section id="foryou" title="For you">
+          <ul className="picks d-cols">
+            {forYou.map(({ collection, because }) => (
+              <CollectionCard
+                key={collection.id}
+                item={collection}
+                why={`Because you saved ${because.title}`}
+                returnTo="/discover"
+              />
             ))}
           </ul>
-        </section>
+        </Section>
+      )}
+      {popular.length > 0 && (
+        <Section
+          id="popular"
+          title="Popular this month"
+          more={<a href="/discover?tab=popular">See all popular</a>}
+        >
+          {cards(popular)}
+        </Section>
       )}
       {hubs.length > 0 && (
-        <section className="discover-section" aria-labelledby="hubs-title">
-          <SectionHead
-            id="hubs-title"
-            title="Hubs worth subscribing to"
-            more="See all hubs"
-            href={tabPath("hubs")}
-          />
-          <ul className="hub-cards cards-4">
-            {hubs.map((hub) => (
-              <HubCard key={hub.id} hub={hub} returnTo="/discover" />
-            ))}
-          </ul>
-        </section>
+        <Section
+          id="hubs"
+          title="Hubs worth subscribing to"
+          more={<a href="/discover?tab=hubs">See all hubs</a>}
+        >
+          <HubCards hubs={hubs} returnTo="/discover" />
+        </Section>
       )}
-      <section className="discover-section" aria-labelledby="newest-title">
-        <SectionHead
-          id="newest-title"
-          title="Newest collections"
-          more="See all newest"
-          href={tabPath("newest")}
-        />
-        {newest.length ? (
-          <ul className="collection-cards">
-            {newest.map((item) => (
-              <CollectionCard key={item.id} item={item} />
-            ))}
-          </ul>
-        ) : (
-          <p className="empty">No public collections yet.</p>
-        )}
-      </section>
+      <Section
+        id="newest"
+        title="Newest collections"
+        more={<a href="/discover?tab=newest">See all newest</a>}
+      >
+        {newest.length ? cards(newest) : <p className="empty">No public collections yet.</p>}
+      </Section>
     </>
-  );
-}
-
-function Popular({ items }: { items: Collection[] }) {
-  return (
-    <section aria-labelledby="popular-title">
-      <SectionHead
-        id="popular-title"
-        title="Popular this month"
-        note="Most saved in the last 30 days"
-      />
-      {items.length ? (
-        <ul className="collection-cards">
-          {items.map((item) => (
-            <CollectionCard key={item.id} item={item} />
-          ))}
-        </ul>
-      ) : (
-        <p className="empty">Nothing has been saved this month yet.</p>
-      )}
-    </section>
-  );
-}
-
-function Newest({ items, nextCursor }: { items: Collection[]; nextCursor?: string | null }) {
-  return (
-    <section aria-labelledby="newest-title">
-      <SectionHead id="newest-title" title="Newest collections" />
-      <PaginatedList
-        layout="cards"
-        path="/api/v1/discover?order=newest"
-        initial={items}
-        nextCursor={nextCursor}
-        pageParams={{ tab: "newest" }}
-      />
-    </section>
-  );
-}
-
-function Tagged({
-  tag,
-  items,
-  nextCursor,
-}: {
-  tag: string;
-  items: Collection[];
-  nextCursor?: string | null;
-}) {
-  return (
-    <section aria-labelledby="tagged-title">
-      <TagFilter tag={tag} removeHref="/discover" />
-      <SectionHead id="tagged-title" title={`Collections tagged “${tag}”`} />
-      <PaginatedList
-        layout="cards"
-        path={`/api/v1/discover?tag=${encodeURIComponent(tag)}`}
-        initial={items}
-        nextCursor={nextCursor}
-        pageParams={{ tag }}
-      />
-    </section>
-  );
-}
-
-function Hubs({ hubs, order }: { hubs: HubCardData[]; order: "subscribers" | "newest" }) {
-  const returnTo = `/discover?tab=hubs${order === "newest" ? "&order=newest" : ""}`;
-  return (
-    <section aria-labelledby="all-hubs-title">
-      <div className="band-section-head">
-        <h2 id="all-hubs-title">Hubs</h2>
-        <span className="meta">
-          {order === "subscribers" ? (
-            <>
-              Most subscribed · <a href="/discover?tab=hubs&order=newest">Newest</a>
-            </>
-          ) : (
-            <>
-              <a href="/discover?tab=hubs">Most subscribed</a> · Newest
-            </>
-          )}
-        </span>
-      </div>
-      {hubs.length ? (
-        <ul className="hub-cards cards-3">
-          {hubs.map((hub) => (
-            <HubCard key={hub.id} hub={hub} returnTo={returnTo} />
-          ))}
-        </ul>
-      ) : (
-        <p className="empty">No hub has a public collection yet.</p>
-      )}
-    </section>
-  );
-}
-
-function SectionHead({
-  id,
-  title,
-  more,
-  href,
-  note,
-}: {
-  id: string;
-  title: string;
-  more?: string;
-  href?: string;
-  note?: string;
-}) {
-  return (
-    <div className="band-section-head">
-      <h2 id={id}>{title}</h2>
-      {more && href ? (
-        <a href={href}>{more}</a>
-      ) : note ? (
-        <span className="meta">{note}</span>
-      ) : null}
-    </div>
   );
 }

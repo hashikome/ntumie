@@ -57,7 +57,7 @@ export class SearchService {
   ) {}
 
   async discover(
-    input: { q: string; tag?: string; cursor?: string; limit?: number; scope?: "all" | "hubs" },
+    input: { q: string; cursor?: string; limit?: number; scope?: "all" | "hubs" },
     viewerId?: string,
   ): Promise<{ data: DiscoverSearchResult; nextCursor: string | null }> {
     const search = parseSearch(input.q);
@@ -70,7 +70,7 @@ export class SearchService {
       this.hubs(search, hubsOnly ? offset : 0, hubsOnly ? limit : hubPreview),
       hubsOnly
         ? Promise.resolve({ hits: [], total: 0 })
-        : this.collectionHits(search, input.tag, offset, limit, viewerId),
+        : this.collectionHits(search, offset, limit, viewerId),
     ]);
     const shown = hubsOnly ? hubs.cards.length : collections.hits.length;
     const total = hubsOnly ? hubs.total : collections.total;
@@ -188,7 +188,6 @@ export class SearchService {
 
   private async collectionHits(
     search: ParsedSearch,
-    tag: string | undefined,
     offset: number,
     limit: number,
     viewerId?: string,
@@ -234,12 +233,6 @@ export class SearchService {
                OR q.text <% lower(c.title)
                OR ${tagMatch}
                OR ${linkMatch})
-          ${
-            tag
-              ? Prisma.sql`AND EXISTS (SELECT 1 FROM collection_tags ft JOIN tags tt ON tt.id = ft.tag_id
-                  WHERE ft.collection_id = c.id AND tt.name = ${tag})`
-              : Prisma.empty
-          }
         ORDER BY ts_rank_cd(public.collection_search_vector(c.title, c.description), q.tsq)
                  + 0.5 * word_similarity(q.text, lower(c.title))
                  + CASE WHEN ${tagMatch} THEN 0.3 ELSE 0 END

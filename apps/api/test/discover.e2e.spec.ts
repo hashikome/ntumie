@@ -140,6 +140,7 @@ describe("Discover (e2e)", () => {
       .expect(200);
     expect(second.body.data.map((c: Collection) => c.id)).toEqual([older]);
     expect(second.body.meta.nextCursor).toBeNull();
+    expect(first.body.meta.total).toBe(2);
     const bad = Buffer.from(JSON.stringify({ o: -1 })).toString("base64url");
     const refused = await request(server()).get(`/api/v1/discover?cursor=${bad}`).expect(400);
     expect(refused.body.error.code).toBe("invalid_cursor");

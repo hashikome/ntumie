@@ -1086,6 +1086,9 @@ html[data-revalidating="true"] main {
   padding: 1rem 1.25rem;
   color: var(--color-muted);
 }
+.hub-search-status p {
+  margin: 0 0 0.5rem;
+}
 .hub-search-results {
   padding: 0.25rem 0.5rem 0.75rem;
 }
@@ -1821,167 +1824,20 @@ body:has(.brand-page) {
 
 /* The boards' 48 px gutters, capped at 100rem; signed out, the header
    joins the band (above). */
-body:has(.band-page) {
-  --shell: 100rem;
-  --gutter: 3rem;
-}
-main:has(> .band-page) {
-  padding-top: 0;
-}
-.page-band {
-  padding-block: 2.5rem;
-}
-.page-band h1 {
-  font-size: 2.75rem;
-  line-height: 1.05;
-  letter-spacing: -0.035em;
-  font-weight: 700;
-  margin: 0 0 0.625rem;
-  color: var(--color-on-primary);
-  overflow-wrap: anywhere;
-}
-.band-lead {
-  color: var(--color-on-band-muted);
-  font-size: 1.1875rem;
-  max-width: 52ch;
-  margin: 0;
-}
 .hub-mark {
   flex: none;
   display: block;
   border-radius: 6px;
 }
-.band-body {
-  padding-block: 2rem 3.5rem;
-}
-.band-section-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  margin: 0 0 1rem;
-}
-.band-section-head h2 {
-  font-size: 1.5rem;
-  letter-spacing: -0.02em;
-  margin: 0;
-}
-.band-section-head .meta {
-  flex: none;
-  font-size: 1rem;
-}
-.band-body .continuation {
-  display: flex;
-  justify-content: center;
-  margin-top: 1.5rem;
-}
-.band-body .continuation:empty {
-  display: none;
-}
-.band-body .empty {
-  color: var(--color-muted);
-}
-
-.collection-cards {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
-}
-.collection-cards:empty {
-  display: none;
-}
-.collection-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  box-sizing: border-box;
-  padding: 1.25rem 1.375rem;
-  border-radius: var(--radius-panel);
-  background: var(--color-surface);
-  color: var(--color-ink);
-  overflow-wrap: anywhere;
-}
-.collection-card:hover {
-  background: color-mix(in oklch, var(--color-surface), var(--color-ink) 5%);
-}
-.collection-card:has(a:focus-visible) {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
-.collection-card-title {
-  margin: 0;
-  font-weight: 700;
-  font-size: 1.25rem;
-  line-height: 1.25;
-  letter-spacing: -0.02em;
-}
-.collection-card-title a,
-.collection-card-title a:hover {
-  color: var(--color-ink);
-  text-decoration: none;
-}
-.collection-card .collection-card-title a:focus-visible {
-  outline: none;
-}
 /* The title's link covers the card. */
-.collection-card .collection-card-title a::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-.collection-card p {
-  margin: 0;
-  color: var(--color-muted);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
 /* Tags are links of their own, above the title's card-wide link. */
-.card-tags {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-}
-.card-tags .tag {
-  padding: 0.125rem 0.625rem;
-  border-radius: var(--radius-pill);
-  background: var(--color-canvas);
-  color: var(--color-muted);
-  font-size: 0.875rem;
-  text-decoration: none;
-}
-.card-tags .tag:hover {
-  color: var(--color-link);
-}
-.card-meta {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.875rem;
-  color: var(--color-muted);
-}
-.card-meta:empty {
-  display: none;
-}
-.card-hub > span {
-  color: var(--color-ink);
-  font-weight: 600;
-}
 
 /* Fake doors and small forms sit inline, like the control they wrap. */
 .action-form.fake-door {
   display: contents;
 }
 /* Their pending status is announced, not shown beside the control. */
-:is(.fake-door, .search-box) > [role="status"] {
+:is(.fake-door) > [role="status"] {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1989,221 +1845,7 @@ main:has(> .band-page) {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-
-.action-form.search-box {
-  flex-direction: row;
-  align-items: center;
-  gap: 0.625rem;
-  height: 3.5rem;
-  max-width: 45rem;
-  margin: 1.5rem 0 0;
-  padding: 0 0.5rem 0 1.125rem;
-  border-radius: var(--radius-pill);
-  background: var(--color-canvas);
-  color: var(--color-muted);
-}
-main .action-form.search-box input[type="search"] {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  box-shadow: none;
-  color: var(--color-ink);
-  font-size: 1.0625rem;
-}
-main .action-form.search-box input[type="search"]:focus {
-  outline: none;
-  box-shadow: none;
-}
-.search-box:focus-within {
-  outline: 2px solid var(--color-on-primary);
-  outline-offset: 2px;
-}
-.action-form.search-box > .button {
-  min-height: 2.625rem;
-  flex: none;
-  margin-top: 0;
-}
-.popular-tags {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  margin-top: 1rem;
-  color: var(--color-on-band-muted);
-  font-size: 0.9375rem;
-}
-.brand-band .popular-tags a,
-.brand-band .discover-tabs a {
-  display: inline-flex;
-  align-items: center;
-  border-radius: var(--radius-pill);
-  color: var(--color-on-primary);
-  font-weight: 600;
-  text-decoration: none;
-}
-.brand-band .popular-tags a {
-  height: 2.25rem;
-  padding: 0 0.875rem;
-  background: var(--color-band-overlay);
-  font-size: 0.9375rem;
-}
-.brand-band .discover-tabs a {
-  height: 2.75rem;
-  padding: 0 1rem;
-}
-.brand-band .popular-tags a[aria-current="page"],
-.brand-band .discover-tabs a[aria-current="page"] {
-  background: var(--color-on-primary);
-  color: var(--color-primary);
-}
-.brand-band .popular-tags a:hover:not([aria-current="page"]),
-.brand-band .discover-tabs a:hover:not([aria-current="page"]) {
-  background: var(--color-band-overlay);
-  color: var(--color-on-primary);
-}
-.discover-tabs {
-  display: flex;
-  gap: 0.25rem;
-  margin-top: 1.375rem;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.discover-band {
-  padding-bottom: 1.75rem;
-}
-.discover-section {
-  margin-bottom: 2.25rem;
-}
-.band-section-head > a {
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-.collection-cards.cards-3,
-.hub-cards.cards-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.hub-cards {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 1rem;
-}
-.hub-cards.cards-2 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.hub-cards.cards-4 {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-.hub-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-  padding: 1.25rem;
-  border-radius: var(--radius-panel);
-  background: var(--color-surface);
-  overflow-wrap: anywhere;
-}
-.hub-card-head {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-.hub-card-head > div {
-  min-width: 0;
-}
-.hub-card-head .hub-mark {
-  border-radius: 10px;
-}
-.hub-card h3 {
-  margin: 0;
-  font-weight: 700;
-  font-size: 1.125rem;
-  line-height: 1.2;
-}
-.hub-card h3 a,
-.hub-card h3 a:hover {
-  color: var(--color-ink);
-  text-decoration: none;
-}
-.hub-card .hub-card-head h3 a::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-.hub-card:hover {
-  background: color-mix(in oklch, var(--color-surface), var(--color-ink) 5%);
-}
-.hub-card:has(h3 a:focus-visible) {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
-.hub-card .hub-card-head h3 a:focus-visible {
-  outline: none;
-}
-.hub-card-head span {
-  color: var(--color-muted);
-  font-size: 0.875rem;
-}
-.hub-card > p {
-  margin: 0;
-  color: var(--color-muted);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
 /* Its counts, then Subscribe (prototype .dh-foot); the card's link covers it, Subscribe stays on top. */
-.hub-card-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-top: auto;
-  padding-top: 0.5rem;
-}
-.hub-card-stats {
-  color: var(--color-muted);
-  font-size: 0.875rem;
-}
-.hub-card-foot .inline-form {
-  position: relative;
-  z-index: 1;
-}
-.filter-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 1.125rem;
-}
-.filter-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  height: 2.25rem;
-  padding: 0 0.375rem 0 0.875rem;
-  border-radius: var(--radius-pill);
-  background: var(--color-primary-soft);
-  color: var(--color-link);
-  font-weight: 600;
-  font-size: 0.9375rem;
-}
-.filter-chip a {
-  display: grid;
-  place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  border-radius: 50%;
-  color: inherit;
-}
 
 /* Page tabs under a band: links and fake-door buttons look the same. */
 
@@ -2241,60 +1883,8 @@ button.switch[aria-checked="true"]::after {
 
 /* Someone with no collections yet: start one; their hub comes with it. */
 /* Alone (the owner's empty hub), it keeps a reading width. */
-
-@media (max-width: 1100px) {
-  .hub-cards.cards-4 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 900px) {
-  .collection-cards,
-  .collection-cards.cards-3,
-  .hub-cards.cards-2,
-  .hub-cards.cards-3,
-  .hub-cards.cards-4 {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 @media (max-width: 639px) {
-  .page-band {
-    padding-block: 1.375rem 1.5rem;
-  }
-  .page-band h1 {
-    font-size: 2.25rem;
-  }
-  .band-lead {
-    font-size: 1rem;
-  }
-  .band-section-head h2 {
-    font-size: 1.25rem;
-  }
-  .action-form.search-box {
-    height: 3rem;
-    margin-top: 1rem;
-  }
   /* Phones: 44 px actions; Share sits beside Subscribe as an icon. */
-
-  .discover-tabs {
-    margin-top: 1rem;
-  }
-  .brand-band .discover-tabs a {
-    padding: 0 0.75rem;
-  }
-  .brand-band .popular-tags {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .band-body {
-    padding-block: 1.25rem 2.5rem;
-  }
-  .collection-cards {
-    gap: 0.75rem;
-  }
-  .collection-card {
-    padding: 1rem;
-  }
 }
 
 .page-heading:has(.collection-edit) {
@@ -2745,7 +2335,6 @@ main .ops-filters select {
     --gutter: 1.25rem;
     --row-inset: 0.75rem;
   }
-  body:has(.band-page),
   body:has(.brand-page) {
     --gutter: 1rem;
   }
@@ -3550,10 +3139,6 @@ main .import-page .import-start input[type="file"]::file-selector-button:hover {
 }
 /* Item titles read straight across the column (headings elsewhere balance). */
 
-.collection-card-title {
-  text-wrap: pretty;
-}
-
 /* The free private allowance, used up: Private can't be chosen, and the
    deliberate ways on sit just below. */
 .choice-card:has(:disabled) {
@@ -3573,59 +3158,15 @@ main .import-page .import-start input[type="file"]::file-selector-button:hover {
   }
 }
 
-/* Discover search results: matched words and the nothing-found state. */
-.collection-card mark,
+/* Hub search: matched words. */
 .hub-search-results mark {
   padding: 0 0.125rem;
   border-radius: 0.25rem;
   background: var(--color-primary-soft);
   color: var(--color-ink);
 }
-.search-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.75rem;
-  padding: 1.75rem;
-  border-radius: var(--radius-panel);
-  background: var(--color-surface);
-}
-.search-empty.after-hubs {
-  margin-top: 1.75rem;
-}
-.search-empty > h2 {
-  margin: 0;
-  font-size: 1.25rem;
-}
-.search-empty > p {
-  margin: 0;
-  color: var(--color-muted);
-}
-.search-empty-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-.search-empty-tags a {
-  padding: 0.25rem 0.75rem;
-  border-radius: var(--radius-pill);
-  background: var(--color-primary-soft);
-  color: var(--color-link);
-  font-weight: 600;
-  text-decoration: none;
-}
 
 /* A finger-sized target around each card tag, without moving the layout. */
-@media (pointer: coarse) {
-  .card-tags .tag {
-    position: relative;
-  }
-  .card-tags .tag::after {
-    content: "";
-    position: absolute;
-    inset: -0.5rem 0;
-  }
-}
 
 /* Save a link (r2-save): a dialog over the page, a full-height sheet on
    phones, and the /capture page. */
@@ -7446,7 +6987,7 @@ main.shell:has(> .sp) {
 .sp-next a {
   text-decoration: underline;
 }
-.discover.sp {
+.discover {
   max-width: 72rem;
   margin: 0 auto;
   padding: 1.5rem 1.5rem 4rem;
@@ -7472,6 +7013,287 @@ main.shell:has(> .sp) {
 }
 .d-more:hover {
   text-decoration: underline;
+}
+.d-more a {
+  color: inherit;
+  text-decoration: inherit;
+}
+
+/* ---------- Discover (prototype discover.js, YouTube's layout) ---------- */
+/* The topic row: All, Hubs and the most used tags, scrolling sideways, with the Order at its end. */
+.d-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.d-chipwrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+.d-chips {
+  display: flex;
+  flex: 1;
+  gap: 0.5rem;
+  min-width: 0;
+  padding-block: 0.125rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.d-chips::-webkit-scrollbar {
+  display: none;
+}
+.d-chips a {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 0 0.875rem;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--color-ink) 5%, transparent);
+  color: var(--color-ink);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.d-chips a[aria-current="page"] {
+  background: color-mix(in oklch, var(--color-primary) 14%, transparent);
+  color: var(--color-link);
+}
+.d-chips a:hover:not([aria-current="page"]) {
+  background: color-mix(in oklch, var(--color-ink) 9%, transparent);
+}
+.d-chip-arrow {
+  position: absolute;
+  z-index: 1;
+  background: var(--color-canvas);
+}
+.d-chip-arrow[data-side="before"] {
+  left: 0;
+}
+.d-chip-arrow[data-side="after"] {
+  right: 0;
+}
+.d-chip-arrow[hidden] {
+  display: none;
+}
+.d-sort {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+}
+/* Cards: collections three to a row where there's room, hubs four. */
+.picks.d-cols {
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+}
+.picks.d-hubs {
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+}
+.dc {
+  gap: 0.5rem;
+}
+.dc .pick-t,
+.dc .pick-d {
+  min-height: 0;
+}
+.dc .pick-d {
+  margin: 0;
+}
+.dc-why {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
+.dc-tags {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+}
+.dc-tags .tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  padding: 0 0.5rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklch, var(--color-ink) 6%, transparent);
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+  text-decoration: none;
+}
+.dc-tags .tag:hover {
+  color: var(--color-ink);
+}
+.dc-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 0.25rem;
+}
+.dc-hub {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+  font-weight: 600;
+}
+.dc-hub .hub-mark {
+  flex: none;
+  border-radius: 0.375rem;
+}
+.dc-foot .inline-form {
+  position: relative;
+  z-index: 1;
+  flex: none;
+}
+.dc-save {
+  gap: 0.375rem;
+}
+.dc-save[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+.d-empty h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.d-empty .dc-tags {
+  margin-top: 0.25rem;
+}
+
+/* Discover's suggestions under the bar's search: a count, Hubs then Collections, See all. */
+.d-searchbox {
+  position: relative;
+}
+.d-searchbox .results {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  right: 0;
+  left: 0;
+  z-index: 40;
+  max-height: 24rem;
+  padding: 0.375rem;
+  overflow: auto;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-panel);
+  background: var(--sheet);
+  box-shadow: var(--shadow-pop);
+}
+.results [role="option"] {
+  display: block;
+  padding: 0.5rem 0.625rem;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+.results [role="option"] small {
+  display: block;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
+.results [aria-selected="true"],
+.results [role="option"]:hover {
+  background: color-mix(in oklch, var(--color-ink) 6%, transparent);
+}
+.results .r-count {
+  margin: 0.25rem 0.625rem 0.375rem;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
+.results .r-group {
+  margin: 0.5rem 0.625rem 0.125rem;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+  font-weight: 650;
+}
+.results .r-t {
+  display: block;
+  font-weight: 600;
+}
+.results .r-all {
+  margin-top: 0.25rem;
+  border-top: 1px solid var(--color-divider);
+  border-radius: 0;
+  color: var(--color-link);
+}
+.results .empty {
+  padding: 0.5rem 0.625rem;
+  color: var(--color-muted);
+}
+.results .empty p {
+  margin: 0 0 0.5rem;
+}
+.results mark {
+  border-radius: 0.125rem;
+  background: color-mix(in oklch, var(--color-link) 18%, transparent);
+  color: inherit;
+}
+.discover mark {
+  border-radius: 2px;
+  background: color-mix(in oklch, var(--color-notice) 80%, transparent);
+  color: inherit;
+}
+/* A hub on Discover: its picture, name and handle, what it's about, then subscribers and Subscribe. */
+.dh {
+  gap: 0.5rem;
+}
+.dh .pick-t {
+  min-height: 0;
+  font-size: 1.0625rem;
+}
+.dh .pick-d {
+  margin: 0;
+}
+.dh-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.dh-mark {
+  display: block;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  overflow: hidden;
+  border-radius: 0.625rem;
+}
+.dh-mark .hub-mark {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.dh-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 0.5rem;
+}
+.dh-foot .pick-m {
+  flex: 1 1 8rem;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+.dh-foot .inline-form {
+  position: relative;
+  z-index: 1;
+}
+@media (max-width: 47.99rem) {
+  .discover {
+    padding: 0.75rem 1rem 3rem;
+  }
 }
 .sp .sp-h1 {
   margin: 0 0 1rem;
@@ -7749,8 +7571,9 @@ main .sp-form .au-in:focus-visible {
   margin-top: 0.5rem;
 }
 
-/* Help in the bar: "Help" beside the logo, Search Help in the middle, as Discover's search. */
-.bar-help {
+/* A page's search in the middle of the bar: Discover's (with its suggestions) and Help's ("Help" beside the
+   logo). */
+.bar-middle {
   display: flex;
   flex: 1;
   align-items: center;
@@ -7763,12 +7586,12 @@ main .sp-form .au-in:focus-visible {
   font-weight: 650;
   letter-spacing: -0.01em;
 }
-.bar-help .bar-search {
+.bar-middle .bar-search {
   flex: 0 1 40rem;
   min-width: 0;
   margin-inline: auto;
 }
-.help-q {
+.bar-q {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -7779,11 +7602,11 @@ main .sp-form .au-in:focus-visible {
   background: var(--sheet);
   color: var(--color-muted);
 }
-.help-q:focus-within {
+.bar-q:focus-within {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }
-.bar .help-q input[type="search"] {
+.bar .bar-q input[type="search"] {
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -7794,7 +7617,7 @@ main .sp-form .au-in:focus-visible {
   color: var(--color-ink);
   font: inherit;
 }
-.help-q input::placeholder {
+.bar-q input::placeholder {
   color: var(--color-muted);
 }
 
@@ -7807,11 +7630,11 @@ main .sp-form .au-in:focus-visible {
   }
 }
 @media (max-width: 63.99rem) {
-  .bar:has(.bar-help) .bar-discover {
+  .bar:has(.bar-middle) .bar-discover {
     width: var(--ctl);
     padding: 0;
   }
-  .bar:has(.bar-help) .bar-discover .lbl {
+  .bar:has(.bar-middle) .bar-discover .lbl {
     display: none;
   }
 }
@@ -7874,15 +7697,20 @@ main .sp-form .au-in:focus-visible {
   .bar-sect {
     display: none;
   }
-  .bar:has(.bar-help) {
+  .bar:has(.bar-middle) {
     gap: 0 0.25rem;
     padding-inline: 0.75rem;
   }
-  .bar:has(.bar-help) .bar-text {
+  .bar:has(.bar-middle) .bar-text {
     padding-inline: 0.5rem;
   }
-  .bar:has(.bar-help) .bar-start,
-  .bar:has(.bar-help) .bar-text[href="/about"] {
+  .bar:has(.bar-middle) .bar-start,
+  .bar:has(.bar-middle) .bar-text[href="/about"] {
+    display: none;
+  }
+  /* Discover keeps its search on phones, the page's way in: the logo and Discover give it the room. */
+  .bar:has(.d-searchbox) .bar-brand,
+  .bar:has(.d-searchbox) .bar-discover {
     display: none;
   }
 }
@@ -7927,7 +7755,7 @@ main .sp-form .au-in:focus-visible {
 :root .sp-nav > a,
 :root .sp-nav summary,
 :root .sp-nav .nav-sub a,
-:root .help-q,
+:root .bar-q,
 :root .save-link-close {
   border-radius: var(--radius-control);
 }
@@ -8105,7 +7933,7 @@ main .sp-form .au-in:focus-visible {
   color: var(--color-link);
 }
 
-.help-q kbd,
+.bar-q kbd,
 .home-q kbd {
   flex: none;
   padding: 0 0.375rem;
@@ -8116,7 +7944,7 @@ main .sp-form .au-in:focus-visible {
   font-size: 0.75rem;
 }
 @media (max-width: 47.99rem) {
-  .help-q kbd,
+  .bar-q kbd,
   .home-q kbd {
     display: none;
   }
@@ -8137,15 +7965,15 @@ main .sp-form .au-in:focus-visible {
 
 /* Help's bar is the prototype's three columns: the logo and "Help", Search Help centred, the account. */
 @media (min-width: 48rem) {
-  .bar:has(.bar-help) {
+  .bar:has(.bar-middle) {
     display: grid;
     grid-template-columns: minmax(max-content, 1fr) minmax(0, 40rem) minmax(max-content, 1fr);
     column-gap: 1rem;
   }
-  .bar:has(.bar-help) .bar-end {
+  .bar:has(.bar-middle) .bar-end {
     justify-self: end;
   }
-  :root .bar-help .bar-search {
+  :root .bar-middle .bar-search {
     width: 100%;
     margin-inline: 0;
   }

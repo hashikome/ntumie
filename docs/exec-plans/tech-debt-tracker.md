@@ -52,9 +52,6 @@ signed in, the person) and says the feature is on the way. Read demand with
 `SELECT feature, count(*) FROM feature_interest GROUP BY feature`. Each needs
 its own slice:
 
-- `search`: text search across hubs and collections (matching hubs first,
-  matched words marked, tags as removable filters, a no-results state). The
-  Discover band's search box posts to the fake door until then.
 - `communities`: Join a community, the hub's Communities tab, the owner's
   Communities tab and the profile switch (ADR-0050, paid curators).
 

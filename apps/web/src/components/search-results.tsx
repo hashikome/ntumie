@@ -9,13 +9,14 @@ import { CollectionCard } from "./collection-card";
 // next page in place; without JavaScript it is a link to that page.
 export function SearchResults({
   path,
-  query,
+  returnTo,
   initial,
   nextCursor,
   nextHref,
 }: {
   path: ApiPath;
-  query: string;
+  /** The results page, where a card's Save comes back to. */
+  returnTo: string;
   initial: CollectionSearchHit[];
   nextCursor: string | null;
   nextHref: string | null;
@@ -52,13 +53,14 @@ export function SearchResults({
   };
   return (
     <>
-      <ul className="collection-cards">
-        {hits.map(({ collection, highlight }) => (
+      <ul className="picks d-cols">
+        {hits.map(({ collection, highlight, why }) => (
           <CollectionCard
             key={collection.id}
             item={collection}
             highlight={highlight}
-            searchQuery={query}
+            markedTag={why.kind === "tag" ? why.tag : undefined}
+            returnTo={returnTo}
           />
         ))}
       </ul>

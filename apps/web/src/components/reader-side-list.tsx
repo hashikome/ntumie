@@ -30,7 +30,7 @@ export function ReaderSideList({
         </h2>
       </div>
       <div className="side-list">
-        {outline.hub && <HubSearch hubId={outline.hub.id} />}
+        {outline.hub && <HubSearch hubId={outline.hub.id} hubName={outline.hub.name} />}
         <p className="side-label">Collections</p>
         <ul>
           {outline.collections.map((collection) => (

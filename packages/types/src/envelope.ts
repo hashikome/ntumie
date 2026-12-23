@@ -22,6 +22,8 @@ export interface CursorMeta {
     from?: string;
     to?: string;
   };
+  /** Discover's lists: how many there are in all. */
+  total?: number;
   limit: number;
   nextCursor: string | null;
 }

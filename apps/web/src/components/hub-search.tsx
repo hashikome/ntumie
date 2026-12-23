@@ -14,7 +14,7 @@ import { isSlash } from "./slash-key";
 
 // "Search this hub" (/): a dialog over the reader. Without JavaScript the
 // button is a link to the same search as a page.
-export function HubSearch({ hubId }: { hubId: string }) {
+export function HubSearch({ hubId, hubName }: { hubId: string; hubName: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLAnchorElement>(null);
   const [text, setText] = useState("");
@@ -123,7 +123,7 @@ export function HubSearch({ hubId }: { hubId: string }) {
           {failed ? (
             <p className="hub-search-status">Search isn't available right now. Try again.</p>
           ) : (
-            result && <HubSearchResults result={result} />
+            result && <HubSearchResults result={result} hubName={hubName} />
           )}
         </div>
       </dialog>

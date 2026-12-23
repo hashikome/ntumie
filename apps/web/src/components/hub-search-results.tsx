@@ -2,11 +2,27 @@ import type { HubSearchResult } from "@ntumie/types";
 import { Marked } from "./collection-card";
 
 // What a search found inside a hub, grouped. The dialog and the page without
-// JavaScript show the same list. Links open in their collection.
-export function HubSearchResults({ result }: { result: HubSearchResult }) {
+// JavaScript show the same list. Links open in their collection; when nothing
+// matches, the same words can be tried on Discover.
+export function HubSearchResults({
+  result,
+  hubName = "this hub",
+}: {
+  result: HubSearchResult;
+  hubName?: string;
+}) {
   const { collections, sections, links } = result;
   if (!collections.length && !sections.length && !links.length)
-    return <p className="hub-search-status">Nothing in this hub matches that.</p>;
+    return (
+      <div className="hub-search-status" role="status">
+        <p>
+          Nothing in {hubName} matches “{result.query}”.
+        </p>
+        <a className="btn pill sm" href={`/discover?${new URLSearchParams({ q: result.query })}`}>
+          Search Discover
+        </a>
+      </div>
+    );
   return (
     <div className="hub-search-results">
       {collections.length > 0 && (

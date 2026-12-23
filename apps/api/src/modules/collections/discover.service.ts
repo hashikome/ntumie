@@ -72,8 +72,8 @@ export class DiscoverService {
       : input.order === "popular"
         ? Prisma.sql`AND ${savesOf(true)} > 0`
         : Prisma.empty;
-    const rows = await this.prisma.$queryRaw<Array<{ id: string }>>`
-      SELECT c.id ${openPublicCollections}
+    const rows = await this.prisma.$queryRaw<Array<{ id: string; total: number }>>`
+      SELECT c.id, (COUNT(*) OVER ())::int AS total ${openPublicCollections}
       WHERE ${openPublic} ${only}
       ORDER BY ${collectionOrder(input.order)}
       OFFSET ${offset} LIMIT ${limit + 1}`;
@@ -84,6 +84,8 @@ export class DiscoverService {
         viewerId,
       ),
       meta: {
+        // The window counts every match before the page is cut; an empty page reads as none.
+        total: rows[0]?.total ?? 0,
         limit,
         nextCursor: rows.length > limit ? offsetCursor(offset + limit) : null,
       },

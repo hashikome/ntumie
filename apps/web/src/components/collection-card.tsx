@@ -3,18 +3,7 @@ import { permalink } from "../lib/http";
 import { plural } from "../lib/words";
 import { HubMark } from "./hub-mark";
 import { Updated } from "./local-time";
-
-// "4 sections · 8 resources · 24 saves", leaving out what a listing did not count
-// and saves while there are none.
-function CollectionCounts({ item }: { item: Collection }) {
-  const parts = [
-    // Like the reader, a count of none is left out.
-    Boolean(item.sectionCount) && plural(item.sectionCount ?? 0, "section"),
-    item.resourceCount !== undefined && plural(item.resourceCount, "resource"),
-    item.saveCount ? plural(item.saveCount, "save") : false,
-  ].filter(Boolean);
-  return parts.length ? <span>{parts.join(" · ")}</span> : null;
-}
+import { SaveCollectionButton } from "./save-collection-button";
 
 // Text from the API with its matched words marked (search only).
 export function Marked({ text }: { text: string }) {
@@ -32,56 +21,68 @@ export function Marked({ text }: { text: string }) {
   });
 }
 
-// Discover and a hub's page to visitors: one card per collection. The title is
-// the link and its target covers the card, so the link's name stays the title.
+// A collection on Discover (prototype discover.js): its title (the link, whose target covers the
+// card), why it's shown, its description and up to 3 tags, "N links · N saves · Updated X", then its
+// hub and Save, or "Yours" on a collection in a hub the viewer keeps.
 export function CollectionCard({
   item,
-  showHub = true,
+  returnTo,
+  why,
   highlight,
-  searchQuery,
+  markedTag,
 }: {
   item: Collection;
-  showHub?: boolean;
-  /** On search results a tag narrows this search instead of leaving it. */
-  searchQuery?: string;
+  /** The page Save comes back to. */
+  returnTo: string;
+  /** Why it's shown ("Because you saved …"). */
+  why?: string;
   /** A search's matched words, marked by the API. */
   highlight?: { title: string | null; description: string | null };
+  /** The tag a search matched, marked. */
+  markedTag?: string;
 }) {
   return (
-    <li className="collection-card collection-item">
-      <h3 className="collection-card-title">
-        <a href={permalink(item.id)}>
-          {highlight?.title ? <Marked text={highlight.title} /> : item.title}
-        </a>
-      </h3>
+    <li className="pick dc collection-item">
+      <a className="pick-t" href={permalink(item.id)}>
+        {highlight?.title ? <Marked text={highlight.title} /> : item.title}
+      </a>
+      {why && <p className="dc-why">{why}</p>}
       {item.description && (
-        <p>{highlight?.description ? <Marked text={highlight.description} /> : item.description}</p>
+        <p className="pick-d">
+          {highlight?.description ? <Marked text={highlight.description} /> : item.description}
+        </p>
       )}
       {item.tags.length > 0 && (
-        <span className="card-tags">
+        <p className="dc-tags">
           {item.tags.slice(0, 3).map((tag) => (
-            <a
-              className="tag"
-              key={tag}
-              href={`/discover?${new URLSearchParams({
-                ...(searchQuery ? { q: searchQuery } : {}),
-                tag,
-              })}`}
-            >
-              {tag}
+            <a className="tag" key={tag} href={`/discover?${new URLSearchParams({ tag })}`}>
+              {tag === markedTag ? <mark>{tag}</mark> : tag}
             </a>
           ))}
-        </span>
+        </p>
       )}
-      {showHub && item.hub && (
-        <span className="card-meta card-hub">
-          <HubMark hubId={item.hub.id} />
-          <span>{item.hub.name}</span>
-        </span>
-      )}
-      <span className="card-meta">
-        <CollectionCounts item={item} />
-      </span>
+      <p className="pick-m">
+        {plural(item.resourceCount ?? 0, "link")} · {plural(item.saveCount ?? 0, "save")} · Updated{" "}
+        <Updated at={item.updatedAt} />
+      </p>
+      <div className="dc-foot">
+        {item.hub && (
+          <p className="dc-hub">
+            <HubMark hubId={item.hub.id} size={20} />
+            {item.hub.name}
+          </p>
+        )}
+        {item.viewer?.yours ? (
+          <span className="pick-m">Yours</span>
+        ) : (
+          <SaveCollectionButton
+            id={item.id}
+            title={item.title}
+            saved={item.viewer?.saved ?? false}
+            returnTo={returnTo}
+          />
+        )}
+      </div>
     </li>
   );
 }

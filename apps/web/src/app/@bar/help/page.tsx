@@ -12,9 +12,9 @@ export default async function HelpBar({
 }) {
   const q = queryValue((await searchParams).q, maxSearchLength) ?? "";
   return (
-    <div className="bar-help">
+    <div className="bar-middle">
       <search className="bar-search">
-        <form className="field help-q" action="/help/search" method="get">
+        <form className="field bar-q" action="/help/search" method="get">
           <Icon name="search" />
           <input
             type="search"
@@ -27,7 +27,7 @@ export default async function HelpBar({
           <kbd>/</kbd>
         </form>
       </search>
-      <SlashFocus target=".help-q input" />
+      <SlashFocus target=".bar-q input" />
     </div>
   );
 }

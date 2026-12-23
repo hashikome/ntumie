@@ -1538,7 +1538,7 @@ describe("explore to resource: production browser journey", () => {
       await browserExpect(page.locator('p[aria-live="polite"]')).toHaveText(
         "5 more collections loaded.",
       );
-      await page.goto(`${origin}/discover?cursor=invalid`);
+      await page.goto(`${origin}/discover?tab=newest&cursor=invalid`);
       await browserExpect(page.locator("h1")).toHaveText("This list has changed.");
     } finally {
       await close();
@@ -5601,6 +5601,17 @@ it("points a question to a section and a link, filters Answered and searches the
         await page.keyboard.press("ArrowDown");
         await browserExpect(dialog.getByRole("link").first()).toBeFocused();
         await page.screenshot({ path: "/tmp/reader-hub-search.png" });
+        // Nothing found names the hub and offers the same words on Discover.
+        await dialog.getByRole("searchbox").fill("zzqxw");
+        await browserExpect(dialog.locator(".hub-search-status")).toContainText(
+          /^Nothing in .+ matches “zzqxw”\./,
+        );
+        await browserExpect(dialog.getByRole("link", { name: "Search Discover" })).toHaveAttribute(
+          "href",
+          "/discover?q=zzqxw",
+        );
+        // Escape in a search field clears its words first; empty, it closes the dialog.
+        await dialog.getByRole("searchbox").fill("");
         await page.keyboard.press("Escape");
         await browserExpect(dialog).toBeHidden();
         await browserExpect(hubSearch).toBeFocused();
@@ -5609,6 +5620,15 @@ it("points a question to a section and a link, filters Answered and searches the
         await page.getByRole("searchbox").fill("getting");
         await page.keyboard.press("Enter");
         await browserExpect(page.getByRole("link", { name: /Getting started/ })).toBeVisible();
+        await page.getByRole("searchbox").fill("zzqxw");
+        await page.keyboard.press("Enter");
+        await browserExpect(page.locator(".hub-search-status")).toContainText(
+          "Nothing in this hub matches “zzqxw”.",
+        );
+        await browserExpect(page.getByRole("link", { name: "Search Discover" })).toHaveAttribute(
+          "href",
+          "/discover?q=zzqxw",
+        );
       }
       if (js) await page.screenshot({ path: "/tmp/reader-discuss-item.png" });
     } finally {
@@ -5684,21 +5704,35 @@ it("ships the designed Discover and hub page, and subscribing after sign-in", as
     const { page, close } = await freshPage(js);
     try {
       await ready(page, "/discover");
-      const tabs = page.getByRole("navigation", { name: "Discover", exact: true });
-      await browserExpect(tabs.getByRole("link")).toHaveText([
-        "Everything",
-        "Popular",
-        "Newest",
-        "Hubs",
-      ]);
-      // Popular tags filter, removable.
+      // The topic row: All, Hubs, then the most used tags; Everything has no Order.
+      const topics = page.getByRole("navigation", { name: "Topics", exact: true });
+      await browserExpect(topics.getByRole("link").nth(0)).toHaveText("All");
+      await browserExpect(topics.getByRole("link").nth(1)).toHaveText("Hubs");
+      await browserExpect(topics.getByRole("link", { name: "All" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      await browserExpect(page.getByLabel("Order")).toHaveCount(0);
+      // A tag's page: how many carry it, an Order, and the tag chosen in the row.
       await ready(page, `/discover?tag=${tag}`);
-      await browserExpect(page.locator(".filter-chip")).toContainText(`Tag: ${tag}`);
+      await browserExpect(page.getByRole("heading", { level: 2 })).toHaveText(
+        `1 collection tagged “${tag}”`,
+      );
+      await browserExpect(topics.getByRole("link", { name: tag })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
       await browserExpect(
         page.getByRole("link", { name: "Doors worth opening", exact: true }),
       ).toBeVisible();
+      if (js) {
+        await page.getByLabel("Order").selectOption("newest");
+        await browserExpect(page).toHaveURL(`${origin}/discover?tag=${tag}&order=newest`);
+        await browserExpect(page.getByLabel("Order")).toHaveValue("newest");
+      }
       await ready(page, "/discover?tab=hubs");
-      const hubCard = page.locator(".hub-card", { hasText: "@" }).first();
+      await browserExpect(page.getByLabel("Order")).toHaveValue("subscribers");
+      const hubCard = page.locator(".dh", { hasText: "@" }).first();
       await browserExpect(hubCard.getByRole("button", { name: /^Subscribe to / })).toBeVisible();
       // The hub's page, signed out: Subscribe asks for sign-in first.
       await ready(page, `/h/${hubId}`);
@@ -5715,6 +5749,26 @@ it("ships the designed Discover and hub page, and subscribing after sign-in", as
         );
       }
       await page.setViewportSize({ width: 1280, height: 900 });
+    } finally {
+      await close();
+    }
+  }
+  // A reader who pressed Save on a card signed out has it saved once signed in, back on the card.
+  {
+    const { page, close } = await freshPage();
+    try {
+      await ready(page, `/discover?tag=${tag}`);
+      await page.getByRole("button", { name: "Save Doors worth opening", exact: true }).click();
+      await browserSignIn(page, `saver-${crypto.randomUUID()}@example.com`, `/discover?tag=${tag}`);
+      await browserExpect(page.locator(".toast")).toContainText("Added to Saved");
+      const saved = page.getByRole("button", { name: "Saved: Doors worth opening", exact: true });
+      await browserExpect(saved).toHaveAttribute("aria-pressed", "true");
+      await browserExpect(page.locator(".collection-item")).toContainText("1 save");
+      await saved.click();
+      await browserExpect(page.locator(".toast")).toContainText("Removed from Saved");
+      await browserExpect(
+        page.getByRole("button", { name: "Save Doors worth opening", exact: true }),
+      ).toHaveAttribute("aria-pressed", "false");
     } finally {
       await close();
     }
@@ -6788,58 +6842,68 @@ it("searches Discover: hubs, best matches with marked words, tags, more results 
   await prisma.collectionTag.create({
     data: { collectionId: second.id, tagId: tagged.id, itemCount: 1 },
   });
+  const field = (page: Page) => page.getByLabel("Search collections and hubs");
   for (const js of [true, false]) {
     const { page, close } = await freshPage(js);
     try {
       await ready(page, "/discover");
-      await page.getByLabel("Search collections").fill(word);
-      await page.getByRole("button", { name: "Search", exact: true }).click();
+      await field(page).fill(word);
+      if (js) {
+        // As you type: the count, the hub, the best collections with why each matched, See all.
+        const list = page.getByRole("listbox");
+        await browserExpect(list).toBeVisible();
+        await browserExpect(list.locator(".r-count")).toHaveText("24 results on Discover");
+        const options = list.getByRole("option");
+        await browserExpect(options).toHaveCount(7);
+        await browserExpect(options.nth(0)).toContainText(`The ${word} shelf`);
+        await browserExpect(options.nth(0)).toContainText(`@${hub.handle} · 0 subscribers`);
+        await browserExpect(options.nth(1)).toContainText(`All about ${word}`);
+        await browserExpect(options.nth(1).locator("mark")).toHaveText(word);
+        await browserExpect(options.last()).toHaveText(`See all results for “${word}”`);
+        // The arrows move through the options; Enter opens the one chosen.
+        await field(page).press("ArrowDown");
+        await browserExpect(options.nth(0)).toHaveAttribute("aria-selected", "true");
+        await field(page).press("Escape");
+        await browserExpect(list).toBeHidden();
+      }
+      await field(page).press("Enter");
       await browserExpect(page).toHaveURL(`${origin}/discover?q=${word}`);
-      await browserExpect(page.getByLabel("Search collections")).toHaveValue(word);
-      // The board's search band: the title and the box, no lead, tags or tabs.
-      await browserExpect(page.locator(".band-lead")).toHaveCount(0);
+      await browserExpect(field(page)).toHaveValue(word);
+      // The results: no topic row, the hubs, then every collection that matches, best first.
+      await browserExpect(page.locator("h1")).toHaveText(`Discover: results for “${word}”`);
       await browserExpect(
-        page.getByRole("navigation", { name: "Discover", exact: true }),
+        page.getByRole("navigation", { name: "Topics", exact: true }),
       ).toHaveCount(0);
       await browserExpect(page.getByRole("heading", { level: 2 }).first()).toHaveText(
         `1 hub for “${word}”`,
       );
-      await browserExpect(page.locator(".hub-card")).toContainText(`The ${word} shelf`);
+      await browserExpect(page.locator(".dh")).toContainText(`The ${word} shelf`);
       await browserExpect(
         page.getByRole("heading", { name: `23 collections for “${word}”`, exact: true }),
       ).toBeVisible();
-      await browserExpect(page.locator(".band-section-head .meta")).toHaveText("Best match");
-      const cards = page.locator(".collection-card");
+      const cards = page.locator(".collection-item");
       await browserExpect(cards).toHaveCount(20);
-      await browserExpect(cards.first().locator("h3 a")).toHaveAttribute("href", `/c/${best.id}`);
-      await browserExpect(cards.first().locator("h3 mark")).toHaveText(word);
+      await browserExpect(cards.first().locator(".pick-t")).toHaveAttribute(
+        "href",
+        `/c/${best.id}`,
+      );
+      await browserExpect(cards.first().locator(".pick-t mark")).toHaveText(word);
       await page.getByRole("link", { name: "Show more results", exact: true }).click();
       // With JavaScript the next page joins the list; without, it is the next page.
-      if (js) await browserExpect(cards).toHaveCount(23);
-      else {
+      if (js) {
+        await browserExpect(cards).toHaveCount(23);
+        // A match on a tag (its title doesn't match, so it ranks last) marks that tag, which
+        // opens the tag's own page.
+        const soil = cards.filter({ hasText: "Feeding your soil" });
+        await browserExpect(soil.locator(".dc-tags mark")).toHaveText(word);
+        await browserExpect(
+          soil.locator(".dc-tags").getByRole("link", { name: word, exact: true }),
+        ).toHaveAttribute("href", `/discover?tag=${word}`);
+      } else {
         await browserExpect(page).toHaveURL(/cursor=/);
         await browserExpect(cards).toHaveCount(3);
       }
       await browserExpect(page.getByRole("link", { name: "Show more results" })).toHaveCount(0);
-      // A tag narrows the search, shown as a removable chip.
-      await ready(page, `/discover?q=${word}&tag=${word}`);
-      await browserExpect(page.locator(".filter-chip")).toContainText(`Tag: ${word}`);
-      await browserExpect(cards).toHaveCount(1);
-      await browserExpect(cards.locator("p mark")).toHaveText(word);
-      await page.getByRole("link", { name: `Remove tag filter ${word}` }).click();
-      await browserExpect(page).toHaveURL(`${origin}/discover?q=${word}`);
-      // A tag on a result narrows that search; the card still opens the collection.
-      await ready(page, "/discover?q=Feeding");
-      const result = page.locator(".collection-card", { hasText: "Feeding your soil" });
-      await result.locator(".card-tags").getByRole("link", { name: word, exact: true }).click();
-      await browserExpect(page).toHaveURL(`${origin}/discover?q=Feeding&tag=${word}`);
-      await browserExpect(page.locator(".filter-chip")).toContainText(`Tag: ${word}`);
-      await browserExpect(cards).toHaveCount(1);
-      // Elsewhere a tag opens that tag's page.
-      await ready(page, `/discover?tag=${word}`);
-      await browserExpect(
-        page.locator(".card-tags").getByRole("link", { name: word, exact: true }),
-      ).toHaveAttribute("href", `/discover?tag=${word}`);
       await ready(page, `/discover?q=${word}`);
       for (const colorScheme of ["light", "dark"] as const) {
         // Reduced motion drops the 160 ms colour fade, so a shot shows settled colours.
@@ -6856,21 +6920,36 @@ it("searches Discover: hubs, best matches with marked words, tags, more results 
         }
       }
       await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
-      // Nothing found names the problem and offers a way forward.
+      await page.setViewportSize({ width: 1280, height: 900 });
+      // Nothing found names the problem and offers tags to try.
       await ready(page, "/discover?q=xylophonequartz");
       await browserExpect(
-        page.getByRole("heading", { name: "No collections for “xylophonequartz”", exact: true }),
+        page.getByRole("heading", {
+          name: "Nothing on Discover matches “xylophonequartz”",
+          exact: true,
+        }),
       ).toBeVisible();
-      await browserExpect(page.locator(".search-empty")).toContainText("Check the spelling");
+      await browserExpect(page.locator(".d-empty")).toContainText("Check the spelling");
+      await browserExpect(page.locator(".d-empty .tag").first()).toHaveAttribute(
+        "href",
+        /^\/discover\?tag=/,
+      );
       // Punctuation alone finds nothing rather than failing.
       await ready(page, "/discover?q=%21%21%21");
-      await browserExpect(page.locator(".search-empty")).toBeVisible();
-      // Clearing the search returns to Everything.
-      await page.getByLabel("Search collections").fill("");
-      await page.getByRole("button", { name: "Search", exact: true }).click();
-      await browserExpect(
-        page.getByRole("navigation", { name: "Discover", exact: true }),
-      ).toBeVisible();
+      await browserExpect(page.locator(".d-empty")).toBeVisible();
+      if (js) {
+        // Emptying the field on results goes back to Discover, still in the field.
+        await field(page).fill("");
+        await browserExpect(page).toHaveURL(`${origin}/discover`);
+        await browserExpect(
+          page.getByRole("navigation", { name: "Topics", exact: true }),
+        ).toBeVisible();
+        await browserExpect(field(page)).toBeFocused();
+        // "/" puts the cursor in the search.
+        await page.locator("body").click({ position: { x: 5, y: 300 } });
+        await page.keyboard.press("/");
+        await browserExpect(field(page)).toBeFocused();
+      }
     } finally {
       await close();
     }

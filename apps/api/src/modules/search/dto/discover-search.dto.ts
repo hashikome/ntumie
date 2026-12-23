@@ -10,13 +10,6 @@ export class DiscoverSearchQueryDto extends CursorQueryDto {
   @MaxLength(maxSearchLength)
   q!: string;
 
-  /** Only collections carrying this tag. */
-  @IsOptional()
-  @IsString()
-  @MaxLength(80)
-  @Transform(({ value }) => (typeof value === "string" ? value.trim().toLowerCase() : value))
-  tag?: string;
-
   /** Everything (hubs preview and collections) or the full list of hubs. */
   @IsOptional()
   @IsIn(["all", "hubs"])

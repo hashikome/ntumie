@@ -278,16 +278,33 @@ async function collectionSaveForm(request: Request, form: URLSearchParams): Prom
   const remove = form.get("saved") === "true";
   // A link reader saves with the collection's key, carried in the reader's own address.
   const key = back.searchParams.get("k");
-  const result = await formPost(
-    request,
-    `/api/v1/collections/${id}/save${key && !remove ? `?${new URLSearchParams({ k: key })}` : ""}`,
-    {},
-    false,
-    remove ? "DELETE" : "POST",
-  );
+  const path =
+    `/api/v1/collections/${id}/save${key && !remove ? `?${new URLSearchParams({ k: key })}` : ""}` as const;
+  const result = await formPost(request, path, {}, false, remove ? "DELETE" : "POST");
+  const target = back.pathname + back.search;
+  // Signed out, Save signs in first and then saves (Discover's cards, the reader).
   if (!result.ok && result.status === 401)
-    return redirectResponse(`/sign-in?returnTo=${encodeURIComponent(back.pathname + back.search)}`);
-  if (!result.ok) back.searchParams.set("notice", noticeFor(result));
+    return redirectResponse(
+      `/sign-in?returnTo=${encodeURIComponent(target)}`,
+      remove
+        ? []
+        : [
+            await pendingActionCookie({
+              path,
+              method: "POST",
+              body: {},
+              target,
+              label: "save this collection",
+              success: "saved",
+              anyone: true,
+              issued: Date.now(),
+            }),
+          ],
+    );
+  back.searchParams.set(
+    "notice",
+    result.ok ? (remove ? "save-removed" : "saved") : noticeFor(result),
+  );
   return redirectResponse(back.pathname + back.search);
 }
 

@@ -170,6 +170,7 @@ const cursorShape = {
   section: (v: unknown) =>
     v === undefined ||
     (typeof v === "object" && v !== null && "id" in v && "kind" in v && v.kind === "heading"),
+  total: (v: unknown) => v === undefined || number(v),
   limit: number,
   nextCursor: nullableString,
   auditFilters: (v: unknown) => v === undefined || (typeof v === "object" && v !== null),
@@ -205,6 +206,7 @@ function shape(
   fields: Record<string, (v: unknown) => boolean>,
   optional: string[] = [
     "auditFilters",
+    "total",
     "section",
     "restriction",
     "hub",

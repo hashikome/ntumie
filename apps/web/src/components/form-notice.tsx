@@ -2,8 +2,8 @@ import { handleChangeDays, hubDeletionDays, invitationDays } from "@ntumie/types
 import { Toast } from "./toast";
 
 const messages: Record<string, string> = {
+  saved: "Added to Saved",
   "save-removed": "Removed from Saved",
-  "soon-search": "Search is on the way. Thanks for trying it; it helps us decide what comes next.",
   subscribed: "Subscribed. Its new collections reach your Notifications.",
   unsubscribed: "Unsubscribed",
   muted: "Muted. You stay subscribed.",
@@ -147,8 +147,8 @@ const messages: Record<string, string> = {
 // Transient confirmations become a top toast; anything the reader must act on
 // stays inline beside the form, in an info, warning or error tone.
 const toasts = new Set([
+  "saved",
   "save-removed",
-  "soon-search",
   "subscribed",
   "unsubscribed",
   "muted",

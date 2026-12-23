@@ -87,11 +87,6 @@ describe("Discover search (e2e)", () => {
     expect(
       near.collections.map((hit: { collection: { id: string } }) => hit.collection.id),
     ).toContain(byTitle);
-    // The tag filter narrows to collections carrying that tag.
-    const tagged = (await search({ q: soil, tag: soil }).expect(200)).body.data;
-    expect(
-      tagged.collections.map((hit: { collection: { id: string } }) => hit.collection.id),
-    ).toEqual([byTag]);
   });
 
   it("never finds, counts or marks what the public cannot read", async () => {

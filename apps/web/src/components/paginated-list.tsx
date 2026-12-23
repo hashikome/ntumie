@@ -18,8 +18,8 @@ type Props = {
   initial: Collection[];
   /** Cards (Discover) or a hub's rows. */
   layout: "cards" | "hub";
-  /** Cards name each collection's hub except on that hub's own page. */
-  showHub?: boolean;
+  /** Cards: the page their Save comes back to. */
+  returnTo?: string;
 };
 export function PaginatedList(props: Props) {
   const [items, setItems] = useState<Collection[]>(props.initial);
@@ -95,10 +95,10 @@ export function PaginatedList(props: Props) {
   const fallback = `?${new URLSearchParams({ cursor: cursor ?? "", ...viewParams })}`;
   return (
     <>
-      <ul className={props.layout === "cards" ? "collection-cards" : "hlist"}>
+      <ul className={props.layout === "cards" ? "picks d-cols" : "hlist"}>
         {items.map((item) =>
           props.layout === "cards" ? (
-            <CollectionCard key={item.id} item={item} showHub={props.showHub} />
+            <CollectionCard key={item.id} item={item} returnTo={props.returnTo ?? "/discover"} />
           ) : (
             <HubCollectionRow key={item.id} item={item} />
           ),

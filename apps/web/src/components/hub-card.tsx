@@ -11,24 +11,26 @@ export async function HubCard({ hub, returnTo }: { hub: HubCardData; returnTo: s
   const [mine, session] = await Promise.all([mySubscriptions(), readSession()]);
   const own = session?.hubs.some((row) => row.id === hub.id) ?? false;
   return (
-    <li className="hub-card">
-      <div className="hub-card-head">
-        <HubMark hubId={hub.id} seed={hub.pictureSeed} size={44} />
+    <li className="pick dh">
+      <div className="dh-head">
+        <span className="dh-mark">
+          <HubMark hubId={hub.id} seed={hub.pictureSeed} size={44} />
+        </span>
         <div>
-          <h3>
-            <a href={`/h/${hub.id}`}>{hub.name}</a>
-          </h3>
-          <span>@{hub.handle}</span>
+          <a className="pick-t" href={`/h/${hub.id}`}>
+            {hub.name}
+          </a>
+          <p className="pick-m">@{hub.handle}</p>
         </div>
       </div>
-      {hub.description && <p>{hub.description}</p>}
-      <div className="hub-card-foot">
-        <span className="hub-card-stats">
+      <p className="pick-d">{hub.description}</p>
+      <div className="dh-foot">
+        <p className="pick-m">
           {plural(hub.subscriberCount, "subscriber")} ·{" "}
           {plural(hub.publicCollectionCount, "collection")}
-        </span>
+        </p>
         {own ? (
-          <span className="hub-card-stats">Your hub</span>
+          <span className="pick-m">Your hub</span>
         ) : (
           <SubscribeButton
             hubId={hub.id}

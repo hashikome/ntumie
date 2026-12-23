@@ -37,7 +37,9 @@ Account › Download your data.
 - [x] (2026-12-23) Step 0: the prototype amended (Q3, Q7, Q11); journey `checks/slice7-answers`.
 - [x] (2026-12-23) Step 1: Discover API (`DiscoverService`, For you in the overview, search's
   `why` and link titles, readers' saves, `viewer` on listings; `test/discover.e2e.spec.ts`).
-- [ ] Step 2: Discover screens.
+- [x] (2026-12-23) Step 2: Discover screens (search in the bar with suggestions, topic row and
+  Order, For you, the board's collection and hub cards with Save/Saved/Yours, signed-out Save
+  through sign-in, results with why, the empty states, hub search's "Search Discover").
 - [ ] Step 3: Export API and prepared files.
 - [ ] Step 4: Manage › Tools › Export.
 - [ ] Step 5: Import model.
@@ -59,6 +61,13 @@ Account › Download your data.
 - Observation: a plain `GET /api/v1/discover` must stay "every public collection, newest first";
   several tests (and the old Newest list) read it that way. Popular is asked for with `order=popular`
   and, untagged, lists only what readers saved in the last 30 days.
+- Observation: hub search can't name its hub in the API's answer: an unknown hub and one with nothing
+  readable must answer alike. The dialog passes the name it already has; the no-script page says
+  "this hub".
+- Observation: Escape in a search field clears its words natively before anything else; with the
+  suggestions open, Discover's field takes Escape to close them and keep the words.
+- Observation: search results no longer narrow by tag (the board has no tag chip on results), so the
+  API's `tag` parameter on `discover/search` went with it.
 
 ## Decision Log
 
