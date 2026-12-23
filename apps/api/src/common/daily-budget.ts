@@ -12,7 +12,7 @@ export async function spendDailyBudget(
   userId: string,
   amount: number,
   limit: number,
-  refusal: "invitation_limit" | "hub_limit" | "subscribe_limit",
+  refusal: "invitation_limit" | "hub_limit" | "subscribe_limit" | "too_many_requests",
 ) {
   if (amount <= 0) return;
   const secret = serverSecret();

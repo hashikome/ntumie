@@ -575,4 +575,144 @@ describe("Export (e2e)", () => {
       await prisma.exportJob.delete({ where: { id: job.id } });
     }, 60000);
   });
+  // Settings › Account › Download your data: everything that is the person's, one zip, emailed.
+  describe("Download your data", () => {
+    it("prepares one zip of what is theirs, emails it, and keeps only the newest", async () => {
+      const { username } = await prisma.user.findUniqueOrThrow({ where: { id: ownerId } });
+      const data = async (token = bearer) =>
+        JSON.parse((await get("/api/v1/exports/data", token).expect(200)).body.toString()).data;
+      expect(await data()).toBeNull();
+      // Theirs: a comment and its reply, a save, a subscription; in another's hub, a collection they
+      // made and can still open (editor), and one they made there before it went private to them.
+      const otherHub = (await prisma.hub.findFirstOrThrow({ where: { ownerUserId: otherId } })).id;
+      await prisma.hubMember.create({ data: { hubId: otherHub, userId: ownerId, role: "editor" } });
+      await prisma.collection.create({
+        data: { hubId: otherHub, title: `made-there-${sfx}`, creatorUserId: ownerId },
+      });
+      const lostHub = await prisma.hub.create({
+        data: { ownerUserId: otherId, handle: `lost-${sfx}`, name: "Lost" },
+      });
+      await prisma.collection.create({
+        data: {
+          hubId: lostHub.id,
+          title: `lost-${sfx}`,
+          creatorUserId: ownerId,
+          visibility: "private",
+        },
+      });
+      const theirs = await prisma.collection.create({
+        data: { hubId: otherHub, title: `theirs-${sfx}`, visibility: "public" },
+      });
+      const comment = await prisma.collectionComment.create({
+        data: { collectionId: theirs.id, authorUserId: ownerId, body: `A question ${sfx}` },
+      });
+      await prisma.collectionComment.createMany({
+        data: [
+          {
+            collectionId: theirs.id,
+            authorUserId: ownerId,
+            parentId: comment.id,
+            body: `=A reply ${sfx}`,
+          },
+          {
+            collectionId: theirs.id,
+            authorUserId: ownerId,
+            body: `Hidden ${sfx}`,
+            state: "hidden",
+            hiddenByUserId: otherId,
+          },
+        ],
+      });
+      await prisma.collectionSave.create({
+        data: { collectionId: theirs.id, userId: ownerId, title: `theirs-${sfx}` },
+      });
+      await prisma.hubSubscription.create({ data: { hubId: otherHub, userId: ownerId } });
+
+      const asked = JSON.parse(
+        (
+          await post("/api/v1/exports/data", { timeZone: "Africa/Dar_es_Salaam" }).expect(202)
+        ).body.toString(),
+      ).data;
+      expect(asked).toMatchObject({
+        kind: "data",
+        label: "Your data",
+        format: "zip",
+        state: "preparing",
+      });
+      // Asked again while it is prepared, it is the same one.
+      const again = JSON.parse(
+        (await post("/api/v1/exports/data", {}).expect(202)).body.toString(),
+      ).data;
+      expect(again.id).toBe(asked.id);
+      const jobs = new ExportJobs(prisma);
+      while (await jobs.runOne()) {}
+      const name = `ntumie-data-${username}-${today()}.zip`;
+      expect(await data()).toMatchObject({ id: asked.id, state: "ready", fileName: name });
+      const file = await get(`/api/v1/exports/${asked.id}/file`).expect(200);
+      expect(file.headers["content-disposition"]).toContain(name);
+      const files = unzipSync(file.body);
+      expect(Object.keys(files)).toEqual([
+        "collections.csv",
+        "comments.csv",
+        "saved.csv",
+        "subscriptions.csv",
+        "account.json",
+        "audit-log.csv",
+        "README.txt",
+      ]);
+      const collections = text(files, "collections.csv");
+      expect(collections.split("\n")[0]).toBe(
+        "collection,collection description,section,section description,url,title,tags,note",
+      );
+      expect(collections).toContain(`guide-${sfx}`);
+      // With no links, a collection still has its row.
+      expect(collections).toContain(`"made-there-${sfx}",""\n`);
+      expect(collections).not.toContain(`lost-${sfx}`);
+      expect(collections).not.toContain(`theirs-${sfx}`);
+      const comments = text(files, "comments.csv");
+      expect(comments).toContain(`"theirs-${sfx}","comment"`);
+      expect(comments).toContain(`A question ${sfx}`);
+      // A cell a spreadsheet would run stays text.
+      expect(comments).toContain(`"'=A reply ${sfx}"`);
+      expect(comments).not.toContain(`Hidden ${sfx}`);
+      expect(text(files, "saved.csv")).toContain(`"theirs-${sfx}"`);
+      expect(text(files, "saved.csv")).toContain(`/c/${theirs.id}`);
+      const otherHandle = (await prisma.hub.findUniqueOrThrow({ where: { id: otherHub } })).handle;
+      expect(text(files, "subscriptions.csv")).toContain(`"${otherHandle}","no"`);
+      const account = JSON.parse(text(files, "account.json"));
+      expect(account).toMatchObject({ username, email: `exp_${sfx}@example.com` });
+      expect(account.hubs).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ role: "owner" }),
+          expect.objectContaining({ handle: `@${otherHandle}`, role: "editor" }),
+        ]),
+      );
+      expect(text(files, "audit-log.csv").split("\n")[0]).toBe(
+        '"when","action","hub","collection"',
+      );
+      expect(text(files, "README.txt")).toContain("collections.csv");
+
+      const queued = await prisma.emailOutbox.findFirstOrThrow({
+        where: {
+          challengeKey: emailKey(emailConfig().secret, "challenge", `data-ready:${asked.id}`),
+        },
+      });
+      const mail = unseal(queued.payload as string, emailConfig().secret);
+      expect(mail?.subject).toBe("Your data is ready to download");
+      expect(mail?.text).toContain(`${webOrigin}/settings/account`);
+      // Only for them.
+      expect(await data(otherBearer)).toBeNull();
+      await get(`/api/v1/exports/${asked.id}/file`, otherBearer).expect(404);
+
+      // A new one replaces it; two a day.
+      const next = JSON.parse(
+        (await post("/api/v1/exports/data", {}).expect(202)).body.toString(),
+      ).data;
+      expect(next.id).not.toBe(asked.id);
+      expect(await prisma.exportJob.count({ where: { id: asked.id } })).toBe(0);
+      while (await jobs.runOne()) {}
+      await post("/api/v1/exports/data", {}).expect(429);
+      expect((await data()).id).toBe(next.id);
+    }, 30000);
+  });
 });

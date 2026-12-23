@@ -8,8 +8,11 @@ import { emailConfig } from "src/email/config";
 import { enqueueRenderedEmail } from "src/email/outbox";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { hubRole, runsHub } from "../hubs/current-hub";
+import { DataTooBig, writeDataExport } from "./data-export";
 import { exportCollections, loadExport, measureExport } from "./export-loader";
 import { FORMAT_NAMES, writeHubExport } from "./render";
+
+type Push = (chunk: Uint8Array) => void;
 
 /** A prepared file holds at most this much. */
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -26,6 +29,7 @@ const LEASE = "10 minutes";
 
 interface Claimed {
   id: string;
+  kind: "export" | "data";
   userId: string;
   hubId: string | null;
   format: string;
@@ -63,10 +67,10 @@ export class ExportJobs {
       UPDATE export_jobs SET attempts = attempts + 1,
         leased_until = ${now}::timestamptz + ${LEASE}::interval
       WHERE id = (SELECT id FROM export_jobs
-        WHERE kind = 'export' AND state = 'preparing' AND attempts < ${MAX_ATTEMPTS}
+        WHERE state = 'preparing' AND attempts < ${MAX_ATTEMPTS}
           AND (leased_until IS NULL OR leased_until < ${now}::timestamptz)
         ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-      RETURNING id, user_id AS "userId", hub_id AS "hubId", format, label,
+      RETURNING id, kind, user_id AS "userId", hub_id AS "hubId", format, label,
         collection_ids AS "collectionIds", refs, time_zone AS "timeZone", attempts,
         created_at AS "createdAt", expires_at AS "expiresAt"`;
     if (!job) return false;
@@ -96,62 +100,27 @@ export class ExportJobs {
       where: { id: job.userId, accountState: "active" },
       select: { id: true, email: true },
     });
-    // Made as its owner would see it now: someone who no longer runs the hub gets nothing.
-    if (!user || !job.hubId || !runsHub(await hubRole(this.prisma, user.id, job.hubId)))
-      return this.fail(job);
+    if (!user) return this.fail(job);
     const viewer = { userId: user.id };
-    const rows = await this.prisma.collection.findMany({
-      where: { hubId: job.hubId, id: { in: job.collectionIds } },
-    });
-    const access = await this.policy.resolveMany(rows, viewer);
-    const order = new Map(job.collectionIds.map((id, i) => [id, i]));
-    const chosen = rows
-      .filter((c) => access.get(c.id)?.canRead)
-      .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-    if (!chosen.length) return this.fail(job);
-    const collections = await exportCollections(this.prisma, this.policy, viewer, chosen, job.refs);
-    const measured = await measureExport(this.prisma, collections);
-    // A collection that grew past what can be made at once fails it before anything is loaded.
-    if (measured.tooBig) return this.fail(job);
-    const format = job.format as HubExportFormat;
-    // Written straight into its compressed copy, a batch of collections at a time; past either
-    // limit it stops and fails.
-    const compressed: Uint8Array[] = [];
-    let stored = 0;
-    const gzip = new Gzip({ level: 6 }, (chunk) => {
-      stored += chunk.length;
-      if (stored > MAX_STORED_BYTES) throw new TooBig();
-      compressed.push(chunk);
-    });
-    let size = 0;
-    const file = await writeHubExport(
-      format,
-      measured.batches,
-      (batch) => loadExport(this.prisma, this.policy, viewer, batch),
-      job.timeZone,
-      job.createdAt,
-      (chunk) => {
-        size += chunk.length;
-        if (size > MAX_FILE_BYTES) throw new TooBig();
-        gzip.push(chunk);
-      },
-    ).catch((error: unknown) => {
-      if (error instanceof TooBig) return null;
-      throw error;
-    });
-    if (!file) return this.fail(job);
-    try {
-      gzip.push(new Uint8Array(0), true);
-    } catch (error) {
-      if (error instanceof TooBig) return this.fail(job);
-      throw error;
-    }
-    const body = Buffer.concat(compressed);
+    const made = await this.compressed((push) =>
+      job.kind === "data"
+        ? writeDataExport(this.prisma, this.policy, viewer, job.timeZone, job.createdAt, push)
+        : this.writeExport(job, viewer, push),
+    );
+    if (!made) return this.fail(job);
+    const { file, body, size } = made;
     const config = emailConfig();
     const rendered = await renderFileReady({
-      kind: "export",
-      what: `${job.label}, as ${FORMAT_NAMES[format]}`,
-      downloadUrl: new URL(`/exports/${job.id}`, publicOrigins(process.env).webOrigin).href,
+      kind: job.kind,
+      what:
+        job.kind === "export"
+          ? `${job.label}, as ${FORMAT_NAMES[job.format as HubExportFormat]}`
+          : undefined,
+      // A copy of the person's data downloads from Settings › Account, which says when it expired.
+      downloadUrl: new URL(
+        job.kind === "data" ? "/settings/account" : `/exports/${job.id}`,
+        publicOrigins(process.env).webOrigin,
+      ).href,
       until: new Intl.DateTimeFormat("en-GB", {
         day: "numeric",
         month: "long",
@@ -179,11 +148,67 @@ export class ExportJobs {
         secret: config.secret,
         suppressionSecret: config.suppressionSecret,
         to: user.email,
-        identifier: `export-ready:${job.id}`,
+        identifier: `${job.kind}-ready:${job.id}`,
         rendered,
         expiresAt: job.expiresAt,
       });
     });
+  }
+
+  /**
+   * A hub's collections as their owner or a manager would see them now: someone who no longer
+   * runs the hub, or a collection grown past what can be made at once, gets nothing (null).
+   */
+  private async writeExport(job: Claimed, viewer: { userId: string }, push: Push) {
+    if (!job.hubId || !runsHub(await hubRole(this.prisma, viewer.userId, job.hubId))) return null;
+    const rows = await this.prisma.collection.findMany({
+      where: { hubId: job.hubId, id: { in: job.collectionIds } },
+    });
+    const access = await this.policy.resolveMany(rows, viewer);
+    const order = new Map(job.collectionIds.map((id, i) => [id, i]));
+    const chosen = rows
+      .filter((c) => access.get(c.id)?.canRead)
+      .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+    if (!chosen.length) return null;
+    const collections = await exportCollections(this.prisma, this.policy, viewer, chosen, job.refs);
+    const measured = await measureExport(this.prisma, collections);
+    if (measured.tooBig) return null;
+    return writeHubExport(
+      job.format as HubExportFormat,
+      measured.batches,
+      (batch) => loadExport(this.prisma, this.policy, viewer, batch),
+      job.timeZone,
+      job.createdAt,
+      push,
+    );
+  }
+
+  /**
+   * A file written straight into its compressed copy, a batch at a time; past either limit, or
+   * when there is nothing to make, null.
+   */
+  private async compressed(write: (push: Push) => Promise<{ filename: string } | null>) {
+    const chunks: Uint8Array[] = [];
+    let stored = 0;
+    const gzip = new Gzip({ level: 6 }, (chunk) => {
+      stored += chunk.length;
+      if (stored > MAX_STORED_BYTES) throw new TooBig();
+      chunks.push(chunk);
+    });
+    let size = 0;
+    try {
+      const file = await write((chunk) => {
+        size += chunk.length;
+        if (size > MAX_FILE_BYTES) throw new TooBig();
+        gzip.push(chunk);
+      });
+      if (!file) return null;
+      gzip.push(new Uint8Array(0), true);
+      return { file, body: Buffer.concat(chunks), size };
+    } catch (error) {
+      if (error instanceof TooBig || error instanceof DataTooBig) return null;
+      throw error;
+    }
   }
 
   private async fail(job: Claimed) {

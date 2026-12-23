@@ -1,5 +1,11 @@
-import type { DocumentExportRequest, HubExportFormat, HubExportRequest } from "@ntumie/types";
-import { redirectResponse } from "./form-server";
+import type {
+  DataExportRequest,
+  DocumentExportRequest,
+  ExportJob,
+  HubExportFormat,
+  HubExportRequest,
+} from "@ntumie/types";
+import { formPost, redirectResponse } from "./form-server";
 import { safeReturn } from "./http";
 import { serverDownload } from "./server-transport";
 import { isUuid } from "./validation";
@@ -81,6 +87,23 @@ export async function hubExportForm(request: Request, form: URLSearchParams) {
   if (refused) return back(refused);
   if (!response?.ok || !response.body) return back("export-failed");
   return fileResponse(response);
+}
+
+// Settings › Account › Download your data: a new copy, prepared and emailed. Asked for while one is
+// being prepared, it is that one; twice a day at most.
+export async function dataExportForm(request: Request, form: URLSearchParams) {
+  const account = "/settings/account";
+  const timeZone = form.get("timeZone")?.slice(0, 100);
+  const body: DataExportRequest = timeZone ? { timeZone } : {};
+  const result = await formPost<ExportJob>(request, "/api/v1/exports/data", body);
+  if (result.status === 401)
+    return redirectResponse(`/sign-in?returnTo=${encodeURIComponent(account)}`);
+  const notice = result.ok
+    ? "data-preparing"
+    : result.status === 429
+      ? "data-limited"
+      : "data-failed";
+  return redirectResponse(`${account}?notice=${notice}`);
 }
 
 // A prepared export's file, for the person who asked (the API checks): from Recent exports and the

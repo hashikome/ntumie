@@ -3929,8 +3929,10 @@ a.ref:hover span {
   font-size: var(--text-meta);
   font-weight: 650;
 }
+/* A form inside a line of text, as Download your data's "Prepare a new one". */
 .answer-tag form,
-.mark-form {
+.mark-form,
+.set-inline {
   display: inline;
   margin: 0;
 }
@@ -3938,6 +3940,10 @@ a.ref:hover span {
   min-height: 0;
   padding: 0;
   color: var(--color-muted);
+}
+.set-inline .linkish {
+  min-height: 0;
+  padding: 0;
 }
 .linkish {
   min-height: 2rem;

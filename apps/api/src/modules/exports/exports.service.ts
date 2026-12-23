@@ -3,6 +3,7 @@ import type { ExportJob, HubExportPage } from "@ntumie/types";
 import { gunzipSync } from "fflate";
 import { recordAudit } from "src/common/audit";
 import { recheckSession } from "src/common/authority.interceptor";
+import { spendDailyBudget } from "src/common/daily-budget";
 import { appError } from "src/common/errors/app-exception";
 import { AuthUser } from "src/common/interfaces/auth-user.interface";
 import { calendarDay, ianaZone } from "src/common/utils/time-zone";
@@ -10,6 +11,7 @@ import { PrismaService } from "src/database/prisma.service";
 import { Collection, Prisma } from "src/generated/prisma/client";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { hubRole, runsHub } from "../hubs/current-hub";
+import { DataExportDto } from "./dto/data-export.dto";
 import { DocumentExportDto } from "./dto/document-export.dto";
 import { HubExportDto } from "./dto/hub-export.dto";
 import { CONTENT_TYPES, EXTENSIONS } from "./export-document";
@@ -24,6 +26,8 @@ const AT_ONCE_ROWS = 3000;
 const KEEP_DAYS = 7;
 /** Prepared exports a person may ask for in a day; one waits at a time. */
 const DAILY_PREPARED = 10;
+/** Copies of their data a person may ask for in a day; one is kept at a time. */
+const DAILY_DATA = 2;
 
 const jobFields = {
   id: true,
@@ -202,6 +206,50 @@ export class ExportsService {
       })),
       recent: jobs.map(toWire),
     };
+  }
+
+  /** Settings › Account › Download your data: the person's copy while it works, or none. */
+  async data(user: AuthUser): Promise<ExportJob | null> {
+    const job = await this.prisma.exportJob.findFirst({
+      where: { userId: user.userId, kind: "data", expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: "desc" },
+      select: jobFields,
+    });
+    return job && toWire(job);
+  }
+
+  /**
+   * Asks for a new copy of the person's data, prepared by the worker and emailed. One is kept at a
+   * time, so asking again replaces the last; while one is being prepared, asking again is that one.
+   */
+  async prepareData(user: AuthUser, dto: DataExportDto): Promise<ExportJob> {
+    const zone = await this.zoneOf(user, dto.timeZone);
+    return this.prisma.withAuthority(async () => {
+      if (!(await recheckSession(this.prisma, user))) throw new UnauthorizedException();
+      return this.prisma.$transaction(async (tx) => {
+        const waiting = await tx.exportJob.findFirst({
+          where: { userId: user.userId, kind: "data", state: "preparing" },
+          select: jobFields,
+        });
+        if (waiting) return toWire(waiting);
+        await spendDailyBudget(tx, "data-export", user.userId, 1, DAILY_DATA, "too_many_requests");
+        await tx.exportJob.deleteMany({ where: { userId: user.userId, kind: "data" } });
+        const now = new Date();
+        const job = await tx.exportJob.create({
+          data: {
+            userId: user.userId,
+            kind: "data",
+            label: "Your data",
+            format: "zip",
+            timeZone: zone,
+            createdAt: now,
+            expiresAt: new Date(now.getTime() + KEEP_DAYS * 86_400_000),
+          },
+          select: jobFields,
+        });
+        return toWire(job);
+      });
+    });
   }
 
   async job(user: AuthUser, id: string): Promise<ExportJob> {

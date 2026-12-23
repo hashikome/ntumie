@@ -18,6 +18,7 @@ import { CurrentUser } from "src/common/decorators/current-user.decorator";
 import { AuthGuard } from "src/common/guards/auth.guard";
 import type { AuthUser } from "src/common/interfaces/auth-user.interface";
 import { apiOk } from "src/common/utils/response.util";
+import { DataExportDto } from "./dto/data-export.dto";
 import { DocumentExportDto } from "./dto/document-export.dto";
 import { HubExportDto } from "./dto/hub-export.dto";
 import { ExportsService } from "./exports.service";
@@ -71,6 +72,19 @@ export class ExportsController {
   @Get("hub")
   async hubPage(@CurrentUser() user: AuthUser, @Query("hubId", ParseUUIDPipe) hubId: string) {
     return apiOk(await this.exportsService.hubPage(user, hubId));
+  }
+
+  // Settings › Account › Download your data: the copy kept for the person, and a new one.
+  @Get("data")
+  async data(@CurrentUser() user: AuthUser) {
+    return apiOk(await this.exportsService.data(user));
+  }
+
+  @Authority("owns-transaction")
+  @Post("data")
+  @HttpCode(202)
+  async prepareData(@Body() dto: DataExportDto, @CurrentUser() user: AuthUser) {
+    return apiOk(await this.exportsService.prepareData(user, dto));
   }
 
   @Get(":id")

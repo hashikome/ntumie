@@ -20,6 +20,7 @@ import type { PrismaService } from "../../src/database/prisma.service";
 import { emailConfig } from "../../src/email/config";
 import { emailKey, unseal } from "../../src/email/outbox";
 import type { AvatarImage } from "../../src/modules/avatars/gravatar.service";
+import { ExportJobs } from "../../src/modules/exports/export-jobs";
 import { ensurePersonalHub } from "../../src/modules/hubs/hub-onboarding";
 import { importJobService } from "../../src/modules/imports/import-jobs";
 import { itemTags } from "../../src/modules/resources/item-tags";
@@ -5432,6 +5433,59 @@ describe("editing in place", () => {
       ).toBeVisible();
     } finally {
       await plain.close();
+    }
+  }, 90000);
+
+  it("prepares a copy of the person's data from Settings › Account and downloads it there", async () => {
+    await prisma.exportJob.deleteMany({ where: { userId: keeper.id } });
+    const { username } = await prisma.user.findUniqueOrThrow({ where: { id: keeper.id } });
+    const row = (page: Page) => page.locator(".sw-row", { hasText: "Download your data" });
+    // Without a script, Prepare is a plain form.
+    const plain = await freshPage(false);
+    try {
+      await signInAs(plain.page, keeper);
+      await ready(plain.page, "/settings/account");
+      await browserExpect(row(plain.page)).toContainText(
+        "Your collections, comments and account, in one file.",
+      );
+      await row(plain.page).getByRole("button", { name: "Prepare" }).click();
+      await browserExpect(plain.page).toHaveURL(/\/settings\/account/);
+      await browserExpect(row(plain.page)).toContainText(
+        "Preparing. We'll email you when it's ready.",
+      );
+      await browserExpect(row(plain.page).getByRole("button")).toHaveCount(0);
+    } finally {
+      await plain.close();
+    }
+    while (await new ExportJobs(prisma).runOne()) {}
+    const job = await prisma.exportJob.findFirstOrThrow({
+      where: { userId: keeper.id, kind: "data" },
+    });
+    const { page, close } = await freshPage();
+    try {
+      await signInAs(page, keeper);
+      await ready(page, "/settings/account");
+      await browserExpect(row(page)).toContainText("Ready until");
+      await browserExpect(row(page)).toContainText("only for you.");
+      if (shots) await page.screenshot({ path: `${shots}/account-data-1440.png`, fullPage: true });
+      const download = page.waitForEvent("download");
+      await row(page).getByRole("link", { name: "Download" }).click();
+      expect((await download).suggestedFilename()).toBe(
+        `ntumie-data-${username}-${calendarDay(job.createdAt, job.timeZone)}.zip`,
+      );
+      // The emailed link's page for it is the same row.
+      await ready(page, `/exports/${job.id}`);
+      await browserExpect(page).toHaveURL(/\/settings\/account$/);
+      // A new one replaces it.
+      await row(page).getByRole("button", { name: "Prepare a new one" }).click();
+      await browserExpect(
+        page.getByText("Preparing your data. We'll email you when it's ready."),
+      ).toBeVisible();
+      await browserExpect(row(page)).toContainText("Preparing.");
+      expect(await prisma.exportJob.count({ where: { id: job.id } })).toBe(0);
+    } finally {
+      await close();
+      await prisma.exportJob.deleteMany({ where: { userId: keeper.id } });
     }
   }, 90000);
 

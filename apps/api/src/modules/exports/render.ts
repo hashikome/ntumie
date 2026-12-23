@@ -25,7 +25,7 @@ export interface ExportFile {
 }
 
 /** A collection's address on Ntumie, where a reference points from outside the export. */
-const collectionUrl = (id: string) =>
+export const collectionUrl = (id: string) =>
   new URL(`/c/${id}`, publicOrigins(process.env).webOrigin).href;
 
 /**

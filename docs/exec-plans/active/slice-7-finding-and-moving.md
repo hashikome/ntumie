@@ -56,7 +56,10 @@ Account › Download your data.
   and the CSV template; `/manage/import/<id>` What we found, Review with Ready and Needs attention,
   selection and Load more, Done with Undo; Overview's line and the notices lead to them; the old
   `/manage/import-export` pages, review table and their styles removed).
-- [ ] Step 7: Download your data.
+- [x] (2026-12-23) Step 7: Download your data (`GET`/`POST exports/data`, kind `data` on
+  `export_jobs` prepared by the worker as `ntumie-data-<username>-<date>.zip` with its seven files;
+  one kept at a time, two a day; Settings › Account's Your data row; the fake door, its interest key
+  and notice removed).
 - [ ] Step 8: Docs and close-out (finish-work with the design audit over slices 1 to 7).
 
 ## Surprises & Discoveries
@@ -216,6 +219,16 @@ Paul, 23 December 2026, answering the gap map's questions ("proceed for all as y
 - Decision (step 6): an import fills the hub it names, one its person runs (Paul, Q-answers), so an
   upload into a deleted hub, or by someone without a hub, is refused and makes no hub; the old
   behaviour (a hubless draft, a fallback hub) and its tests went.
+- Decision (step 7, what the board leaves open): the email's Download for a copy of the person's
+  data opens Settings › Account, whose row downloads it while it works and offers Prepare once it
+  has expired (`/exports/<id>` of a data copy goes there too). A copy that couldn't be made says "We
+  couldn't make your last copy. Prepare it again." Its collections are those in hubs the person owns
+  and those they made elsewhere that they can still open; a collection, save or comment in one they
+  can no longer open keeps only what is theirs, without its title. The audit log is their own content
+  and sign-in events, never the team's records. Times are UTC; handles in the CSVs go without "@",
+  which a spreadsheet would take for a formula. A collection with no links keeps a row of its own in
+  every CSV export (Import skips such a row). A collection of more than 5,000 rows fails the copy, as
+  it fails a hub export (the accepted limit). To confirm at the design audit.
 - Open (step 4, for Paul): the board's audit entry for an export names its format, collections and
   delivery, but `recordAudit` holds only bounded effect states, never free text; the export is
   audited without those facts until he decides whether the audit takes them. The same holds for

@@ -1,5 +1,6 @@
 import type { ExportJob } from "@ntumie/types";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { AuthCard } from "../../../components/auth-card";
 import { LocalTime } from "../../../components/local-time";
 import type { ApiPath } from "../../../lib/http";
@@ -24,6 +25,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     ? await operatorRead<ExportJob>(`/api/v1/exports/${id}` as ApiPath, `/exports/${id}`)
     : null;
   const job = result?.ok ? result.data : null;
+  // A copy of the person's data lives in Settings › Account.
+  if (job?.kind === "data") redirect("/settings/account");
   if (!job || job.state === "failed")
     return (
       <AuthCard kind="signin" back="/home">

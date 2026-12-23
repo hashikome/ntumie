@@ -28,6 +28,17 @@ export interface HubExportRequest {
   timeZone?: string;
 }
 
+/**
+ * POST /exports/data: a new copy of everything that is the person's (Download your data), prepared
+ * and emailed as one zip (202, an `ExportJob` of kind data). One is kept at a time; asking again
+ * replaces it, and while one is being prepared answers with that one. Two a day (429 beyond).
+ * GET /exports/data answers with the kept copy, or null.
+ */
+export interface DataExportRequest {
+  /** The browser's zone, for the date in the file's name when the person's setting is Automatic. */
+  timeZone?: string;
+}
+
 /** A prepared file: listed under Recent exports for 7 days, downloaded only by its owner. */
 export interface ExportJob {
   id: string;
