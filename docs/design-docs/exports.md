@@ -50,8 +50,9 @@ does a collection with neither. References don't travel in bookmarks or CSV: the
 
 `POST /exports/hub { hubId, format, collectionIds?, refs?, timeZone? }`. Up to 1,000 links and 3,000
 rows (links, sections, references) the answer is the file (200), made outside the authority lock;
-only the audit entry (`collections.export`) is written under it, with the session and the role checked
-again. A bigger export is **prepared** (202, an `ExportJob`): one waits at a time and ten a day (429
+only the audit entry (`collections.export`, with its format, all or chosen, how it was delivered and
+its counts of collections, referenced collections and links) is written under it, with the session
+and the role checked again. A bigger export is **prepared** (202, an `ExportJob`): one waits at a time and ten a day (429
 beyond). A collection over one batch refuses the whole export (413). The form posts to
 `/forms/hub-export`; a prepared one returns to the page with "Preparing your export. We'll email you
 a link when it's ready."

@@ -230,6 +230,14 @@ summary of what changed after completed work has been promoted out of `ref/`.
     found keeps a folder and its collection together, "1 needs attention". A signed-in person whose
     session can't be read (too many requests, an outage) stays signed in on Home, Manage, Settings ›
     On this device and Start a hub and is told why (`requireSession`), instead of being sent to sign in.
+  - The Audit log says what an export or an import held, as counts: an export's format, all or
+    chosen, how it was delivered, and its collections, referenced collections and links; an
+    import's source, links added and where, what it made and what still needs attention; an
+    Undo's links and the collections it removed or kept. Never a file's name or a title
+    (`audit_logs.facts`, checked by the writer and in SQL; ADR-0021 widened).
+  - A migration renames the existing official guides' import link, and its Help page's title, from
+    "…and Pocket" to "Chrome, Edge, Firefox, Safari or a CSV", only where the admin hasn't edited
+    them.
 - Email is sent with Ntumie's own Resend key (`ntumie_resend_20261215_v1`).
 - Local development, CI (verify, browser) and the release-image rehearsal run Redis 8.6.3, the
   version production's queue moved to on 6 December 2026, so every environment matches.

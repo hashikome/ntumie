@@ -192,6 +192,7 @@ const auditShape = {
   reason: nullableString,
   beforeState: nullableString,
   afterState: nullableString,
+  facts: (v) => v === null || (typeof v === "object" && !Array.isArray(v)),
   outcome: nullableString,
   action: string,
   role: nullableString,

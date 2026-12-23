@@ -1,5 +1,11 @@
 import { Injectable } from "@nestjs/common";
-import type { ImportCandidate, ImportRowsPage, ImportView, ImportWaiting } from "@ntumie/types";
+import type {
+  ImportCandidate,
+  ImportRowsPage,
+  ImportSourceKind,
+  ImportView,
+  ImportWaiting,
+} from "@ntumie/types";
 import { recordAudit } from "../../common/audit";
 import { appError } from "../../common/errors/app-exception";
 import { AuthUser } from "../../common/interfaces/auth-user.interface";
@@ -264,7 +270,7 @@ export class ImportsService {
     if (draft.job || !draft.undoable || !draft.rows.some((r) => r.resourceId))
       throw appError("version_conflict");
     await this.requireRuns(user, draft.hubId);
-    await this.touch(draft.id, { job: "undo", jobAttempts: 0, failedJob: null });
+    await this.touch(draft.id, { job: "undo", jobAttempts: 0, failedJob: null, undoneLinks: 0 });
     return this.read(user, id);
   }
 
@@ -547,10 +553,24 @@ export class ImportsService {
         (end._max.position ?? -1) + 1,
       );
     }
+    const added = draft.rows.flatMap((r) => (r.resourceId ? [r.resourceId] : []));
+    const into = await this.prisma.resource.findMany({
+      where: { id: { in: added } },
+      distinct: ["collectionId"],
+      select: { collectionId: true },
+    });
     await recordAudit(this.prisma as unknown as Prisma.TransactionClient, {
       hubId: draft.hubId,
       actorUserId: user.userId,
       action: "import.complete",
+      facts: {
+        source: draft.sourceKind as ImportSourceKind,
+        links: added.length,
+        collections: into.length,
+        madeCollections: draft.madeCollections.length,
+        madeSections: draft.madeSections.length,
+        attention: countsOf(await rowStates(this.prisma, draft, candidates)).attention,
+      },
     });
     // Undo stays as it was: a later import has already ended it (Q8).
     await this.touch(draft.id, { job: null, stage: "done", jobAttempts: 0 });
@@ -573,6 +593,10 @@ export class ImportsService {
     await this.prisma.importRow.updateMany({
       where: { draftId: draft.id, id: { in: batch.map((r) => r.id) } },
       data: { resourceId: null },
+    });
+    await this.prisma.importDraft.update({
+      where: { id: draft.id },
+      data: { undoneLinks: { increment: present.length } },
     });
   }
 
@@ -628,6 +652,11 @@ export class ImportsService {
       hubId: draft.hubId,
       actorUserId: user.userId,
       action: "import.undo",
+      facts: {
+        links: draft.undoneLinks,
+        removedCollections: collections.length - kept.length,
+        keptCollections: kept.length,
+      },
     });
     await this.touch(draft.id, {
       job: null,

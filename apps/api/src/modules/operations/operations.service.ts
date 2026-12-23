@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import {
   type AccountOperationAction,
+  type AuditFacts,
   type AuditLogEntry,
   auditKindOf,
   type HoldCandidate,
@@ -1076,6 +1077,7 @@ export class OperationsService {
           outcome: r.outcome,
           beforeState: r.beforeState,
           afterState: r.afterState,
+          facts: (r.facts as AuditFacts | null) ?? null,
           kind: auditKindOf(r.category, r.action),
           ...(own.includes(r)
             ? {

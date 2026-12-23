@@ -4,7 +4,8 @@
 [ADR-0072](0072-audit-log-leaves-reads-out.md)'s; publication and share-link effects
 are replaced by the read-setting and Reset link events of
 [ADR-0075](0075-three-read-settings-and-derived-link-keys.md); transfer effects are not written
-([ADR-0077](0077-collections-stay-in-their-hub-and-comments-are-always-on.md))  
+([ADR-0077](0077-collections-stay-in-their-hub-and-comments-are-always-on.md)); widened on
+2026-12-23 to an export's and an import's facts  
 **Date:** 2026-10-09
 
 ## Context
@@ -28,6 +29,19 @@ tokens and outcomes. No names, email, authored content or arbitrary JSON snapsho
 are added. The writer validates states against the action. Legacy records remain
 unknown, with no inferred backfill. Other content changes retain their existing
 action-only evidence until their later design.
+
+An export or an import also records what it held, as **facts**: fixed choices and counts, never a
+file's name, a collection's title or other free text, since an audit trail is the place to see how
+much left the product (OWASP's Logging Cheat Sheet names data exports among its events) and must not
+itself carry personal data it doesn't need. `collections.export` records its format, whether it
+held all the hub's collections or those chosen, how it was delivered (downloaded at once, or
+prepared and emailed), and how many collections, referenced collections and links; one chosen
+collection is also its target. `import.complete` records its source (bookmarks or CSV), the links
+added, the collections they went into, the collections and sections made and the links still
+needing attention. `import.undo` records the links taken back out and the collections it made that
+it removed or kept. The writer checks every key against its action and every value against its
+choices or as a whole count; the database refuses any other key. Collections are named by their
+current title on the page, as every other entry's are.
 
 The UI reads existing service effects/reasons, distinguishes no change, and selects
 the target by action semantics (a transferred collection, an invitation, an item).

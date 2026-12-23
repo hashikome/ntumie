@@ -2,7 +2,7 @@
 
 import { type AuditLogEntry, auditOutcomeLabels } from "@ntumie/types";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { auditActionLabel, auditState } from "../lib/audit-presentation";
+import { auditActionLabel, auditFactRows, auditState } from "../lib/audit-presentation";
 import { readAuditPage } from "../lib/browser-api";
 import type { Failure } from "../lib/http";
 import { hubRoleLabel } from "../lib/hub-roles";
@@ -218,6 +218,9 @@ export function AuditEvents({
               row("Event", <code>{event.action}</code>),
               person && row("Person", person),
               event.reason && row("Reason", event.reason),
+              ...(event.facts
+                ? auditFactRows(event.action, event.facts).map(([term, value]) => row(term, value))
+                : []),
             ])}
             {changed && event.action !== "sessions.revoke" && (
               <section className="au-sec">
@@ -269,7 +272,7 @@ export function AuditEvents({
             ),
           ])}
         {section("Reference", [row("Event ID", <code>{event.id}</code>)])}
-        {!outcome && !changed && (
+        {!outcome && !changed && !event.facts && (
           <p className="set-hint">No more details were recorded for this event.</p>
         )}
       </div>

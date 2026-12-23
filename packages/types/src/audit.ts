@@ -1,4 +1,6 @@
 import type { IsoTimestamp } from "./envelope.js";
+import type { HubExportFormat } from "./exports.js";
+import type { ImportSourceKind } from "./imports.js";
 import type { TeamRole } from "./operations.js";
 
 export type AuditAction =
@@ -82,6 +84,29 @@ export interface AuditEffect {
   outcome: "success" | "no_change";
 }
 
+/**
+ * What an export or an import held, as fixed choices and counts: never a file's name, a title or
+ * other free text (ADR-0021). An export: its format, whether it held all the hub's collections or
+ * those chosen, how it reached the person, how many collections
+ * and the collections they reference, and its links. An import: its source, the links it added, the
+ * collections they went into, what it made and what still needs attention. An Undo: the links it
+ * took back out, and the collections it made that it removed or kept.
+ */
+export interface AuditFacts {
+  format?: HubExportFormat;
+  source?: ImportSourceKind;
+  scope?: "all" | "chosen";
+  delivery?: "download" | "prepared";
+  collections?: number;
+  referenced?: number;
+  links?: number;
+  madeCollections?: number;
+  madeSections?: number;
+  attention?: number;
+  removedCollections?: number;
+  keptCollections?: number;
+}
+
 /** The single management timeline; internal replay hashes are never exposed. */
 export interface AuditLogEntry {
   id: string;
@@ -109,6 +134,7 @@ export interface AuditLogEntry {
   outcome: string | null;
   beforeState: string | null;
   afterState: string | null;
+  facts: AuditFacts | null;
   /** Which of the log's kinds the event is (the Kind filter and the row's icon), if any. */
   kind: AuditKind | null;
   /**

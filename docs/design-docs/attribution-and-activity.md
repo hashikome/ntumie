@@ -36,7 +36,9 @@ additions/updates/removal/reorder/import, discussion moderation and answer selec
 hub people (`hub.member_*`: invited, invitation resent or revoked, joined, role changed, removed,
 left; a role change records the manager/editor before and after), and audit reads. `auditActions`
 in `packages/types/src/audit.ts` defines the contract.
-An import is audited when it completes (`import.complete`) and when it is undone (`import.undo`);
+An import is audited when it completes (`import.complete`) and when it is undone (`import.undo`),
+and a hub's export when it is made (`collections.export`), each with what it held as counts
+([ADR-0021](../engineering-decisions/0021-bounded-audit-effects.md));
 notes and blocking add events when those workflows ship.
 
 ## Attribution and history

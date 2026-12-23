@@ -774,6 +774,9 @@ model AuditLog {
   resultVersion Int?     @map("result_version")
   /// A team action's country, as the network reports it (two letters; checked in SQL).
   country       String?  @db.VarChar(2)
+  /// What an export or import held: fixed choices and counts only (keys checked in SQL, values by
+  /// the writer; ADR-0021).
+  facts         Json?    @db.JsonB
 
   notifications Notification[]
 
@@ -949,6 +952,8 @@ model ImportDraft {
   // What the commit made, for Undo: collections, and section headings in collections it used.
   madeCollections String[]    @default([]) @map("made_collections") @db.Uuid
   madeSections    String[]    @default([]) @map("made_sections") @db.Uuid
+  // How many links Undo has taken back out so far, for its audit (checked >= 0 in SQL).
+  undoneLinks     Int         @default(0) @map("undone_links")
   expiresAt       DateTime    @map("expires_at") @db.Timestamptz(6)
   createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime    @default(now()) @map("updated_at") @db.Timestamptz(6)

@@ -5421,6 +5421,21 @@ describe("editing in place", () => {
       const text = await Bun.file((await file.path()) as string).text();
       expect(text).toContain('"Export source"');
       expect(text).toContain('"Export target"');
+      // The Audit log says what it held, as counts, and names the one collection chosen.
+      await ready(page, "/manage/audit");
+      const entry = page.locator(".au-row", { hasText: "exported collections" }).first();
+      await entry.locator("summary").click();
+      const fact = (term: string) =>
+        entry
+          .locator(".au-dl > div")
+          .filter({ has: page.locator("dt", { hasText: new RegExp(`^${term}$`) }) })
+          .locator("dd");
+      await browserExpect(fact("On")).toContainText("Export source");
+      await browserExpect(fact("Collections")).toHaveText("1 collection");
+      await browserExpect(fact("Referenced collections")).toHaveText("1 included");
+      await browserExpect(fact("Format")).toHaveText("CSV");
+      await browserExpect(fact("Delivered")).toHaveText("Downloaded at once");
+      await browserExpect(entry).not.toContainText("ntumie-links-");
       // Recent exports: the prepared one downloads here, and from its emailed page.
       await ready(page, "/manage/export");
       const row = page.locator(".mg-row", { hasText: "All collections (40)" });

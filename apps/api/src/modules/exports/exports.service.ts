@@ -96,10 +96,8 @@ export class ExportsService {
     const zone = await this.zoneOf(user, dto.timeZone);
     const now = new Date();
     const ids = collections.map((c) => c.id);
-    const size = await measureExport(
-      this.prisma,
-      await exportCollections(this.prisma, this.policy, user, collections, refs),
-    );
+    const exported = await exportCollections(this.prisma, this.policy, user, collections, refs);
+    const size = await measureExport(this.prisma, exported);
     if (size.tooBig) throw appError("payload_too_large");
     let file: ExportFile | null = null;
     if (size.links <= AT_ONCE_LINKS && size.rows <= AT_ONCE_ROWS) {
@@ -122,6 +120,16 @@ export class ExportsService {
           hubId: dto.hubId,
           actorUserId: user.userId,
           action: "collections.export",
+          // One collection is named, as its own export would be; more are counted.
+          ...(collections.length === 1 ? { collectionId: collections[0].id } : {}),
+          facts: {
+            format: dto.format,
+            scope: dto.collectionIds ? "chosen" : "all",
+            delivery: file ? "download" : "prepared",
+            collections: collections.length,
+            referenced: exported.length - collections.length,
+            links: size.links,
+          },
         });
         if (file) return null;
         const [waiting, today] = await Promise.all([

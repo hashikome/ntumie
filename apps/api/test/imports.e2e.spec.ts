@@ -219,9 +219,20 @@ describe("an import, from file to Done", () => {
       { kind: "external_link", url: e },
       { kind: "heading", titleOverride: "Empty one" },
     ]);
-    expect(await db.auditLog.count({ where: { hubId: me.hubId, action: "import.complete" } })).toBe(
-      1,
-    );
+    const completed = await db.auditLog.findMany({
+      where: { hubId: me.hubId, action: "import.complete" },
+    });
+    // What it held, counted: never the file's name or the collections' titles.
+    expect(completed.map((e) => e.facts)).toEqual([
+      {
+        source: "bookmarks",
+        links: 5,
+        collections: 3,
+        madeCollections: 1,
+        madeSections: 2,
+        attention: 0,
+      },
+    ]);
     expect(
       await db.notification.count({ where: { recipientUserId: me.id, kind: "import_done" } }),
     ).toBe(1);
@@ -456,7 +467,12 @@ describe("Undo", () => {
     expect(await db.collection.count({ where: { hubId: me.hubId, title: "Fresh" } })).toBe(0);
     expect(await db.collection.count({ where: { id: announced.id } })).toBe(1);
     expect(await db.collection.count({ where: { id: shared.id } })).toBe(1);
-    expect(await db.auditLog.count({ where: { hubId: me.hubId, action: "import.undo" } })).toBe(1);
+    const undone = await db.auditLog.findMany({
+      where: { hubId: me.hubId, action: "import.undo" },
+    });
+    expect(undone.map((e) => e.facts)).toEqual([
+      { links: 4, removedCollections: 1, keptCollections: 2 },
+    ]);
     // Imported again, the links go back into the collections it kept, and Fresh is made again.
     await step(me, data.id, "commit");
     await work();

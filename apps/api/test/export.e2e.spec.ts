@@ -290,10 +290,20 @@ describe("Export (e2e)", () => {
       // Each link says who added it.
       const { username } = await prisma.user.findUniqueOrThrow({ where: { id: ownerId } });
       expect(guideSheet).toContain(`<t xml:space="preserve">${username}</t>`);
-      const audit = await prisma.auditLog.findFirst({
+      const audit = await prisma.auditLog.findFirstOrThrow({
         where: { actorUserId: ownerId, action: "collections.export" },
+        orderBy: { createdAt: "desc" },
       });
-      expect(audit?.hubId).toBeDefined();
+      expect(audit.hubId).toBe(ownerHub);
+      expect(audit.collectionId).toBeNull();
+      expect(audit.facts).toEqual({
+        format: "xlsx",
+        scope: "all",
+        delivery: "download",
+        collections: await prisma.collection.count({ where: { hubId: ownerHub } }),
+        referenced: 0,
+        links: expect.any(Number),
+      });
     });
 
     it("offers the hub's collections with their links and references, for those who run it", async () => {

@@ -126,11 +126,15 @@ three attempts the job stops (`failedJob`) and the import waits as it was.
   into), then each link at the end of its section or above the sections, with its note, tags and
   the file's title if chosen. A batch that adds nothing ends the job. Then the file's empty sections,
   100 a batch, only in collections this import's links from that folder went into; then Done,
-  audited `import.complete`, with the `import_done` notification.
+  audited `import.complete` with its source and counts (links added, the collections they went
+  into, collections and sections made, links still needing attention), with the `import_done`
+  notification.
 - **Undo** removes this import's links still present, by resource ID, edited or not; then the
   sections it made that have nothing under them, and the collections it made that are empty and
   that nobody else may have found: not the hub's only collection, never announced, with no share,
-  invitation, save, comment or reference. Audited `import.undo`; the import returns to Review.
+  invitation, save, comment or reference. Audited `import.undo` with the links it took out (counted
+  across its batches, `undone_links`) and the collections it removed and kept; the import returns
+  to Review.
 
 Undo stays while Done can be reached: until the import expires or the person starts their next
 import in that hub, which ends it.
