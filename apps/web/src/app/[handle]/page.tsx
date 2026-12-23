@@ -2,8 +2,9 @@ import type { HubPage } from "@ntumie/types";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Feedback } from "../../components/feedback";
+import { NotAvailable } from "../../components/not-available";
 import { PublicHub } from "../../components/public-hub";
-import { failure, hubPath, queryValue, routeHandle, routeSegment } from "../../lib/http";
+import { hubPath, queryValue, routeHandle, routeSegment } from "../../lib/http";
 import { hubListPath, hubSort } from "../../lib/hub-page";
 import { readShared } from "../../lib/server-api";
 import { readSession } from "../../lib/session";
@@ -32,7 +33,17 @@ export default async function Page({
   // Only hubs live at the root (/@handle); there are no person profile pages.
   if (!segment.startsWith("@")) notFound();
   const handle = routeHandle(segment);
-  if (!handle) return <Feedback hub error={failure("not_found", 404)} />;
+  if (!handle)
+    return (
+      <NotAvailable
+        kind="hub"
+        signInHref={
+          (await readSession())
+            ? undefined
+            : `/sign-in?returnTo=${encodeURIComponent(`/${segment}`)}`
+        }
+      />
+    );
   const query = await searchParams;
   const sort = hubSort(query.sort);
   const [result, session] = await Promise.all([

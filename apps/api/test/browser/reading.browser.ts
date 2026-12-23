@@ -485,8 +485,10 @@ describe("explore to resource: production browser journey", () => {
           await ready(page, "/");
           await browserExpect(page).toHaveTitle("Ntumie · Good links belong together.");
           await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "light");
+          // One picture above phone width (a phone gets the numbered card).
+          await page.setViewportSize({ width: 1280, height: 900 });
           await browserExpect(
-            page.getByRole("figure", { name: /^A sample collection labelled/ }),
+            page.getByRole("img", { name: /^Annotated collection: 1 the idea/ }),
           ).toBeVisible();
           for (const width of [320, 390, 768, 1280, 1440]) {
             await page.setViewportSize({ width, height: 900 });
@@ -691,15 +693,24 @@ describe("explore to resource: production browser journey", () => {
         for (const path of ["/", "/about"]) {
           await ready(page, path);
           if (path === "/") {
-            const sample = page.getByRole("figure", { name: /^A sample collection labelled/ });
-            await browserExpect(sample.locator(".anatomy-title")).toHaveText(
-              "Starting a kitchen garden",
-            );
-            await browserExpect(sample.locator(".anatomy-section")).toHaveText([
-              "Choosing a spot",
-              "Preparing beds",
+            // The labelled sample: one picture above phone width, a numbered card and its key on a phone.
+            await page.setViewportSize({ width: 1280, height: 800 });
+            await browserExpect(
+              page.getByRole("img", { name: /^Annotated collection: 1 the idea/ }),
+            ).toBeVisible();
+            await page.setViewportSize({ width: 390, height: 844 });
+            await browserExpect(page.locator(".anat-card .anat-n")).toHaveText([
+              "1",
+              "2",
+              "3",
+              "4",
             ]);
-            await browserExpect(sample.locator(".callout")).toHaveCount(4);
+            await browserExpect(page.locator(".anat-key b")).toHaveText([
+              "The idea",
+              "Sections",
+              "A resource",
+              "One address",
+            ]);
           } else {
             await browserExpect(
               page.getByRole("figure", {
@@ -750,10 +761,8 @@ describe("explore to resource: production browser journey", () => {
                 "A guide is more than a pile of links.",
               );
             }
-            // The public pages have the one-line footer; sign-in has none.
-            await browserExpect(page.getByRole("contentinfo")).toHaveCount(
-              path === "/sign-in" ? 0 : 1,
-            );
+            // The public pages have the one-line footer; so does sign-in, under its card.
+            await browserExpect(page.getByRole("contentinfo")).toHaveCount(1);
             await browserExpect(page.locator("header .theme-picker")).toHaveCount(0);
             if (path === "/sign-in") {
               // The sign-in card stands alone: no site header, the wordmark faint at its foot.
@@ -916,7 +925,7 @@ describe("explore to resource: production browser journey", () => {
       await setVisibility(sourceId, "link");
       unpublished = true;
       await page.goBack();
-      await browserExpect(page.locator("h1")).toHaveText("This collection isn't available.");
+      await browserExpect(page.locator("h1")).toHaveText("Not available");
       await browserExpect(page.locator(".doc-reader .res")).toHaveCount(0);
       expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentId);
     } finally {
@@ -1025,7 +1034,8 @@ describe("explore to resource: production browser journey", () => {
       await page.getByRole("button", { name: /^Your account/ }).click();
       await page.getByRole("button", { name: "Sign out", exact: true }).click();
       await browserExpect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
-      await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "light");
+      // The appearance belongs to this browser, so signing out keeps it.
+      await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       expect(await page.evaluate(() => performance.timeOrigin)).toBe(currentDocument);
     } finally {
       await close();
@@ -1371,7 +1381,7 @@ describe("explore to resource: production browser journey", () => {
       for (const path of ["/@missing-reader", "/@ab", "/@bad%2Fhandle"]) {
         await ready(page, path);
         await browserExpect(page.locator("h1")).toHaveText("Not available");
-        await browserExpect(page.locator(".feedback p").first()).toContainText(
+        await browserExpect(page.locator(".refused .lead")).toContainText(
           "This hub isn't available, or it doesn't exist.",
         );
       }
@@ -1418,7 +1428,7 @@ describe("explore to resource: production browser journey", () => {
       await browserExpect(page).toHaveURL(new RegExp(`/h/${hubId}`));
       await setVisibility(sourceId, "link");
       await page.goBack();
-      await browserExpect(page.locator("h1")).toHaveText("This collection isn't available.");
+      await browserExpect(page.locator("h1")).toHaveText("Not available");
       await ready(page, `/c/${sourceId}?k=${linkToken}`);
       await browserExpect(page.locator("h1")).toHaveText(longTitle);
       await browserExpect(page.locator(".doc-reader .byline .hub-link")).toHaveAttribute(
@@ -1443,7 +1453,7 @@ describe("explore to resource: production browser journey", () => {
         .expect(201);
       linkToken = reset.body.data.linkKey;
       await ready(page, `/c/${sourceId}?k=${previousToken}`);
-      await browserExpect(page.locator("h1")).toHaveText("This collection isn't available.");
+      await browserExpect(page.locator("h1")).toHaveText("Not available");
       await ready(page, `/@${handle}`);
       await browserExpect(page.getByRole("link", { name: longTitle, exact: true })).toHaveCount(0);
     } finally {
@@ -1768,8 +1778,10 @@ describe("explore to resource: production browser journey", () => {
         await page.setViewportSize({ width: 390, height: 844 });
         for (const path of [`/c/${privateId}?k=expired-token`, `/c/${privateId}`]) {
           await ready(page, path);
-          const feedback = page.locator("main .feedback");
-          await browserExpect(feedback).toContainText("It may be private or no longer exist.");
+          const feedback = page.locator("main .refused");
+          await browserExpect(feedback).toContainText(
+            "This collection is private, or it doesn't exist. If it was shared with you, sign in to open it.",
+          );
           await browserExpect(feedback).not.toContainText("Private title");
           await browserExpect(
             feedback.getByRole("link", { name: "Sign in", exact: true }),
@@ -1787,15 +1799,15 @@ describe("explore to resource: production browser journey", () => {
         const [name, ...value] = otherCookie.split("=");
         await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
         await ready(page, `/c/${privateId}`);
-        await browserExpect(page.locator("main .feedback")).toContainText(
-          "It may be private or no longer exist.",
+        await browserExpect(page.locator("main .refused")).toContainText(
+          "This collection is private, or it doesn't exist. Ask the person who shared it with you.",
         );
         await browserExpect(
           page.locator("main").getByRole("link", { name: "Sign in", exact: true }),
         ).toHaveCount(0);
         await browserExpect(
-          page.getByRole("link", { name: "Discover collections", exact: true }),
-        ).toBeVisible();
+          page.locator("main").getByRole("link", { name: "Go home", exact: true }),
+        ).toHaveAttribute("href", "/home");
         if (js)
           await page.screenshot({ path: "/tmp/unavailable-collection-mobile.png", fullPage: true });
       } finally {
@@ -1809,7 +1821,7 @@ describe("explore to resource: production browser journey", () => {
     try {
       for (const id of [privateId, crypto.randomUUID(), "invalid"]) {
         await ready(page, `/c/${id}`);
-        await browserExpect(page.locator("h1")).toHaveText("This collection isn't available.");
+        await browserExpect(page.locator("h1")).toHaveText("Not available");
         await browserExpect(page.locator("body")).not.toContainText("Private title");
       }
       await ready(page, `/c/${sourceId}`);
@@ -1819,7 +1831,7 @@ describe("explore to resource: production browser journey", () => {
         .click();
       await setVisibility(sourceId, "link");
       await page.goBack();
-      await browserExpect(page.locator("h1")).toHaveText("This collection isn't available.");
+      await browserExpect(page.locator("h1")).toHaveText("Not available");
     } finally {
       await setVisibility(sourceId, "public");
       await close();
@@ -1859,7 +1871,7 @@ describe("explore to resource: production browser journey", () => {
       await page.reload();
       await browserExpect(page.locator("h1")).toHaveText("A useful collection");
       await ready(page, `/c/${sourceId}?k=${previousToken}`);
-      await browserExpect(page.locator("h1")).toHaveText("This collection isn't available.");
+      await browserExpect(page.locator("h1")).toHaveText("Not available");
       expect(
         await page.evaluate(
           () => Object.keys(localStorage).length + Object.keys(sessionStorage).length,
@@ -1885,9 +1897,7 @@ describe("explore to resource: production browser journey", () => {
       const other = await freshPage();
       try {
         await ready(other.page, `/c/${privateId}`);
-        await browserExpect(other.page.locator("h1")).toHaveText(
-          "This collection isn't available.",
-        );
+        await browserExpect(other.page.locator("h1")).toHaveText("Not available");
       } finally {
         await other.close();
       }
@@ -1904,9 +1914,9 @@ describe("explore to resource: production browser journey", () => {
         .click();
       await browserExpect(page).toHaveURL(`${origin}/discover`);
       await page.goBack();
-      await browserExpect(page.locator("h1")).toHaveText("This collection isn't available.");
+      await browserExpect(page.locator("h1")).toHaveText("Not available");
       await ready(page, `/c/${privateId}`);
-      await browserExpect(page.locator("h1")).toHaveText("This collection isn't available.");
+      await browserExpect(page.locator("h1")).toHaveText("Not available");
     } finally {
       await close();
     }
@@ -2418,6 +2428,15 @@ describe("management: production browser journey", () => {
       await browserExpect(page.locator(".au-exp")).toContainText(
         "This is your own account: its sign-in and security are in Settings.",
       );
+      // Staff: the menu's Manage carries the person's team role.
+      await page.getByRole("button", { name: /^Your account/ }).click();
+      await browserExpect(
+        page
+          .getByRole("navigation", { name: "Account navigation" })
+          .getByRole("link", { name: /^Manage/ })
+          .locator(".mg-pill"),
+      ).toHaveText("Manager");
+      await page.keyboard.press("Escape");
       await prisma.teamMember.delete({ where: { userId: op.id } });
       await page.reload();
       // No longer staff: the menu's Manage goes (hub people reach theirs from Your home).
@@ -2425,7 +2444,7 @@ describe("management: production browser journey", () => {
       await browserExpect(
         page
           .getByRole("navigation", { name: "Account navigation" })
-          .getByRole("link", { name: "Manage", exact: true }),
+          .getByRole("link", { name: /^Manage/ }),
       ).toHaveCount(0);
       await browserExpect(page.locator("main")).not.toContainText(op.email);
     } finally {
@@ -3182,7 +3201,7 @@ describe("account shell and appearance", () => {
         await browserExpect(
           page
             .getByRole("navigation", { name: "Account navigation" })
-            .getByRole("link", { name: "Manage", exact: true }),
+            .getByRole("link", { name: /^Manage/ }),
         ).toHaveCount(0);
         await page.getByRole("link", { name: "Your account", exact: true }).click();
         await browserExpect(page.locator("h1")).toHaveText("Account");
@@ -3280,6 +3299,8 @@ describe("account shell and appearance", () => {
           },
         });
         await ready(page, "/settings");
+        // The count of new notifications sits on your picture.
+        await browserExpect(page.locator(".me-btn .me-badge")).toHaveText("1");
         await page.getByRole("button", { name: /^Your account/ }).click();
         await page.getByRole("link", { name: "Notifications, 1 new", exact: true }).click();
         const item = page.locator(".n-item");
@@ -3491,30 +3512,28 @@ describe("account shell and appearance", () => {
         .expect(200);
     }
   }, 60000);
-  it("stays light while signed out and reserves appearance changes for settings", async () => {
+  it("keeps this browser's appearance signed out and reserves changing it for settings", async () => {
     for (const js of [true, false]) {
       const { page, close } = await freshPage(js);
       try {
-        await page.context().addCookies([
-          { name: "appearance", value: "dark", url: origin },
-          { name: "reader_appearance", value: "dark", url: origin },
-        ]);
-        // Signed out, every page is light whatever the device or an old cookie says (light-first).
+        // With no choice saved, every page is light whatever the device prefers (light-first).
         await page.emulateMedia({ colorScheme: "dark" });
         await ready(page, "/");
         await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "light");
         await browserExpect(page.locator(".theme-picker")).toHaveCount(0);
-        const dark = await page
+        const unsaved = await page
           .locator("body")
           .evaluate((el) => getComputedStyle(el).backgroundColor);
         await page.emulateMedia({ colorScheme: "light" });
-        const light = await page
-          .locator("body")
-          .evaluate((el) => getComputedStyle(el).backgroundColor);
-        expect(dark).toBe(light);
+        expect(
+          await page.locator("body").evaluate((el) => getComputedStyle(el).backgroundColor),
+        ).toBe(unsaved);
+        // A choice saved in this browser holds signed out too: appearance is the browser's.
+        await page.context().addCookies([{ name: "appearance", value: "dark", url: origin }]);
         await page.reload();
-        await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "light");
+        await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "dark");
         await ready(page, "/sign-in");
+        await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "dark");
         await browserExpect(page.locator(".theme-picker")).toHaveCount(0);
         const anonymous = await page.request.post(`${origin}/forms/theme`, {
           headers: { Origin: origin },
@@ -7988,9 +8007,7 @@ it("records authenticated copy links and successful opens across all share targe
         .expect(201)
     ).body.data;
     await recipient.page.goto(`${privateEntry.resource.url}&utm_source=email`);
-    await browserExpect(recipient.page.locator("h1")).toHaveText(
-      "This collection isn't available.",
-    );
+    await browserExpect(recipient.page.locator("h1")).toHaveText("Not available");
     const signIn = recipient.page
       .locator("main")
       .getByRole("link", { name: "Sign in", exact: true });
@@ -8397,7 +8414,7 @@ describe("reading by link", () => {
         await browserExpect(page.locator(".doc-reader .res")).toHaveCount(22);
         // Without the key, the link-only collection isn't there.
         await ready(page, base);
-        await browserExpect(page.locator("h1")).toHaveText("This collection isn't available.");
+        await browserExpect(page.locator("h1")).toHaveText("Not available");
       } finally {
         await close();
         await prisma.collection.delete({ where: { id } });
@@ -10103,7 +10120,7 @@ it("hides and shows a hub, deletes it and restores it, from Profile and its page
       await ready(visitor.page, `/h/${hub.id}`);
       await browserExpect(visitor.page.locator("h1")).toHaveText("Not available");
       await browserExpect(
-        visitor.page.locator(".feedback").getByRole("link", { name: "Sign in" }),
+        visitor.page.locator(".refused").getByRole("link", { name: "Sign in" }),
       ).toBeVisible();
       await ready(page, `/h/${hub.id}`);
       const note = page.locator(".held-note");
@@ -10861,6 +10878,30 @@ describe("signing in and creating an account", () => {
       } finally {
         await close();
       }
+    }
+  }, 60000);
+
+  it("keeps Start's step 3 of 3 and its draft on the authenticator's card", async () => {
+    await prisma.requestBudget.deleteMany();
+    const email = `start-second-${crypto.randomUUID()}@example.com`;
+    const totpSecret = await authAccount(email, { totp: true });
+    const { page, close } = await freshPage();
+    try {
+      await startDraft(page, "https://fixture-links.dev/start-second", { title: "Second step" });
+      await page.getByLabel("Email", { exact: true }).fill(email);
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await enterSignUpCode(page, email);
+      await page.getByRole("link", { name: "Use your password", exact: true }).click();
+      await page.getByLabel("Password", { exact: true }).fill(fixturePassword);
+      await page.getByRole("button", { name: /^Sign in/ }).click();
+      await browserExpect(page.locator("h1")).toHaveText("Confirm it's you");
+      await browserExpect(page.locator(".au-stepof")).toHaveText("Step 3 of 3");
+      await browserExpect(page.locator(".au-draft")).toContainText("Second step");
+      await page.getByLabel("Code from your authenticator app").fill(totpCode(totpSecret ?? ""));
+      await page.getByRole("button", { name: "Create collection", exact: true }).click();
+      await browserExpect(page.locator("h1")).toHaveText("Second step");
+    } finally {
+      await close();
     }
   }, 60000);
 });

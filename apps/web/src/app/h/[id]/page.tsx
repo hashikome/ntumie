@@ -1,9 +1,10 @@
 import type { HubPage } from "@ntumie/types";
 import type { Metadata } from "next";
 import { Feedback } from "../../../components/feedback";
+import { NotAvailable } from "../../../components/not-available";
 import { PublicHub } from "../../../components/public-hub";
 import { ShareOpen } from "../../../components/share-open";
-import { failure, queryValue } from "../../../lib/http";
+import { queryValue } from "../../../lib/http";
 import { hubListPath, hubSort } from "../../../lib/hub-page";
 import { readShared } from "../../../lib/server-api";
 import { readSession } from "../../../lib/session";
@@ -29,7 +30,15 @@ export default async function Page({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id } = await params;
-  if (!isUuid(id)) return <Feedback hub error={failure("not_found", 404)} />;
+  if (!isUuid(id))
+    return (
+      <NotAvailable
+        kind="hub"
+        signInHref={
+          (await readSession()) ? undefined : `/sign-in?returnTo=${encodeURIComponent(`/h/${id}`)}`
+        }
+      />
+    );
   const query = await searchParams;
   const sort = hubSort(query.sort);
   const cursor = queryValue(query.cursor);

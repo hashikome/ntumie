@@ -3,6 +3,7 @@ import type { SessionView } from "@ntumie/types";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { hubRoleLabel } from "../lib/hub-roles";
+import { teamRoleLabel } from "../lib/team-roles";
 import { plural } from "../lib/words";
 import { AppForm } from "./app-form";
 import { Avatar } from "./avatar";
@@ -48,7 +49,11 @@ export function AccountMenu({ session }: { session: SessionView }) {
         title={name}
       >
         <Avatar userId={session.userId} />
-        {unread > 0 && <span className="me-dot" aria-hidden="true" />}
+        {unread > 0 && (
+          <span className="me-badge" aria-hidden="true">
+            {unread}
+          </span>
+        )}
       </button>
       {/* A popover opens, closes on Escape or a click outside, and returns focus without a script. */}
       <div
@@ -139,6 +144,7 @@ export function AccountMenu({ session }: { session: SessionView }) {
               <a className="acct-row" href="/manage">
                 <Icon name="grid" />
                 <span>Manage</span>
+                <span className="mg-pill staff">{teamRoleLabel[session.teamRole]}</span>
               </a>
             )}
             <AppForm action="/forms/sign-out" method="post">

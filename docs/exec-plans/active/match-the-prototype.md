@@ -26,8 +26,21 @@ to end").
       the API's packages and types live there. Not compared yet: the invitation pages, the import
       review, the reported account, the two invite dialogs and the later sign-in and sign-up steps (they
       need a token, a draft or the flow begun).
-- [ ] M1. The frame and shared pieces.
-- [ ] M2. Public pages, sign-in and sign-up, Help, legal.
+- [x] (2026-12-23) M1. The frame and shared pieces: the phone frame (3.5rem bar with its divider,
+      `--sheet` page, 1rem gutters); body line height 22px and heading weights 700 as the prototype's;
+      appearance per browser, signed out too (decision 6); one Not available card for collections and
+      hubs (`components/not-available.tsx`, the prototype's words and one button); the public footer
+      under every Start, sign-in, sign-up and invitation card (`@foot` slot routes); the shared popup at
+      32rem, a bottom sheet with a grab handle on a phone; the unread count on your picture and the team
+      role pill on Manage. Moved to M3, where they are drawn: the mode and comment menus as phone
+      sheets, and toasts that name who or what.
+- [x] (2026-12-23) M2. Public pages, sign-in and sign-up, Help, legal: the landing band, hero and
+      the annotated collection (`components/anatomy-art.tsx`, the prototype's SVG, a numbered card on a
+      phone); About's pile and guide; the auth card's spacing; Send feedback; Help's side list and
+      section heads; the legal pages' layout, and the account sentences now saying "Leave Ntumie" (there
+      is no deactivate for a person; Privacy keeps the app's own facts, decision 8); Start's
+      authenticator card keeps "Step 3 of 3" and the draft. Measured equal at 1440, 768 and 390, light
+      and dark, except as noted under Surprises.
 - [ ] M3. The collection screen.
 - [ ] M4. Your home, hub pages, Discover, Notifications, Save a link, Start a hub.
 - [ ] M5. Manage for a hub's people.
@@ -38,6 +51,15 @@ to end").
 - [ ] M10. The prototype updated with the additions and decisions; finish-work; merge.
 
 ## Surprises & Discoveries
+
+- Kept on purpose, to raise with the owner: the app wraps paragraphs with `text-wrap: pretty` (no
+  one-word last lines), so a few lines break a word earlier than the prototype's; Help's phone strip
+  runs the full width, where the prototype's stops 2rem short of the right edge (an accidental width);
+  the bottom sheet's grab handle sits 0.5rem down, as the prototype's `.sheet-card` intends (a later
+  rule of its own puts it flush). The sign-in card sits 60px higher than the prototype's because its
+  prototype-only note shares the centring space.
+- The branch began before `main`'s one-baseline migration; it was rebased onto `main` before M1's
+  commit.
 
 - Signed-in screens could not be measured locally: the dev database was empty and the local sign-in
   needs auth's shared development service. M0 uses Ntumie's own stand-in

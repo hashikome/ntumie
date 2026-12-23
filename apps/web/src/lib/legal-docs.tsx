@@ -150,8 +150,7 @@ export function PrivacyBody({ email }: { email: string }) {
         <h2>6. How long we keep it</h2>
         <ul>
           <li>
-            <b>Your account and collections:</b> while your account is open. A deactivated account
-            is kept, hidden from everyone, until you reactivate or delete it.
+            <b>Your account and collections:</b> while your account is open.
           </li>
           <li>
             <b>When you delete your account:</b> you have 30 days to change your mind. Then your
@@ -194,12 +193,11 @@ export function PrivacyBody({ email }: { email: string }) {
       <section>
         <h2>7. Your rights and how to ask</h2>
         <p>
-          You can see and correct your account in Settings and download your data there. You
-          deactivate or delete your account in your account settings, which "Deactivate or delete
-          your account" in Settings opens. You can also ask us what we hold about you, ask us to
-          correct or delete it, or object to a use, by writing to <Mail email={email} />. We check
-          that a request comes from you, usually by a code to your sign-in email, and answer{" "}
-          <ToConfirm>within 30 days to confirm</ToConfirm>.
+          You can see and correct your account in Settings and download your data there. You delete
+          your account with "Leave Ntumie" in Settings. You can also ask us what we hold about you,
+          ask us to correct or delete it, or object to a use, by writing to <Mail email={email} />.
+          We check that a request comes from you, usually by a code to your sign-in email, and
+          answer <ToConfirm>within 30 days to confirm</ToConfirm>.
         </p>
         <p>
           If you are not satisfied with our answer, you can complain to the Personal Data Protection
@@ -364,13 +362,12 @@ export function TermsBody({ email }: { email: string }) {
           <ToConfirm>the notice period and process for ending an account to confirm</ToConfirm>).
         </p>
         <p>
-          You can deactivate your account at any time and reactivate it later, or delete it, with 30
-          days to change your mind; both are in your account settings, which "Deactivate or delete
-          your account" in Settings opens. When it's deleted, your hubs and the collections you own
-          are removed, so are your comments, and the rest of what you added to others' collections
-          stays without your name. A hub's owner can also hide the hub, or delete it, with 30 days
-          to restore it. Download your data first from Settings if you want a copy. The Privacy
-          notice says what we keep afterwards and for how long.
+          You can delete your account at any time with "Leave Ntumie" in Settings, after handing
+          over or deleting the hubs you own. When it's deleted, your hubs and the collections you
+          own are removed, so are your comments, and the rest of what you added to others'
+          collections stays without your name. A hub's owner can also hide the hub, or delete it,
+          with 30 days to restore it. Download your data first from Settings if you want a copy. The
+          Privacy notice says what we keep afterwards and for how long.
         </p>
       </section>
       <section>

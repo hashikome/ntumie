@@ -1,10 +1,11 @@
 import type { Collection } from "@ntumie/types";
 import type { Metadata } from "next";
+import { AnatomyArt } from "../components/anatomy-art";
 import { FormNotice } from "../components/form-notice";
 import { RouteArt } from "../components/route-art";
 import { ShareOpen } from "../components/share-open";
 import { queryValue } from "../lib/http";
-import { kitchenGarden, kitchenGardenItems } from "../lib/kitchen-garden";
+import { kitchenGarden } from "../lib/kitchen-garden";
 import { serverRead } from "../lib/server-api";
 
 export const metadata: Metadata = {
@@ -13,17 +14,6 @@ export const metadata: Metadata = {
     "Gather the resources that explain one idea, put them in order, and share one guide people can follow.",
 };
 export const dynamic = "force-dynamic";
-
-// The labelled sample shows only enough of the collection to name its parts.
-const host = (url?: string) => (url ? new URL(url).hostname.replace(/^www\./, "") : "");
-const [spot, firstLink, secondLink, beds, , bedsLink] = kitchenGardenItems;
-// What kind of page each sample link is, as the prototype labels it ("rhs.org.uk · guide").
-const sampleKind = new Map([
-  [firstLink.id, "guide"],
-  [secondLink.id, "how-to"],
-  [bedsLink.id, "guide"],
-]);
-const spotLinks = [firstLink, secondLink];
 
 export default async function Page({
   searchParams,
@@ -69,67 +59,7 @@ export default async function Page({
         <p className="brand-section-lead">
           Every part has one job. Here is a sample collection, “{kitchenGarden.title}”, labelled.
         </p>
-        <figure
-          className="anatomy-figure"
-          aria-label="A sample collection labelled: 1 the idea, its title and description; 2 sections that put resources in order; 3 a resource with where it lives; 4 one address that keeps improving"
-        >
-          <div className="anatomy-card" aria-hidden="true" />
-          <div className="anatomy-part anatomy-idea" data-part="1">
-            <p className="anatomy-title">{kitchenGarden.title}</p>
-            <p className="anatomy-muted">{kitchenGarden.description}</p>
-          </div>
-          <div className="anatomy-part anatomy-sections" data-part="2">
-            <p className="anatomy-section">{spot.title}</p>
-            <ul>
-              {spotLinks.map((item, index) => (
-                <li key={item.id} data-part={index === 0 ? "3" : undefined}>
-                  <b>{item.title}</b>
-                  <span>
-                    {host(item.url)} · {sampleKind.get(item.id)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <p className="anatomy-section">{beds.title}</p>
-            <ul>
-              <li>
-                <b>{bedsLink.title}</b>
-                <span>
-                  {host(bedsLink.url)} · {sampleKind.get(bedsLink.id)}
-                </span>
-              </li>
-            </ul>
-          </div>
-          <p className="anatomy-part anatomy-address" data-part="4">
-            ntumie.link/c/01a2…
-          </p>
-          <figcaption className="anatomy-callouts">
-            <p className="callout callout-idea">
-              <b>
-                <span className="callout-n">1</span> The idea
-              </b>
-              A title and one sentence on what it explains.
-            </p>
-            <p className="callout callout-sections">
-              <b>
-                <span className="callout-n">2</span> Sections
-              </b>
-              Put resources in the order they make sense.
-            </p>
-            <p className="callout callout-resource">
-              <b>
-                <span className="callout-n">3</span> A resource
-              </b>
-              Its title, where it lives and why it is here.
-            </p>
-            <p className="callout callout-address">
-              <b>
-                <span className="callout-n">4</span> One address
-              </b>
-              Share it once; it keeps improving.
-            </p>
-          </figcaption>
-        </figure>
+        <AnatomyArt />
       </section>
 
       {featured.length > 0 && (

@@ -1,5 +1,6 @@
 import { webServerConfig } from "@ntumie/config/web-server";
 import type { Metadata } from "next";
+import { type CSSProperties, Fragment } from "react";
 import { SharePopup } from "../../components/share-popup";
 import { kitchenGarden, kitchenGardenItems } from "../../lib/kitchen-garden";
 import { readSession } from "../../lib/session";
@@ -26,6 +27,13 @@ const notes = new Map([
     "Start the compost first; it needs a few months before the beds are ready for it.",
   ],
 ]);
+// Each loose card leans and shifts a little, as if dropped (prototype LOOSE).
+const scatter: (CSSProperties & Record<"--r" | "--x", string>)[] = [
+  { "--r": "-1deg", "--x": "0rem" },
+  { "--r": "2deg", "--x": "0.5rem" },
+  { "--r": "-1.5deg", "--x": "-0.25rem" },
+  { "--r": "1deg", "--x": "0.75rem" },
+];
 const loose = [
   kitchenGardenItems[5],
   kitchenGardenItems[1],
@@ -55,6 +63,7 @@ export default async function Page() {
                 text="Ntumie: put the links worth passing on around one idea, and share one address."
                 target={(await readSession()) ? { kind: "site" } : undefined}
                 label="Share Ntumie"
+                icon={false}
                 className="button band-ghost"
               />
             </div>
@@ -66,8 +75,8 @@ export default async function Page() {
             <div className="saved-loose">
               <p className="saved-label">Saved and forgotten</p>
               <ul>
-                {loose.map((item) => (
-                  <li key={item.id}>
+                {loose.map((item, index) => (
+                  <li key={item.id} style={scatter[index]}>
                     {item.title}
                     <small>{host(item.url)}</small>
                   </li>
@@ -94,7 +103,7 @@ export default async function Page() {
                 What to grow, where, and how to keep it growing.
               </p>
               {guideSections.map(({ heading, links }, index) => (
-                <div key={heading.id}>
+                <Fragment key={heading.id}>
                   <p className="saved-section">
                     <b aria-hidden="true">{index + 1}</b>
                     {heading.title}
@@ -110,7 +119,7 @@ export default async function Page() {
                       </li>
                     ))}
                   </ul>
-                </div>
+                </Fragment>
               ))}
             </div>
           </figure>

@@ -262,15 +262,22 @@ svg.i {
 .me-btn:hover .avatar {
   box-shadow: 0 0 0 3px color-mix(in oklch, var(--color-ink) 10%, transparent);
 }
-.me-dot {
+/* New notifications: their count on your picture (prototype .me-badge). */
+.me-badge {
   position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 0.625rem;
-  height: 0.625rem;
-  border: 2px solid var(--frame);
-  border-radius: 50%;
+  top: -2px;
+  right: -4px;
+  min-width: 1.125rem;
+  height: 1.125rem;
+  padding: 0 0.25rem;
+  border-radius: var(--radius-pill);
   background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.125rem;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--frame);
 }
 .account[popover] {
   position: fixed;
@@ -383,8 +390,22 @@ svg.i {
   }
 }
 @media (max-width: 47.99rem) {
+  /* On a phone the page is the sheet, 1rem in from each edge, under a shorter bar with a divider
+     (prototype app.css). */
+  :root {
+    --bar-h: 3.5rem;
+    --gutter: 1rem;
+  }
   .bar {
     padding-inline: 1rem;
+    border-bottom: 1px solid var(--color-divider);
+    background: var(--sheet);
+  }
+  /* Signed out, the public, legal and Help pages keep the frame's tint in the bar (prototype
+     .pub-hbar). */
+  body:has(.brand-page, .lg) .bar:has(.wordmark),
+  .bar:has(.wordmark):has(.bar-sect) {
+    background: var(--frame);
   }
   .bar-discover .lbl {
     display: none;
@@ -410,11 +431,16 @@ body {
   color: var(--color-ink);
   font-family: var(--font-sans);
   font-size: var(--text-ui);
-  line-height: 1.5;
+  line-height: var(--text-ui--line-height);
   font-feature-settings: "ss01" off;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+}
+@media (max-width: 47.99rem) {
+  body {
+    background: var(--sheet);
+  }
 }
 * {
   box-sizing: border-box;
@@ -465,14 +491,14 @@ h3 {
 h1 {
   font-size: var(--text-page);
   line-height: var(--text-page--line-height);
-  font-weight: 650;
+  font-weight: 700;
   letter-spacing: var(--text-page--letter-spacing);
   margin: 0 0 0.75rem;
 }
 h2 {
   font-size: var(--text-row);
   line-height: var(--text-row--line-height);
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.005em;
   margin: 0;
 }
@@ -1250,13 +1276,13 @@ body:has(.brand-page) {
   line-height: var(--text-display--line-height);
   letter-spacing: var(--text-display--letter-spacing);
   font-weight: 700;
-  margin: 0 0 1.5rem;
+  margin: 0 0 1.625rem;
   color: var(--color-on-primary);
 }
 .brand-lead {
   font-size: var(--text-lead);
   line-height: var(--text-lead--line-height);
-  max-width: 30em;
+  max-width: 27em;
   margin: 0 0 2rem;
 }
 .brand-actions {
@@ -1265,23 +1291,23 @@ body:has(.brand-page) {
   gap: 0.75rem;
 }
 .brand-actions .button {
-  min-height: 3.125rem;
-  padding-inline: 1.5rem;
-  font-size: 1rem;
-  font-weight: 700;
+  min-height: 3.25rem;
+  padding: 0 1.5rem;
+  font-size: var(--text-row);
+  font-weight: 650;
 }
 .button.band-solid,
 .button.band-solid:hover {
   background: var(--color-on-primary);
-  border-color: var(--color-on-primary);
-  color: var(--color-primary);
+  border: 1px solid var(--color-on-primary);
+  color: var(--color-band);
 }
 .button.band-solid:hover {
-  background: var(--color-on-band-muted);
+  background: color-mix(in oklch, var(--color-on-primary), var(--color-band) 10%);
 }
 .button.band-ghost {
   background: transparent;
-  border: 2px solid var(--color-on-primary);
+  border: 1px solid var(--color-on-band-muted);
   color: var(--color-on-primary);
 }
 .button.band-ghost:hover {
@@ -1309,12 +1335,12 @@ body:has(.brand-page) {
   stroke-linecap: round;
 }
 .route-resource {
-  fill: var(--color-primary);
+  fill: var(--color-band);
   stroke: var(--color-on-band-muted);
   stroke-width: 1.6;
 }
 .route-stop {
-  fill: var(--color-primary);
+  fill: var(--color-band);
   stroke: var(--color-on-primary);
   stroke-width: 4;
 }
@@ -1339,7 +1365,7 @@ body:has(.brand-page) {
   fill: var(--color-on-primary);
 }
 .route-art .route-end-label {
-  fill: var(--color-primary);
+  fill: var(--color-band);
   font-weight: 700;
   font-size: 17px;
 }
@@ -1355,179 +1381,113 @@ body:has(.brand-page) {
 }
 .brand-section-lead {
   font-size: 1.1875rem;
+  line-height: 1.55;
   color: var(--color-muted);
   max-width: 36em;
   margin: 0 0 2rem;
 }
 
-/* How to read a collection: a simplified sample with its parts called out.
-   Columns: callouts | card | callouts; rows follow the parts of the card. */
+/* How to read a collection: a sample collection with its parts labelled (components/anatomy-art.tsx). */
 .anatomy {
-  padding-block: 5.5rem 2.5rem;
+  padding-block: 5rem 4rem;
 }
-.anatomy-figure {
-  margin: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 34rem) minmax(0, 1fr);
-  grid-template-rows: auto auto auto;
-  column-gap: 3rem;
-}
-.anatomy-card {
-  grid-column: 2;
-  grid-row: 1 / 4;
-  background: var(--color-surface);
-  border-radius: var(--radius-dialog);
-}
-.anatomy-part {
-  grid-column: 2;
-  padding-inline: 2.5rem;
-  margin: 0;
-}
-.anatomy-idea {
-  grid-row: 1;
-  padding-top: 2.25rem;
-}
-.anatomy-sections {
-  grid-row: 2;
-}
-.anatomy-address {
-  grid-row: 3;
-  padding-bottom: 1.5rem;
-  color: var(--color-muted);
-  font-size: var(--text-meta);
-}
-.anatomy-title {
-  font-size: 1.875rem;
-  line-height: 1.15;
-  letter-spacing: -0.03em;
-  font-weight: 700;
-  margin: 0 0 0.625rem;
-}
-.anatomy-muted {
-  color: var(--color-muted);
-  margin: 0 0 1.75rem;
-}
-.anatomy-section {
-  font-size: 1.25rem;
-  font-weight: 700;
-  margin: 0 0 0.5rem;
-}
-.anatomy-sections ul {
-  list-style: none;
-  margin: 0 0 1.75rem;
-  padding: 0;
-  display: grid;
-  gap: 0.625rem;
-}
-.anatomy-sections li b {
+/* The labelled sample (components/anatomy-art.tsx; prototype .pub-anat): one picture above phone
+   width, a numbered card and its key on a phone. */
+.anat-svg {
   display: block;
+  width: 100%;
+  height: auto;
+}
+.anat-svg .pg {
+  fill: var(--sheet);
+  stroke: var(--color-divider);
+}
+.anat-svg .ln {
+  stroke: var(--color-annotation);
+  stroke-width: 2;
+  fill: none;
+}
+.anat-svg .dot {
+  fill: var(--color-annotation);
+}
+.anat-svg text {
+  font-family: inherit;
+  fill: var(--color-ink);
+}
+.anat-svg .m {
+  fill: var(--color-muted);
+}
+.anat-svg .k {
+  fill: var(--color-annotation);
   font-weight: 700;
 }
-.anatomy-sections li span {
-  color: var(--color-muted);
-  font-size: var(--text-meta);
+.anat-svg .h {
+  font-weight: 700;
 }
-.anatomy-callouts {
-  display: contents;
+.anat-m {
+  display: none;
 }
-.callout {
-  position: relative;
-  margin: 0;
-  max-width: 17rem;
-}
-.callout b {
-  display: block;
-  color: var(--color-annotation);
-  font-size: 1.0625rem;
-}
-.callout-idea,
-.callout-sections {
-  grid-column: 1;
-  justify-self: end;
-  text-align: left;
-  margin-right: 0.5rem;
-}
-.callout-resource,
-.callout-address {
-  grid-column: 3;
-  justify-self: start;
-  margin-left: 0.5rem;
-}
-.callout-idea {
-  grid-row: 1;
-  align-self: start;
-  margin-top: 2.5rem;
-}
-.callout-sections {
-  grid-row: 2;
-  align-self: start;
-  margin-top: 2.7rem;
-}
-.callout-resource {
-  grid-row: 2;
-  align-self: start;
-  margin-top: 3rem;
-}
-.callout-address {
-  grid-row: 3;
-  align-self: start;
-  /* Its dot (2.75rem below the title) lands on the address line. */
-  margin-top: calc(0.75rem - 0.8rem - 2.75rem);
-}
-/* Leader lines run from each callout into the card and end in a dot. */
-.callout::before,
-.callout::after {
-  content: "";
-  position: absolute;
-  top: 0.8rem;
-  background: var(--color-annotation);
-}
-.callout::before {
-  height: 2px;
-  width: 4rem;
-}
-.callout::after {
-  width: 0.75rem;
-  height: 0.75rem;
-  border-radius: 50%;
-  margin-top: -0.3125rem;
-}
-.callout-idea::before,
-.callout-sections::before {
-  left: calc(100% + 1rem);
-}
-.callout-idea::after,
-.callout-sections::after {
-  left: calc(100% + 5rem);
-}
-.callout-resource::before,
-.callout-address::before {
-  right: calc(100% + 1rem);
-}
-.callout-resource::after,
-.callout-address::after {
-  right: calc(100% + 5rem);
-}
-/* Callouts 2 and 4 sit off their part's line, so their leaders curve. */
-.callout-sections::before,
-.callout-address::before {
-  height: 3rem;
-  background: var(--color-annotation);
-  -webkit-mask: var(--leader) center / 100% 100% no-repeat;
-  mask: var(--leader) center / 100% 100% no-repeat;
-  --leader: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 48' preserveAspectRatio='none'%3E%3Cpath d='M0 46C32 46 32 2 64 2' fill='none' stroke='black' stroke-width='2' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
-}
-.callout-sections::before {
-  top: calc(0.8rem - 2.875rem);
-}
-.callout-sections::after {
-  top: calc(0.8rem - 2.75rem);
-}
-.callout-address::before {
-  top: calc(0.8rem - 0.125rem);
-}
-.callout-address::after {
-  top: calc(0.8rem + 2.75rem);
+@media (max-width: 47.99rem) {
+  .anat-svg {
+    display: none;
+  }
+  .anat-m {
+    display: grid;
+    gap: 1rem;
+  }
+  .anat-card {
+    display: grid;
+    gap: 0.75rem;
+    padding: 1.25rem;
+    border: 1px solid var(--color-divider);
+    border-radius: var(--radius-panel);
+    background: var(--sheet);
+  }
+  .anat-row {
+    display: grid;
+    grid-template-columns: 1.75rem minmax(0, 1fr);
+    gap: 0.5rem;
+    align-items: start;
+  }
+  .anat-row p {
+    margin: 0;
+  }
+  .anat-n {
+    display: inline-grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    background: var(--color-annotation);
+    color: var(--color-canvas);
+    font-size: 0.8125rem;
+    font-weight: 700;
+  }
+  .anat-m .t1 {
+    font-size: 1.375rem;
+    font-weight: 700;
+  }
+  .anat-m .t2 {
+    font-size: 1.125rem;
+    font-weight: 700;
+  }
+  .anat-m .t3 {
+    font-weight: 700;
+  }
+  .anat-m .m {
+    color: var(--color-muted);
+  }
+  .anat-key {
+    margin: 0;
+    padding-left: 1.5rem;
+    list-style: decimal;
+    display: grid;
+    gap: 0.5rem;
+  }
+  .anat-key b {
+    display: block;
+    color: var(--color-annotation);
+  }
 }
 .brand-guides {
   padding-bottom: 6.5rem;
@@ -1583,242 +1543,135 @@ body:has(.brand-page) {
   white-space: nowrap;
 }
 
-/* About: the same links, saved and forgotten, then arranged into a guide. */
+/* About: the same links, saved and forgotten, then arranged into a guide (prototype .pub-pile). */
 .saved-to-guide {
   margin: 0;
   display: grid;
-  grid-template-columns: minmax(0, 0.8fr) 3rem minmax(0, 1.2fr);
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.25fr);
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.75rem;
 }
 .saved-label {
-  font-size: 0.9375rem;
+  font-size: var(--text-meta);
   font-weight: 700;
-  margin: 0 0 0.625rem;
+  margin: 0 0 0.5rem;
 }
 .saved-loose ul,
 .saved-guide ul {
   list-style: none;
   margin: 0;
   padding: 0;
-}
-.saved-loose ul {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
+  display: grid;
+  gap: 0.5rem;
 }
 .saved-loose li {
+  display: grid;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-on-band-muted);
+  border-radius: var(--radius-control);
   background: var(--color-band-overlay);
-  border: 1.5px solid oklch(1 0 0 / 0.4);
-  border-radius: var(--radius-field);
-  padding: 0.625rem 0.75rem;
-  font-size: var(--text-meta);
+  font-size: 0.875rem;
   line-height: 1.3;
-}
-.saved-loose li:nth-child(2) {
-  transform: rotate(-3deg) translateX(0.5rem);
-}
-.saved-loose li:nth-child(3) {
-  transform: rotate(2deg) translateX(-0.25rem);
-}
-.saved-loose li:nth-child(4) {
-  transform: rotate(-1.5deg) translateX(0.625rem);
-}
-.saved-loose small,
-.saved-guide li small {
-  display: block;
-  margin-top: 0.125rem;
-  font-size: 0.8125rem;
+  rotate: var(--r);
+  translate: var(--x) 0;
 }
 .saved-loose small {
   color: var(--color-on-band-muted);
+  font-size: 0.8125rem;
 }
 .saved-arrow {
   color: var(--color-on-band-muted);
 }
 .saved-guide {
-  background: var(--color-canvas);
+  display: grid;
+  gap: 0.25rem;
+  padding: 1.25rem;
+  border-radius: var(--radius-panel);
+  background: var(--sheet);
   color: var(--color-ink);
-  border-radius: var(--radius-dialog);
-  padding: 1.25rem 1.375rem;
   box-shadow: var(--shadow-elevation);
+  font-size: 0.875rem;
+}
+.saved-guide p {
+  margin: 0;
 }
 .saved-guide-title {
-  font-size: 1.25rem;
+  font-size: 1.125rem;
   font-weight: 700;
-  letter-spacing: -0.02em;
-  margin: 0 0 0.125rem;
 }
-.saved-guide-description {
-  font-size: var(--text-meta);
+.saved-guide-description,
+.saved-guide small {
   color: var(--color-muted);
-  margin: 0 0 0.875rem;
 }
-.saved-section {
+.saved-guide .saved-section {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
+  gap: 0.5rem;
+  margin-top: 0.625rem;
   font-weight: 700;
-  font-size: 0.9375rem;
-  margin: 0.75rem 0 0.375rem;
 }
 .saved-section b {
   display: inline-grid;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 1.375rem;
+  height: 1.375rem;
   border-radius: 50%;
   background: var(--color-primary-soft);
   color: var(--color-link);
   font-size: 0.75rem;
 }
 .saved-guide li {
-  font-size: var(--text-meta);
+  display: grid;
+  padding-left: 1.875rem;
   font-weight: 600;
-  padding: 0.1875rem 0 0.1875rem 2.125rem;
 }
-.saved-guide li small {
+.saved-guide small {
   font-weight: 400;
-  color: var(--color-muted);
 }
+/* A link's note, as the collection shows it: under its link, in ink. */
 .saved-why {
-  display: block;
   margin-top: 0.25rem;
   color: var(--color-ink);
   font-weight: 400;
 }
-@media (max-width: 900px) {
+/* The hero stacks below 64rem and tightens on a phone (prototype .pub-hero). */
+@media (max-width: 63.99rem) {
+  .brand-hero,
+  .saved-to-guide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .saved-arrow {
+    rotate: 90deg;
+    justify-self: center;
+  }
+}
+@media (max-width: 47.99rem) {
   .brand-hero {
-    grid-template-columns: minmax(0, 1fr);
     padding-block: 2rem 3rem;
+    gap: 2rem;
   }
-  .anatomy-figure {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1.5rem;
+  .anatomy {
+    padding-block: 3rem;
   }
-  .guide-card {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.375rem;
-  }
-  .anatomy-figure {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto auto;
-    row-gap: 0;
-  }
-  .anatomy-card,
-  .anatomy-part {
-    grid-column: 1;
-  }
-  .anatomy-part {
-    padding-inline: 1.25rem 1rem;
-  }
-  .anatomy-idea {
-    padding-top: 1.5rem;
-  }
-  .anatomy-title {
-    font-size: 1.5rem;
-  }
-  :is(.anatomy-idea, .anatomy-address)[data-part]::before,
-  .anatomy-sections .anatomy-section:first-child::before,
-  .anatomy-sections li[data-part]::before {
-    display: inline-grid;
-    place-items: center;
-    width: 1.5rem;
-    height: 1.5rem;
-    margin-right: 0.5rem;
-    border-radius: 50%;
-    background: var(--color-annotation);
-    color: var(--color-canvas);
-    font-size: var(--text-meta);
-    font-weight: 700;
-    vertical-align: 0.1em;
-  }
-  .anatomy-idea[data-part]::before {
-    content: "1";
-    float: left;
-    margin-top: 0.25rem;
-  }
-  .anatomy-sections .anatomy-section:first-child::before {
-    content: "2";
-  }
-  .anatomy-sections li[data-part]::before {
-    content: "3";
-    float: left;
-  }
-  .anatomy-address[data-part]::before {
-    content: "4";
-  }
-  .anatomy-callouts {
-    display: grid;
-    gap: 1rem;
-    grid-row: 4;
-    grid-column: 1;
-    margin-top: 1.5rem;
-  }
-  /* On a phone the key is a plain numbered list ("1."), its titles in the annotation colour. */
-  .anatomy-callouts .callout b {
-    display: block;
-    color: var(--color-annotation);
-  }
-  .callout-n::after {
-    content: ".";
-  }
-  .anatomy-callouts .callout {
-    grid-column: auto;
-    grid-row: auto;
-    justify-self: stretch;
-    align-self: start;
-    max-width: none;
-    margin: 0;
-  }
-  .callout::before,
-  .callout::after {
-    content: none;
+  /* Offset cards would touch the band's edge. */
+  .saved-loose li {
+    translate: none;
   }
   .brand-page h2 {
     font-size: 2rem;
   }
-  .saved-to-guide {
+  .guide-card {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .saved-loose ul {
-    padding-inline: 0.5rem;
-  }
-  .saved-loose li:nth-child(2) {
-    transform: rotate(-2deg);
-  }
-  .saved-loose li:nth-child(3) {
-    transform: rotate(1.5deg);
-  }
-  .saved-loose li:nth-child(4) {
-    transform: rotate(-1deg);
-  }
-  .saved-arrow {
-    justify-self: center;
-    transform: rotate(90deg);
-  }
-  .saved-loose li,
-  .saved-guide li,
-  .saved-guide-description,
-  .saved-why {
-    font-size: 0.9375rem;
-  }
-  .saved-loose small,
-  .saved-guide li small {
-    font-size: var(--text-meta);
+    gap: 0.5rem;
+    padding: 1.125rem 1.25rem;
   }
 }
-@media (max-width: 600px) {
+@media (max-width: 47.99rem) {
   .route-art-wide {
     display: none;
   }
   .route-art-tall {
     display: block;
-  }
-}
-@media (max-width: 520px) {
-  .anatomy {
-    padding-top: 3.5rem;
   }
 }
 
@@ -2332,11 +2185,7 @@ main .ops-filters select {
 
 @media (max-width: 639px) {
   :root {
-    --gutter: 1.25rem;
     --row-inset: 0.75rem;
-  }
-  body:has(.brand-page) {
-    --gutter: 1rem;
   }
   main {
     padding-block: 1.75rem 2.5rem;
@@ -3035,6 +2884,23 @@ main.shell:has(> .doc-reader) {
   border-radius: 0 0 var(--radius-panel) var(--radius-panel);
   background: var(--sheet);
 }
+/* Not available: the sheet alone in the reader's middle column, with no toolbar above it; on a
+   phone the sheet is the page, as the reader's. */
+.refused .doc p:last-child {
+  margin-block: 1em;
+}
+@media (min-width: 75rem) {
+  .refused .sheet-col {
+    grid-column: 2;
+  }
+}
+@media (min-width: 48rem) {
+  .refused .sheet {
+    min-height: calc(100dvh - var(--bar-h) - 1rem);
+    border-top: 1px solid var(--color-divider);
+    border-radius: var(--radius-panel);
+  }
+}
 /* Menus that open from a control (the mode menu, the people). */
 .pop[popover] {
   margin: 0;
@@ -3519,8 +3385,8 @@ body:has(.doc-reader.is-focus) .bar {
     background: var(--sheet);
   }
   .doc-reader .doc h1 {
-    font-size: 2.125rem;
-    line-height: 1.15;
+    font-size: 2.25rem;
+    line-height: 2.5rem;
   }
   .doc-reader .doc .lead {
     font-size: 1.1875rem;
@@ -4021,10 +3887,11 @@ a.ref:hover span {
 .comment-menu form {
   margin: 0;
 }
+/* The shared popup (prototype popup(), dialog.shelled): 32rem wide, 1.5rem in, 1.25rem below. */
 .confirm-pop[popover] {
-  width: min(26rem, calc(100vw - 2rem));
+  width: min(32rem, calc(100vw - 2rem));
   margin: auto;
-  padding: 1.25rem 1.5rem;
+  padding: 1.5rem 1.5rem 1.25rem;
   border: 1px solid var(--color-divider);
   border-radius: var(--radius-dialog);
   background: var(--sheet);
@@ -5730,6 +5597,9 @@ a.au-line {
   background: color-mix(in oklch, var(--color-primary) 14%, transparent);
   color: var(--color-link);
 }
+.acct-row .mg-pill.staff {
+  margin-left: auto;
+}
 .mg-pill.op-suspended {
   background: color-mix(in oklch, var(--color-danger) 12%, transparent);
   color: var(--color-danger);
@@ -6152,6 +6022,7 @@ main.shell:has(> .au) {
 }
 .au h1 {
   margin: 0 0 0.25rem;
+  font-weight: 700;
   font-size: 1.625rem;
   line-height: 2rem;
   letter-spacing: -0.02em;
@@ -6192,12 +6063,15 @@ main.shell:has(> .au) {
   font-size: var(--text-ui);
   line-height: var(--text-ui--line-height);
 }
-.au-form {
+/* The card's form keeps its own spacing and type, whatever the shared form rules (.action-form) add. */
+.au .au-form {
   display: grid;
   gap: 0.375rem;
+  margin: 0;
 }
 .au-lbl,
 .au .field > label {
+  margin: 0;
   font-size: var(--text-meta);
   font-weight: 600;
 }
@@ -6205,9 +6079,11 @@ main.shell:has(> .au) {
   color: var(--color-muted);
   font-weight: 400;
 }
-/* Its fields are the product's (main input); only the type size is the card's. */
-main .au-in,
-main .au .field input {
+/* As specific as the product's input rule (main input:not(...)), so the card's sizes hold. */
+main .au :is(.au-in, .field input):not([type="hidden"]):not([type="checkbox"]):not([type="radio"]) {
+  min-height: 2.5rem;
+  padding: 0.375rem 0.75rem;
+  background: var(--sheet);
   font-size: var(--text-ui);
 }
 .au-hint {
@@ -6223,8 +6099,10 @@ main .au .field input {
 }
 .au .btn.au-wide {
   width: 100%;
-  min-height: 2.75rem;
-  margin-top: 0.75rem;
+  min-height: 2.5rem;
+  margin-top: 0.5rem;
+  border-radius: var(--radius-control);
+  font-size: var(--text-ui);
 }
 .au-draft {
   display: flex;
@@ -6371,9 +6249,6 @@ main .au-code-in {
   .au {
     padding-bottom: 6rem;
   }
-  .au .au-col {
-    padding: 1.5rem 1.25rem 1.25rem;
-  }
 }
 
 /* ---------- Landing and About (prototype public.js): the hero a blue card on the frame ---------- */
@@ -6390,10 +6265,6 @@ main.shell:has(> .brand-page.pub) {
   border-image: none;
   border-radius: var(--radius-band);
   background: var(--color-band);
-}
-.pub .anatomy-card {
-  border: 1px solid var(--color-divider);
-  background: var(--sheet);
 }
 .pub .guide-card,
 .pub-note-more .guide-card {
@@ -6484,7 +6355,7 @@ main.shell:has(> .brand-page.pub) {
   gap: 0.5rem 1.5rem;
   padding-block: 0.75rem;
 }
-.pub-foot p {
+.pub-foot-in > p {
   margin: 0;
   color: var(--color-muted);
   font-size: 0.8125rem;
@@ -6494,13 +6365,13 @@ main.shell:has(> .brand-page.pub) {
   flex-wrap: wrap;
   gap: 0.25rem 1.5rem;
 }
-.pub-foot nav a {
+.pub-foot nav > a {
   color: var(--color-muted);
   font-size: 0.8125rem;
   text-decoration: none;
 }
-.pub-foot nav a:hover,
-.pub-foot nav a[aria-current="page"] {
+.pub-foot nav > a:hover,
+.pub-foot nav > a[aria-current="page"] {
   color: var(--color-ink);
 }
 @media (max-width: 63.99rem) {
@@ -6509,9 +6380,17 @@ main.shell:has(> .brand-page.pub) {
   }
 }
 @media (max-width: 47.99rem) {
+  .pub-note {
+    padding-block: 3rem;
+  }
+}
+@media (max-width: 47.99rem) {
+  body:has(.brand-page.pub) {
+    --gutter: 1rem;
+  }
   .pub .brand-band {
-    margin-inline: -0.5rem;
-    padding-inline: 1.25rem;
+    margin-inline: 0;
+    padding-inline: 1rem;
   }
   .pub-note-text p {
     font-size: var(--text-row);
@@ -6519,12 +6398,15 @@ main.shell:has(> .brand-page.pub) {
   .pub-foot-in {
     flex-direction: column;
     align-items: flex-start;
+    padding-block: 1rem;
   }
 }
 
 /* ---------- Privacy and Terms (prototype legal.js) ---------- */
-.lg {
-  padding: 0.5rem 0 0;
+/* Privacy and Terms sit 2.5rem under the bar and end 4rem above the footer at every width
+   (prototype .lg). */
+main.shell:has(> .lg) {
+  padding-block: 2.5rem 4rem;
 }
 .lg-doc {
   max-width: 68ch;
@@ -6608,6 +6490,7 @@ main.shell:has(> .sp) {
 .d-sec-head h2 {
   margin: 0;
   font-size: 1.125rem;
+  line-height: var(--text-ui--line-height);
 }
 .d-more {
   color: var(--color-link);
@@ -7107,11 +6990,11 @@ ul.sp-rows {
   display: flex;
   align-items: center;
   min-height: 2.25rem;
-  padding: 0.25rem 0.75rem;
+  padding: 0 0.75rem;
   border-radius: var(--radius-pill);
   color: var(--color-muted);
   font-size: var(--text-meta);
-  line-height: var(--text-meta--line-height);
+  line-height: var(--text-ui--line-height);
   text-decoration: none;
 }
 .sp-nav .nav-sub a:hover {
@@ -7132,6 +7015,12 @@ ul.sp-rows {
 }
 .sp-form .au-lbl {
   margin-top: 0.5rem;
+  font-weight: 600;
+}
+/* In the card's form, its labels win over the shared form's (.action-form > label). */
+.au .au-form > .au-lbl {
+  margin: 0;
+  font-size: var(--text-meta);
   font-weight: 600;
 }
 main .sp-form .au-in {
@@ -7252,9 +7141,6 @@ main .sp-form .au-in:focus-visible {
 }
 /* On a phone, the side list is a strip of the questions under the bar, as the prototype's. */
 @media (max-width: 47.99rem) {
-  .discover.sp {
-    padding: 1rem 1rem 3rem;
-  }
   .sp-nav {
     display: flex;
     gap: 1.25rem;
@@ -7287,6 +7173,10 @@ main .sp-form .au-in:focus-visible {
     font-size: inherit;
     font-weight: 600;
     white-space: nowrap;
+  }
+  .sp-nav .nav-sub a {
+    min-height: 2.25rem;
+    font-size: var(--text-meta);
   }
   .sp-nav > a .i {
     display: none;
@@ -7429,14 +7319,23 @@ main .sp-form .au-in:focus-visible {
     padding-inline: 1rem;
   }
 }
+/* Send feedback (prototype popup(): act-form, act-field). */
+.feedback-pop h3 {
+  margin-bottom: 0.375rem;
+}
 .feedback-form {
   display: grid;
   gap: 0.375rem;
+  margin: 0;
   text-align: left;
 }
 .feedback-form label {
+  margin: 0;
   font-weight: 600;
-  font-size: var(--text-meta);
+  font-size: var(--text-ui);
+}
+.feedback-form > label:not(:first-of-type) {
+  margin-top: 0.625rem;
 }
 .feedback-form label small {
   color: var(--color-muted);
@@ -7452,8 +7351,11 @@ main .sp-form .au-in:focus-visible {
   color: var(--color-ink);
   font: inherit;
 }
+.feedback-form input {
+  min-height: 2.75rem;
+}
 .feedback-form .confirm-acts {
-  margin-top: 0.75rem;
+  margin-top: 0.875rem;
 }
 .pub-foot nav .pub-fb {
   min-height: 0;
@@ -7564,6 +7466,36 @@ main .sp-form .au-in:focus-visible {
   font-size: 1.125rem;
   line-height: 1.5rem;
   font-weight: 650;
+}
+.confirm-pop p a {
+  text-decoration: underline;
+}
+/* On a phone the popup is a sheet from the bottom edge, with a grab handle (prototype dialog.as-sheet). */
+@media (max-width: 47.99rem) {
+  .confirm-pop[popover] {
+    width: 100%;
+    max-width: 100%;
+    max-height: 90dvh;
+    overflow: auto;
+    margin: auto 0 0;
+    padding: 1.75rem 1.25rem 1.75rem;
+    border: 0;
+    border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+  }
+  .confirm-pop[popover]::before {
+    content: "";
+    position: absolute;
+    top: 0.5rem;
+    left: 50%;
+    width: 2.5rem;
+    height: 0.25rem;
+    translate: -50% 0;
+    border-radius: 1rem;
+    background: var(--color-border);
+  }
+  .confirm-pop .pop-x {
+    top: 1rem;
+  }
 }
 
 /* Help's bar is the prototype's three columns: the logo and "Help", Search Help centred, the account. */

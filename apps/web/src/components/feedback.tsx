@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Failure } from "../lib/http";
 import { refreshInApp } from "../lib/navigation";
+import { NotAvailable } from "./not-available";
 
 export function Retry({ seconds = 0, action }: { seconds?: number; action?: () => void }) {
   const [left, setLeft] = useState(seconds);
@@ -40,54 +41,23 @@ export function Feedback({
   signInHref?: string;
 }) {
   const cursor = error.code === "invalid_cursor";
-  const hidden = (collection || hub) && !cursor && [400, 401, 403, 404].includes(error.status);
+  if ((collection || hub) && !cursor && [400, 401, 403, 404].includes(error.status))
+    return <NotAvailable kind={hub ? "hub" : "collection"} signInHref={signInHref} />;
   return (
     <section className="feedback" data-reader>
-      <h1>
-        {hidden
-          ? hub
-            ? "Not available"
-            : "This collection isn't available."
-          : cursor
-            ? "This list has changed."
-            : "We couldn't load this page."}
-      </h1>
+      <h1>{cursor ? "This list has changed." : "We couldn't load this page."}</h1>
       <p>
-        {hidden
-          ? collection
-            ? "It may be private or no longer exist."
-            : hub
-              ? // A hidden or deleted hub reads the same as one that doesn't exist (prototype renderRefused).
-                `This hub isn't available, or it doesn't exist. ${signInHref ? "If it was shared with you, sign in to open it." : "Ask the person who shared it with you."}`
-              : "Discover other collections to find something useful."
-          : cursor
-            ? "Reload the list to see the latest results."
-            : error.status === 429
-              ? "There have been too many requests. Please wait before trying again."
-              : "Check your connection and try again."}
+        {cursor
+          ? "Reload the list to see the latest results."
+          : error.status === 429
+            ? "There have been too many requests. Please wait before trying again."
+            : "Check your connection and try again."}
       </p>
-      {hidden || cursor ? (
+      {cursor ? (
         <div className="feedback-actions">
-          {hidden && signInHref && (
-            <a className="button primary" href={signInHref}>
-              Sign in
-            </a>
-          )}
-          {hidden && hub ? (
-            !signInHref && (
-              <a className="button" href="/home">
-                Go home
-              </a>
-            )
-          ) : (
-            <a className="button" href={cursor ? resetPath : "/discover"}>
-              {cursor
-                ? collection
-                  ? "Reload collection"
-                  : "Reload collections"
-                : "Discover collections"}
-            </a>
-          )}
+          <a className="button" href={resetPath}>
+            {collection ? "Reload collection" : "Reload collections"}
+          </a>
         </div>
       ) : (
         <Retry seconds={error.retryAfter} />

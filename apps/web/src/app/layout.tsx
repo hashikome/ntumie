@@ -51,12 +51,11 @@ export default async function Layout({
     readResourceNewTab(),
   ]);
   const { authOrigin, publicOrigin, analyticsToken } = webServerConfig();
-  const theme = session ? savedTheme : "light";
   return (
     <html
       lang="en"
       data-api-origin={authOrigin}
-      data-theme={theme}
+      data-theme={savedTheme}
       data-session={session?.userId ?? ""}
       className={brandFont.variable}
     >
@@ -78,7 +77,7 @@ export default async function Layout({
               {/* biome-ignore lint/a11y/noNoninteractiveTabindex: Main is the keyboard skip-link target. */}
               <main id="main" aria-label="Main content" tabIndex={0} className="shell">
                 <FocusMode />
-                <AppNavigation theme={theme} />
+                <AppNavigation theme={savedTheme} />
                 <RouteCodePreload manifest={routeChunksUrl()} />
                 {children}
                 {modal}

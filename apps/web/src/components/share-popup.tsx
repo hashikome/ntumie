@@ -24,6 +24,7 @@ export function SharePopup({
   note,
   className = "btn quiet share-btn",
   label = "Share",
+  icon = true,
   resetLink,
 }: {
   /** What is shared, named in the popup's heading. */
@@ -42,6 +43,8 @@ export function SharePopup({
   note?: string;
   className?: string;
   label?: string;
+  /** The share icon before the label (About's band button is words only). */
+  icon?: boolean;
   /** The owner of a link-only collection: Reset link makes a new one (prototype). */
   resetLink?: { collectionId: string; returnTo: string };
 }) {
@@ -122,7 +125,7 @@ export function SharePopup({
   return (
     <>
       <button className={className} type="button" popoverTarget={popover} onClick={open}>
-        <Icon name="share" />
+        {icon && <Icon name="share" />}
         <span className="share-label">{label}</span>
       </button>
       <div
