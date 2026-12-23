@@ -5,7 +5,7 @@ import { NotAvailable } from "../../../components/not-available";
 import { PublicHub } from "../../../components/public-hub";
 import { ShareOpen } from "../../../components/share-open";
 import { queryValue } from "../../../lib/http";
-import { hubListPath, hubSort } from "../../../lib/hub-page";
+import { hubListPath, hubListQuery } from "../../../lib/hub-page";
 import { readShared } from "../../../lib/server-api";
 import { readSession } from "../../../lib/session";
 import { isUuid } from "../../../lib/validation";
@@ -40,10 +40,10 @@ export default async function Page({
       />
     );
   const query = await searchParams;
-  const sort = hubSort(query.sort);
+  const list = hubListQuery(query);
   const cursor = queryValue(query.cursor);
   const [result, session] = await Promise.all([
-    readShared<HubPage>(hubListPath(`/api/v1/hubs/${id}`, sort, cursor)),
+    readShared<HubPage>(hubListPath(`/api/v1/hubs/${id}`, list, cursor)),
     readSession(),
   ]);
   if (!result.ok)
@@ -63,7 +63,7 @@ export default async function Page({
         nextCursor={result.meta?.nextCursor}
         view={session?.hubs.some((hub) => hub.id === id) ? "member" : "visitor"}
         path={`/h/${id}`}
-        sort={sort}
+        list={list}
         notice={queryValue(query.notice)}
       />
     </>

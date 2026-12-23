@@ -1093,8 +1093,17 @@ export class CollectionsService {
     const limit = query.limit ?? 20;
     const byName = query.sort === "name";
     const after = byName ? afterName(query.cursor) : await afterRecent(this.prisma, query.cursor);
+    const words = query.q?.trim();
+    const found: Prisma.CollectionWhereInput = words
+      ? {
+          OR: [
+            { title: { contains: words, mode: "insensitive" } },
+            { description: { contains: words, mode: "insensitive" } },
+          ],
+        }
+      : {};
     const rows = await this.prisma.collection.findMany({
-      where: { AND: [where, after] },
+      where: { AND: [where, found, after] },
       include: collectionListingInclude,
       orderBy: byName ? [{ title: "asc" }, { id: "asc" }] : recentFirst,
       take: limit + 1,

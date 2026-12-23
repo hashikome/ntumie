@@ -91,11 +91,6 @@ export function HomeLibrary(props: Props) {
           <option value="updated">Last updated</option>
           <option value="name">Name</option>
         </select>
-        <noscript>
-          <button className="btn quiet" type="submit">
-            Find
-          </button>
-        </noscript>
       </AppForm>
       {typed && (
         <p className="home-n" role="status">

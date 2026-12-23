@@ -656,7 +656,8 @@ describe("Export (e2e)", () => {
       expect(again.id).toBe(asked.id);
       const jobs = new ExportJobs(prisma);
       while (await jobs.runOne()) {}
-      const name = `ntumie-data-${username}-${today()}.zip`;
+      // Named by the day where it was asked (UTC's differs for three hours each evening).
+      const name = `ntumie-data-${username}-${today("Africa/Dar_es_Salaam")}.zip`;
       expect(await data()).toMatchObject({ id: asked.id, state: "ready", fileName: name });
       const file = await get(`/api/v1/exports/${asked.id}/file`).expect(200);
       expect(file.headers["content-disposition"]).toContain(name);

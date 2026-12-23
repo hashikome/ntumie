@@ -1,14 +1,16 @@
 import { webServerConfig } from "@ntumie/config/web-server";
-import type { HubPage, HubSort } from "@ntumie/types";
+import type { HubPage } from "@ntumie/types";
+import type { ApiPath } from "../lib/http";
+import { type HubListQuery, hubListParams, hubListPath } from "../lib/hub-page";
 import { readSession } from "../lib/session";
 import { longDate } from "../lib/time";
 import { FormNotice } from "./form-notice";
+import { HubFind } from "./hub-find";
 import { HubMark } from "./hub-mark";
 import { Icon } from "./icon";
 import { PaginatedList } from "./paginated-list";
 import { ReportPopup } from "./report-popup";
 import { SharePopup } from "./share-popup";
-import { SlashFocus } from "./slash-key";
 import { SortSelect } from "./sort-select";
 import { SubscribeButton } from "./subscribe-button";
 
@@ -20,14 +22,14 @@ export type HubView = "visitor" | "member" | "home";
 
 // A hub's page as visitors see it (prototype visitorView): its banner (picture, name, @handle,
 // description, subscribers, saves and collections, then its actions), then its public collections, the same for
-// everyone. Find searches the hub; Sort orders the list. Its people also see a hidden or deleted hub's state, the owner
+// everyone. Find narrows the list in place; Sort orders it. Its people also see a hidden or deleted hub's state, the owner
 // with Show it again or Restore it.
 export async function PublicHub({
   data,
   nextCursor,
   view,
   path,
-  sort,
+  list,
   notice,
 }: {
   data: HubPage;
@@ -35,7 +37,7 @@ export async function PublicHub({
   view: HubView;
   /** The page's own address (no query), for Sort and the fake door's way back. */
   path: string;
-  sort: HubSort;
+  list: HubListQuery;
   notice?: string;
 }) {
   const { hub, collections, state } = data;
@@ -175,30 +177,19 @@ export async function PublicHub({
       ) : (
         <>
           <search className="home-tools">
-            <form action={`/h/${hub.id}/search`} method="get" className="home-q">
-              <Icon name="search" />
-              <label className="sr-only" htmlFor="hub-find">
-                Find in {hub.name}
-              </label>
-              <input
-                id="hub-find"
-                name="q"
-                type="search"
-                placeholder={`Find in ${hub.name}`}
-                autoComplete="off"
-              />
-              <kbd>/</kbd>
-            </form>
-            <SlashFocus target="#hub-find" />
-            <SortSelect path={path} value={sort} />
+            <HubFind hubName={hub.name} list={list} />
+            <SortSelect path={path} value={list.sort} q={list.q} />
           </search>
+          {/* Keyed by the list asked for, so a new Find or Sort starts from the server's first page. */}
           <PaginatedList
+            key={`${list.sort}:${list.q}`}
             layout="hub"
-            path={`/api/v1/hubs/${encodeURIComponent(hub.id)}${sort === "name" ? "?sort=name" : ""}`}
-            pageParams={sort === "name" ? { sort } : undefined}
+            path={hubListPath(`/api/v1/hubs/${encodeURIComponent(hub.id)}` as ApiPath, list)}
+            pageParams={hubListParams(list)}
             initial={collections}
             nextCursor={nextCursor}
             hubPage
+            empty={list.q ? `Nothing in ${hub.name} matches “${list.q}”.` : undefined}
           />
         </>
       )}

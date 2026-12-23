@@ -9,6 +9,7 @@ import { MarkNotificationsSeen } from "../../components/mark-seen";
 import { queryValue } from "../../lib/http";
 import { needAttention } from "../../lib/import-words";
 import { serverRead } from "../../lib/server-api";
+import { requireSession } from "../../lib/session";
 export const metadata: Metadata = { title: "Notifications" };
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,10 @@ function line(n: NotificationView): [ReactNode, string | null] {
   const collection = n.collection ? `/c/${n.collection.id}` : null;
   const thread = collection && n.threadId ? `${collection}#comment-${n.threadId}` : collection;
   const hubPage = n.hub ? `/h/${n.hub.id}` : null;
+  // A hold or a release opens its entry in the Audit log (prototype): the log narrowed to it.
+  const audited = n.collection
+    ? `/manage/audit?${new URLSearchParams({ targetId: n.collection.id })}`
+    : null;
   const until = n.until ? <LocalTime at={n.until} variant="day" /> : "its 30th day";
   switch (n.kind) {
     case "question":
@@ -78,14 +83,14 @@ function line(n: NotificationView): [ReactNode, string | null] {
         <>
           {team} held {title}: only its hub's people can open it until it's released{reason}
         </>,
-        collection,
+        audited,
       ];
     case "collection_released":
       return [
         <>
           {team} released {title}: it's public again{reason}
         </>,
-        collection,
+        audited,
       ];
     case "hub_held":
       return [
@@ -246,6 +251,8 @@ export default async function Page({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  // Signed out, it asks to sign in and comes back here ("Sign in to see your notifications.").
+  await requireSession("/notifications");
   const cursor = queryValue((await searchParams).cursor, 200);
   const result = await serverRead<NotificationView[]>(
     `/api/v1/notifications${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,

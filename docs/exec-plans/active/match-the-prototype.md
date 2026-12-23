@@ -59,7 +59,18 @@ to end").
       (`flash-toast.tsx`: carried in memory across a client navigation, never in the address or
       browser storage). Left for M8: the already-reported
       toast and the authors' display names in comment menus.
-- [ ] M4. Your home, hub pages, Discover, Notifications, Save a link, Start a hub.
+- [x] (2026-12-24) M4. Your home, hub pages, Discover, Notifications, Save a
+      link, Start a hub: a hub page's Find narrows its list in place as it is typed (`hub-find.tsx`;
+      the API's hub list takes `q` over titles and descriptions, the banner still counts the whole
+      hub), so the hub search page (`/h/:id/search`, `hub-search-results.tsx`) is removed; Discover's
+      See all hubs lists every hub in place (`hubs=all`) and Show more hubs is removed; Discover's
+      column and the hub page sit where the prototype's do, and Your home's and Notifications' titles
+      are its section size; Discover's cards keep the two-line title and description reserves;
+      the chip row's arrow is the prototype's; text buttons and small buttons are 2.75rem on touch
+      and phones; Save a link's collection picker is always the picker (only New collection when
+      there is none); a hold's and a release's notices open the Audit log narrowed to that
+      collection; Notifications signed out goes to sign in; Your home's no-JavaScript Find button is
+      removed.
 - [ ] M5. Manage for a hub's people.
 - [ ] M6. The Ntumie team's Manage and the invitation pages.
 - [ ] M7. Settings and emails.

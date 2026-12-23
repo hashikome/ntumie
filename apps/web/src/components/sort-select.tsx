@@ -5,9 +5,11 @@ import { AppForm } from "./app-form";
 
 // A hub's list order: Last updated or Name. Choosing one reloads the list in that order (without a
 // script, its button does).
-export function SortSelect({ path, value }: { path: string; value: HubSort }) {
+export function SortSelect({ path, value, q }: { path: string; value: HubSort; q?: string }) {
   return (
     <AppForm action={path} method="get" className="home-sort">
+      {/* A new order keeps what Find narrowed the list to. */}
+      {q && <input type="hidden" name="q" value={q} />}
       <label className="sr-only" htmlFor="home-sort">
         Sort
       </label>

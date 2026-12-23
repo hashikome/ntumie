@@ -122,10 +122,11 @@ out it saves after sign-in). Rankings count readers' saves only
 Discover's search is in the bar, with suggestions as you type; its words stay in the address's
 query (`/discover?q=`). Results show up to 3 matching hubs (See all hubs), then every collection
 that matches, best first, with the matched words marked and why it matched (its hub, a tag, its
-description, or a link inside it); nothing found offers a few tags to try. Search this hub's
-dialog ends with "Search Discover".
-"Search this hub" (Ctrl K) opens a dialog over the reader, grouping collections, sections
-and links; without JavaScript it is the page `/h/:id/search`. See
+description, or a link inside it); nothing found offers a few tags to try. When Search this hub
+finds nothing, it offers "Search Discover".
+"Search this hub", in the collection's side list ("/" focuses it), lists its results under the
+field, grouping collections, sections and links; a hub page's Find narrows that hub's list in place,
+by title and description. See
 [ADR-0074](../engineering-decisions/0074-search-in-postgres.md).
 
 Hub pages show the hub's picture, independent name, `@handle`, description,

@@ -222,5 +222,14 @@ describe("start a hub, switch hubs, and a hub's page (e2e)", () => {
       .get(`/api/v1/hubs/${hub.hubId}?sort=name&cursor=${updated.body.meta.nextCursor}`)
       .expect(400);
     await request(server()).get(`/api/v1/hubs/${hub.hubId}?sort=size`).expect(400);
+    // Find narrows the list, any case, a page at a time; the hub's own count stays whole.
+    expect(await titles(`/api/v1/hubs/${hub.hubId}?sort=name&q=A`)).toEqual([
+      "Apple",
+      "banana",
+      "Date",
+    ]);
+    const found = await request(server()).get(`/api/v1/hubs/${hub.hubId}?q=nan`).expect(200);
+    expect(found.body.data.collections.map((c: Collection) => c.title)).toEqual(["banana"]);
+    expect(found.body.data.hub.publicCollectionCount).toBe(4);
   });
 });

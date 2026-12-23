@@ -20,6 +20,8 @@ type Props = {
   layout: "cards" | "hub";
   /** Cards: the page their Save comes back to. */
   returnTo?: string;
+  /** What an empty list says, when it is empty because of a filter. */
+  empty?: string;
 };
 export function PaginatedList(props: Props) {
   const [items, setItems] = useState<Collection[]>(props.initial);
@@ -106,7 +108,8 @@ export function PaginatedList(props: Props) {
       </ul>
       {!items.length && (
         <p className="empty">
-          {props.hubPage ? "No public collections here yet." : "No public collections yet."}
+          {props.empty ??
+            (props.hubPage ? "No public collections here yet." : "No public collections yet.")}
         </p>
       )}
       <p aria-live="polite" className="sr-only">

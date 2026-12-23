@@ -1164,6 +1164,54 @@ describe("explore to resource: production browser journey", () => {
     }
   }, 30000);
 
+  it("narrows a hub's list in place as Find is typed, keeping its order", async () => {
+    const { page, close } = await freshPage();
+    try {
+      const first = await request(app.getHttpServer())
+        .get(`/api/v1/hubs/${hubId}?sort=name`)
+        .expect(200);
+      const title: string = first.body.data.collections[0].title;
+      const hubName: string = first.body.data.hub.name;
+      await ready(page, `/h/${hubId}?sort=name`);
+      const find = page.getByRole("searchbox", { name: `Find in ${hubName}` });
+      await find.fill(title);
+      // No button to press: the address and the list follow the words, the order kept.
+      await page.waitForURL(new RegExp(`/h/${hubId}\\?sort=name&q=`));
+      await browserExpect(page.locator(".collection-item").first()).toContainText(title);
+      for (const row of await page.locator(".collection-item").all())
+        await browserExpect(row).toContainText(title, { ignoreCase: true });
+      await browserExpect(page.locator("#home-sort")).toHaveValue("name");
+      await find.fill("no collection is called this");
+      await browserExpect(page.locator(".hlist + .empty, .empty")).toHaveText(
+        `Nothing in ${hubName} matches “no collection is called this”.`,
+      );
+      // The banner counts the whole hub, whatever Find shows.
+      await browserExpect(page.locator(".banner-stats")).toContainText(
+        `${first.body.data.hub.publicCollectionCount}`,
+      );
+      await find.fill("");
+      await page.waitForURL(new RegExp(`/h/${hubId}\\?sort=name$`));
+      await browserExpect(page.locator(".collection-item")).toHaveCount(
+        first.body.data.collections.length,
+      );
+    } finally {
+      await close();
+    }
+  }, 30000);
+
+  it("asks a visitor to sign in before Notifications", async () => {
+    const { page, close } = await freshPage();
+    try {
+      await page.goto(`${origin}/notifications`);
+      await page.waitForURL(/\/sign-in\?returnTo=%2Fnotifications$/);
+      await browserExpect(page.locator(".au-lead")).toHaveText(
+        "Sign in to see your notifications.",
+      );
+    } finally {
+      await close();
+    }
+  });
+
   it("omits public hub attribution when the owner has no name", async () => {
     const user = await prisma.user.findUniqueOrThrow({
       where: { email: "reader-owner@example.com" },

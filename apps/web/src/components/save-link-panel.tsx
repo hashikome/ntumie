@@ -458,16 +458,8 @@ export function SaveLinkPanel({
         )}
         {enhanced ? (
           <>
-            {collections.length > 0 ? (
-              pickerField("dest")
-            ) : (
-              <div className="sv-pickwrap">
-                <span className="sv-lbl">Collection</span>
-                <p className="sv-box sv-pick">
-                  <b>New collection</b>
-                </p>
-              </div>
-            )}
+            {/* With no collection yet, the picker holds only New collection (prototype). */}
+            {pickerField("dest")}
             {isNew ? (
               <>
                 <AudiencePill

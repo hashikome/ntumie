@@ -19,7 +19,7 @@ import { PickCards, pickUp } from "../../../components/pick-cards";
 import { PublicHub } from "../../../components/public-hub";
 import { WhatsNewList } from "../../../components/whats-new";
 import { type ApiPath, queryValue } from "../../../lib/http";
-import { hubListPath, hubSort } from "../../../lib/hub-page";
+import { hubListPath, hubListQuery } from "../../../lib/hub-page";
 import { serverRead } from "../../../lib/server-api";
 import { requireSession } from "../../../lib/session";
 import { mySubscriptions } from "../../../lib/subscriptions";
@@ -68,14 +68,14 @@ export default async function Page({
   if (!hub && (asked === "recent" || asked === "new")) redirect("/home");
   const section: HomeSection = asked ?? (hub ? "hub" : "shared");
   const query = await searchParams;
-  const sort = hubSort(query.sort);
+  const list = hubListQuery(query);
   const notice = queryValue(query.notice);
   const [shared, saved, subscriptions, page, own, news] = await Promise.all([
     serverRead<SharedCollection[]>("/api/v1/me/shared"),
     serverRead<SavedCollection[]>("/api/v1/me/saved"),
     mySubscriptions(),
     hub && section === "hub"
-      ? serverRead<HubPage>(hubListPath(`/api/v1/hubs/${hub.id}`, sort, queryValue(query.cursor)))
+      ? serverRead<HubPage>(hubListPath(`/api/v1/hubs/${hub.id}`, list, queryValue(query.cursor)))
       : null,
     hub && section === "recent"
       ? serverRead<Collection[]>(`/api/v1/hubs/${hub.id}/collections?limit=9` as ApiPath)
@@ -102,7 +102,7 @@ export default async function Page({
             nextCursor={page.meta?.nextCursor}
             view="home"
             path="/home"
-            sort={sort}
+            list={list}
             notice={notice}
           />
         </div>
@@ -127,7 +127,7 @@ export default async function Page({
           kind="shared"
           items={shared.data}
           q={queryValue(query.q, 200) ?? ""}
-          sort={sort}
+          sort={list.sort}
           path={path}
         />
       ) : (
@@ -139,7 +139,7 @@ export default async function Page({
           kind="saved"
           items={saved.data}
           q={queryValue(query.q, 200) ?? ""}
-          sort={sort}
+          sort={list.sort}
           path={path}
         />
       ) : (

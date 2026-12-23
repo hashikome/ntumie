@@ -1077,50 +1077,6 @@ html[data-revalidating="true"] main {
   background: var(--color-primary-soft);
   color: var(--color-primary-pressed);
 }
-.hub-search-status {
-  margin: 0;
-  padding: 1rem 1.25rem;
-  color: var(--color-muted);
-}
-.hub-search-status p {
-  margin: 0 0 0.5rem;
-}
-.hub-search-results {
-  padding: 0.25rem 0.5rem 0.75rem;
-}
-.hub-search-results h2 {
-  margin: 0;
-  padding: 0.75rem 0.75rem 0.25rem;
-  color: var(--color-muted);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-.hub-search-results ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.hub-search-results a {
-  display: block;
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--radius-control);
-  color: var(--color-ink);
-  text-decoration: none;
-}
-.hub-search-results a:hover,
-.hub-search-results a:focus-visible {
-  background: var(--color-surface);
-}
-.hub-search-results small {
-  display: block;
-  color: var(--color-muted);
-  font-size: 0.875rem;
-}
-.hub-search-page {
-  max-width: 40rem;
-  margin: 0 auto;
-  padding: 2rem 1rem;
-}
 .reader-section {
   padding-bottom: 2.5rem;
   scroll-margin-top: 5rem;
@@ -2567,14 +2523,6 @@ main .ops-filters select {
   }
 }
 
-/* Hub search: matched words. */
-.hub-search-results mark {
-  padding: 0 0.125rem;
-  border-radius: 0.25rem;
-  background: var(--color-primary-soft);
-  color: var(--color-ink);
-}
-
 /* A finger-sized target around each card tag, without moving the layout. */
 
 /* Save a link (r2-save): a dialog over the page, a full-height sheet on
@@ -3773,10 +3721,6 @@ a.ref:hover span {
   display: inline;
   margin: 0;
 }
-.set-inline .linkish {
-  min-height: 0;
-  padding: 0;
-}
 .linkish {
   min-height: 2rem;
   padding: 0.25rem 0;
@@ -3789,6 +3733,17 @@ a.ref:hover span {
 }
 .linkish:hover {
   text-decoration: underline;
+}
+/* On touch and phones a text button and a small button are a finger's height (prototype). */
+@media (pointer: coarse), (max-width: 47.99rem) {
+  .btn.sm,
+  .linkish {
+    min-height: 2.75rem;
+  }
+}
+.set-inline .linkish {
+  min-height: 0;
+  padding: 0;
 }
 .reply {
   margin-top: 0.5rem;
@@ -4115,9 +4070,17 @@ main .link-box input:not([type="hidden"]):not([type="checkbox"]):not([type="radi
 }
 
 /* ---------- A hub's page as visitors see it (prototype visitorView) ---------- */
+/* A page title in Your home's column (Recent, What's new, Notifications) is a section's size
+   (prototype .home-main h1); the hub banner's own h1, after this, stays large. */
+.home-main h1 {
+  margin: 0.25rem 0 1.25rem;
+  font-size: var(--text-section);
+  line-height: var(--text-section--line-height);
+}
+/* The prototype's visit page: 60rem, 1.5rem in, 1.5rem down (0.75rem on a phone). */
 main.shell:has(> .hub-visit) {
   width: min(100%, calc(60rem + 3rem));
-  padding-inline: 1.5rem;
+  padding: 1.5rem 1.5rem 4rem;
 }
 .banner {
   padding: 1.75rem 1.75rem 1.5rem;
@@ -4257,7 +4220,7 @@ main .home-q input[type="search"]:not([type="hidden"]):not([type="checkbox"]) {
 }
 @media (max-width: 47.99rem) {
   main.shell:has(> .hub-visit) {
-    padding-inline: 1rem;
+    padding: 0.75rem 1rem 3rem;
   }
   .banner {
     padding: 1.25rem;
@@ -6492,6 +6455,11 @@ main.shell:has(> .sp) {
 .sp-next a {
   text-decoration: underline;
 }
+/* Discover sets its own width and gutters (prototype .discover), not the shell's. */
+main.shell:has(> .discover) {
+  width: 100%;
+  padding: 0;
+}
 .discover {
   max-width: 72rem;
   margin: 0 auto;
@@ -6572,10 +6540,21 @@ main.shell:has(> .sp) {
 .d-chips a:hover:not([aria-current="page"]) {
   background: color-mix(in oklch, var(--color-ink) 9%, transparent);
 }
-.d-chip-arrow {
+/* Previous / Next over the row's ends, on the page's colour, fading the chips beneath (prototype). */
+.btn.d-chip-arrow {
   position: absolute;
+  top: 50%;
   z-index: 1;
-  background: var(--color-canvas);
+  width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0;
+  translate: 0 -50%;
+  border-radius: 999px;
+  background: var(--frame);
+  box-shadow: 0 0 1rem 1rem var(--frame);
+}
+.btn.d-chip-arrow:hover {
+  background: color-mix(in oklch, var(--color-ink) 8%, var(--frame));
 }
 .d-chip-arrow[data-side="before"] {
   left: 0;
@@ -6601,13 +6580,6 @@ main.shell:has(> .sp) {
 }
 .dc {
   gap: 0.5rem;
-}
-.dc .pick-t,
-.dc .pick-d {
-  min-height: 0;
-}
-.dc .pick-d {
-  margin: 0;
 }
 .dc-why {
   margin: 0;

@@ -5,7 +5,7 @@ import { Feedback } from "../../components/feedback";
 import { NotAvailable } from "../../components/not-available";
 import { PublicHub } from "../../components/public-hub";
 import { hubPath, queryValue, routeHandle, routeSegment } from "../../lib/http";
-import { hubListPath, hubSort } from "../../lib/hub-page";
+import { hubListPath, hubListQuery } from "../../lib/hub-page";
 import { readShared } from "../../lib/server-api";
 import { readSession } from "../../lib/session";
 
@@ -45,12 +45,12 @@ export default async function Page({
       />
     );
   const query = await searchParams;
-  const sort = hubSort(query.sort);
+  const list = hubListQuery(query);
   const [result, session] = await Promise.all([
     readShared<HubPage>(
       hubListPath(
         `/api/v1/hubs/by-handle/${encodeURIComponent(handle)}`,
-        sort,
+        list,
         queryValue(query.cursor),
       ),
     ),
@@ -74,7 +74,7 @@ export default async function Page({
       nextCursor={result.meta?.nextCursor}
       view={session?.hubs.some((hub) => hub.id === id) ? "member" : "visitor"}
       path={hubPath(handle)}
-      sort={sort}
+      list={list}
       notice={queryValue(query.notice)}
     />
   );

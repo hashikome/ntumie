@@ -1,4 +1,5 @@
 import type { DiscoverSearchResult, PopularTag } from "@ntumie/types";
+import Link from "next/link";
 import { type ApiPath, queryValue } from "../lib/http";
 import { serverRead } from "../lib/server-api";
 import { plural } from "../lib/words";
@@ -7,7 +8,8 @@ import { Feedback } from "./feedback";
 import { FormNotice } from "./form-notice";
 import { SearchResults } from "./search-results";
 
-// Discover's search results (prototype discover.js): the hubs that match (3, and See all hubs), then
+// Discover's search results (prototype discover.js): the hubs that match (3, and See all hubs, which
+// shows the rest in place), then
 // every collection that matches, best first, matched words marked; when nothing matches, a card with
 // a few tags to try. The words stay in the address's query, never its path (ADR-0074).
 export async function DiscoverSearch({
@@ -18,18 +20,26 @@ export async function DiscoverSearch({
   query: Record<string, string | string[] | undefined>;
 }) {
   const cursor = queryValue(query.cursor);
-  const hubsOnly = queryValue(query.tab) === "hubs";
-  const params = new URLSearchParams({ q, ...(hubsOnly ? { scope: "hubs" } : {}) });
-  const path = `/api/v1/discover/search?${params}` as ApiPath;
-  const here = `/discover?${new URLSearchParams({ q, ...(hubsOnly ? { tab: "hubs" } : {}) })}`;
-  const read = await serverRead<DiscoverSearchResult>(
-    (cursor ? `${path}&cursor=${encodeURIComponent(cursor)}` : path) as ApiPath,
-  );
+  // See all hubs opens every matching hub in place, the collections still below (prototype).
+  const allHubs = queryValue(query.hubs) === "all";
+  const path = `/api/v1/discover/search?${new URLSearchParams({ q })}` as ApiPath;
+  const here = `/discover?${new URLSearchParams({ q, ...(allHubs ? { hubs: "all" } : {}) })}`;
+  const [read, every] = await Promise.all([
+    serverRead<DiscoverSearchResult>(
+      (cursor ? `${path}&cursor=${encodeURIComponent(cursor)}` : path) as ApiPath,
+    ),
+    allHubs
+      ? serverRead<DiscoverSearchResult>(
+          `/api/v1/discover/search?${new URLSearchParams({ q, scope: "hubs", limit: "100" })}` as ApiPath,
+        )
+      : null,
+  ]);
   // Text with no words in it ("!!!") simply finds nothing.
   if (!read.ok && read.status !== 400) return <Feedback error={read} resetPath={here} />;
   const found: DiscoverSearchResult = read.ok
     ? read.data
     : { query: q, hubs: [], hubTotal: 0, collections: [], collectionTotal: 0 };
+  const hubs = every?.ok ? every.data.hubs : found.hubs;
   const nextCursor = read.ok ? (read.meta?.nextCursor ?? null) : null;
   const nextHref = nextCursor ? `${here}&cursor=${encodeURIComponent(nextCursor)}` : null;
   const what = `“${found.query || q}”`;
@@ -44,22 +54,17 @@ export async function DiscoverSearch({
           id="hubs-r"
           title={`${plural(found.hubTotal, "hub")} for ${what}`}
           more={
-            !hubsOnly && found.hubTotal > found.hubs.length ? (
-              <a href={`/discover?${new URLSearchParams({ q, tab: "hubs" })}`}>See all hubs</a>
+            found.hubTotal > hubs.length ? (
+              <Link href={`/discover?${new URLSearchParams({ q, hubs: "all" })}`} scroll={false}>
+                See all hubs
+              </Link>
             ) : undefined
           }
         >
-          <HubCards hubs={found.hubs} returnTo={here} />
-          {hubsOnly && nextHref && (
-            <div className="continuation">
-              <a className="button" href={nextHref}>
-                Show more hubs
-              </a>
-            </div>
-          )}
+          <HubCards hubs={hubs} returnTo={here} />
         </Section>
       )}
-      {!hubsOnly && found.collectionTotal > 0 && (
+      {found.collectionTotal > 0 && (
         <Section id="cols-r" title={`${plural(found.collectionTotal, "collection")} for ${what}`}>
           <SearchResults
             path={path}
