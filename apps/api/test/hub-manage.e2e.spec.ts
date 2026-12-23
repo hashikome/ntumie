@@ -272,6 +272,7 @@ describe("Manage › Hub: profile, overview and collections (e2e)", () => {
         userId: eshe.id,
         hubId: hub.id,
         sourceKind: "csv",
+        fileName: "links.csv",
         expiresAt: new Date(Date.now() + 86400000),
       },
     });

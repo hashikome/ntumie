@@ -5,10 +5,9 @@ import type { ManageItem, ManageLink, ManagePage } from "../lib/manage-sections"
 import { Icon } from "./icon";
 import { ScrollRow } from "./scroll-row";
 
-// Which page an address is: Overview is /manage itself; every import page is Import.
+// Which page an address is: Overview is /manage itself; a page's own pages below it are that page.
 function pageAt(path: string, links: ManageLink[]): ManagePage | undefined {
   if (path === "/manage") return "overview";
-  if (path.startsWith("/manage/import-export")) return "import";
   return links.find(
     ({ href, page }) => page !== "overview" && (path === href || path.startsWith(`${href}/`)),
   )?.page;

@@ -120,6 +120,9 @@ export const apiErrors = {
   position_conflict: { status: 409, message: "Position is already used in this collection" },
   invalid_reorder: { status: 400, message: "Invalid resource order" },
   invalid_import: { status: 400, message: "Invalid import" },
+  import_no_links: { status: 400, message: "No links found in that file" },
+  import_too_many_links: { status: 413, message: "That file has more than 5,000 links" },
+  imports_waiting: { status: 409, message: "Three imports are already waiting" },
   hub_unavailable: { status: 400, message: "No hub available" },
 } as const;
 

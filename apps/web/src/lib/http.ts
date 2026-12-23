@@ -363,30 +363,14 @@ export function safeReturn(value: unknown): string {
       query.set("state", state);
     return `/manage/comments${query.size ? `?${query}` : ""}`;
   }
-  if (parsed.pathname === "/manage/import-export")
-    return parsed.searchParams.get("tab") === "review"
-      ? "/manage/import-export?tab=review"
-      : "/manage/import-export";
-  if (/^\/manage\/import-export\/[a-f0-9-]{36}(?:\/rows\/[a-f0-9-]{36})?$/.test(parsed.pathname)) {
+  // Import keeps the Review tab and how many links it shows.
+  if (parsed.pathname === "/manage/import") return parsed.pathname;
+  if (/^\/manage\/import\/[a-f0-9-]{36}$/.test(parsed.pathname)) {
     const query = new URLSearchParams();
     const status = parsed.searchParams.get("status");
-    const edit = parsed.searchParams.get("edit");
-    const collection = parsed.searchParams.get("collection");
-    if (isUuid(collection)) query.set("collection", collection);
-    if (
-      status &&
-      [
-        "looking_up",
-        "ready",
-        "failed",
-        "duplicate",
-        "already_saved",
-        "imported",
-        "skipped",
-      ].includes(status)
-    )
-      query.set("status", status);
-    if (isUuid(edit)) query.set("edit", edit);
+    const shown = parsed.searchParams.get("shown");
+    if (status === "ready" || status === "attention") query.set("status", status);
+    if (shown && /^\d{2,4}$/.test(shown)) query.set("shown", shown);
     return `${parsed.pathname}${query.size ? `?${query}` : ""}`;
   }
   // Discover keeps its view: the tab, the order of hubs, a tag and the words searched for.
@@ -404,7 +388,7 @@ export function safeReturn(value: unknown): string {
     return `/hubs/new${name ? `?${new URLSearchParams({ name })}` : ""}`;
   }
   if (
-    /^\/(?:home(?:\/(?:recent|new|shared|saved|subscriptions|communities))?|notifications|support|manage(?:\/(?:analytics(?:\/(?:service|[a-f0-9-]{36}))?|audit|people|team|content|hub|accounts|holds|hubs|import-export(?:\/[a-f0-9-]{36}(?:\/rows\/[a-f0-9-]{36})?)?|accounts\/[a-f0-9-]{36}|hubs\/[a-f0-9-]{36}|reports(?:\/(?:collection|hub|comment)\/[a-f0-9-]{36})?))?)$/.test(
+    /^\/(?:home(?:\/(?:recent|new|shared|saved|subscriptions|communities))?|notifications|support|manage(?:\/(?:analytics(?:\/(?:service|[a-f0-9-]{36}))?|audit|people|team|content|hub|accounts|holds|hubs|import(?:\/[a-f0-9-]{36})?|export|accounts\/[a-f0-9-]{36}|hubs\/[a-f0-9-]{36}|reports(?:\/(?:collection|hub|comment)\/[a-f0-9-]{36})?))?)$/.test(
       parsed.pathname,
     )
   )

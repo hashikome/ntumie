@@ -1,220 +1,226 @@
 import type {
-  ImportCollectionView,
-  ImportDraftView,
-  ImportFolderView,
+  ImportCandidate,
+  ImportFolderFound,
+  ImportJob,
+  ImportRowReason,
   ImportRowStatus,
   ImportRowView,
   ImportSourceKind,
+  ImportStage,
+  ImportView,
 } from "@ntumie/types";
-import { appError } from "../../common/errors/app-exception";
-import { wireToken } from "../../common/utils/wire-token";
-import type { ImportDraft, ImportFolder, ImportRow, Prisma } from "../../generated/prisma/client";
-import { visibilities } from "../collections/dto/visibility";
+import type { ImportDraft, ImportRow, Prisma } from "../../generated/prisma/client";
 import { hubCollectionsFor } from "../hubs/availability";
+import { hubOwnerPlan, unlockedCollections } from "../hubs/plan";
 
-type Db = Pick<Prisma.TransactionClient, "linkMetadata" | "resource" | "collection" | "$queryRaw">;
-export type LoadedDraft = ImportDraft & { folders: ImportFolder[]; rows: ImportRow[] };
-export function destination(folder: ImportFolder, folders: ImportFolder[]): ImportFolder | null {
-  let current: ImportFolder | undefined = folder;
-  for (let i = 0; i <= folders.length; i++) {
-    if (!current) return null;
-    if (current.mode === "collection") return current;
-    current = folders.find((f) => f.id === current?.parentId);
-  }
-  throw appError("invalid_import");
+type Db = Pick<
+  Prisma.TransactionClient,
+  "linkMetadata" | "resource" | "collection" | "hub" | "$queryRaw"
+>;
+export type LoadedDraft = ImportDraft & { rows: ImportRow[] };
+
+/**
+ * The collections an import can fill: the hub's, as its person works with them (none held from
+ * them), and only those content can still be written into; each with its sections in order.
+ */
+export async function candidatesFor(db: Db, hubId: string, userId: string) {
+  const collections = await db.collection.findMany({
+    where: { AND: [await hubCollectionsFor(db, hubId, userId), unlockedCollections] },
+    select: { id: true, title: true },
+    orderBy: [{ title: "asc" }, { id: "asc" }],
+  });
+  const headings = await db.resource.findMany({
+    where: { collectionId: { in: collections.map((c) => c.id) }, kind: "heading" },
+    select: { id: true, collectionId: true, titleOverride: true },
+    orderBy: { position: "asc" },
+  });
+  return collections.map(
+    (c): ImportCandidate => ({
+      id: c.id,
+      title: c.title,
+      sections: headings
+        .filter((h) => h.collectionId === c.id)
+        .map((h) => ({ id: h.id, title: h.titleOverride ?? "" })),
+    }),
+  );
 }
-export async function importState(db: Db, draft: LoadedDraft) {
+
+/** Where a row goes, as one key: an existing collection, or a new one by name. */
+export const targetKey = (row: Pick<ImportRow, "collectionId" | "newCollection">) =>
+  row.collectionId ?? (row.newCollection ? `new:${row.newCollection.toLocaleLowerCase()}` : null);
+
+const siteOf = (address: string) => {
+  try {
+    return new URL(address).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+};
+
+/** Every row's status, worked out now: lookups, the hub's collections and the file's duplicates. */
+export async function rowStates(db: Db, draft: LoadedDraft, candidates: ImportCandidate[]) {
   const urls = [...new Set(draft.rows.flatMap((r) => (r.url ? [r.url] : [])))];
-  const ids = [
-    ...new Set(draft.folders.flatMap((f) => (f.targetCollectionId ? [f.targetCollectionId] : []))),
-  ];
-  // A draft with no hub yet (its person had none) has no destinations or receipts: its hub is bound
-  // with the first committed collection.
-  // A destination held from its person (they left the hub and came back since) is unavailable.
-  const hubId = draft.hubId;
-  const inHub = hubId ? await hubCollectionsFor(db, hubId, draft.userId) : {};
-  const [metadata, existing, targets, receipts] = await Promise.all([
-    db.linkMetadata.findMany({ where: { url: { in: urls } } }),
-    hubId
-      ? db.resource.findMany({
-          where: { collectionId: { in: ids }, collection: inHub, url: { in: urls } },
-          select: { collectionId: true, url: true },
-        })
-      : [],
-    hubId
-      ? db.collection.findMany({
-          where: { AND: [inHub, { id: { in: ids } }] },
-          select: { id: true, title: true, visibility: true },
-        })
-      : [],
-    hubId
-      ? db.resource.findMany({
-          where: {
-            id: { in: draft.rows.flatMap((r) => (r.resourceId ? [r.resourceId] : [])) },
-            collection: inHub,
-          },
-          select: {
-            id: true,
-            position: true,
-            collectionId: true,
-            collection: { select: { title: true } },
-          },
-        })
-      : [],
+  const chosen = [...new Set(draft.rows.flatMap((r) => (r.collectionId ? [r.collectionId] : [])))];
+  const ours = draft.rows.flatMap((r) => (r.resourceId ? [r.resourceId] : []));
+  const [metadata, saved] = await Promise.all([
+    db.linkMetadata.findMany({
+      where: { url: { in: urls } },
+      select: { url: true, state: true, title: true, attempts: true, leaseToken: true },
+    }),
+    db.resource.findMany({
+      where: { collectionId: { in: chosen }, url: { in: urls }, id: { notIn: ours } },
+      select: { collectionId: true, url: true },
+    }),
   ]);
-  const headings =
-    hubId && receipts.length
-      ? await db.resource.findMany({
-          where: {
-            collectionId: { in: [...new Set(receipts.map((r) => r.collectionId))] },
-            collection: inHub,
-            kind: "heading",
-          },
-          select: { collectionId: true, position: true, titleOverride: true },
-          orderBy: { position: "desc" },
-        })
-      : [];
   const meta = new Map(metadata.map((m) => [m.url, m]));
-  const saved = new Set(existing.map((r) => `${r.collectionId}:${r.url}`));
-  const valid = new Set(targets.map((c) => c.id));
-  const unavailable = (folder: ImportFolder): boolean => {
-    let current: ImportFolder | undefined = folder;
-    while (current) {
-      if (current.targetCollectionId && !valid.has(current.targetCollectionId)) return true;
-      if (draft.sourceKind !== "bookmarks" || current.manual || current.referenceId) break;
-      const parent = draft.folders.find((f) => f.id === current?.parentId);
-      current = parent?.parentId ? parent : undefined;
-    }
-    return false;
-  };
+  const already = new Set(saved.map((r) => `${r.collectionId}:${r.url}`));
+  const byId = new Map(candidates.map((c) => [c.id, c]));
   const seen = new Set<string>();
-  const counts: Record<ImportRowStatus, number> = {
-    looking_up: 0,
-    ready: 0,
-    failed: 0,
-    duplicate: 0,
-    already_saved: 0,
-    imported: 0,
-    skipped: 0,
-  };
-  const rows: ImportRowView[] = draft.rows.map((row) => {
-    const folder = draft.folders.find((f) => f.id === row.folderId);
-    if (!folder) throw appError("invalid_import");
-    const target = destination(folder, draft.folders);
+  return draft.rows.map((row): ImportRowView & { position: number } => {
+    const target = targetKey(row);
     const page = row.url ? meta.get(row.url) : undefined;
-    let status: ImportRowStatus = "looking_up",
-      reason: string | null = null;
-    const key = `${target?.targetCollectionId ?? target?.id}:${row.url}`;
+    const collection = row.collectionId ? byId.get(row.collectionId) : undefined;
+    let status: ImportRowStatus = "ready";
+    let reason: ImportRowReason | null = null;
+    const attention = (why: ImportRowReason) => {
+      status = "attention";
+      reason = why;
+    };
     if (row.resourceId) status = "imported";
-    else if (row.dropped || !target) status = "skipped";
-    else if (unavailable(target)) {
-      status = "failed";
-      reason = "destination_unavailable";
-    } else if (!target.newTitle.trim()) {
-      status = "failed";
-      reason = "collection_required";
-    } else if (row.failure || !row.url) {
-      status = "failed";
-      reason = row.failure ?? "invalid_address";
-    } else if (saved.has(`${target.targetCollectionId}:${row.url}`)) status = "already_saved";
-    else if (seen.has(key)) status = "duplicate";
-    else {
-      seen.add(key);
-      if (page?.state === "ready") status = "ready";
-      else if (page?.state === "failed" || (page && page.attempts > 0 && !page.leaseToken)) {
-        status = "failed";
-        reason = "unreachable";
-      }
+    else if (row.leftOut) status = "left_out";
+    else if (!row.url) attention("invalid_address");
+    else if (!target) attention("no_collection");
+    else if (row.collectionId && !collection) attention("collection_unavailable");
+    else if (row.sectionId && !collection?.sections.some((s) => s.id === row.sectionId))
+      attention("section_unavailable");
+    else if (row.collectionId && already.has(`${row.collectionId}:${row.url}`))
+      attention("already_saved");
+    else if (seen.has(`${target}:${row.url}`)) attention("duplicate");
+    else if (!row.useFileTitle) {
+      // A lookup that failed, or is waiting to try again, couldn't reach the page.
+      if (
+        page?.state === "failed" ||
+        (page && page.state !== "ready" && page.attempts > 0 && !page.leaseToken)
+      )
+        attention("unreachable");
+      else if (page?.state !== "ready") status = "checking";
     }
-    counts[status]++;
-    const receipt = receipts.find((r) => r.id === row.resourceId);
-    const savedSection = receipt
-      ? (headings.find(
-          (h) => h.collectionId === receipt.collectionId && h.position < receipt.position,
-        )?.titleOverride ?? "")
-      : "";
+    // Earlier rows for the same collection, added or still to come, make a later copy a duplicate.
+    if (target && row.url && !row.leftOut) seen.add(`${target}:${row.url}`);
+    const pageTitle = page?.state === "ready" ? page.title?.trim() : undefined;
+    const fromFile = !pageTitle && (row.useFileTitle || !!row.fileTitle);
     return {
       id: row.id,
-      folderId: row.folderId,
       position: row.position,
-      sourceLocation: row.sourceLocation,
-      collectionTitle: row.resourceId
-        ? (receipt?.collection.title ?? "No longer available")
-        : (targets.find((c) => c.id === target?.targetCollectionId)?.title ??
-          target?.newTitle ??
-          ""),
-      collectionKey: target?.id ?? null,
-      sectionTitle: row.resourceId ? savedSection : folder.mode === "section" ? folder.name : "",
-      targetCollectionId: row.resourceId
-        ? (receipt?.collectionId ?? null)
-        : (target?.targetCollectionId ?? null),
-      address: row.address,
+      title: (pageTitle || row.fileTitle || siteOf(row.address) || row.address).slice(0, 255),
+      fromFile,
       url: row.url,
+      site: siteOf(row.address),
+      folder: row.folder,
+      section: row.section,
       tags: row.tags,
-      title: page?.title ?? null,
+      collectionId: row.collectionId,
+      newCollection: row.newCollection,
+      sectionId: row.sectionId,
+      newSection: row.newSection,
       status,
       reason,
-      resourceId: row.resourceId,
+      savedIn: reason === "already_saved" ? (collection?.title ?? null) : null,
     };
   });
-  const view: ImportDraftView = {
+}
+
+export function countsOf(rows: Pick<ImportRowView, "status">[]) {
+  const counts: Record<ImportRowStatus, number> = {
+    checking: 0,
+    ready: 0,
+    attention: 0,
+    imported: 0,
+    left_out: 0,
+  };
+  for (const row of rows) counts[row.status]++;
+  return counts;
+}
+
+/** The import as its screens read it: What we found, the counts Review filters by, and Done. */
+export async function importView(db: Db, draft: LoadedDraft, userId: string): Promise<ImportView> {
+  const candidates = await candidatesFor(db, draft.hubId, userId);
+  const rows = await rowStates(db, draft, candidates);
+  const titleOf = new Map(candidates.map((c) => [c.id, c.title]));
+  const present = rows.filter((r) => r.status !== "left_out");
+  const folders: ImportFolderFound[] = [];
+  for (const folder of [...new Set(present.map((r) => r.folder))]) {
+    const inFolder = present.filter((r) => r.folder === folder);
+    // Most of a folder's links go to one place; that is what What we found says it matched.
+    const tally = new Map<string, { row: (typeof inFolder)[number]; n: number }>();
+    for (const row of inFolder) {
+      const key = row.collectionId ?? `new:${row.newCollection ?? ""}`;
+      const entry = tally.get(key) ?? { row, n: 0 };
+      entry.n++;
+      tally.set(key, entry);
+    }
+    const top = [...tally.values()].sort((a, b) => b.n - a.n)[0].row;
+    folders.push({
+      folder,
+      collectionId: top.collectionId,
+      title: (top.collectionId ? titleOf.get(top.collectionId) : top.newCollection) ?? "",
+      isNew: !top.collectionId,
+      ready: inFolder.filter((r) => r.status === "ready" || r.status === "checking").length,
+    });
+  }
+  const folded = [
+    ...new Set(
+      draft.rows.flatMap((r) => (r.folded ? [`${r.folder} › ${r.section} › ${r.folded}`] : [])),
+    ),
+  ];
+  const added = draft.rows.flatMap((r) => (r.resourceId ? [r.resourceId] : []));
+  const receipts = added.length
+    ? await db.resource.findMany({
+        where: { id: { in: added }, collection: { hubId: draft.hubId } },
+        select: { collectionId: true, collection: { select: { title: true } } },
+      })
+    : [];
+  const where = new Map<string, { collectionId: string; title: string; links: number }>();
+  for (const r of receipts) {
+    const entry = where.get(r.collectionId) ?? {
+      collectionId: r.collectionId,
+      title: r.collection.title,
+      links: 0,
+    };
+    entry.links++;
+    where.set(r.collectionId, entry);
+  }
+  return {
     id: draft.id,
     version: draft.version,
     sourceKind: draft.sourceKind as ImportSourceKind,
-    closed: draft.closed,
+    fileName: draft.fileName,
+    stage: draft.stage as ImportStage,
+    job: draft.job as ImportJob | null,
+    failedJob: draft.failedJob as ImportJob | null,
+    undoable: draft.undoable && receipts.length > 0,
     createdAt: draft.createdAt.toISOString(),
     expiresAt: draft.expiresAt.toISOString(),
-    counts,
-    unassignedCount: draft.rows.filter(
-      (r) =>
-        !r.resourceId &&
-        !r.dropped &&
-        draft.folders.some((f) => f.id === r.folderId && !f.parentId && !f.newTitle),
-    ).length,
-    collections: draft.folders
-      .filter((f) => f.mode === "collection" && f.jobState !== "discarded")
-      .map((folder) => {
-        const group = rows.filter((r) => r.collectionKey === folder.id);
-        const groupCounts = Object.fromEntries(
-          Object.keys(counts).map((key) => [key, 0]),
-        ) as Record<ImportRowStatus, number>;
-        for (const row of group) groupCounts[row.status]++;
-        return {
-          id: folder.id,
-          visibility: wireToken(
-            targets.find((c) => c.id === folder.targetCollectionId)?.visibility ??
-              folder.visibility,
-            visibilities,
-          ),
-          title: targets.find((c) => c.id === folder.targetCollectionId)?.title ?? folder.newTitle,
-          counts: groupCounts,
-          references: draft.folders
-            .filter(
-              (child) =>
-                child.parentId === folder.id &&
-                child.mode === "collection" &&
-                child.jobState !== "discarded",
-            )
-            .map((child) => ({ id: child.id, title: child.newTitle, saved: !!child.referenceId })),
-          saved: !!folder.targetCollectionId,
-          targetCollectionId: folder.targetCollectionId,
-          jobState: folder.jobState as ImportCollectionView["jobState"],
-        };
-      })
-      .filter(
-        (c) => Object.values(c.counts).some((n) => n > 0) || (!!c.title && c.references.length > 0),
-      ),
-    folders: draft.folders.map((f) => ({
-      id: f.id,
-      parentId: f.parentId,
-      name: f.name,
-      path: f.path,
-      position: f.position,
-      mode: f.mode as ImportFolderView["mode"],
-      targetCollectionId: f.targetCollectionId,
-      newTitle: f.newTitle,
-      manual: f.manual,
-    })),
+    counts: countsOf(rows),
+    found: {
+      links: present.length,
+      folders,
+      folded,
+      alreadySaved: rows.filter((r) => r.reason === "already_saved" || r.reason === "duplicate")
+        .length,
+      unreachable: rows.filter((r) => r.reason === "unreachable").length,
+    },
+    done: {
+      added: receipts.length,
+      where: [...where.values()],
+      newCollections: draft.madeCollections.length,
+      newCollectionsRead: await newCollectionRead(db, draft.hubId),
+    },
+    candidates,
   };
-  return { view, rows };
+}
+
+/** A collection an import makes starts private on the hub owner's plan, else link-only (Q3). */
+export async function newCollectionRead(db: Pick<Db, "hub">, hubId: string) {
+  return (await hubOwnerPlan(db, hubId)) === "premium" ? ("private" as const) : ("link" as const);
 }

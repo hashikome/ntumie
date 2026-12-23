@@ -123,7 +123,8 @@ export class HubManageService {
         where: { ...inHub, parentId: null, ...discussionStates.waiting },
       }),
       this.prisma.importDraft.count({
-        where: { hubId, userId, closed: false, expiresAt: { gt: new Date() } },
+        // Waiting for review: found or in review, not yet done.
+        where: { hubId, userId, stage: { not: "done" }, expiresAt: { gt: new Date() } },
       }),
       this.prisma.hubInvitation.count({ where: { hubId, expiresAt: { gt: new Date() } } }),
       this.prisma.collection.findMany({

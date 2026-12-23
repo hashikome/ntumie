@@ -348,13 +348,13 @@ describe("Hub people and roles (e2e)", () => {
     await as(manager)
       .patch(`/api/v1/hubs/${hub.id}`, { handle: `m-${randomUUID().slice(0, 8)}` })
       .expect(403);
-    // Imports are for those who run the hub (the import goes into the current hub).
+    // Imports are for those who run the hub they fill.
     const upload = (who: Person) =>
       request(server())
         .post("/api/v1/imports")
         .set(withSession(who.token))
-        .field("sourceKind", "text")
-        .attach("file", Buffer.from("https://fixture-links.dev/import"), "links.txt");
+        .field("hubId", hub.id)
+        .attach("file", Buffer.from("url\nhttps://fixture-links.dev/import\n"), "links.csv");
     await upload(editor).expect(403);
     await upload(manager).expect(201);
     // Delete: an editor deletes only what they made; a manager deletes any.

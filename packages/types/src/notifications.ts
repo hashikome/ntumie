@@ -86,9 +86,8 @@ export interface NotificationView {
     /** Where it was: a collection or hub id. */
     targetId: string | null;
   } | null;
-  /** An import: how many links are ready to save (ready to review) or were saved (done), and how
-   * many need attention. */
-  imported: { ready: number; attention: number } | null;
+  /** import_ready: the import it opens, and how many links are ready and need attention. */
+  imported: { importId: string; ready: number; attention: number } | null;
   /** An account notice: what the team undid. */
   restored: "suspension_lifted" | "reactivated" | null;
 }

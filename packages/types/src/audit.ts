@@ -48,7 +48,10 @@ export type AuditAction =
   | "item.updated"
   | "item.removed"
   | "items.reordered"
+  // Written by earlier imports, one per import; kept so those entries still read.
   | "items.imported"
+  | "import.complete"
+  | "import.undo"
   | "collections.export"
   | "comment.hidden"
   | "comment.shown"
@@ -182,7 +185,7 @@ export const auditKinds = {
       "hub.transfer_accepted",
     ],
   },
-  import: { label: "Import", category: "content", actions: ["items.imported"] },
+  import: { label: "Import", category: "content", actions: ["import.*", "items.imported"] },
   export: { label: "Export", category: "content", actions: ["collections.export"] },
   account: {
     label: "Accounts",

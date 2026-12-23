@@ -193,18 +193,17 @@ describe("cobalt redesign contracts", () => {
     await request(server()).get(`/api/v1/hubs/${hub.id}`).expect(200);
   });
 
-  it("makes no hub when an import starts for someone without one", async () => {
+  it("makes no hub when someone without one tries to import", async () => {
     const who = await person("importer");
     expect(await prisma.hub.findFirst({ where: { ownerUserId: who.id } })).toBeNull();
+    const someone = await prisma.hub.findFirstOrThrow({ select: { id: true } });
+    // An import fills a hub its person runs; someone with none has nothing to import into.
     await auth(request(server()).post("/api/v1/imports"), who)
-      .field("sourceKind", "text")
-      .attach("file", Buffer.from(link()), "links.txt")
-      .expect(201);
-    // A hub is never empty (ADR-0079): it comes with the import's first committed collection.
+      .field("hubId", someone.id)
+      .attach("file", Buffer.from(`url\n${link()}\n`), "links.csv")
+      .expect(403);
     expect(await prisma.hub.findFirst({ where: { ownerUserId: who.id } })).toBeNull();
-    expect(await prisma.importDraft.findFirstOrThrow({ where: { userId: who.id } })).toMatchObject({
-      hubId: null,
-    });
+    expect(await prisma.importDraft.count({ where: { userId: who.id } })).toBe(0);
   });
 
   it("ranks guides worth following by completeness, then saves", async () => {

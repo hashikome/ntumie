@@ -60,7 +60,7 @@ describe("Private is premium (e2e)", () => {
     });
   const code = (response: { body: { error?: { code?: string } } }) => response.body.error?.code;
 
-  it("refuses a free account choosing private: create, update, capture and import", async () => {
+  it("refuses a free account choosing private: create, update and capture", async () => {
     const free = await account("plan-free");
     expect(code(await create(free.token, "private").expect(403))).toBe("premium_required");
     // Public and link-only are free.
@@ -75,44 +75,8 @@ describe("Private is premium (e2e)", () => {
     expect(await prisma.collection.count({ where: { hub: { ownerUserId: free.id } } })).toBe(
       before,
     );
-    // Import drafts: the read-setting choice and the queued import both refuse private.
-    const created = (
-      await request(app.getHttpServer())
-        .post("/api/v1/imports")
-        .set(withSession(free.token))
-        .field("sourceKind", "text")
-        .attach("file", Buffer.from(`https://fixture-links.dev/${randomUUID()}`), "links.txt")
-        .expect(201)
-    ).body.data;
-    const draft = (
-      await as(free.token)
-        .patch(`/api/v1/imports/${created.id}/destination`, {
-          version: created.version,
-          collectionTitle: "Imported",
-        })
-        .expect(200)
-    ).body.data;
-    const folder = draft.collections[0].id as string;
-    const choose = await as(free.token)
-      .patch(`/api/v1/imports/${draft.id}/collections/${folder}`, {
-        version: draft.version,
-        visibility: "private",
-      })
-      .expect(403);
-    expect(code(choose)).toBe("premium_required");
-    const queue = await as(free.token)
-      .post(`/api/v1/imports/${draft.id}/collections/${folder}/commit`, {
-        version: draft.version,
-        visibility: "private",
-      })
-      .expect(403);
-    expect(code(queue)).toBe("premium_required");
-    await as(free.token)
-      .patch(`/api/v1/imports/${draft.id}/collections/${folder}`, {
-        version: draft.version,
-        visibility: "link",
-      })
-      .expect(200);
+    // An import has no read setting to choose: its new collections start link-only on the free
+    // plan (imports.e2e.spec.ts).
   });
 
   it("falls back to Public when a free account's remembered setting is private", async () => {

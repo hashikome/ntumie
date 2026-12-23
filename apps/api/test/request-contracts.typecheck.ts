@@ -8,12 +8,7 @@ import type { UpdateHubDto } from "../src/modules/collections/dto/update-hub.dto
 import type { CreateCommentDto, UpdateCommentDto } from "../src/modules/comments/dto/comment.dto";
 import type { DocumentExportDto } from "../src/modules/exports/dto/document-export.dto";
 import type { HubExportDto } from "../src/modules/exports/dto/hub-export.dto";
-import type {
-  CreateImportDto,
-  ImportCollectionDto,
-  ImportDestinationDto,
-  ImportRowDto,
-} from "../src/modules/imports/dto/import-draft.dto";
+import type { CreateImportDto, ImportRowsDto } from "../src/modules/imports/dto/import-draft.dto";
 import type { OperationDto } from "../src/modules/operations/operations.dto";
 import type {
   CreateCollectionResourceDto,
@@ -50,9 +45,7 @@ export type RequestContractChecks = [
   Assert<Equal<UpdateUserDto, Wire.UpdateProfileRequest>>,
   Assert<Equal<UpdateHubDto, Wire.UpdateHubRequest>>,
   Assert<Equal<CreateImportDto, Wire.ImportCreateRequest>>,
-  Assert<Equal<ImportRowDto, Wire.ImportRowUpdate>>,
-  Assert<Equal<ImportDestinationDto, Wire.ImportDestinationUpdate>>,
-  Assert<Equal<ImportCollectionDto, Wire.ImportCollectionUpdate>>,
+  Assert<Equal<ImportRowsDto, Wire.ImportRowsRequest>>,
   Assert<Equal<DocumentExportDto, Wire.DocumentExportRequest>>,
   Assert<Equal<HubExportDto, Wire.HubExportRequest>>,
   Assert<Equal<CreateCommentDto, Wire.CreateCommentRequest>>,

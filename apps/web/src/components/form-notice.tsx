@@ -26,13 +26,19 @@ const messages: Record<string, string> = {
   "authenticator-on": "Authenticator app on. Ntumie asks for its code after your password.",
   "authenticator-replaced": "Authenticator replaced. The old one no longer works.",
   "authenticator-off": "Authenticator off",
-  "import-saved": "Ready links saved. Review any links still waiting below.",
-  "import-queued": "Import queued. You can review another collection while it finishes.",
+  "import-cancelled": "Import cancelled. Nothing was added.",
+  "import-closed": "Import closed. The links it added stay in your collections.",
+  "import-no-file": "Choose a file to import: browser bookmarks (HTML) or CSV.",
+  "import-no-links":
+    "No links found in that file. Choose a browser's bookmarks (HTML), or a CSV with a url column.",
+  "import-too-many": "That file has more than 5,000 links. Split it, then import each part.",
+  "import-large": "That file is too large. Use one up to 10 MB.",
   "import-invalid":
-    "Check the file format and limits. For CSV, use the template’s four columns and keep collections and sections together.",
-  "import-large": "This file is too large. Use a file up to 10 MB.",
-  "import-limited":
-    "Finish one of your three open drafts, or wait for your daily lookup allowance to renew.",
+    "We couldn't read that file. Choose a browser's bookmarks (HTML) or a CSV file.",
+  "import-waiting": "Three imports are waiting for you already. Finish or cancel one first.",
+  "import-limited": "You've imported a lot of links today. Try again tomorrow.",
+  "import-changed": "This import changed since you opened it. Here it is as it is now.",
+  "import-gone": "That import is no longer here. It was cancelled, or 30 days passed.",
   "collection-started": "Collection started. Name it, and say what it's for.",
   "collection-deleted": "Collection deleted.",
   "hub-limit": "You've started today's hubs. Try again tomorrow.",
@@ -181,6 +187,8 @@ const toasts = new Set([
   "picture-shuffled",
   "collection-started",
   "collection-deleted",
+  "import-cancelled",
+  "import-closed",
   "hub-shown",
   "hub-restored",
   "transfer-cancelled",
@@ -208,6 +216,15 @@ const errors = new Set([
   "export-waiting",
   "export-too-big",
   "export-none",
+  "import-no-file",
+  "import-no-links",
+  "import-too-many",
+  "import-large",
+  "import-invalid",
+  "import-waiting",
+  "import-limited",
+  "import-changed",
+  "import-gone",
   "hub-limit",
   "subscribe-limit",
   "profile-invalid",
@@ -225,6 +242,8 @@ const errors = new Set([
   "comment-empty",
   "comment-unavailable",
 ]);
+/** A notice's words, for a form that shows its error in its own place (Import's drop area). */
+export const noticeText = (code?: string) => (code ? messages[code] : undefined);
 export function FormNotice({ code, wait }: { code?: string; wait?: string }) {
   const message = code ? messages[code] : undefined;
   if (!code || !message) return null;

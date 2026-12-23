@@ -51,7 +51,7 @@ export default async function Page({
       o.importsWaiting === 1
         ? "An import is waiting for your review"
         : `${o.importsWaiting} imports are waiting for your review`,
-      "/manage/import-export?tab=review",
+      "/manage/import",
     ]);
   if (o.invitationsWaiting)
     todo.push([

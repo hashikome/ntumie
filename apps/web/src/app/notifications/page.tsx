@@ -68,10 +68,10 @@ function line(n: NotificationView): [ReactNode, string | null] {
     case "import_ready":
       return [
         `Your import is ready to review: ${n.imported?.ready ?? 0} ready, ${n.imported?.attention ?? 0} need attention`,
-        "/manage/import-export?tab=review",
+        n.imported?.importId ? `/manage/import/${n.imported.importId}` : "/manage/import",
       ];
     case "import_done":
-      return ["Your import is done", "/manage/import-export"];
+      return ["Your import is done", "/manage/import"];
     case "collection_held":
       return [
         <>

@@ -1,15 +1,11 @@
 import {
   type ImportCreateRequest,
-  type ImportDestinationUpdate,
   type ImportRevision,
-  type ImportRowUpdate,
-  type ImportSelectionRequest,
-  type ImportSourceKind,
+  type ImportRowAction,
+  type ImportRowStatus,
+  type ImportRowsRequest,
+  importRowActions,
   importRowStatuses,
-  importSourceKinds,
-  maxTagLength,
-  maxTags,
-  type Visibility,
 } from "@ntumie/types";
 import {
   ArrayMaxSize,
@@ -21,76 +17,46 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   MaxLength,
   Min,
-  MinLength,
   NotContains,
-  ValidateIf,
 } from "class-validator";
 import { CursorQueryDto } from "../../../common/dto/cursor-query.dto";
-import { visibilities } from "../../collections/dto/visibility";
+import { IMPORT_ROWS } from "../import-parser";
+
 export class CreateImportDto implements ImportCreateRequest {
-  @IsIn(importSourceKinds) sourceKind: ImportSourceKind;
+  @IsUUID() hubId: string;
+}
+export class ImportHubQuery {
+  @IsUUID() hubId: string;
 }
 export class ImportRevisionDto implements ImportRevision {
   @IsInt() @Min(1) version: number;
 }
-export class ImportQueueDto extends ImportRevisionDto {
-  @ValidateIf((_object, value) => value !== undefined) @IsIn(visibilities) visibility?: Visibility;
-}
-export class ImportCollectionDto extends ImportRevisionDto {
-  @IsIn(visibilities) visibility: Visibility;
-}
-export class ImportRowDto extends ImportRevisionDto implements ImportRowUpdate {
-  @ValidateIf((_object, value) => value !== undefined)
-  @IsString()
-  @NotContains("\0")
-  @MinLength(1)
-  @MaxLength(255)
-  collectionTitle?: string;
-  @ValidateIf((_object, value) => value !== undefined)
-  @IsString()
-  @NotContains("\0")
-  @MaxLength(255)
-  sectionTitle?: string;
-  @ValidateIf((_object, value) => value !== undefined)
-  @IsString()
-  @NotContains("\0")
-  @MaxLength(8192)
-  address?: string;
-  @ValidateIf((_object, value) => value !== undefined)
-  @IsArray()
-  @ArrayMaxSize(maxTags)
-  @IsString({ each: true })
-  @NotContains("\0", { each: true })
-  @MaxLength(maxTagLength, { each: true })
-  tags?: string[];
-}
-export class ImportDestinationDto extends ImportRevisionDto implements ImportDestinationUpdate {
-  @IsString()
-  @NotContains("\0")
-  @MinLength(1)
-  @MaxLength(255)
-  collectionTitle: string;
-}
 export class ImportRowsQuery extends CursorQueryDto {
-  @IsOptional() @IsUUID() collectionId?: string;
-  @IsOptional() @IsIn(importRowStatuses) status?: (typeof importRowStatuses)[number];
+  @IsIn(importRowStatuses) status: ImportRowStatus;
 }
-
-export class ImportSelectionDto extends ImportRevisionDto implements ImportSelectionRequest {
+export class ImportRowsDto extends ImportRevisionDto implements ImportRowsRequest {
   @IsArray()
   @ArrayMinSize(1)
-  @ArrayMaxSize(50)
+  @ArrayMaxSize(IMPORT_ROWS)
   @ArrayUnique()
-  @IsUUID(undefined, { each: true })
+  @IsUUID("all", { each: true })
   rowIds: string[];
-  @IsIn(["revalidate", "remove", "place"])
-  action: "revalidate" | "remove" | "place";
-  @ValidateIf((object, value) => object.action === "place" || value !== undefined)
+  @IsIn(importRowActions) action: ImportRowAction;
+  @IsOptional() @IsUUID() collectionId?: string;
+  @IsOptional()
   @IsString()
   @NotContains("\0")
-  @MinLength(1)
+  @Matches(/\S/)
   @MaxLength(255)
-  collectionTitle?: string;
+  newCollection?: string;
+  @IsOptional() @IsUUID() sectionId?: string;
+  @IsOptional()
+  @IsString()
+  @NotContains("\0")
+  @Matches(/\S/)
+  @MaxLength(255)
+  newSection?: string;
 }

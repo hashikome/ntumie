@@ -1,175 +1,212 @@
 import { describe, expect, it } from "bun:test";
-import { csvRecords, IMPORT_ROWS, importAddress, parseImport } from "./import-parser";
+import { maxTags } from "@ntumie/types";
+import type { ExportCollection } from "../exports/export-document";
+import {
+  BOOKMARKS_FOOT,
+  BOOKMARKS_HEAD,
+  bookmarksFolder,
+} from "../exports/renderers/bookmarks.renderer";
+import { CSV_HEADER, csvRows } from "../exports/renderers/csv.renderer";
+import {
+  collectionAbout,
+  csvRecords,
+  folderMatches,
+  IMPORT_ROWS,
+  importAddress,
+  matchCollection,
+  parseImport,
+  sectionAbout,
+} from "./import-parser";
 
-describe("reviewed import parsing", () => {
-  it("parses the product CSV layout, including quoted cells and normalized tags", () => {
-    const result = parseImport(
-      "csv",
-      '\uFEFFcollection,section,url,tags\r\nWeb,"HTML ""reference""\nnotes","https://fixture-links.dev/a?x=1,2", Tool ; CSS ;tool\r\n',
+const link = (title: string, url: string, extra: { tags?: string[]; note?: string } = {}) => ({
+  kind: "link" as const,
+  title,
+  url,
+  tags: extra.tags ?? [],
+  note: extra.note,
+  addedAt: new Date("2026-12-01T10:00:00Z"),
+});
+const garden: ExportCollection = {
+  id: "c1",
+  title: "Kitchen garden",
+  description: "Beds, soil and what to plant.",
+  visibility: "public",
+  updatedAt: new Date("2026-12-01T10:00:00Z"),
+  lead: [link("No-dig gardening", "https://fixture-links.dev/no-dig")],
+  sections: [
+    {
+      title: "Planning",
+      description: "Before the first bed.",
+      entries: [
+        link("Companion planting", "https://fixture-links.dev/companion", {
+          tags: ["planning", "beds"],
+          note: "=SUM(A1) is not a formula",
+        }),
+      ],
+    },
+  ],
+};
+const shape = (links: ReturnType<typeof parseImport>["links"]) =>
+  links.map((l) => [l.address, l.fileTitle, l.folder, l.section, l.tags, l.note]);
+const expected = [
+  ["https://fixture-links.dev/no-dig", "No-dig gardening", "Kitchen garden", "", [], ""],
+  [
+    "https://fixture-links.dev/companion",
+    "Companion planting",
+    "Kitchen garden",
+    "Planning",
+    ["planning", "beds"],
+    "=SUM(A1) is not a formula",
+  ],
+];
+
+describe("reading an import file", () => {
+  it("reads Export's bookmarks back: collections, sections, descriptions, tags and notes", () => {
+    const parsed = parseImport(BOOKMARKS_HEAD + bookmarksFolder(garden) + BOOKMARKS_FOOT);
+    expect(parsed.sourceKind).toBe("bookmarks");
+    expect(shape(parsed.links)).toEqual(expected);
+    expect(parsed.descriptions.collections).toEqual({
+      "Kitchen garden": "Beds, soil and what to plant.",
+    });
+    expect(parsed.descriptions.sections).toEqual({
+      "Kitchen garden": { Planning: "Before the first bed." },
+    });
+  });
+
+  it("reads Export's CSV back, taking off the guard against formulas", () => {
+    const parsed = parseImport(CSV_HEADER + csvRows(garden));
+    expect(parsed.sourceKind).toBe("csv");
+    expect(shape(parsed.links)).toEqual(expected);
+    expect(parsed.descriptions.collections["Kitchen garden"]).toBe("Beds, soil and what to plant.");
+    expect(parsed.descriptions.sections["Kitchen garden"]?.Planning).toBe("Before the first bed.");
+  });
+
+  it("reads columns by name, needs only url, and keeps sections listed without links", () => {
+    const parsed = parseImport(
+      "\uFEFFNotes,URL,Folder,Section,Tags,Extra\r\n" +
+        'why,https://fixture-links.dev/a,Reading,Later,"one; two|three",x\r\n' +
+        ",,Reading,Empty one,,\r\n" +
+        ",https://fixture-links.dev/b,,,,\r\n",
     );
-    expect(result.rows).toEqual([
-      {
-        address: "https://fixture-links.dev/a?x=1,2",
-        folder: 2,
-        tags: ["tool", "css"],
-        sourceLocation: "CSV record 2",
-      },
+    expect(shape(parsed.links)).toEqual([
+      ["https://fixture-links.dev/a", "", "Reading", "Later", ["one", "two", "three"], "why"],
+      ["https://fixture-links.dev/b", "", "Imported", "", [], ""],
     ]);
-    expect(result.folders.map((f) => f.name)).toEqual(["", "Web", 'HTML "reference"\nnotes']);
-    expect(result.folders[1].mode).toBe("collection");
+    expect(parsed.emptySections).toEqual([{ folder: "Reading", section: "Empty one" }]);
+    expect(() => parseImport("title,folder\nA,B\n")).toThrow("No links found");
     expect(() => csvRecords('url,title\n"broken,title')).toThrow();
   });
-  it("accepts flat collections with empty sections and tags", () => {
-    const result = parseImport(
-      "csv",
-      "collection,section,url,tags\nReading,,https://fixture-links.dev/a,\nReading,,https://fixture-links.dev/b,reference",
-    );
-    expect(result.folders.map((f) => f.name)).toEqual(["", "Reading"]);
-    expect(result.rows.map((r) => [r.folder, r.tags])).toEqual([
-      [1, []],
-      [1, ["reference"]],
-    ]);
-  });
-  it("rejects ambiguous, unsupported and oversized CSV structures", () => {
-    const header = "collection,section,url,tags\n";
-    for (const file of [
-      "url,folder\nhttps://fixture-links.dev/a,Web",
-      "collection,section,section_description,url,tags\nWeb,HTML,Description,https://fixture-links.dev/a,",
-      "collection,section,url,tags,notes\nWeb,HTML,https://fixture-links.dev/a,,Note",
-      "collection,section,url,tags,collection_description\nWeb,HTML,https://fixture-links.dev/a,,Description",
-      "collection,section,url,url\nWeb,HTML,https://fixture-links.dev/a,https://fixture-links.dev/b",
-      `${header},HTML,https://fixture-links.dev/a,`,
-      `${header}Web,HTML,https://fixture-links.dev/a,\nOther,HTML,https://fixture-links.dev/b,\nWeb,HTML,https://fixture-links.dev/c,`,
-      `${header}Web,HTML,https://fixture-links.dev/a,\nWeb,CSS,https://fixture-links.dev/b,\nWeb,HTML,https://fixture-links.dev/c,`,
-      `${header}Web,HTML,https://fixture-links.dev/a,\nWeb,,https://fixture-links.dev/b,`,
-      `${header}${"x".repeat(256)},HTML,https://fixture-links.dev/a,`,
-      `${header}Web,${"x".repeat(256)},https://fixture-links.dev/a,`,
-      `${header}Web,HTML,https://fixture-links.dev/a,${"x".repeat(81)}`,
-    ])
-      expect(() => parseImport("csv", file)).toThrow();
-  });
-  it("reads browser DL/H3 folders, entities and varied attribute quotes without running HTML", () => {
-    const result = parseImport(
-      "bookmarks",
-      `<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><p><DT><H3>Design &amp; tools</H3><DL><p><DT><A HREF='https://fixture-links.dev/a?a=1&amp;b=2'>Ignored</A><DT><H3>Typography</H3><DL><p><DT><A HREF=https://fixture-links.dev/b>Ignored</A></DL><p></DL><p><DT><A HREF="https://fixture-links.dev/root">Root</A></DL><p>`,
-    );
-    expect(result.folders.map((f) => f.path)).toEqual([
-      "",
-      "Design & tools",
-      "Design & tools › Typography",
-    ]);
-    expect(result.rows.map((r) => [r.folder, r.address])).toEqual([
-      [1, "https://fixture-links.dev/a?a=1&b=2"],
-      [2, "https://fixture-links.dev/b"],
-      [0, "https://fixture-links.dev/root"],
-    ]);
-  });
-  it("reads text files with BOM, blank lines and common line endings", () => {
+
+  it("keeps a bookmarks section folder with no links as an empty section", () => {
     const parsed = parseImport(
-      "text",
-      "\uFEFFhttps://fixture-links.dev/a\r\n\r\n  https://fixture-links.dev/b  \nhttps://fixture-links.dev/c\rbad\n",
+      `<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p><DT><H3>Misc</H3><DL><p>
+        <DT><H3>Later</H3><DL><p><DT><H3>Deeper</H3><DL><p><DT><A HREF="https://fixture-links.dev/a">A</A></DL><p></DL><p>
+        <DT><H3>Empty one</H3><DL><p></DL><p>
+      </DL><p></DL><p>`,
     );
-    expect(parsed.folders).toHaveLength(1);
-    expect(parsed.rows.map((r) => [r.address, r.sourceLocation])).toEqual([
-      ["https://fixture-links.dev/a", "Line 1"],
-      ["https://fixture-links.dev/b", "Line 3"],
-      ["https://fixture-links.dev/c", "Line 4"],
-      ["bad", "Line 5"],
+    // A link in a folder deeper down still fills its section.
+    expect(parsed.emptySections).toEqual([{ folder: "Misc", section: "Empty one" }]);
+  });
+
+  it("keeps folders named like an object's own properties as plain names", () => {
+    const csv =
+      "collection,collection description,section,section description,url\n" +
+      "__proto__,Proto's own,constructor,Constructor's own,https://fixture-links.dev/a\n" +
+      "constructor,Not a function,__proto__,Nor a prototype,https://fixture-links.dev/b\n";
+    const parsed = parseImport(csv);
+    expect(({} as Record<string, unknown>).constructor).toBe(Object);
+    expect(({} as Record<string, unknown>).Constructor).toBeUndefined();
+    expect(Object.keys(Object.prototype)).toEqual([]);
+    // As the import reads them back, after they are stored as JSON.
+    const stored = JSON.parse(JSON.stringify(parsed.descriptions));
+    expect(collectionAbout(stored, "__proto__")).toBe("Proto's own");
+    expect(sectionAbout(stored, "__proto__", "constructor")).toBe("Constructor's own");
+    expect(collectionAbout(stored, "constructor")).toBe("Not a function");
+    expect(sectionAbout(stored, "constructor", "__proto__")).toBe("Nor a prototype");
+    expect(collectionAbout(stored, "toString")).toBeUndefined();
+    expect(sectionAbout(stored, "Garden", "hasOwnProperty")).toBeUndefined();
+  });
+
+  it("strips browsers' wrappers and folds folders deeper than a section", () => {
+    const parsed = parseImport(`<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<DL><p>
+  <DT><H3 PERSONAL_TOOLBAR_FOLDER="true">Bookmarks bar</H3>
+  <DL><p>
+    <DT><A HREF="https://fixture-links.dev/loose">Loose &amp; free</A>
+    <DT><H3>Recipes</H3>
+    <DD>What we cook.
+    <DL><p>
+      <DT><H3>Soups</H3>
+      <DL><p>
+        <DT><H3>Winter</H3>
+        <DL><p><DT><A HREF='https://fixture-links.dev/soup' TAGS="hot,winter">Lentil soup</A></DL><p>
+      </DL><p>
+    </DL><p>
+  </DL><p>
+  <DT><H3>Other bookmarks</H3>
+  <DL><p><DT><A HREF="https://fixture-links.dev/other">Other</A></DL><p>
+</DL><p>`);
+    expect(parsed.links.map((l) => [l.fileTitle, l.folder, l.section, l.folded, l.tags])).toEqual([
+      ["Loose & free", "Bookmarks", "", "", []],
+      ["Lentil soup", "Recipes", "Soups", "Winter", ["hot", "winter"]],
+      ["Other", "Bookmarks", "", "", []],
     ]);
-    expect(() => parseImport("text", "  \n")).toThrow();
-    for (const [kind, input] of [
-      ["text", "https://fixture-links.dev/a\nhttps://fixture-links.dev/\0"],
-      ["csv", "collection,section,url,tags\nWeb,HTML,https://fixture-links.dev/a,one\0"],
-      ["csv", "collection,section,url,tags\nWeb,HTML\0,https://fixture-links.dev/a,one"],
-      [
-        "bookmarks",
-        '<DL><DT><H3>Folder\0</H3><DL><DT><A HREF="https://fixture-links.dev/a">A</A></DL></DL>',
-      ],
-    ] as const)
-      expect(() => parseImport(kind, input)).toThrow();
+    expect(parsed.descriptions.collections).toEqual({ Recipes: "What we cook." });
   });
-  it("accepts 5,000 links and rejects 5,001 in each file format", () => {
-    expect(IMPORT_ROWS).toBe(5000);
-    const addresses = Array.from(
-      { length: IMPORT_ROWS + 1 },
-      (_, i) => `https://fixture-links.dev/${i}`,
-    );
-    for (const kind of ["text", "csv", "bookmarks"] as const) {
-      const file = (urls: string[]) =>
-        kind === "text"
-          ? urls.join("\n")
-          : kind === "csv"
-            ? `collection,section,url,tags\n${urls.map((url) => `Library,,${url},`).join("\n")}`
-            : `<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><p><DT><H3>Library</H3><DL><p>${urls.map((url) => `<DT><A HREF="${url}">Link</A>`).join("\n")}</DL><p></DL><p>`;
-      expect(parseImport(kind, file(addresses.slice(0, IMPORT_ROWS))).rows).toHaveLength(
-        IMPORT_ROWS,
-      );
-      expect(() => parseImport(kind, file(addresses))).toThrow();
-    }
+
+  it("cuts long cells to what their columns hold", () => {
+    const long = "x".repeat(400);
+    const [row] = parseImport(
+      `url,title,collection,section,note,tags\nhttps://fixture-links.dev/a,${long},${long},${long},${long},"${Array.from({ length: 40 }, (_, i) => `t${i}`).join(";")}"\n`,
+    ).links;
+    expect([row.fileTitle.length, row.folder.length, row.section.length, row.note.length]).toEqual([
+      255, 255, 255, 280,
+    ]);
+    expect(row.tags).toHaveLength(maxTags);
   });
-  it("retains invalid rows for repair, bounds inputs and rejects unsafe fetch addresses", () => {
-    expect(parseImport("text", "bad\n\nhttps://fixture-links.dev/a").rows).toHaveLength(2);
-    expect(() =>
-      parseImport(
-        "text",
-        Array(IMPORT_ROWS + 1)
-          .fill("https://fixture-links.dev/a")
-          .join("\n"),
-      ),
-    ).toThrow();
-    for (const address of [
-      "file:///etc/passwd",
-      "http://127.0.0.1",
-      "https://user:pass@fixture-links.dev",
-      "https://fixture-links.dev:444/a",
-      "bad",
+
+  it("accepts 5,000 links and refuses 5,001", () => {
+    const csv = (n: number) =>
+      `url\n${Array.from({ length: n }, (_, i) => `https://fixture-links.dev/${i}`).join("\n")}\n`;
+    expect(parseImport(csv(IMPORT_ROWS)).links).toHaveLength(IMPORT_ROWS);
+    expect(() => parseImport(csv(IMPORT_ROWS + 1))).toThrow("more than 5,000");
+    const html = (n: number) =>
+      `<DL><p>${Array.from({ length: n }, (_, i) => `<DT><A HREF="https://fixture-links.dev/${i}">${i}</A>`).join("")}</DL>`;
+    expect(parseImport(html(IMPORT_ROWS)).links).toHaveLength(IMPORT_ROWS);
+    expect(() => parseImport(html(IMPORT_ROWS + 1))).toThrow("more than 5,000");
+  });
+
+  it("refuses addresses that aren't public web links", () => {
+    expect(importAddress("https://fixture-links.dev/a").failure).toBeNull();
+    for (const bad of [
+      "javascript:alert(1)",
+      "ftp://fixture-links.dev/a",
+      "https://user:pw@fixture-links.dev/",
+      "https://fixture-links.dev:8080/",
+      "http://127.0.0.1/",
+      "not a link",
     ])
-      expect(importAddress(address).url).toBeNull();
-    expect(importAddress("https://fixture-links.dev/a?utm_source=x").url).toBe(
-      "https://fixture-links.dev/a",
+      expect(importAddress(bad).url).toBeNull();
+    expect(importAddress(`https://fixture-links.dev/${"a".repeat(2100)}`).failure).toBe(
+      "url_too_long",
     );
   });
 });
 
-it("ignores browser wrappers, preserves custom folders and derives branches versus leaves", () => {
-  const result = parseImport(
-    "bookmarks",
-    `<DL><H3 PERSONAL_TOOLBAR_FOLDER="true">Localized toolbar</H3><DL><A HREF="https://fixture-links.dev/loose">Loose</A><H3>res</H3><DL><H3>Integration</H3><DL><A HREF="https://fixture-links.dev/integration">I</A></DL><H3>links</H3><DL><H3>ai</H3><DL><A HREF="https://fixture-links.dev/ai">A</A></DL><H3>Bookmarks bar</H3><DL><A HREF="https://fixture-links.dev/custom">B</A></DL></DL></DL></DL></DL>`,
-  );
-  expect(result.folders.map((f) => [f.name, f.mode])).toEqual([
-    ["", "collection"],
-    ["res", "collection"],
-    ["Integration", "section"],
-    ["links", "collection"],
-    ["ai", "section"],
-    ["Bookmarks bar", "section"],
-  ]);
-  expect(result.rows.map((r) => r.folder)).toEqual([0, 2, 4, 5]);
-});
-
-it("collapses single-reference collections recursively but keeps links and sections", () => {
-  const tree = (own: string) =>
-    `<DL><H3>Outer</H3><DL><H3>res</H3><DL>${own}<H3>links</H3><DL><H3>ai</H3><DL><A HREF="https://fixture-links.dev/a">A</A></DL><H3>tools</H3><DL><A HREF="https://fixture-links.dev/b">B</A></DL></DL><H3>Empty</H3><DL></DL></DL></DL></DL>`;
-  const onlyChild = parseImport("bookmarks", tree(""));
-  expect(onlyChild.folders.map((f) => [f.name, f.mode])).toEqual([
-    ["", "collection"],
-    ["links", "collection"],
-    ["ai", "section"],
-    ["tools", "section"],
-  ]);
-  expect(onlyChild.rows.map((r) => r.folder)).toEqual([2, 3]);
-  const withPending = parseImport("bookmarks", tree('<A HREF="invalid-address">Repair later</A>'));
-  expect(withPending.folders.map((f) => f.name)).toEqual(["", "res", "links", "ai", "tools"]);
-  const withSection = parseImport(
-    "bookmarks",
-    tree('<H3>Reading</H3><DL><A HREF="https://fixture-links.dev/c">C</A></DL>'),
-  );
-  expect(withSection.folders.map((f) => f.name)).toEqual([
-    "",
-    "res",
-    "Reading",
-    "links",
-    "ai",
-    "tools",
-  ]);
+describe("matching a folder to a collection", () => {
+  it("matches an exact title first, then every word starting a word of the title", () => {
+    const cols = [
+      { title: "Composting at home" },
+      { title: "Seed starting indoors" },
+      { title: "Seeds" },
+    ];
+    expect(matchCollection("seeds", cols)?.title).toBe("Seeds");
+    expect(matchCollection("Compost", cols)?.title).toBe("Composting at home");
+    expect(matchCollection("Allotment", cols)).toBeUndefined();
+    expect(folderMatches("Kitchen garden", "Starting a kitchen garden")).toBe(true);
+    expect(folderMatches("Mapishi ya chakula", "Mapishi ya chakula cha jioni")).toBe(true);
+    expect(folderMatches("Café notes", "Café notebook")).toBe(true);
+    expect(folderMatches("Misc", "Miscellany")).toBe(true);
+    expect(folderMatches("a b", "anything")).toBe(false);
+  });
 });

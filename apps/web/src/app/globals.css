@@ -2683,393 +2683,6 @@ main .ops-filters select {
   font-size: 0.875rem;
 }
 
-/* Reviewed imports: source content leads; state and correction stay adjacent. */
-.import-page {
-  max-width: 64rem;
-}
-.import-intro {
-  margin: 0 0 1.25rem;
-  max-width: 65ch;
-  color: var(--color-muted);
-}
-.import-start {
-  margin-top: 1.25rem;
-}
-.import-page label {
-  display: grid;
-  gap: 0.375rem;
-}
-.import-page .action-form {
-  max-width: 34rem;
-  gap: 1rem;
-}
-.import-page input,
-.import-page select,
-.import-page textarea {
-  width: 100%;
-  min-width: 0;
-}
-.import-page textarea {
-  resize: vertical;
-  min-height: 8rem;
-}
-.import-drafts {
-  list-style: none;
-  padding: 0;
-}
-.import-drafts li {
-  display: grid;
-  gap: 0.25rem;
-  padding: 1rem 0;
-  border-bottom: 1px solid var(--color-divider);
-}
-.import-page summary {
-  cursor: pointer;
-  padding: 0.5rem 0;
-}
-.import-page details > .action-form {
-  margin-top: 1rem;
-}
-
-.import-review-page .import-intro {
-  margin: 0 0 1rem;
-}
-.import-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 0.5rem 1rem;
-}
-.import-footer .action-form {
-  margin: 0;
-}
-.import-footer .action-form > .button {
-  margin: 0;
-}
-.import-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1.25rem;
-  margin-bottom: 0.5rem;
-  border-bottom: 1px solid var(--color-divider);
-}
-.import-filters a {
-  display: inline-flex;
-  gap: 0.5rem;
-  align-items: baseline;
-  padding-block: 0.625rem;
-  margin-bottom: -1px;
-  border-bottom: 2px solid transparent;
-  font-size: var(--text-meta);
-  color: var(--color-muted);
-}
-.import-filters span {
-  font-variant-numeric: tabular-nums;
-}
-.import-filters a:hover {
-  color: var(--color-ink);
-  text-decoration: none;
-}
-.import-filters [aria-current="page"] {
-  color: var(--color-ink);
-  font-weight: 600;
-  border-bottom-color: var(--color-primary);
-}
-.import-table {
-  table-layout: fixed;
-}
-.import-table th:first-child {
-  width: 2.75rem;
-  padding-left: 0.5rem;
-}
-.import-table th:nth-child(2) {
-  width: 30%;
-}
-.import-table th:nth-child(3) {
-  width: 12%;
-}
-.import-table th:nth-child(4),
-.import-table th:nth-child(5) {
-  width: 15%;
-}
-.import-table th:nth-child(6) {
-  width: 13%;
-}
-.import-table th:last-child {
-  width: 12%;
-}
-.import-table input:not([type="checkbox"]),
-.import-table textarea {
-  width: 100%;
-  min-width: 0;
-  padding: 0.5rem;
-}
-.import-table textarea {
-  min-height: 5.5rem;
-  white-space: pre;
-}
-@media (min-width: 721px) {
-  .import-table:has([data-editing]) {
-    min-width: 60rem;
-  }
-  .import-table:has([data-editing]) th:nth-child(2) {
-    width: 22%;
-  }
-  .import-table:has([data-editing]) th:nth-child(3) {
-    width: 20%;
-  }
-}
-.import-table input[type="checkbox"] {
-  width: 1.125rem;
-  height: 1.125rem;
-  margin: 0;
-  accent-color: var(--color-primary);
-  cursor: pointer;
-}
-.import-table td[data-label="Select"] {
-  padding-inline: 0.5rem;
-}
-@media (min-width: 721px) and (max-width: 1023px) {
-  .import-table td,
-  .import-table th {
-    padding-inline: 0.5rem;
-  }
-}
-@media (max-width: 720px) {
-  .import-table tr[data-editing] td,
-  .import-table tr[data-selected] td {
-    padding-inline: 0.5rem;
-  }
-}
-.import-table tr[data-selected],
-.import-table tr[data-editing] {
-  background: var(--color-surface);
-  box-shadow: inset 3px 0 var(--color-primary);
-}
-.import-table tbody tr:has(input[type="checkbox"]:not(:disabled)):hover {
-  background: var(--color-surface);
-  cursor: pointer;
-}
-.import-table label {
-  margin: 0;
-}
-.import-inline-form {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.5rem;
-}
-.import-inline-form .button {
-  white-space: normal;
-  padding-inline: 0.5rem;
-}
-.import-tags {
-  color: var(--color-muted);
-  font-size: var(--text-meta);
-}
-.import-selection {
-  flex: 0 1 auto;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: center;
-  margin: 0;
-}
-.import-selection .import-remove[open] {
-  flex-basis: 100%;
-}
-.import-selection .import-remove p {
-  margin-block: 0.5rem;
-}
-.import-table td {
-  overflow-wrap: anywhere;
-}
-.import-table td > .meta,
-.import-address {
-  display: block;
-}
-.import-link {
-  min-width: 0;
-}
-.import-link-title {
-  font-weight: 600;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.import-address {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--color-muted);
-}
-.import-table td > .meta,
-.import-address {
-  margin-top: 0.25rem;
-  font-size: var(--text-meta);
-}
-.import-status {
-  font-size: var(--text-meta);
-  font-weight: 500;
-}
-.import-status[data-status="failed"],
-.import-reason {
-  color: var(--color-danger);
-}
-.import-status[data-status="ready"],
-.import-status[data-status="imported"] {
-  color: var(--color-success);
-}
-.import-reason {
-  margin: 0.5rem 0 0;
-  font-size: var(--text-meta);
-}
-.import-footer {
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--color-divider);
-  font-size: var(--text-meta);
-}
-.import-review-page > .ops-table-scroll {
-  position: relative;
-  margin-top: 0;
-  scroll-padding-block: 3.5rem 1rem;
-}
-.import-table :is(input, textarea, button, a) {
-  scroll-margin-block: 3.5rem 1rem;
-}
-.import-review-page:has([data-editing]) > .ops-table-scroll {
-  min-height: 12rem;
-}
-@media (max-width: 1023px) {
-  .import-review-page > .ops-table-scroll {
-    max-height: 55dvh;
-    overflow: auto;
-    overscroll-behavior: contain;
-  }
-}
-@media (max-width: 720px) {
-  .import-filters {
-    gap: 0.25rem 1rem;
-  }
-  .import-page summary,
-  .import-filters a {
-    min-height: 2.75rem;
-  }
-  .import-table th:nth-child(n) {
-    width: auto;
-  }
-}
-@media (max-height: 599px) {
-  .import-review-page > .ops-table-scroll {
-    max-height: none;
-    overflow: visible;
-  }
-}
-
-.import-review-page:not(:has(.import-table input[name="rowIds"]:checked)) .import-selection {
-  display: none;
-}
-.import-tags {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.import-page .import-remove > summary.button,
-.import-page .import-discard > summary.button {
-  display: inline-flex;
-  list-style: none;
-  padding: 0.25rem 0.625rem;
-}
-.import-page .import-remove > summary.button::-webkit-details-marker,
-.import-page .import-discard > summary.button::-webkit-details-marker {
-  display: none;
-}
-.import-review-page:has(input[name="rowIds"]:checked:not([data-retryable="true"]))
-  button[value="revalidate"] {
-  display: none;
-}
-.import-discard p {
-  margin-block: 0.75rem;
-}
-
-.import-selection-destination {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-  align-items: end;
-}
-.import-selection-destination label {
-  margin: 0;
-}
-.import-review-page:has(input[name="rowIds"]:checked:not([data-unassigned="true"]))
-  .import-selection-destination {
-  display: none;
-}
-
-main .import-page .import-start input[type="file"] {
-  height: auto;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  font-size: var(--text-meta);
-  color: var(--color-muted);
-}
-main .import-page .import-start input[type="file"]::file-selector-button {
-  min-height: var(--control);
-  margin-right: 0.75rem;
-  padding: 0.5rem 0.875rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  color: var(--color-ink);
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-}
-main .import-page .import-start input[type="file"]::file-selector-button:hover {
-  background: var(--color-divider);
-}
-
-.import-file-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: end;
-  gap: 0.5rem 0.875rem;
-  width: 100%;
-}
-.import-file-fields .import-format {
-  display: grid;
-  gap: 0.375rem;
-  margin: 0;
-  font-weight: 550;
-  font-size: 0.9375rem;
-}
-.import-file-fields .import-format select {
-  height: var(--control);
-  padding-block: 0;
-}
-.import-upload {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 0.75rem;
-  align-items: center;
-  min-width: 0;
-  min-height: var(--control);
-}
-.import-file-fields .meta,
-.import-file-fields .import-reason {
-  grid-column: 1 / -1;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.import-file-fields .import-filename {
-  color: var(--color-ink);
-}
-
 /* The service's tables in Manage's frame: they scroll inside the column, and on a large screen
    the list page fills the window with its headings fixed, as before the frame. */
 .manage-content .ops-table-scroll {
@@ -3091,29 +2704,6 @@ main .import-page .import-start input[type="file"]::file-selector-button:hover {
   .manage-content .ops-table td[data-label="Status"] {
     white-space: nowrap;
   }
-}
-
-.import-collection-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 1rem;
-  margin-block: 0.75rem;
-}
-.import-publication {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 0.5rem;
-}
-.import-publication label {
-  margin: 0;
-}
-.import-publication select {
-  margin-bottom: 0;
-}
-.import-review-page:not(:has(input[name="rowIds"]:checked)) .import-native-clear {
-  display: none;
 }
 
 /* A quiet progress cue keeps the current page usable during client navigation. */
@@ -9148,6 +8738,290 @@ main .tf-radios input[type="radio"] {
   margin: 0;
   padding: 0.5rem 0.625rem;
   color: var(--color-muted);
+}
+
+/* Import (prototype transfer.js): Start, What we found, Review and Done */
+.tf-resume {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-control);
+  background: color-mix(in oklch, var(--color-primary) 8%, transparent);
+}
+.tf-resume p {
+  flex: 1;
+  margin: 0;
+}
+.tf-resume .i {
+  flex: none;
+  color: var(--color-primary);
+}
+/* Where the links are, one link per source; the one picked wears the selected tint */
+.tf-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.tf-src {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  color: var(--color-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.tf-src:hover {
+  border-color: var(--color-border);
+}
+.tf-src[aria-current] {
+  border-color: color-mix(in oklch, var(--color-primary) 30%, transparent);
+  background: color-mix(in oklch, var(--color-primary) 14%, transparent);
+  color: var(--color-link);
+}
+.tf-how-to {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-control);
+  background: color-mix(in oklch, var(--color-ink) 4%, transparent);
+}
+.tf-drop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  min-height: 8rem;
+  padding: 1.5rem;
+  border: 2px dashed var(--color-divider);
+  border-radius: var(--radius-control);
+  color: var(--color-ink);
+  text-align: center;
+  cursor: pointer;
+}
+.tf-drop:hover,
+.tf-drop.over {
+  border-color: var(--color-primary);
+  background: color-mix(in oklch, var(--color-primary) 5%, transparent);
+}
+.tf-drop span {
+  display: grid;
+  gap: 0.25rem;
+}
+.tf-drop small {
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
+#imp-file:focus-visible + .tf-drop {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.tf-upload {
+  position: relative;
+  display: grid;
+  gap: 0.75rem;
+}
+/* The file input stays hidden behind its drop area: Manage's field sizing would widen it */
+main .tf-upload input[type="file"] {
+  width: 1px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+}
+.tf-what {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding-left: 1.25rem;
+  list-style: disc;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
+/* One header for the import's steps, pinned while a long review scrolls */
+.tf-hdr {
+  position: sticky;
+  top: var(--bar-h);
+  z-index: 3;
+  margin: -0.5rem 0 0.75rem;
+  padding: 0.5rem 0;
+  background: var(--frame);
+}
+.tf-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+.tf-head h1 {
+  margin: 0.25rem 0;
+}
+.tf-head-acts,
+.tf-go {
+  display: flex;
+  gap: 0.5rem;
+}
+.tf-go {
+  margin-left: auto;
+}
+.tf-step {
+  display: contents;
+}
+.tf-crumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0.125rem 0 0;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
+.tf-crumb a {
+  color: var(--color-muted);
+  text-decoration: underline;
+}
+.tf-crumb a:hover {
+  color: var(--color-ink);
+}
+.tf-big {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.tf-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tf-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.tf-list a {
+  text-decoration: underline;
+}
+.tf-list small {
+  margin-left: auto;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
+.tf-arrow {
+  color: var(--color-muted);
+}
+.tf-left {
+  margin: 0;
+}
+/* Review's table fits its card: fixed columns, the link's text wraps, selects fill their cell */
+.mg-table-card {
+  overflow: hidden;
+  padding: 0.75rem 0 0;
+}
+.mg-table-card > .set-hint {
+  padding: 0 1.5rem 1rem;
+}
+/* The table scrolls inside its card rather than widening it */
+.mg-table-card > form {
+  min-width: 0;
+}
+.mg-link b {
+  display: block;
+  font-weight: 600;
+}
+.mg-link small {
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
+.mg-why {
+  display: block;
+  color: var(--color-danger);
+  font-size: var(--text-meta);
+}
+/* The selection bar shows while a link is chosen */
+.mg-selbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 1rem 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-control);
+  background: color-mix(in oklch, var(--color-primary) 8%, transparent);
+}
+.mg-selbar b {
+  margin-right: 0.5rem;
+}
+form:not(:has(input[name="rowIds"]:checked)) > .mg-selbar {
+  display: none;
+}
+.mg-more {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.75rem 1.5rem 1rem;
+}
+.tf-table {
+  table-layout: fixed;
+}
+.tf-table tr:has(input[name="rowIds"]:checked) td {
+  background: color-mix(in oklch, var(--color-primary) 6%, transparent);
+}
+.tf-table th:nth-child(1) {
+  width: 3.25rem;
+}
+.tf-table th:nth-child(3) {
+  width: 7rem;
+}
+.tf-table th:nth-child(4),
+.tf-table th:nth-child(5) {
+  width: 22%;
+}
+.tf-table.why th:nth-child(4),
+.tf-table.why th:nth-child(5) {
+  width: 17%;
+}
+.tf-table.why th:nth-child(6) {
+  width: 22%;
+}
+.tf-table .mg-link {
+  overflow-wrap: anywhere;
+}
+.tf-table select {
+  width: 100%;
+  max-width: none;
+}
+.tf-table .tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  padding: 0 0.5rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklch, var(--color-ink) 6%, transparent);
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
+.tf-table td:nth-child(3) .tag {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 47.99rem) {
+  .tf-table {
+    min-width: 40rem;
+    table-layout: auto;
+  }
+  /* Boxes a thumb can hit */
+  .tf-table input[type="checkbox"] {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
 }
 
 /* Settings (prototype settings.js): the frame at the one-column measure, every page rows of

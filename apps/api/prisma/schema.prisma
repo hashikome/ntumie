@@ -927,68 +927,66 @@ model ExportJob {
 }
 
 model ImportDraft {
-  id         String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  userId     String         @map("user_id") @db.Uuid
-  // The hub its collections go into; null until the first one is committed for someone who had no
-  // hub when the draft started (a hub is never empty, ADR-0079).
-  hubId      String?        @map("hub_id") @db.Uuid
-  sourceKind String         @map("source_kind") @db.VarChar(24)
-  version    Int            @default(1)
-  closed     Boolean        @default(false)
-  expiresAt  DateTime       @map("expires_at") @db.Timestamptz(6)
-  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt  DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
-  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  hub        Hub?           @relation(fields: [hubId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  folders    ImportFolder[]
-  rows       ImportRow[]
+  id              String      @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId          String      @map("user_id") @db.Uuid
+  // The hub whose collections it fills, the one it was started in (an import never crosses hubs).
+  hubId           String      @map("hub_id") @db.Uuid
+  sourceKind      String      @map("source_kind") @db.VarChar(24)
+  fileName        String      @map("file_name") @db.VarChar(255)
+  // found (What we found), review, done; Undo returns it to review.
+  stage           String      @default("found") @db.VarChar(16)
+  // The worker's job on it: commit or undo, run in batches; failedJob names one that gave up.
+  job             String?     @db.VarChar(16)
+  jobAttempts     Int         @default(0) @map("job_attempts")
+  failedJob       String?     @map("failed_job") @db.VarChar(16)
+  // Undo stays until the import expires or its person starts the next one.
+  undoable        Boolean     @default(true)
+  version         Int         @default(1)
+  // The file's descriptions, by folder ("Compost") and by folder and section ("Compost\u0000Hot"),
+  // for the collections and sections the import makes; and sections it lists with no links.
+  descriptions    Json        @default("{}")
+  emptySections   Json        @default("[]") @map("empty_sections")
+  // What the commit made, for Undo: collections, and section headings in collections it used.
+  madeCollections String[]    @default([]) @map("made_collections") @db.Uuid
+  madeSections    String[]    @default([]) @map("made_sections") @db.Uuid
+  expiresAt       DateTime    @map("expires_at") @db.Timestamptz(6)
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime    @default(now()) @map("updated_at") @db.Timestamptz(6)
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  hub             Hub         @relation(fields: [hubId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  rows            ImportRow[]
 
-  @@index([userId, closed, expiresAt])
+  @@index([userId, hubId, expiresAt])
   @@index([expiresAt])
   @@map("import_drafts")
 }
 
-model ImportFolder {
-  id                 String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  draftId            String         @map("draft_id") @db.Uuid
-  parentId           String?        @map("parent_id") @db.Uuid
-  name               String         @db.VarChar(255)
-  path               String         @db.VarChar(2000)
-  position           Int
-  mode               String         @default("section") @db.VarChar(16)
-  targetCollectionId String?        @map("target_collection_id") @db.Uuid
-  newTitle           String         @map("new_title") @db.VarChar(255)
-  headingId          String?        @map("heading_id") @db.Uuid
-  referenceId        String?        @map("reference_id") @db.Uuid
-  manual             Boolean        @default(false)
-  visibility         String         @default("public") @db.VarChar(16)
-  jobState           String         @default("review") @map("job_state") @db.VarChar(16)
-  jobRows            String[]       @default([]) @map("job_rows") @db.Uuid
-  jobRequestedAt     DateTime?      @map("job_requested_at") @db.Timestamptz(6)
-  draft              ImportDraft    @relation(fields: [draftId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  parent             ImportFolder?  @relation("ImportTree", fields: [draftId, parentId], references: [draftId, id], onDelete: NoAction, onUpdate: NoAction)
-  children           ImportFolder[] @relation("ImportTree")
-  rows               ImportRow[]    @relation("ImportPlacement")
-
-  @@unique([draftId, id])
-  @@unique([draftId, position])
-  @@map("import_folders")
-}
-
 model ImportRow {
-  id             String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  draftId        String       @map("draft_id") @db.Uuid
-  folderId       String       @map("folder_id") @db.Uuid
+  id             String      @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  draftId        String      @map("draft_id") @db.Uuid
   position       Int
-  sourceLocation String       @map("source_location") @db.VarChar(100)
-  address        String       @db.VarChar(8192)
-  url            String?      @db.VarChar(2048)
-  tags           String[]     @default([])
-  failure        String?      @db.VarChar(32)
-  resourceId     String?      @map("resource_id") @db.Uuid
-  dropped        Boolean      @default(false)
-  draft          ImportDraft  @relation(fields: [draftId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  folder         ImportFolder @relation("ImportPlacement", fields: [draftId, folderId], references: [draftId, id], onDelete: NoAction, onUpdate: NoAction)
+  sourceLocation String      @map("source_location") @db.VarChar(100)
+  address        String      @db.VarChar(8192)
+  url            String?     @db.VarChar(2048)
+  failure        String?     @db.VarChar(32)
+  // Where it was in the file: its top folder (a collection), the folder inside it (a section), and
+  // any deeper folders folded into that section.
+  folder         String      @db.VarChar(255)
+  section        String      @default("") @db.VarChar(255)
+  folded         String      @default("") @db.VarChar(1000)
+  fileTitle      String      @default("") @map("file_title") @db.VarChar(255)
+  note           String      @default("") @db.VarChar(280)
+  tags           String[]    @default([])
+  // Where it goes: an existing collection, or a new one by name; an existing section, a new one by
+  // name, or neither (above the sections).
+  collectionId   String?     @map("collection_id") @db.Uuid
+  newCollection  String?     @map("new_collection") @db.VarChar(255)
+  sectionId      String?     @map("section_id") @db.Uuid
+  newSection     String?     @map("new_section") @db.VarChar(255)
+  useFileTitle   Boolean     @default(false) @map("use_file_title")
+  leftOut        Boolean     @default(false) @map("left_out")
+  resourceId     String?     @map("resource_id") @db.Uuid
+  draft          ImportDraft @relation(fields: [draftId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([draftId, position])
   @@index([url])

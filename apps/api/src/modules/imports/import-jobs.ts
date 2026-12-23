@@ -5,14 +5,13 @@ import { HubsService } from "../hubs/hubs.service";
 import { ResourcesService } from "../resources/resources.service";
 import { ImportsService } from "./imports.service";
 
-// The worker uses the same domain services and authority transaction as HTTP
-// commands. Durable folder jobs survive worker restarts; each tick commits at
-// most one bounded batch, atomically with its receipts and continuation state.
+// The worker uses the same domain services and authority transaction as HTTP commands. A commit or
+// undo is a job on its import that survives restarts; each tick runs one bounded batch, atomically
+// with what it records.
 export function importJobService(prisma: PrismaService) {
   const policy = new CollectionPolicyService(prisma);
   return new ImportsService(
     prisma,
-    policy,
     new CollectionsService(prisma, new HubsService(prisma), policy),
     new ResourcesService(prisma, policy),
   );

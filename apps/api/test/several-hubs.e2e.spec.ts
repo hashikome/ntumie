@@ -178,8 +178,12 @@ describe("several hubs and the current hub (e2e)", () => {
     ).toBe(second.id);
     const draft = (
       await as(request(server()).post("/api/v1/imports"), chiku)
-        .field("sourceKind", "text")
-        .attach("file", Buffer.from(`https://fixture-links.dev/${randomUUID()}\n`), "links.txt")
+        .field("hubId", second.id)
+        .attach(
+          "file",
+          Buffer.from(`url\nhttps://fixture-links.dev/${randomUUID()}\n`),
+          "links.csv",
+        )
         .expect(201)
     ).body.data as { id: string };
     expect((await prisma.importDraft.findUniqueOrThrow({ where: { id: draft.id } })).hubId).toBe(

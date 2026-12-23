@@ -478,15 +478,15 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
       startedAt: Date.now(),
       link: { url: `https://fixture-links.dev/${randomUUID()}` },
     });
-  const upload = async (who: Person, address = `https://fixture-links.dev/${randomUUID()}`) =>
-    (
-      await request(server())
-        .post("/api/v1/imports")
-        .set(withSession(who.token))
-        .field("sourceKind", "text")
-        .attach("file", Buffer.from(address), "links.txt")
-        .expect(201)
-    ).body.data as { id: string; version: number };
+  // An import fills the hub it names, one its person runs.
+  const upload = (who: Person, hubId: string, status = 201) =>
+    request(server())
+      .post("/api/v1/imports")
+      .set(withSession(who.token))
+      .field("hubId", hubId)
+      .attach("file", Buffer.from(`url\nhttps://fixture-links.dev/${randomUUID()}\n`), "links.csv")
+      .expect(status)
+      .then((r) => r.body.data as { id: string; version: number });
   const hubOfCollection = async (id: string) =>
     (await prisma.collection.findUniqueOrThrow({ where: { id } })).hubId;
 
@@ -495,7 +495,7 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
       const amina = await person("amina");
       const gone = await hubOf(amina);
       const only = await create(amina, "Only one");
-      const before = await upload(amina);
+      const before = await upload(amina, gone.id);
       const live = await prisma.hub.create({
         data: { ownerUserId: amina.id, handle: `live-${randomUUID().slice(0, 8)}`, name: "Live" },
       });
@@ -526,11 +526,10 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
         expect((await create(amina, "Made after")).hubId).toBe(live.id);
         const saved = (await save(amina, "new").expect(201)).body.data as { collectionId: string };
         expect(await hubOfCollection(saved.collectionId)).toBe(live.id);
-        const draft = await upload(amina);
-        expect(
-          (await prisma.importDraft.findUniqueOrThrow({ where: { id: draft.id } })).hubId,
-        ).toBe(live.id);
+        const draft = await upload(amina, live.id);
         await prisma.importDraft.delete({ where: { id: draft.id } });
+        // The deleted hub takes no import.
+        await upload(amina, gone.id, 403);
       };
       await works();
       expect(await destinations()).toContain(kept.id);
@@ -561,7 +560,7 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
     });
 
   for (const how of ["hub", "both"] as const)
-    for (const work of ["save", "create", "import"] as const)
+    for (const work of ["save", "create"] as const)
       it(`makes a new hub for someone whose only hub is deleted (Delete ${how}, then ${work})`, async () => {
         const amina = await person("amina");
         const gone = await hubOf(amina);
@@ -572,31 +571,10 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
         );
         expect((await session(amina)).newCollectionHubId).toBeNull();
 
+        // An import fills a hub its person runs, so there is none to import into.
+        await upload(amina, gone.id, 403);
         if (work === "create") await create(amina, "Starting again");
-        else if (work === "save") await save(amina, "first").expect(201);
-        else {
-          const address = `https://fixture-links.dev/${randomUUID()}`;
-          const draft = await upload(amina, address);
-          // Waiting on the person, as a hubless person's draft does, until something is committed.
-          expect(
-            (await prisma.importDraft.findUniqueOrThrow({ where: { id: draft.id } })).hubId,
-          ).toBeNull();
-          const named = (
-            await as(amina)
-              .patch(`/api/v1/imports/${draft.id}/destination`, {
-                version: draft.version,
-                collectionTitle: "Imported",
-              })
-              .expect(200)
-          ).body.data as { version: number };
-          await prisma.linkMetadata.updateMany({
-            where: { url: address },
-            data: { state: "ready", title: "Resolved" },
-          });
-          await as(amina)
-            .post(`/api/v1/imports/${draft.id}/commit`, { version: named.version })
-            .expect(201);
-        }
+        else await save(amina, "first").expect(201);
         const hubs = await prisma.hub.findMany({
           where: { ownerUserId: amina.id },
           orderBy: { createdAt: "asc" },

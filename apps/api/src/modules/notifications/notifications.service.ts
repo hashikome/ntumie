@@ -287,7 +287,11 @@ export class NotificationsService {
             : null,
         imported:
           row.kind === "import_ready"
-            ? { ready: Number(detail.ready ?? 0), attention: Number(detail.attention ?? 0) }
+            ? {
+                importId: text(detail, "importId") ?? "",
+                ready: Number(detail.ready ?? 0),
+                attention: Number(detail.attention ?? 0),
+              }
             : null,
         restored:
           row.kind === "account_restored"

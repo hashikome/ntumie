@@ -318,12 +318,9 @@ it("forwards only a sign-in's end on a failed step, never a session", async () =
 });
 
 it("preserves import return paths and explicitly transmits revision-bearing deletes and multipart uploads", async () => {
-  const path = "/manage/import-export/019f0000-0000-7000-8000-000000000001";
+  const path = "/manage/import/019f0000-0000-7000-8000-000000000001";
   expect(safeReturn(`${path}?unexpected=value`)).toBe(path);
-  expect(safeReturn("/manage/import-export")).toBe("/manage/import-export");
-  expect(safeReturn("/manage/import-export?tab=review&next=https://evil.test")).toBe(
-    "/manage/import-export?tab=review",
-  );
+  expect(safeReturn("/manage/import?next=https://evil.test")).toBe("/manage/import");
   const original = globalThis.fetch;
   const sent: RequestInit[] = [];
   globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -344,7 +341,7 @@ it("preserves import return paths and explicitly transmits revision-bearing dele
     );
     expect(sent[1].body).toBeUndefined();
     const file = new FormData();
-    file.set("sourceKind", "csv");
+    file.set("hubId", "019f0000-0000-7000-8000-000000000003");
     file.set("file", new Blob(["url\nhttps://example.com"]), "links.csv");
     await postJson("http://fixture.test/api/v1/imports", file, { headers: new Headers() });
     expect(sent[2].body).toBe(file);
@@ -354,25 +351,13 @@ it("preserves import return paths and explicitly transmits revision-bearing dele
   }
 });
 
-it("preserves safe import row editor returns through sign-in", () => {
-  const path =
-    "/manage/import-export/019f0000-0000-7000-8000-000000000001/rows/019f0000-0000-7000-8000-000000000002";
-  expect(safeReturn(path)).toBe(path);
-  expect(safeReturn(`${path}?next=https://evil.test`)).toBe(path);
-  expect(safeReturn(`${path}/unexpected`)).toBe("/");
-});
-
-it("preserves only valid inline import correction and status parameters", () => {
-  const path = "/manage/import-export/019f0000-0000-7000-8000-000000000001";
-  const id = "019f0000-0000-7000-8000-000000000002";
-  expect(safeReturn(`${path}?edit=${id}&status=failed&next=https://evil.test`)).toBe(
-    `${path}?status=failed&edit=${id}`,
+it("keeps an import's Review tab and how many links it shows, and nothing else", () => {
+  const path = "/manage/import/019f0000-0000-7000-8000-000000000001";
+  expect(safeReturn(`${path}?status=attention&shown=30&next=https://evil.test`)).toBe(
+    `${path}?status=attention&shown=30`,
   );
-  expect(safeReturn(`${path}?edit=invalid&status=unknown`)).toBe(path);
-  expect(safeReturn(`${path}?collection=${id}&status=failed&edit=${id}`)).toBe(
-    `${path}?collection=${id}&status=failed&edit=${id}`,
-  );
-  expect(safeReturn(`${path}?collection=invalid`)).toBe(path);
+  expect(safeReturn(`${path}?status=unknown&shown=x`)).toBe(path);
+  expect(safeReturn(`${path}/rows`)).toBe("/");
 });
 
 it("a return to Start a hub keeps the name typed there, trimmed and bounded, and nothing else", () => {

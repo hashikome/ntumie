@@ -1,9 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { randomUUID } from "node:crypto";
-import http from "node:http";
-import { INestApplication } from "@nestjs/common";
-import { INTERCEPTORS_METADATA } from "@nestjs/common/constants";
+import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
+import type { ImportRowView, ImportView } from "@ntumie/types";
 import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
@@ -12,69 +11,120 @@ import { ensurePersonalHub } from "../src/modules/hubs/hub-onboarding";
 import { importJobService } from "../src/modules/imports/import-jobs";
 import { expireImportDrafts } from "../src/modules/imports/import-maintenance";
 import { IMPORT_ROWS } from "../src/modules/imports/import-parser";
-import { ImportsController } from "../src/modules/imports/imports.controller";
-import { IMPORT_LOOKUPS_PER_DAY, ImportsService } from "../src/modules/imports/imports.service";
-import { LinkMetadataLookup } from "../src/modules/resources/link-metadata-lookup";
+import { IMPORT_BATCH, IMPORT_JOB_ATTEMPTS } from "../src/modules/imports/imports.service";
 import { ResourcesService } from "../src/modules/resources/resources.service";
 import { signIn, withSession } from "./fixtures/sign-in";
 
-let app: INestApplication, db: PrismaService, token: string, userId: string, collectionId: string;
-const url = () => `https://fixture-links.dev/import-${randomUUID()}`;
+let app: INestApplication, db: PrismaService;
 const api = () => request(app.getHttpServer());
-function bookmarkFile(groups: Array<[string, string[]]>) {
-  return `<DL>${groups.map(([name, urls]) => `<DT><H3>${name}</H3><DL>${urls.map((url) => `<DT><A HREF="${url}">Link</A>`).join("")}</DL>`).join("")}</DL>`;
-}
-async function person(hub = true) {
+const link = () => `https://fixture-links.dev/import-${randomUUID()}`;
+
+type Person = { token: string; id: string; hubId: string };
+async function person(plan: "premium" | "free" = "premium"): Promise<Person> {
   const result = await signIn(
     app.getHttpServer(),
-    {
-      email: `import-${randomUUID()}@example.com`,
-      name: "Importer",
-    },
-    { plan: "premium" },
+    { email: `import-${randomUUID()}@example.com`, name: "Importer" },
+    { plan },
   );
-  const token = result.token as string;
   const id = result.id as string;
-  if (hub) await db.$transaction((tx) => ensurePersonalHub(tx, id));
-  return { token, id };
+  const hub = await db.$transaction((tx) => ensurePersonalHub(tx, id));
+  return { token: result.token as string, id, hubId: hub.id };
 }
-async function draft(addresses: string[], actor = token) {
-  const created = (
+async function collection(who: Person, title: string, sections: string[] = []) {
+  const id = (
     await api()
-      .post("/api/v1/imports")
-      .set(withSession(actor))
-      .field("sourceKind", "text")
-      .attach("file", Buffer.from(addresses.join("\n")), "links.txt")
+      .post("/api/v1/collections")
+      .set(withSession(who.token))
+      .send({ title, visibility: "public" })
       .expect(201)
-  ).body.data;
+  ).body.data.id as string;
+  for (const section of sections)
+    await api()
+      .post(`/api/v1/collections/${id}/resources/heading`)
+      .set(withSession(who.token))
+      .send({ title: section })
+      .expect((r) => {
+        if (r.status !== 201) throw new Error(`${r.status}: ${JSON.stringify(r.body)}`);
+      });
+  return id;
+}
+/** A bookmarks file: folders of links, each folder optionally holding section folders. */
+type Folder = { name: string; about?: string; links?: string[]; sections?: Folder[] };
+const folderHtml = (f: Folder): string =>
+  `<DT><H3>${f.name}</H3>${f.about ? `<DD>${f.about}` : ""}<DL><p>${(f.links ?? [])
+    .map((u, i) => `<DT><A HREF="${u}" TAGS="t${i}" NOTE="note ${i}">File title ${i}</A>`)
+    .join("")}${(f.sections ?? []).map(folderHtml).join("")}</DL><p>`;
+const bookmarks = (folders: Folder[]) =>
+  `<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p>${folders.map(folderHtml).join("")}</DL><p>`;
+
+async function start(who: Person, file: string, name = "bookmarks.html", status = 201) {
   return (
     await api()
-      .patch(`/api/v1/imports/${created.id}/destination`)
-      .set(withSession(actor))
-      .send({ version: created.version, collectionTitle: "My links" })
-      .expect(200)
-  ).body.data;
+      .post("/api/v1/imports")
+      .set(withSession(who.token))
+      .field("hubId", who.hubId)
+      .attach("file", Buffer.from(file), name)
+      .expect((r) => {
+        if (r.status !== status) throw new Error(`${r.status}: ${JSON.stringify(r.body)}`);
+      })
+  ).body;
 }
-async function read(id: string) {
-  return (await api().get(`/api/v1/imports/${id}`).set(withSession(token)).expect(200)).body.data;
-}
-async function rows(id: string) {
-  return (await api().get(`/api/v1/imports/${id}/rows`).set(withSession(token)).expect(200)).body
+async function read(who: Person, id: string): Promise<ImportView> {
+  return (await api().get(`/api/v1/imports/${id}`).set(withSession(who.token)).expect(200)).body
     .data;
 }
-async function resolve(addresses: string[], success = true) {
-  const lookup = new LinkMetadataLookup(db, async () =>
-    success ? { title: "Resolved page", description: null, siteName: null } : null,
-  );
-  for (const page of await db.linkMetadata.findMany({ where: { url: { in: addresses } } }))
-    await lookup.lookup(page.id);
+async function rows(who: Person, id: string, status: string): Promise<ImportRowView[]> {
+  return (
+    await api()
+      .get(`/api/v1/imports/${id}/rows?status=${status}&limit=100`)
+      .set(withSession(who.token))
+      .expect(200)
+  ).body.data.rows;
 }
-function commit(d: { id: string; version: number }) {
-  return api()
-    .post(`/api/v1/imports/${d.id}/commit`)
-    .set(withSession(token))
-    .send({ version: d.version });
+async function change(who: Person, id: string, body: Record<string, unknown>, status = 201) {
+  const { version } = await read(who, id);
+  return (
+    await api()
+      .post(`/api/v1/imports/${id}/rows`)
+      .set(withSession(who.token))
+      .send({ version, ...body })
+      .expect(status)
+  ).body.data as ImportView;
 }
+async function step(who: Person, id: string, what: "review" | "commit" | "undo", status = 201) {
+  const { version } = await read(who, id);
+  return (
+    await api()
+      .post(`/api/v1/imports/${id}/${what}`)
+      .set(withSession(who.token))
+      .send({ version })
+      .expect(status)
+  ).body;
+}
+/** Every page looked up, as the lookup worker leaves them; those in `fail` couldn't be reached. */
+async function lookUp(fail: string[] = []) {
+  await db.linkMetadata.updateMany({
+    where: { state: { not: "ready" }, url: { notIn: fail } },
+    data: { state: "ready", title: "Page title", attempts: 1, fetchedAt: new Date() },
+  });
+  await db.linkMetadata.updateMany({
+    where: { url: { in: fail } },
+    data: { state: "failed", attempts: 3 },
+  });
+}
+/** Runs the import worker until it has nothing left to do; a job that never ends fails the test. */
+async function work() {
+  const worker = importJobService(db);
+  for (let i = 0; i < 200; i++) if (!(await worker.runJobBatch())) return;
+  throw new Error("The import job never finished");
+}
+const itemsOf = (collectionId: string) =>
+  db.resource.findMany({
+    where: { collectionId },
+    orderBy: { position: "asc" },
+    select: { kind: true, url: true, titleOverride: true, note: true, sectionDescription: true },
+  });
+
 beforeAll(async () => {
   const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
   app = module.createNestApplication({ bodyParser: false });
@@ -87,1450 +137,455 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   await db.requestBudget.deleteMany();
-  const owner = await person();
-  token = owner.token;
-  userId = owner.id;
-  collectionId = (
-    await api()
-      .post("/api/v1/collections")
-      .set(withSession(token))
-      .send({ visibility: "private", title: "Destination" })
-      .expect(201)
-  ).body.data.id;
 });
-describe("reviewed imports", () => {
-  it("stages only, resolves metadata through the worker, commits ready rows and preserves failures", async () => {
-    const address = url(),
-      failed = url();
-    const d = await draft([address, "bad", failed, address]);
-    expect(d.counts).toMatchObject({ looking_up: 2, failed: 1, duplicate: 1 });
-    expect(await db.resource.count({ where: { url: address } })).toBe(0);
-    await resolve([address]);
-    await resolve([failed], false);
-    const result = await commit(await read(d.id)).expect(201);
-    expect(result.body.data.importedCount).toBe(1);
-    expect(result.body.data.draft.counts).toMatchObject({ imported: 1, failed: 2, skipped: 1 });
-    const saved = await db.resource.findFirstOrThrow({ where: { url: address } });
-    expect(saved.titleOverride).toBeNull();
-    expect(saved.addedByUserId).toBe(userId);
-    expect(
-      (await db.collection.findUniqueOrThrow({ where: { id: saved.collectionId } })).visibility,
-    ).toBe("public");
-    const invalid = (await rows(d.id)).find((r: { address: string }) => r.address === "bad");
-    const fixed = url();
-    const changed = await api()
-      .patch(`/api/v1/imports/${d.id}/rows/${invalid.id}`)
-      .set(withSession(token))
-      .send({ version: result.body.data.draft.version, address: fixed, tags: ["CSS", "css"] })
-      .expect(200);
-    await resolve([fixed]);
-    expect((await commit(changed.body.data).expect(201)).body.data.importedCount).toBe(1);
-    expect(await db.resource.count({ where: { collectionId: saved.collectionId } })).toBe(2);
-    const latest = await read(d.id);
-    const dropped = await api()
-      .post(`/api/v1/imports/${d.id}/drop-failed`)
-      .set(withSession(token))
-      .send({ version: latest.version })
-      .expect(201);
-    expect(dropped.body.data.closed).toBe(true);
-    expect((await commit(latest).expect(201)).body.data.importedCount).toBe(0);
-    expect(
-      (await api().get("/api/v1/imports").set(withSession(token)).expect(200)).body.data[0].closed,
-    ).toBe(true);
-  });
-  it("requires an uploaded file and rejects database-incompatible text before creating a draft", async () => {
-    await api()
-      .post("/api/v1/imports")
-      .set(withSession(token))
-      .send({ sourceKind: "paste", urls: url() })
-      .expect(400);
-    await api()
-      .post("/api/v1/imports")
-      .set(withSession(token))
-      .send({ sourceKind: "text" })
-      .expect(400);
-    for (const [kind, content] of [
-      ["text", `${url()}\nhttps://fixture-links.dev/\0`],
-      ["csv", `collection,section,url,tags\nWeb,HTML,${url()},tag\0`],
-      ["csv", `collection,section,url,tags\nWeb,HTML\0,${url()},tag`],
-    ])
-      await api()
-        .post("/api/v1/imports")
-        .set(withSession(token))
-        .field("sourceKind", kind)
-        .attach("file", Buffer.from(content), `links.${kind}`)
-        .expect(400);
-    expect(await db.importDraft.count({ where: { userId } })).toBe(0);
-    const d = await draft([url(), "bad-address"]);
-    expect(d.sourceKind).toBe("text");
-    expect(d.counts).toMatchObject({ looking_up: 1, failed: 1 });
-  });
-  it("imports reachable links without metadata using their address as the title", async () => {
-    const addresses = [`${url()}.pdf`, `${url()}.png`];
-    const d = await draft(addresses);
-    const lookup = new LinkMetadataLookup(db, async () => ({
-      title: null,
-      description: null,
-      siteName: null,
-    }));
-    for (const page of await db.linkMetadata.findMany({ where: { url: { in: addresses } } }))
-      await lookup.lookup(page.id);
-    expect((await read(d.id)).counts).toMatchObject({ ready: 2, failed: 0, looking_up: 0 });
-    expect((await rows(d.id)).map((r: { title: string | null }) => r.title)).toEqual([null, null]);
-    const result = (await commit(d).expect(201)).body.data;
-    expect(result.importedCount).toBe(2);
-    const saved = await api()
-      .get(`/api/v1/collections/${result.destinations[0].collectionId}/resources`)
-      .set(withSession(token))
-      .expect(200);
-    expect(
-      saved.body.data.map((r: { title: string | null; url: string }) => ({
-        title: r.title,
-        url: r.url,
-      })),
-    ).toEqual(addresses.map((url) => ({ title: null, url })));
-  });
-  it("preserves nested bookmark sections, skips empty folders and adds repaired rows to their section", async () => {
-    const a = url(),
-      b = url(),
-      c = url();
-    const html = `<DL><DT><H3>Design</H3><DL><DT><A HREF="${a}">Ignored source title</A><DT><A HREF="bad">Bad</A><DT><H3>Typography</H3><DL><DT><A HREF="${b}">B</A></DL></DL><DT><H3>Failed only</H3><DL><DT><A HREF="bad2">Bad</A></DL></DL>`;
-    const d = (
-      await api()
-        .post("/api/v1/imports")
-        .set(withSession(token))
-        .field("sourceKind", "bookmarks")
-        .attach("file", Buffer.from(html), "bookmarks.html")
-        .expect(201)
-    ).body.data;
-    await resolve([a, b]);
-    const result = (await commit(d).expect(201)).body.data;
-    const target = result.destinations[0].collectionId;
-    let items = await db.resource.findMany({
-      where: { collectionId: target },
-      orderBy: { position: "asc" },
-    });
-    expect(items.map((r) => r.titleOverride ?? r.url)).toEqual([a, "Typography", b]);
-    const failed = (await rows(d.id)).find((r: { address: string }) => r.address === "bad");
-    const edited = (
-      await api()
-        .patch(`/api/v1/imports/${d.id}/rows/${failed.id}`)
-        .set(withSession(token))
-        .send({ version: result.draft.version, address: c })
-        .expect(200)
-    ).body.data;
-    await resolve([c]);
-    await commit(edited).expect(201);
-    items = await db.resource.findMany({
-      where: { collectionId: target },
-      orderBy: { position: "asc" },
-    });
-    expect(items.map((r) => r.titleOverride ?? r.url)).toEqual([a, c, "Typography", b]);
-  });
-  it("preserves source order when an earlier folder or row is repaired after a partial commit", async () => {
-    const a = url(),
-      b = url(),
-      c = url(),
-      d = url();
-    const html = `<DL><DT><H3>Library</H3>${bookmarkFile([
-      ["First", ["bad-first"]],
-      ["Second", ["bad-second", c]],
-      ["Third", [d]],
-    ])}</DL>`;
-    let draft = (
-      await api()
-        .post("/api/v1/imports")
-        .set(withSession(token))
-        .field("sourceKind", "bookmarks")
-        .attach("file", Buffer.from(html), "bookmarks.html")
-        .expect(201)
-    ).body.data;
-    await resolve([c, d]);
-    const first = (await commit(draft).expect(201)).body.data;
-    draft = first.draft;
-    const target = first.destinations[0].collectionId;
-    for (const [address, fixed] of [
-      ["bad-first", a],
-      ["bad-second", b],
-    ]) {
-      const row = (await rows(draft.id)).find((r: { address: string }) => r.address === address);
-      draft = (
-        await api()
-          .patch(`/api/v1/imports/${draft.id}/rows/${row.id}`)
-          .set(withSession(token))
-          .send({ version: draft.version, address: fixed })
-          .expect(200)
-      ).body.data;
-    }
-    await resolve([a, b]);
-    await commit(draft).expect(201);
-    const items = await db.resource.findMany({
-      where: { collectionId: target },
-      orderBy: { position: "asc" },
-    });
-    expect(items.map((r) => r.titleOverride ?? r.url)).toEqual([
-      "First",
-      a,
-      "Second",
-      b,
-      c,
-      "Third",
-      d,
+
+describe("an import, from file to Done", () => {
+  it("matches folders and sections, reviews, adds in batches and makes what's missing", async () => {
+    const me = await person();
+    const garden = await collection(me, "Starting a kitchen garden", ["Planning"]);
+    const compost = await collection(me, "Composting at home");
+    const [a, b, c, d, e] = [link(), link(), link(), link(), link()];
+    const body = await start(
+      me,
+      bookmarks([
+        { name: "Kitchen garden", links: [a], sections: [{ name: "Planning", links: [b] }] },
+        { name: "Compost", links: [c] },
+        {
+          name: "Misc",
+          about: "Odds and ends.",
+          links: [d],
+          sections: [
+            { name: "Later", about: "To read later.", links: [e] },
+            { name: "Empty one", links: [] },
+          ],
+        },
+      ]),
+    );
+    const view: ImportView = body.data;
+    expect(view.stage).toBe("found");
+    expect(view.sourceKind).toBe("bookmarks");
+    expect(view.fileName).toBe("bookmarks.html");
+    expect(view.found.links).toBe(5);
+    expect(view.found.folders.map((f) => [f.folder, f.title, f.isNew])).toEqual([
+      ["Kitchen garden", "Starting a kitchen garden", false],
+      ["Compost", "Composting at home", false],
+      ["Misc", "Misc", true],
     ]);
-  });
-  it("creates CSV collections and sections without destination selection", async () => {
-    const a = url(),
-      b = url(),
-      c = url();
-    const existing = await db.collection.findUniqueOrThrow({ where: { id: collectionId } });
-    let d = (
-      await api()
-        .post("/api/v1/imports")
-        .set(withSession(token))
-        .field("sourceKind", "csv")
-        .attach(
-          "file",
-          Buffer.from(
-            `collection,section,url,tags\n${existing.title},First,${a},CSS;tools\n${existing.title},First,bad,reference\nOther,,${c},\n`,
-          ),
-          "import.csv",
-        )
-        .expect(201)
-    ).body.data;
-    await api()
-      .patch(`/api/v1/imports/${d.id}`)
-      .set(withSession(token))
-      .send({ version: d.version, structure: "single" })
-      .expect(404);
-    await api()
-      .patch(`/api/v1/imports/${d.id}/folders/${d.folders[1].id}`)
-      .set(withSession(token))
-      .send({ version: d.version, mode: "collection" })
-      .expect(404);
-    await resolve([a, c]);
-    const first = (await commit(d).expect(201)).body.data;
-    expect(first.importedCount).toBe(2);
-    expect(first.destinations).toHaveLength(2);
-    expect(
-      first.destinations.every(
-        (dest: { collectionId: string }) => dest.collectionId !== collectionId,
-      ),
-    ).toBe(true);
-    d = first.draft;
-    const row = (await rows(d.id)).find((r: { address: string }) => r.address === "bad");
-    d = (
-      await api()
-        .patch(`/api/v1/imports/${d.id}/rows/${row.id}`)
-        .set(withSession(token))
-        .send({ version: d.version, address: b })
-        .expect(200)
-    ).body.data;
-    await resolve([b]);
-    expect((await commit(d).expect(201)).body.data.importedCount).toBe(1);
-    const target = await db.collection.findFirstOrThrow({
-      where: { title: existing.title, id: { not: collectionId }, hubId: existing.hubId },
-    });
-    const items = await db.resource.findMany({
-      where: { collectionId: target.id },
-      orderBy: { position: "asc" },
-    });
-    expect(items.map((r) => r.titleOverride ?? r.url)).toEqual(["First", a, b]);
-    expect(items[0].sectionDescription).toBeNull();
-    const flat = await db.collection.findFirstOrThrow({
-      where: { title: "Other", hubId: existing.hubId },
-      include: { resources: { orderBy: { position: "asc" } } },
-    });
-    expect(flat.resources.map((r) => r.url)).toEqual([c]);
-    expect(target.visibility).toBe("public");
-    expect(await db.resource.count({ where: { collectionId } })).toBe(0);
-    const resources = (
-      await api()
-        .get(`/api/v1/collections/${target.id}/resources`)
-        .set(withSession(token))
-        .expect(200)
-    ).body.data;
-    expect(resources[1].tags).toEqual(["css", "tools"]);
-  });
-  it("bounds commits to 100 links, rejects stale batches and preserves receipts after discard", async () => {
-    const addresses = Array.from({ length: 101 }, () => url());
-    const d = await draft([...addresses, "bad"]);
-    await db.linkMetadata.updateMany({
-      where: { url: { in: addresses } },
-      data: { state: "ready", fetchedAt: new Date() },
-    });
-    const first = (await commit(d).expect(201)).body.data;
-    expect(first.importedCount).toBe(100);
-    expect(first.draft.counts).toMatchObject({ ready: 1, imported: 100, failed: 1 });
-    await commit(d).expect(409);
-    const second = (await commit(first.draft).expect(201)).body.data;
-    expect(second.importedCount).toBe(1);
-    expect(second.destinations[0].collectionId).toBe(first.destinations[0].collectionId);
-    await api()
-      .delete(`/api/v1/imports/${d.id}`)
-      .set(withSession(token))
-      .send({ version: second.draft.version })
-      .expect(200);
-    await api().get(`/api/v1/imports/${d.id}`).set(withSession(token)).expect(404);
-    expect(
-      await db.resource.count({ where: { collectionId: first.destinations[0].collectionId } }),
-    ).toBe(101);
-  }, 30000);
-  it("keeps a hubless person's draft on them and hides drafts and rows from other accounts", async () => {
-    const other = await person(false);
-    // A hub is never empty (ADR-0079): it comes with the import's first committed collection.
-    await api()
-      .post("/api/v1/imports")
-      .set(withSession(other.token))
-      .field("sourceKind", "text")
-      .attach("file", Buffer.from(url()), "links.txt")
-      .expect(201);
-    expect(await db.hub.findFirst({ where: { ownerUserId: other.id } })).toBeNull();
-    expect(await db.importDraft.findFirstOrThrow({ where: { userId: other.id } })).toMatchObject({
-      hubId: null,
-    });
-    const d = await draft([url()]);
-    const [row] = await rows(d.id);
-    await api().get(`/api/v1/imports/${d.id}`).set(withSession(other.token)).expect(404);
-    await api()
-      .patch(`/api/v1/imports/${d.id}/rows/${row.id}`)
-      .set(withSession(other.token))
-      .send({ version: d.version, address: url() })
-      .expect(404);
-    await api()
-      .post(`/api/v1/imports/${d.id}/commit`)
-      .set(withSession(other.token))
-      .send({ version: d.version })
-      .expect(404);
-  });
-  it("prevents stale destination commits and duplicate concurrent imports", async () => {
-    const address = url();
-    const d = await draft([address]);
-    await resolve([address]);
-    const responses = await Promise.all([commit(d), commit(d)]);
-    expect(responses.every((r) => r.status === 201)).toBe(true);
-    expect(responses.reduce((sum, r) => sum + r.body.data.importedCount, 0)).toBe(1);
-    expect(await db.resource.count({ where: { url: address } })).toBe(1);
-    const next = await draft([url()]);
-    await api()
-      .patch(`/api/v1/imports/${next.id}/rows/${(await rows(next.id))[0].id}`)
-      .set(withSession(token))
-      .send({ version: next.version, collectionTitle: "Changed" })
-      .expect(200);
-    await commit(next).expect(409);
-  });
-  it("rolls back resources, destinations and receipts when audit persistence fails", async () => {
-    const address = url();
-    const d = await draft([address]);
-    await resolve([address]);
-    // Failing audit writes inside the authority transaction must leave the draft reusable.
-    await db.$executeRawUnsafe(
-      "CREATE FUNCTION fail_import_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action = 'item.link_added' THEN RAISE EXCEPTION 'synthetic'; END IF; RETURN NEW; END $$",
-    );
-    await db.$executeRawUnsafe(
-      "CREATE TRIGGER fail_import_audit BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION fail_import_audit()",
-    );
-    try {
-      await commit(d).expect(500);
-    } finally {
-      await db.$executeRawUnsafe("DROP TRIGGER fail_import_audit ON audit_logs");
-      await db.$executeRawUnsafe("DROP FUNCTION fail_import_audit()");
-    }
-    expect(await db.resource.count({ where: { url: address } })).toBe(0);
-    expect((await read(d.id)).version).toBe(d.version);
-    expect((await commit(d).expect(201)).body.data.importedCount).toBe(1);
-  });
-  it("stages 5,000 links with an existing lookup budget and rejects an oversized draft", async () => {
-    await draft([url()]);
-    const addresses = Array.from({ length: IMPORT_ROWS }, () => url());
-    const created = await draft(addresses);
-    expect(created.counts.looking_up).toBe(IMPORT_ROWS);
-    expect(await db.importRow.count({ where: { draftId: created.id } })).toBe(IMPORT_ROWS);
-    expect(
-      (await db.requestBudget.findUniqueOrThrow({ where: { key: `import-lookups:${userId}` } }))
-        .count,
-    ).toBe(IMPORT_ROWS + 1);
-    await api()
-      .post("/api/v1/imports")
-      .set(withSession(token))
-      .field("sourceKind", "text")
-      .attach("file", Buffer.from([...addresses, url()].join("\n")), "too-many.txt")
-      .expect(400);
-    expect(await db.importDraft.count({ where: { userId } })).toBe(2);
-  }, 15000);
-  it("enforces draft, lookup and upload limits, pagination and private expiry cleanup", async () => {
-    const first = await draft([url(), url(), url()]);
-    await draft([url()]);
-    await draft([url()]);
-    await api()
-      .post("/api/v1/imports")
-      .set(withSession(token))
-      .field("sourceKind", "text")
-      .attach("file", Buffer.from(url()), "links.txt")
-      .expect(429);
-    const page = await api()
-      .get(`/api/v1/imports/${first.id}/rows?limit=2`)
-      .set(withSession(token))
-      .expect(200);
-    expect(page.body.data).toHaveLength(2);
-    expect(
-      (
-        await api()
-          .get(`/api/v1/imports/${first.id}/rows`)
-          .query({ cursor: page.body.meta.nextCursor })
-          .set(withSession(token))
-          .expect(200)
-      ).body.data,
-    ).toHaveLength(1);
-    await db.importDraft.update({ where: { id: first.id }, data: { expiresAt: new Date(0) } });
-    await api().get(`/api/v1/imports/${first.id}`).set(withSession(token)).expect(404);
-    await expireImportDrafts(db);
-    expect(await db.importRow.count({ where: { draftId: first.id } })).toBe(0);
-    await db.requestBudget.update({
-      where: { key: `import-lookups:${userId}` },
-      data: { count: IMPORT_LOOKUPS_PER_DAY },
-    });
-    await api()
-      .post("/api/v1/imports")
-      .set(withSession(token))
-      .field("sourceKind", "text")
-      .attach("file", Buffer.from(url()), "links.txt")
-      .expect(429);
-    expect(await db.importDraft.count({ where: { userId } })).toBe(2);
-    await api()
-      .post("/api/v1/imports")
-      .set(withSession(token))
-      .field("sourceKind", "csv")
-      .attach("file", Buffer.alloc(10 * 1024 * 1024 + 1), "big.csv")
-      .expect(413);
-  });
-  it("tells a person once when their import is ready, whatever older drafts still wait", async () => {
-    const stuck = await person();
-    const waiting = await draft([url()], stuck.token);
-    const ready = await person();
-    const address = url();
-    const d = await draft([address], ready.token);
-    await resolve([address]);
-    const service = app.get(ImportsService);
-    await service.notifyReadyDrafts();
-    await service.notifyReadyDrafts();
+    // Every page is looked up first.
+    expect(view.counts.checking).toBe(5);
+    await lookUp();
+    const found = await read(me, view.id);
+    expect(found.counts).toMatchObject({ checking: 0, ready: 5, attention: 0 });
+    // The ready notice goes out once, opening this import.
+    await importJobService(db).notifyReadyDrafts();
+    await importJobService(db).notifyReadyDrafts();
     const notices = await db.notification.findMany({
-      where: { recipientUserId: { in: [stuck.id, ready.id] }, kind: "import_ready" },
+      where: { recipientUserId: me.id, kind: "import_ready" },
     });
-    expect(notices).toMatchObject([
-      { recipientUserId: ready.id, detail: { ready: 1, attention: 0 } },
+    expect(notices).toHaveLength(1);
+    expect(notices[0].detail).toMatchObject({ importId: view.id, ready: 5, attention: 0 });
+
+    const planning = (await rows(me, view.id, "ready")).find((r) => r.url === b);
+    expect(planning).toMatchObject({ collectionId: garden, newSection: null });
+    expect(planning?.sectionId).toBeString();
+    await step(me, view.id, "review");
+    await step(me, view.id, "commit");
+    expect((await read(me, view.id)).job).toBe("commit");
+    await work();
+    const done = await read(me, view.id);
+    expect(done).toMatchObject({ stage: "done", job: null, undoable: true });
+    expect(done.done.added).toBe(5);
+    expect(done.done.newCollections).toBe(1);
+    expect(done.done.newCollectionsRead).toBe("private");
+    expect(done.done.where.map((w) => [w.title, w.links]).sort()).toEqual([
+      ["Composting at home", 1],
+      ["Misc", 2],
+      ["Starting a kitchen garden", 2],
     ]);
-    expect(waiting.counts.looking_up).toBe(1);
-    expect(d.counts.looking_up).toBe(1);
-  });
-  it("revalidates failed metadata and discards only draft state", async () => {
-    const address = url();
-    let d = await draft([address]);
-    await resolve([address], false);
-    expect((await read(d.id)).counts.failed).toBe(1);
-    d = (
-      await api()
-        .post(`/api/v1/imports/${d.id}/revalidate`)
-        .set(withSession(token))
-        .send({ version: d.version })
-        .expect(201)
-    ).body.data;
-    expect(d.counts.looking_up).toBe(1);
-    await resolve([address]);
-    const result = (await commit(d).expect(201)).body.data;
-    await db.importDraft.update({ where: { id: d.id }, data: { expiresAt: new Date(0) } });
-    await expireImportDrafts(db);
+    // Above the sections, and at the end of the section the file named; the note travels.
+    expect(await itemsOf(garden)).toMatchObject([
+      { kind: "external_link", url: a, note: "note 0" },
+      { kind: "heading", titleOverride: "Planning" },
+      { kind: "external_link", url: b },
+    ]);
+    expect((await itemsOf(compost)).map((i) => i.url)).toEqual([c]);
+    const misc = await db.collection.findFirstOrThrow({
+      where: { hubId: me.hubId, title: "Misc" },
+    });
+    expect(misc).toMatchObject({ visibility: "private", description: "Odds and ends." });
+    expect(await itemsOf(misc.id)).toMatchObject([
+      { kind: "external_link", url: d },
+      { kind: "heading", titleOverride: "Later", sectionDescription: "To read later." },
+      { kind: "external_link", url: e },
+      { kind: "heading", titleOverride: "Empty one" },
+    ]);
+    expect(await db.auditLog.count({ where: { hubId: me.hubId, action: "import.complete" } })).toBe(
+      1,
+    );
     expect(
-      await db.resource.count({ where: { collectionId: result.destinations[0].collectionId } }),
+      await db.notification.count({ where: { recipientUserId: me.id, kind: "import_done" } }),
     ).toBe(1);
   });
-  it("keeps unfinished uploads outside authority and rechecks revoked sessions after parsing", async () => {
-    const [parser] = Reflect.getMetadata(INTERCEPTORS_METADATA, ImportsController.prototype.create);
-    const original = parser.prototype.intercept;
-    let entered: () => void = () => {};
-    const parsing = new Promise<void>((r) => {
-      entered = r;
-    });
-    const spy = spyOn(parser.prototype, "intercept").mockImplementation(function (
-      this: unknown,
-      ...args: unknown[]
-    ) {
-      entered();
-      return original.apply(this, args);
-    });
-    // Under Bun 1.4 an earlier supertest request can leave the server
-    // listening; reuse it rather than listening twice.
-    if (!(app.getHttpServer() as http.Server).listening) await app.listen(0, "127.0.0.1");
-    const address = (app.getHttpServer() as http.Server).address();
-    if (!address || typeof address === "string") throw new Error("Missing listener");
-    const boundary = "slow-import";
-    const upload = http.request({
-      host: "127.0.0.1",
-      port: address.port,
-      method: "POST",
-      path: "/api/v1/imports",
-      headers: {
-        ...withSession(token),
-        "content-type": `multipart/form-data; boundary=${boundary}`,
-      },
-    });
-    const response = new Promise<number | undefined>((resolve, reject) => {
-      upload.on("response", (res) => {
-        res.resume();
-        res.on("end", () => resolve(res.statusCode));
-      });
-      upload.on("error", reject);
-    });
-    void response.catch(() => {});
-    try {
-      upload.write(
-        `--${boundary}\r\nContent-Disposition: form-data; name="sourceKind"\r\n\r\ncsv\r\n--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="slow.csv"\r\nContent-Type: text/csv\r\n\r\nurl\n${url()}\n`,
-      );
-      await parsing;
-      const acquired = await db.$transaction(async (tx) => {
-        const [row] = await tx.$queryRaw<
-          Array<{ acquired: boolean }>
-        >`SELECT pg_try_advisory_xact_lock(74201931) AS acquired`;
-        if (row.acquired) await tx.userSession.deleteMany({ where: { userId } });
-        return row.acquired;
-      });
-      expect(acquired).toBe(true);
-      upload.end(`\r\n--${boundary}--\r\n`);
-      expect(await response).toBe(401);
-    } finally {
-      upload.destroy();
-      spy.mockRestore();
-    }
-  });
-});
 
-it("derives top-level collections and lets one row change placement without renaming its siblings", async () => {
-  const a = url(),
-    b = url(),
-    c = url();
-  const html = `<DL><DT><H3>Engineering</H3><DL><DT><H3>C</H3><DL><DT><A HREF="${a}">A</A><DT><A HREF="${b}">B</A></DL><DT><A HREF="${c}">C</A></DL><DT><A HREF="bad">Bad</A></DL>`;
-  const d = (
-    await api()
-      .post("/api/v1/imports")
-      .set(withSession(token))
-      .field("sourceKind", "bookmarks")
-      .attach("file", Buffer.from(html), "bookmarks.html")
-      .expect(201)
-  ).body.data;
-  let list = await rows(d.id);
-  expect(list[0]).toMatchObject({
-    collectionTitle: "Engineering",
-    sectionTitle: "C",
-  });
-  expect(list[2]).toMatchObject({ collectionTitle: "Engineering", sectionTitle: "" });
-  const edit = async (rowId: string, placement: Record<string, string>, expected = 200) =>
-    api()
-      .patch(`/api/v1/imports/${d.id}/rows/${rowId}`)
-      .set(withSession(token))
-      .send({ version: (await read(d.id)).version, ...placement })
-      .expect(expected);
-  await edit(list[0].id, { collectionTitle: "Reading", sectionTitle: "Later" });
-  list = await rows(d.id);
-  expect(list[0]).toMatchObject({ collectionTitle: "Reading", sectionTitle: "Later" });
-  expect(list[1]).toMatchObject({
-    collectionTitle: "Engineering",
-    sectionTitle: "C",
-  });
-  await edit(list[1].id, { collectionTitle: "Reading", sectionTitle: "Later" });
-  list = await rows(d.id);
-  expect(list[1].folderId).toBe(list[0].folderId);
-  await resolve([a]);
-  await commit(await read(d.id)).expect(201);
-  const receipt = await db.resource.findFirstOrThrow({ where: { url: a } });
-  // The second row becomes flat after the first row's section has been saved.
-  await edit(list[1].id, { collectionTitle: "Reading", sectionTitle: "" });
-  await resolve([b]);
-  await commit(await read(d.id)).expect(201);
-  const content = await db.resource.findMany({
-    where: { collectionId: receipt.collectionId },
-    orderBy: { position: "asc" },
-  });
-  expect(content.map((r) => r.url ?? r.titleOverride)).toEqual([b, "Later", a]);
-  await edit(list[2].id, { collectionTitle: "Reading", sectionTitle: "Later" });
-  list = await rows(d.id);
-  expect(list[0]).toMatchObject({
-    status: "imported",
-    collectionTitle: "Reading",
-    sectionTitle: "Later",
-    targetCollectionId: receipt.collectionId,
-  });
-  expect(list[1]).toMatchObject({
-    status: "imported",
-    collectionTitle: "Reading",
-    sectionTitle: "",
-  });
-  expect(list[2]).toMatchObject({ collectionTitle: "Reading", sectionTitle: "Later" });
-  await edit(list[2].id, { collectionTitle: "bad\0name" }, 400);
-  await edit(list[2].id, { sectionTitle: "bad\0name" }, 400);
-  const other = await person();
-  await api()
-    .get(`/api/v1/imports/${d.id}/rows/${list[2].id}`)
-    .set(withSession(other.token))
-    .expect(404);
-  await api()
-    .get(`/api/v1/imports/${d.id}/rows/${randomUUID()}`)
-    .set(withSession(token))
-    .expect(404);
-});
-
-it("keeps prescribed CSV placement immutable through the row editor", async () => {
-  const d = (
-    await api()
-      .post("/api/v1/imports")
-      .set(withSession(token))
-      .field("sourceKind", "csv")
-      .attach("file", Buffer.from(`collection,section,url,tags\nLibrary,,${url()},\n`), "links.csv")
-      .expect(201)
-  ).body.data;
-  const [row] = await rows(d.id);
-  await api()
-    .patch(`/api/v1/imports/${d.id}/rows/${row.id}`)
-    .set(withSession(token))
-    .send({ version: d.version, collectionTitle: "Changed" })
-    .expect(400);
-  await api()
-    .patch(`/api/v1/imports/${d.id}/rows/${row.id}`)
-    .set(withSession(token))
-    .send({ version: d.version, collectionTitle: "Library", sectionTitle: "", tags: ["reference"] })
-    .expect(200);
-  expect((await rows(d.id))[0]).toMatchObject({
-    collectionTitle: "Library",
-    sectionTitle: "",
-    tags: ["reference"],
-  });
-});
-
-it("accepts unchanged CSV placement after the saved collection was renamed", async () => {
-  const address = url();
-  const d = (
-    await api()
-      .post("/api/v1/imports")
-      .set(withSession(token))
-      .field("sourceKind", "csv")
-      .attach(
-        "file",
-        Buffer.from(
-          `collection,section,url,tags\nLibrary,,${address},\nLibrary,,invalid-address,\n`,
-        ),
-        "links.csv",
-      )
-      .expect(201)
-  ).body.data;
-  await resolve([address]);
-  await commit(await read(d.id)).expect(201);
-  const saved = await db.resource.findFirstOrThrow({ where: { url: address } });
-  await db.collection.update({
-    where: { id: saved.collectionId },
-    data: { title: "Renamed library" },
-  });
-  const row = (await rows(d.id)).find((r: { status: string }) => r.status === "failed");
-  expect(row.collectionTitle).toBe("Renamed library");
-  await api()
-    .patch(`/api/v1/imports/${d.id}/rows/${row.id}`)
-    .set(withSession(token))
-    .send({
-      version: (await read(d.id)).version,
-      collectionTitle: row.collectionTitle,
-      sectionTitle: row.sectionTitle,
-      address: url(),
-    })
-    .expect(200);
-});
-
-it("revalidates selected failed rows with owner and revision checks", async () => {
-  const a = url(),
-    b = url();
-  const d = await draft([a, b]);
-  await resolve([a, b], false);
-  const [row] = await rows(d.id);
-  const endpoint = `/api/v1/imports/${d.id}/selection`;
-  const other = await person();
-  await api()
-    .post(endpoint)
-    .set(withSession(other.token))
-    .send({ version: d.version, rowIds: [row.id], action: "revalidate" })
-    .expect(404);
-  await api()
-    .post(`/api/v1/imports/${d.id}/selection`)
-    .set(withSession(token))
-    .send({ version: d.version, rowIds: [randomUUID()], action: "revalidate" })
-    .expect(404);
-  await api()
-    .post(endpoint)
-    .set(withSession(token))
-    .send({ version: d.version, rowIds: [row.id], action: "revalidate" })
-    .expect(201);
-  expect((await read(d.id)).counts).toMatchObject({ looking_up: 1, failed: 1 });
-  expect(await db.linkMetadata.findUniqueOrThrow({ where: { url: a } })).toMatchObject({
-    state: "pending",
-    attempts: 0,
-  });
-  expect((await db.linkMetadata.findUniqueOrThrow({ where: { url: b } })).attempts).toBeGreaterThan(
-    0,
-  );
-  await api()
-    .post(endpoint)
-    .set(withSession(token))
-    .send({ version: d.version, rowIds: [row.id], action: "revalidate" })
-    .expect(409);
-  await resolve([a]);
-  await api()
-    .post(endpoint)
-    .set(withSession(token))
-    .send({ version: (await read(d.id)).version, rowIds: [row.id], action: "revalidate" })
-    .expect(409);
-  await commit(await read(d.id)).expect(201);
-  await api()
-    .post(endpoint)
-    .set(withSession(token))
-    .send({ version: (await read(d.id)).version, rowIds: [row.id], action: "revalidate" })
-    .expect(409);
-});
-
-it("turns browser branches into named collections and preserves reference order across partial commits", async () => {
-  const loose = url(),
-    direct = url(),
-    a = url(),
-    b = url(),
-    leaf = url();
-  const html = `<DL><H3 PERSONAL_TOOLBAR_FOLDER="true">Bookmarks bar</H3><DL><A HREF="${loose}">Loose</A><H3>Library</H3><DL><A HREF="${direct}">Direct</A><H3>First branch</H3><DL><H3>First leaf</H3><DL><A HREF="bad">Repair</A></DL></DL><H3>Second branch</H3><DL><H3>Second leaf</H3><DL><A HREF="${b}">B</A></DL></DL><H3>Reading</H3><DL><A HREF="${leaf}">L</A></DL><H3>Empty</H3><DL></DL></DL></DL></DL>`;
-  let d = (
-    await api()
-      .post("/api/v1/imports")
-      .set(withSession(token))
-      .field("sourceKind", "bookmarks")
-      .attach("file", Buffer.from(html), "bookmarks.html")
-      .expect(201)
-  ).body.data;
-  expect(d.unassignedCount).toBe(1);
-  expect(d.folders.map((f: { name: string }) => f.name)).not.toContain("Bookmarks bar");
-  await resolve([loose, direct, b, leaf]);
-  let list = await rows(d.id);
-  expect(list[0]).toMatchObject({
-    collectionTitle: "",
-    reason: "collection_required",
-    status: "failed",
-  });
-  expect(list.find((r: { address: string }) => r.address === b)).toMatchObject({
-    collectionTitle: "Second branch",
-    sectionTitle: "Second leaf",
-  });
-  // Child success creates its ancestors even before their own links are ready.
-  await db.linkMetadata.update({ where: { url: direct }, data: { state: "pending" } });
-  d = (await commit(d).expect(201)).body.data.draft;
-  const hub = await db.hub.findFirstOrThrow({ where: { ownerUserId: userId } });
-  const library = await db.collection.findFirstOrThrow({
-    where: { hubId: hub.id, title: "Library" },
-  });
-  expect(
-    await db.collection.count({
-      where: {
-        hubId: hub.id,
-        title: { in: ["Bookmarks bar", "Imported links", "First branch", "Empty"] },
-      },
-    }),
-  ).toBe(0);
-  list = await rows(d.id);
-  const repair = list.find((r: { address: string }) => r.address === "bad");
-  d = (
-    await api()
-      .patch(`/api/v1/imports/${d.id}/rows/${repair.id}`)
-      .set(withSession(token))
-      .send({ version: d.version, address: a })
-      .expect(200)
-  ).body.data;
-  await resolve([a]);
-  await db.linkMetadata.update({ where: { url: direct }, data: { state: "ready" } });
-  d = (await commit(d).expect(201)).body.data.draft;
-  const content = await db.resource.findMany({
-    where: { collectionId: library.id },
-    orderBy: { position: "asc" },
-    include: { linkedCollection: true },
-  });
-  expect(content.map((r) => r.url ?? r.titleOverride ?? r.linkedCollection?.title)).toEqual([
-    direct,
-    "First branch",
-    "Second branch",
-    "Reading",
-    leaf,
-  ]);
-  expect(content.map((r) => r.position)).toEqual([0, 1, 2, 3, 4]);
-  expect(content.filter((r) => r.kind === "collection_link")).toHaveLength(2);
-  const other = await person();
-  await api()
-    .patch(`/api/v1/imports/${d.id}/destination`)
-    .set(withSession(other.token))
-    .send({ version: d.version, collectionTitle: "Library" })
-    .expect(404);
-  await api()
-    .patch(`/api/v1/imports/${d.id}/destination`)
-    .set(withSession(token))
-    .send({ version: d.version - 1, collectionTitle: "Library" })
-    .expect(409);
-  d = (
-    await api()
-      .patch(`/api/v1/imports/${d.id}/destination`)
-      .set(withSession(token))
-      .send({ version: d.version, collectionTitle: "Library" })
-      .expect(200)
-  ).body.data;
-  expect(d.unassignedCount).toBe(0);
-  d = (await commit(d).expect(201)).body.data.draft;
-  expect(d.closed).toBe(true);
-  expect((await commit(d).expect(201)).body.data.importedCount).toBe(0);
-  expect(
-    await db.resource.count({ where: { collectionId: library.id, kind: "collection_link" } }),
-  ).toBe(2);
-  expect(await db.resource.count({ where: { collectionId: library.id, url: loose } })).toBe(1);
-});
-
-it("rechecks a deleted destination and repairs placement without moving saved rows", async () => {
-  const a = url(),
-    b = url();
-  let d = await draft([a, b]);
-  await resolve([a]);
-  d = (await commit(d).expect(201)).body.data.draft;
-  const saved = await db.resource.findFirstOrThrow({ where: { url: a } });
-  await db.collection.delete({ where: { id: saved.collectionId } });
-  await resolve([b]);
-  const list = await rows(d.id);
-  expect(list[0].status).toBe("imported");
-  expect(list[1]).toMatchObject({ status: "failed", reason: "destination_unavailable" });
-  expect((await commit(d).expect(201)).body.data.importedCount).toBe(0);
-  d = (
-    await api()
-      .patch(`/api/v1/imports/${d.id}/rows/${list[1].id}`)
-      .set(withSession(token))
-      .send({ version: (await read(d.id)).version, collectionTitle: "Recovered" })
-      .expect(200)
-  ).body.data;
-  expect((await commit(d).expect(201)).body.data.importedCount).toBe(1);
-  expect((await db.resource.findFirstOrThrow({ where: { url: b } })).collectionId).not.toBe(
-    saved.collectionId,
-  );
-});
-
-it("imports through a single-reference folder chain without creating empty intermediary collections", async () => {
-  const address = url();
-  const html = `<DL><H3>res</H3><DL><H3>links</H3><DL><H3>ai</H3><DL><A HREF="${address}">A</A></DL></DL></DL></DL>`;
-  const d = (
-    await api()
-      .post("/api/v1/imports")
-      .set(withSession(token))
-      .field("sourceKind", "bookmarks")
-      .attach("file", Buffer.from(html), "bookmarks.html")
-      .expect(201)
-  ).body.data;
-  expect((await rows(d.id))[0]).toMatchObject({ collectionTitle: "links", sectionTitle: "ai" });
-  await resolve([address]);
-  const result = (await commit(d).expect(201)).body.data;
-  const hub = await db.hub.findFirstOrThrow({ where: { ownerUserId: userId } });
-  const created = await db.collection.findMany({
-    where: { hubId: hub.id, id: { not: collectionId } },
-    include: { resources: { orderBy: { position: "asc" } } },
-  });
-  expect(created.map((c) => c.title)).toEqual(["links"]);
-  expect(created[0].resources.map((r) => r.titleOverride ?? r.url)).toEqual(["ai", address]);
-  expect(result.importedCount).toBe(1);
-  expect((await commit(result.draft).expect(201)).body.data.importedCount).toBe(0);
-});
-
-it("removes only selected pending rows and rejects foreign or invalid selections atomically", async () => {
-  const d = await draft([url(), url(), url()]);
-  const list = await rows(d.id);
-  const foreign = await draft([url()]);
-  const [outside] = await rows(foreign.id);
-  const endpoint = `/api/v1/imports/${d.id}/selection`;
-  for (const ids of [
-    [],
-    [list[0].id, list[0].id],
-    Array.from({ length: 51 }, () => randomUUID()),
-  ]) {
-    await api()
-      .post(endpoint)
-      .set(withSession(token))
-      .send({ version: d.version, rowIds: ids, action: "remove" })
-      .expect(400);
-  }
-  await api()
-    .post(endpoint)
-    .set(withSession(token))
-    .send({ version: d.version, rowIds: [list[0].id, outside.id], action: "remove" })
-    .expect(404);
-  expect((await rows(d.id)).every((r) => r.status !== "skipped")).toBe(true);
-  const response = await api()
-    .post(endpoint)
-    .set(withSession(token))
-    .send({ version: d.version, rowIds: [list[0].id, list[2].id], action: "remove" })
-    .expect(201);
-  expect(response.body.data.rows.map((r: { status: string }) => r.status)).toEqual([
-    "skipped",
-    "skipped",
-  ]);
-  expect(response.body.data.draft.version).toBe(d.version + 1);
-  expect((await rows(d.id))[1].status).not.toBe("skipped");
-  await api()
-    .post(endpoint)
-    .set(withSession(token))
-    .send({ version: d.version, rowIds: [list[1].id], action: "remove" })
-    .expect(409);
-});
-
-it("queues collection ready links across pages, preserves publication choices and resumes batches", async () => {
-  const addresses = Array.from({ length: 105 }, () => url());
-  const failed = url(),
-    pending = url(),
-    other = url();
-  const d = (
-    await api()
-      .post("/api/v1/imports")
-      .set(withSession(token))
-      .field("sourceKind", "csv")
-      .attach(
-        "file",
-        Buffer.from(
-          [
-            "collection,section,url,tags",
-            ...addresses.map((a) => `One,,${a},`),
-            `One,,${failed},`,
-            `One,,${pending},`,
-            `One,,${addresses[0]},`,
-            `Two,,${other},`,
-            `Two,,${other},`,
-          ].join("\n"),
-        ),
-        "collections.csv",
-      )
-      .expect(201)
-  ).body.data;
-  await db.linkMetadata.updateMany({
-    where: { url: { in: [...addresses, other] } },
-    data: { state: "ready", fetchedAt: new Date(), title: "Resolved page" },
-  });
-  await resolve([failed], false);
-  const one = d.collections.find((c) => c.title === "One");
-  const two = d.collections.find((c) => c.title === "Two");
-  expect(one.visibility).toBe("public");
-  const endpoint = `/api/v1/imports/${d.id}/collections/${one.id}`;
-  const linkOnly = (
-    await api()
-      .patch(endpoint)
-      .set(withSession(token))
-      .send({ version: d.version, visibility: "link" })
-      .expect(200)
-  ).body.data;
-  expect(linkOnly.counts).toMatchObject({ ready: 105, failed: 1, looking_up: 1 });
-  expect(linkOnly.collections.find((c) => c.id === one.id).visibility).toBe("link");
-  expect(linkOnly.collections.find((c) => c.id === two.id).visibility).toBe("public");
-  const queued = (
-    await api()
-      .post(`${endpoint}/commit`)
-      .set(withSession(token))
-      .send({ version: linkOnly.version })
-      .expect(201)
-  ).body.data;
-  expect(queued.collections.find((c) => c.id === one.id).jobState).toBe("queued");
-  expect(await db.resource.count({ where: { url: { in: addresses } } })).toBe(0);
-  await api()
-    .post(`${endpoint}/commit`)
-    .set(withSession(token))
-    .send({ version: linkOnly.version })
-    .expect(201);
-  await api()
-    .patch(endpoint)
-    .set(withSession(token))
-    .send({ version: queued.version, visibility: "public" })
-    .expect(409);
-  const scoped = (
-    await api()
-      .get(`/api/v1/imports/${d.id}/rows?collectionId=${one.id}&limit=100`)
-      .set(withSession(token))
-      .expect(200)
-  ).body;
-  expect(scoped.data).toHaveLength(100);
-  expect(scoped.data.every((r) => r.collectionKey === one.id)).toBe(true);
-  await api()
-    .patch(`/api/v1/imports/${d.id}/rows/${scoped.data[0].id}`)
-    .set(withSession(token))
-    .send({ version: queued.version, tags: ["changed"] })
-    .expect(409);
-  const service = app.get(ImportsService);
-  await service.runJobBatch();
-  expect(await db.resource.count({ where: { url: { in: addresses } } })).toBe(100);
-  const middle = await read(d.id);
-  expect(middle.collections.find((c) => c.id === one.id).jobState).toBe("running");
-  // A new service instance can continue persisted work, with concurrent runners
-  // serializing receipts rather than duplicating them.
-  await Promise.all([importJobService(db).runJobBatch(), service.runJobBatch()]);
-  const done = await read(d.id),
-    completed = done.collections.find((c) => c.id === one.id);
-  expect(completed.jobState).toBe("completed");
-  expect(completed.counts).toMatchObject({ imported: 105, failed: 1, looking_up: 1, skipped: 1 });
-  expect(done.closed).toBe(false);
-  expect(done.collections.find((c) => c.id === two.id).counts).toMatchObject({
-    ready: 1,
-    duplicate: 1,
-    skipped: 0,
-  });
-  expect(await db.resource.count({ where: { url: other } })).toBe(0);
-  expect(
-    await db.collection.findUniqueOrThrow({ where: { id: completed.targetCollectionId } }),
-  ).toMatchObject({ visibility: "link", linkNonce: expect.any(String) });
-  await api()
-    .get(`/api/v1/imports/${d.id}/collections/${randomUUID()}`)
-    .set(withSession(token))
-    .expect(404);
-  const stranger = await person();
-  await api().get(endpoint).set(withSession(stranger.token)).expect(404);
-  await api()
-    .post(`/api/v1/imports/${d.id}/collections/${two.id}/commit`)
-    .set(withSession(token))
-    .send({ version: done.version })
-    .expect(201);
-  await service.runJobBatch();
-  const savedOther = await db.resource.findFirstOrThrow({
-    where: { url: other },
-    include: { collection: true },
-  });
-  expect(savedOther.collection.visibility).toBe("public");
-  // Late metadata becomes a later job in the same existing destination.
-  await resolve([pending]);
-  const later = await read(d.id);
-  await api()
-    .post(`${endpoint}/commit`)
-    .set(withSession(token))
-    .send({ version: later.version })
-    .expect(201);
-  await service.runJobBatch();
-  expect((await db.resource.findFirstOrThrow({ where: { url: pending } })).collectionId).toBe(
-    completed.targetCollectionId,
-  );
-  expect(
-    (await db.collection.findUniqueOrThrow({ where: { id: completed.targetCollectionId } }))
-      .visibility,
-  ).toBe("link");
-}, 30000);
-
-it("assigns a collection only to selected unfiled links and reuses that destination", async () => {
-  const d = (
-    await api()
-      .post("/api/v1/imports")
-      .set(withSession(token))
-      .field("sourceKind", "text")
-      .attach("file", Buffer.from([url(), url(), url()].join("\n")), "links.txt")
-      .expect(201)
-  ).body.data;
-  const list = await rows(d.id);
-  const endpoint = `/api/v1/imports/${d.id}/selection`;
-  for (const collectionTitle of [undefined, "", "   ", "bad\0name"]) {
-    await api()
-      .post(endpoint)
-      .set(withSession(token))
-      .send({
-        version: d.version,
-        rowIds: [list[0].id],
-        action: "place",
-        collectionTitle,
-      })
-      .expect(400);
-  }
-  const changed = (
-    await api()
-      .post(endpoint)
-      .set(withSession(token))
-      .send({
-        version: d.version,
-        rowIds: [list[0].id, list[1].id],
-        action: "place",
-        collectionTitle: "Reading",
-      })
-      .expect(201)
-  ).body.data.draft;
-  expect(changed.unassignedCount).toBe(1);
-  const after = await rows(d.id);
-  expect(after.map((r) => r.collectionTitle)).toEqual(["Reading", "Reading", ""]);
-  expect(after[0].folderId).toBe(after[1].folderId);
-  await api()
-    .post(endpoint)
-    .set(withSession(token))
-    .send({
-      version: changed.version,
-      rowIds: [list[0].id, list[2].id],
-      action: "place",
-      collectionTitle: "Other",
-    })
-    .expect(409);
-  expect((await read(d.id)).unassignedCount).toBe(1);
-  await api()
-    .post(endpoint)
-    .set(withSession(token))
-    .send({
-      version: changed.version,
-      rowIds: [list[2].id],
-      action: "place",
-      collectionTitle: "Reading",
-    })
-    .expect(201);
-  expect((await rows(d.id)).every((r) => r.folderId === after[0].folderId)).toBe(true);
-  expect((await read(d.id)).unassignedCount).toBe(0);
-});
-
-it("makes a hubless person's first hub with the import's first committed collection, and keeps a draft with its hub", async () => {
-  const other = await person(false);
-  const address = url();
-  const as = (r: request.Test) => r.set(withSession(other.token));
-  const created = (
-    await as(api().post("/api/v1/imports"))
-      .field("sourceKind", "text")
-      .attach("file", Buffer.from(address), "links.txt")
-      .expect(201)
-  ).body.data;
-  const named = (
-    await as(api().patch(`/api/v1/imports/${created.id}/destination`))
-      .send({ version: created.version, collectionTitle: "First links" })
-      .expect(200)
-  ).body.data;
-  await resolve([address]);
-  // Private is the person's own plan while the draft has no hub: they will own it.
-  await db.user.update({ where: { id: other.id }, data: { plan: "free" } });
-  const folder = named.collections[0];
-  await as(api().patch(`/api/v1/imports/${named.id}/collections/${folder.id}`))
-    .send({ version: named.version, visibility: "private" })
-    .expect(403);
-  await db.user.update({ where: { id: other.id }, data: { plan: "premium" } });
-  // A failed job batch rolls back with the hub it made: still no hub, still a hubless draft.
-  await as(api().post(`/api/v1/imports/${named.id}/collections/${folder.id}/commit`))
-    .send({ version: named.version })
-    .expect(201);
-  const service = app.get(ImportsService);
-  const commitOnce = service.commit.bind(service);
-  const failure = spyOn(service, "commit").mockImplementationOnce(async (...args) => {
-    await commitOnce(...args);
-    throw new Error("batch failure after the hub was made");
-  });
-  try {
-    await service.runJobBatch();
-  } finally {
-    failure.mockRestore();
-  }
-  expect(await db.hub.findFirst({ where: { ownerUserId: other.id } })).toBeNull();
-  expect((await db.importDraft.findUniqueOrThrow({ where: { id: named.id } })).hubId).toBeNull();
-  const failed = (await as(api().get(`/api/v1/imports/${named.id}`)).expect(200)).body.data;
-  await as(api().post(`/api/v1/imports/${named.id}/collections/${folder.id}/commit`))
-    .send({ version: failed.version })
-    .expect(201);
-  await service.runJobBatch();
-  const hub = await db.hub.findFirstOrThrow({ where: { ownerUserId: other.id } });
-  const draftRow = await db.importDraft.findUniqueOrThrow({ where: { id: named.id } });
-  expect(draftRow.hubId).toBe(hub.id);
-  const collections = await db.collection.findMany({ where: { hubId: hub.id } });
-  expect(collections.map((c) => c.title)).toEqual(["First links"]);
-  expect(
-    await db.resource.count({ where: { collectionId: collections[0].id, url: address } }),
-  ).toBe(1);
-  // A draft started in a hub keeps that hub whatever the person switches to later.
-  const kept = await draft([url()]);
-  const keptHub = (await db.importDraft.findUniqueOrThrow({ where: { id: kept.id } })).hubId;
-  expect(keptHub).toBe((await db.hub.findFirstOrThrow({ where: { ownerUserId: userId } })).id);
-});
-
-it("rolls back a failed job batch and retries without losing the publishing choice", async () => {
-  const address = url();
-  const d = await draft([address]);
-  await resolve([address]);
-  const folder = d.collections[0];
-  const endpoint = `/api/v1/imports/${d.id}/collections/${folder.id}`;
-  await api()
-    .post(`${endpoint}/commit`)
-    .set(withSession(token))
-    .send({ version: d.version, visibility: "private" })
-    .expect(201);
-  const service = app.get(ImportsService);
-  const commit = service.commit.bind(service);
-  const failure = spyOn(service, "commit").mockImplementationOnce(async (...args) => {
-    await commit(...args);
-    throw new Error("batch failure after resource creation");
-  });
-  try {
-    await service.runJobBatch();
-  } finally {
-    failure.mockRestore();
-  }
-  expect(await db.resource.count({ where: { url: address } })).toBe(0);
-  const failed = await read(d.id);
-  expect(failed.collections[0]).toMatchObject({
-    jobState: "failed",
-    visibility: "private",
-    targetCollectionId: null,
-  });
-  await api()
-    .post(`${endpoint}/commit`)
-    .set(withSession(token))
-    .send({ version: failed.version })
-    .expect(201);
-  await service.runJobBatch();
-  const completed = await read(d.id);
-  expect(completed.collections[0]).toMatchObject({ jobState: "completed", visibility: "private" });
-  await api()
-    .delete(endpoint)
-    .set(withSession(token))
-    .send({ version: completed.version })
-    .expect(200);
-  expect((await read(d.id)).collections).toHaveLength(0);
-  expect(await db.resource.count({ where: { url: address } })).toBe(1);
-});
-
-it("closes a collection job with duplicate URLs and releases the open-draft slot", async () => {
-  const address = url();
-  const d = await draft([address, address]);
-  await resolve([address]);
-  await api()
-    .post(`/api/v1/imports/${d.id}/collections/${d.collections[0].id}/commit`)
-    .set(withSession(token))
-    .send({ version: d.version })
-    .expect(201);
-  expect(await app.get(ImportsService).runJobBatch()).toBe(true);
-  const completed = await read(d.id);
-  expect(completed.closed).toBe(true);
-  expect(completed.collections[0].jobState).toBe("completed");
-  expect(completed.counts).toMatchObject({ imported: 1, skipped: 1, already_saved: 0 });
-  expect(await db.resource.count({ where: { url: address } })).toBe(1);
-  expect(await db.importDraft.count({ where: { userId, closed: false } })).toBe(0);
-});
-
-it("keeps unfiled links reviewable when naming a discarded destination", async () => {
-  const removed = url(),
-    unfiled = url();
-  const d = (
-    await api()
-      .post("/api/v1/imports")
-      .set(withSession(token))
-      .field("sourceKind", "bookmarks")
-      .attach(
-        "file",
-        Buffer.from(
-          `<DL><DT><A HREF="${unfiled}">Unfiled</A><DT><H3>Reading</H3><DL><DT><A HREF="${removed}">Removed</A></DL></DL>`,
-        ),
-        "bookmarks.html",
-      )
-      .expect(201)
-  ).body.data;
-  const discarded = d.collections.find((c) => c.title === "Reading");
-  await api()
-    .delete(`/api/v1/imports/${d.id}/collections/${discarded.id}`)
-    .set(withSession(token))
-    .send({ version: d.version })
-    .expect(200);
-  const current = await read(d.id);
-  const assigned = (
-    await api()
-      .patch(`/api/v1/imports/${d.id}/destination`)
-      .set(withSession(token))
-      .send({ version: current.version, collectionTitle: "Reading" })
-      .expect(200)
-  ).body.data;
-  expect(assigned.collections).toHaveLength(1);
-  expect(assigned.collections[0].title).toBe("Reading");
-  expect(assigned.collections[0].id).not.toBe(discarded.id);
-  const list = await rows(d.id);
-  expect(list.find((r) => r.address === unfiled).collectionKey).toBe(assigned.collections[0].id);
-  expect(list.find((r) => r.address === removed).status).toBe("skipped");
-  await resolve([unfiled]);
-  await api()
-    .post(`/api/v1/imports/${d.id}/collections/${assigned.collections[0].id}/commit`)
-    .set(withSession(token))
-    .send({ version: assigned.version })
-    .expect(201);
-  expect(await app.get(ImportsService).runJobBatch()).toBe(true);
-  expect((await read(d.id)).closed).toBe(true);
-  expect(await db.resource.count({ where: { url: removed } })).toBe(0);
-  expect(await db.resource.count({ where: { url: unfiled } })).toBe(1);
-});
-
-for (const discardParent of [false, true]) {
-  it(`preserves bookmark ancestry after discarding unfiled links${discardParent ? " and their parent collection" : ""}`, async () => {
-    const loose = url(),
-      first = url(),
-      second = url();
-    const html = `<DL><H3 PERSONAL_TOOLBAR_FOLDER="true">Bookmarks bar</H3><DL><A HREF="${loose}">Loose</A><H3>Library</H3><DL><H3>First branch</H3><DL><H3>First leaf</H3><DL><A HREF="${first}">First</A></DL></DL><H3>Second branch</H3><DL><H3>Second leaf</H3><DL><A HREF="${second}">Second</A></DL></DL></DL></DL></DL>`;
-    let d = (
-      await api()
-        .post("/api/v1/imports")
-        .set(withSession(token))
-        .field("sourceKind", "bookmarks")
-        .attach("file", Buffer.from(html), "bookmarks.html")
-        .expect(201)
-    ).body.data;
-    const root = d.folders.find((f) => f.parentId === null);
-    const library = d.collections.find((c) => c.title === "Library");
-    for (const id of discardParent ? [root.id, library.id] : [root.id]) {
-      await api()
-        .delete(`/api/v1/imports/${d.id}/collections/${id}`)
-        .set(withSession(token))
-        .send({ version: d.version })
-        .expect(200);
-      d = await read(d.id);
-    }
-    expect(d.collections.some((c) => c.id === root.id)).toBe(false);
-    expect((await rows(d.id)).find((r) => r.address === loose).status).toBe("skipped");
-    expect(d.folders.filter((f) => f.parentId === null).map((f) => f.id)).toEqual([root.id]);
-    await resolve([first, second]);
-    // Import the later branch first to exercise ancestor creation and ordered replay.
-    for (const title of ["Second branch", "First branch"]) {
-      const branch = d.collections.find((c) => c.title === title);
-      await api()
-        .post(`/api/v1/imports/${d.id}/collections/${branch.id}/commit`)
-        .set(withSession(token))
-        .send({ version: d.version })
-        .expect(201);
-      expect(await app.get(ImportsService).runJobBatch()).toBe(true);
-      d = await read(d.id);
-    }
-    expect(d.closed).toBe(true);
-    expect(d.counts).toMatchObject({ imported: 2, skipped: 1 });
-    expect(await db.resource.count({ where: { url: loose } })).toBe(0);
-    const hub = await db.hub.findFirstOrThrow({ where: { ownerUserId: userId } });
-    const saved = await db.collection.findMany({
-      where: { hubId: hub.id, id: { not: collectionId } },
-      include: {
-        resources: { orderBy: { position: "asc" }, include: { linkedCollection: true } },
-      },
-    });
-    expect(saved.map((c) => c.title).sort()).toEqual(
-      (discardParent
-        ? ["First branch", "Second branch"]
-        : ["First branch", "Library", "Second branch"]
-      ).sort(),
+  it("starts link-only collections on the free plan and adds more than one batch", async () => {
+    const me = await person("free");
+    const many = Array.from({ length: IMPORT_BATCH + 20 }, () => link());
+    const { data } = await start(
+      me,
+      `url,collection\n${many.map((u) => `${u},Reading`).join("\n")}\n`,
+      "links.csv",
     );
-    if (!discardParent)
-      expect(
-        saved.find((c) => c.title === "Library")?.resources.map((r) => r.linkedCollection?.title),
-      ).toEqual(["First branch", "Second branch"]);
-    for (const [title, address] of [
-      ["First branch", first],
-      ["Second branch", second],
-    ])
-      expect(
-        saved
-          .find((c) => c.title === title)
-          ?.resources.map((r) => r.url)
-          .filter(Boolean),
-      ).toEqual([address]);
-    expect((await commit(d).expect(201)).body.data.importedCount).toBe(0);
+    expect(data.sourceKind).toBe("csv");
+    await lookUp();
+    await step(me, data.id, "commit");
+    const worker = importJobService(db);
+    await worker.runJobBatch();
+    // One batch in, the rest still to come.
+    expect(
+      await db.importRow.count({ where: { draftId: data.id, resourceId: { not: null } } }),
+    ).toBe(IMPORT_BATCH);
+    await work();
+    const reading = await db.collection.findFirstOrThrow({
+      where: { hubId: me.hubId, title: "Reading" },
+    });
+    expect(reading.visibility).toBe("link");
+    expect((await itemsOf(reading.id)).map((i) => i.url)).toEqual(many);
+    // Made once, though two batches added to it.
+    expect(await db.collection.count({ where: { hubId: me.hubId, title: "Reading" } })).toBe(1);
   });
-}
+});
 
-it("repairs 100 early sections ahead of 4,900 saved links in one bounded collection batch", async () => {
-  const addresses = Array.from({ length: 5000 }, () => url());
-  const d = (
+describe("what needs attention", () => {
+  it("flags saved, repeated, unreachable and invalid links, and clears them as the person chooses", async () => {
+    const me = await person();
+    const garden = await collection(me, "Garden");
+    const saved = link();
     await api()
-      .post("/api/v1/imports")
-      .set(withSession(token))
-      .field("sourceKind", "csv")
-      .attach(
-        "file",
-        Buffer.from(
-          `collection,section,url,tags\n${addresses.map((address, i) => `Scale,${i < 100 ? `Section ${i}` : "Saved"},${address},`).join("\n")}`,
-        ),
-        "scale.csv",
-      )
-      .expect(201)
-  ).body.data;
-  const dest = d.folders.find((f) => f.newTitle === "Scale" && f.mode === "collection");
-  const savedFolder = d.folders.find((f) => f.name === "Saved");
-  // Simulate the receipts of prior batches; only the 100 earlier sections remain.
-  await db.importFolder.update({
-    where: { id: dest.id },
-    data: { targetCollectionId: collectionId },
+      .post(`/api/v1/collections/${garden}/resources/external`)
+      .set(withSession(me.token))
+      .send({ url: saved, position: 0 })
+      .expect(201);
+    const [twice, dead] = [link(), link()];
+    const { data } = await start(
+      me,
+      `url,title,collection\n${saved},Saved,Garden\n${twice},A,Garden\n${twice},B,Garden\n${dead},Dead page,Garden\njavascript:alert(1),Bad,Garden\n`,
+      "links.csv",
+    );
+    await lookUp([dead]);
+    const attention = await rows(me, data.id, "attention");
+    expect(attention.map((r) => [r.reason, r.savedIn])).toEqual([
+      ["already_saved", "Garden"],
+      ["duplicate", null],
+      ["unreachable", null],
+      ["invalid_address", null],
+    ]);
+    const view = await read(me, data.id);
+    expect(view.found).toMatchObject({ alreadySaved: 2, unreachable: 1 });
+    // Another collection clears "already saved"; the file's title readies an unreachable page.
+    const other = await collection(me, "Other");
+    await change(me, data.id, {
+      rowIds: [attention[0].id],
+      action: "collection",
+      collectionId: other,
+    });
+    await change(me, data.id, { rowIds: [attention[2].id], action: "file_title" });
+    const ready = await rows(me, data.id, "ready");
+    expect(ready.find((r) => r.id === attention[2].id)).toMatchObject({
+      title: "Dead page",
+      fromFile: true,
+    });
+    expect(ready.find((r) => r.id === attention[0].id)?.collectionId).toBe(other);
+    // Left out goes; back in returns.
+    await change(me, data.id, { rowIds: [attention[3].id], action: "leave_out" });
+    expect((await rows(me, data.id, "left_out")).map((r) => r.id)).toEqual([attention[3].id]);
+    await change(me, data.id, { rowIds: [attention[3].id], action: "restore" });
+    expect((await read(me, data.id)).counts.left_out).toBe(0);
+    // Retry asks for the page again.
+    await change(me, data.id, { rowIds: [attention[2].id], action: "retry" });
+    expect((await db.linkMetadata.findUniqueOrThrow({ where: { url: dead } })).state).toBe(
+      "pending",
+    );
+    await step(me, data.id, "commit");
+    await work();
+    const item = await db.resource.findFirst({ where: { collectionId: other, url: saved } });
+    expect(item).not.toBeNull();
   });
-  const heading = await db.resource.create({
-    data: {
-      collectionId,
-      kind: "heading",
-      titleOverride: "Saved",
-      position: 0,
-    },
-  });
-  await db.importFolder.update({ where: { id: savedFolder.id }, data: { headingId: heading.id } });
-  await db.resource.createMany({
-    data: addresses.slice(100).map((address, i) => ({
-      collectionId,
-      kind: "external_link",
-      url: address,
-      position: i + 1,
-    })),
-  });
-  await db.$executeRaw`
-    UPDATE import_rows AS row SET resource_id = r.id
-    FROM resources AS r
-    WHERE row.draft_id = ${d.id}::uuid AND r.collection_id = ${collectionId}::uuid AND row.url = r.url
-  `;
-  await db.linkMetadata.updateMany({
-    where: { url: { in: addresses.slice(0, 100) } },
-    data: { state: "ready" },
-  });
-  const failure = spyOn(app.get(ResourcesService), "record").mockImplementationOnce(async () => {
-    throw new Error("audit failure after bulk position shifts");
-  });
-  try {
-    await commit(d).expect(500);
-  } finally {
-    failure.mockRestore();
-  }
-  const rolledBack = await db.resource.findMany({
-    where: { collectionId },
-    orderBy: { position: "asc" },
-  });
-  expect(rolledBack).toHaveLength(4901);
-  expect(rolledBack.every((r, i) => r.position === i && r.version === 1n)).toBe(true);
-  const result = (await commit(d).expect(201)).body.data;
-  expect(result.importedCount).toBe(100);
-  expect(result.draft.closed).toBe(true);
-  const items = await db.resource.findMany({
-    where: { collectionId },
-    orderBy: { position: "asc" },
-  });
-  expect(items).toHaveLength(5101);
-  expect(items.map((r) => r.position)).toEqual(Array.from({ length: 5101 }, (_, i) => i));
-  expect(items.slice(0, 200).map((r) => r.titleOverride ?? r.url)).toEqual(
-    addresses.slice(0, 100).flatMap((address, i) => [`Section ${i}`, address]),
-  );
-  expect(items[200].id).toBe(heading.id);
-  expect(items.slice(201).map((r) => r.url)).toEqual(addresses.slice(100));
-  expect(items.slice(200).every((r) => r.version === 2n)).toBe(true);
-  expect((await commit(result.draft).expect(201)).body.data.importedCount).toBe(0);
-}, 60000);
 
-it("keeps new flat rows before new sections from folders sharing a destination", async () => {
-  const sectionUrl = url(),
-    flatUrl = url();
-  const d = (
+  it("pages a status's links in the file's order", async () => {
+    const me = await person();
+    const all = Array.from({ length: 25 }, () => link());
+    const { data } = await start(me, `url\n${all.join("\n")}\n`, "many.csv");
+    await lookUp();
+    const page = (cursor?: string) =>
+      api()
+        .get(
+          `/api/v1/imports/${data.id}/rows?status=ready&limit=10${cursor ? `&cursor=${cursor}` : ""}`,
+        )
+        .set(withSession(me.token))
+        .expect(200)
+        .then((r) => r.body.data as { rows: ImportRowView[]; nextCursor: string | null });
+    const seen: string[] = [];
+    let next: string | null | undefined;
+    do {
+      const result = await page(next ?? undefined);
+      seen.push(...result.rows.map((r) => r.url as string));
+      next = result.nextCursor;
+    } while (next);
+    expect(seen).toEqual(all);
     await api()
-      .post("/api/v1/imports")
-      .set(withSession(token))
-      .field("sourceKind", "csv")
-      .attach(
-        "file",
-        Buffer.from(
-          `collection,section,url,tags\nFirst,Section,${sectionUrl},\nSecond,,${flatUrl},\n`,
-        ),
-        "links.csv",
-      )
-      .expect(201)
-  ).body.data;
-  await db.importFolder.updateMany({
-    where: { draftId: d.id, mode: "collection", parentId: { not: null } },
-    data: { targetCollectionId: collectionId },
+      .get(`/api/v1/imports/${data.id}/rows?status=ready&cursor=x`)
+      .set(withSession(me.token))
+      .expect(400);
   });
-  await resolve([sectionUrl, flatUrl]);
-  await commit(d).expect(201);
-  const items = await db.resource.findMany({
-    where: { collectionId },
-    orderBy: { position: "asc" },
+
+  it("ends a commit whose only links are in their collection already", async () => {
+    const me = await person();
+    const twice = link();
+    const { data } = await start(
+      me,
+      `url,collection\n${twice},Reading\n${twice},Reading\n`,
+      "a.csv",
+    );
+    await lookUp();
+    await step(me, data.id, "commit");
+    await work();
+    // The copy is aimed at the collection the import just made, by its ID rather than its name.
+    const reading = await db.collection.findFirstOrThrow({
+      where: { hubId: me.hubId, title: "Reading" },
+    });
+    const [copy] = await rows(me, data.id, "attention");
+    expect(copy.reason).toBe("duplicate");
+    await change(me, data.id, {
+      rowIds: [copy.id],
+      action: "collection",
+      collectionId: reading.id,
+    });
+    await step(me, data.id, "review");
+    await step(me, data.id, "commit");
+    await work();
+    expect(await read(me, data.id)).toMatchObject({ stage: "done", job: null });
+    expect(await db.resource.count({ where: { collectionId: reading.id, url: twice } })).toBe(1);
   });
-  expect(items.map((r) => r.url ?? r.titleOverride)).toEqual([flatUrl, "Section", sectionUrl]);
+
+  it("finds a link's section again in the collection chosen, or makes it new", async () => {
+    const me = await person();
+    await collection(me, "First", ["Soups"]);
+    const second = await collection(me, "Second", ["soups", "Bread"]);
+    const { data } = await start(
+      me,
+      bookmarks([{ name: "First", sections: [{ name: "Soups", links: [link()] }] }]),
+    );
+    const [row] = await rows(me, data.id, "checking");
+    const moved = await change(me, data.id, {
+      rowIds: [row.id],
+      action: "collection",
+      collectionId: second,
+    });
+    const soups = moved.candidates.find((c) => c.id === second)?.sections[0];
+    const [after] = await rows(me, data.id, "checking");
+    expect(after).toMatchObject({ collectionId: second, sectionId: soups?.id, newSection: null });
+    await change(me, data.id, { rowIds: [row.id], action: "collection", newCollection: "Third" });
+    expect((await rows(me, data.id, "checking"))[0]).toMatchObject({
+      collectionId: null,
+      newCollection: "Third",
+      sectionId: null,
+      newSection: "Soups",
+    });
+    // A section from another collection is refused; above the sections is allowed.
+    await change(me, data.id, { rowIds: [row.id], action: "section", sectionId: soups?.id }, 400);
+    await change(me, data.id, { rowIds: [row.id], action: "section" });
+    expect((await rows(me, data.id, "checking"))[0]).toMatchObject({
+      sectionId: null,
+      newSection: null,
+    });
+    // An old version is refused.
+    await api()
+      .post(`/api/v1/imports/${data.id}/rows`)
+      .set(withSession(me.token))
+      .send({ version: data.version, rowIds: [row.id], action: "leave_out" })
+      .expect(409);
+  });
+});
+
+describe("Undo", () => {
+  it("takes the links back out, then what the import made, if empty", async () => {
+    const me = await person();
+    const garden = await collection(me, "Garden");
+    const kept = link();
+    const { data } = await start(
+      me,
+      bookmarks([
+        { name: "Garden", sections: [{ name: "New bit", links: [link()] }] },
+        { name: "Fresh", links: [link()] },
+        { name: "Announced", links: [kept] },
+        { name: "Shared", links: [link()] },
+      ]),
+    );
+    await lookUp();
+    await step(me, data.id, "commit");
+    await work();
+    // Someone edits a link and makes one new collection Public, so it reaches subscribers.
+    const announced = await db.collection.findFirstOrThrow({
+      where: { hubId: me.hubId, title: "Announced" },
+    });
+    await db.collection.update({
+      where: { id: announced.id },
+      data: { visibility: "public", publishedAt: new Date() },
+    });
+    await db.resource.updateMany({ where: { url: kept }, data: { titleOverride: "Edited" } });
+    // And shares another with a friend.
+    const shared = await db.collection.findFirstOrThrow({
+      where: { hubId: me.hubId, title: "Shared" },
+    });
+    const friend = await person();
+    await db.collectionShare.create({
+      data: { collectionId: shared.id, userId: friend.id, role: "viewer" },
+    });
+    await step(me, data.id, "undo");
+    await work();
+    const view = await read(me, data.id);
+    expect(view).toMatchObject({ stage: "review", job: null, undoable: false });
+    expect(view.counts.ready).toBe(4);
+    expect(
+      await db.resource.count({
+        where: { collection: { hubId: me.hubId }, kind: "external_link" },
+      }),
+    ).toBe(0);
+    // The section it made in Garden goes; Fresh goes; Announced and Shared stay, emptied.
+    expect(await itemsOf(garden)).toEqual([]);
+    expect(await db.collection.count({ where: { hubId: me.hubId, title: "Fresh" } })).toBe(0);
+    expect(await db.collection.count({ where: { id: announced.id } })).toBe(1);
+    expect(await db.collection.count({ where: { id: shared.id } })).toBe(1);
+    expect(await db.auditLog.count({ where: { hubId: me.hubId, action: "import.undo" } })).toBe(1);
+  });
+
+  it("keeps a hub's only collection, and ends when the next import starts", async () => {
+    const me = await person();
+    // A hub always has a collection: the one the import made is its only one.
+    await db.collection.deleteMany({ where: { hubId: me.hubId } });
+    const { data } = await start(me, `url,collection\n${link()},Only\n`, "a.csv");
+    await lookUp();
+    await step(me, data.id, "commit");
+    await work();
+    expect(await db.collection.count({ where: { hubId: me.hubId } })).toBe(1);
+    // A second import ends the first one's Undo.
+    const next = await start(me, `url,collection\n${link()},Only\n`, "b.csv");
+    expect((await read(me, data.id)).undoable).toBe(false);
+    await step(me, data.id, "undo", 409);
+    // Undoing the second, the only collection stays.
+    await lookUp();
+    await step(me, next.data.id, "commit");
+    await work();
+    await step(me, next.data.id, "undo");
+    await work();
+    expect(await db.collection.count({ where: { hubId: me.hubId, title: "Only" } })).toBe(1);
+  });
+  it("stays ended once a later import starts, even when the earlier one finishes after it", async () => {
+    const me = await person();
+    const first = (await start(me, `url\n${link()}\n`, "a.csv")).data;
+    await start(me, `url\n${link()}\n`, "b.csv");
+    await lookUp();
+    await step(me, first.id, "commit");
+    await work();
+    expect(await read(me, first.id)).toMatchObject({ stage: "done", undoable: false });
+    await step(me, first.id, "undo", 409);
+  });
+});
+
+describe("limits and who may import", () => {
+  it("refuses files with no links, more than 5,000, and a fourth waiting import", async () => {
+    const me = await person();
+    expect((await start(me, "title\nnothing\n", "x.csv", 400)).error.code).toBe("import_no_links");
+    const big = `url\n${Array.from({ length: IMPORT_ROWS + 1 }, () => link()).join("\n")}\n`;
+    expect((await start(me, big, "big.csv", 413)).error.code).toBe("import_too_many_links");
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) ids.push((await start(me, `url\n${link()}\n`, `${i}.csv`)).data.id);
+    expect((await start(me, `url\n${link()}\n`, "4.csv", 409)).error.code).toBe("imports_waiting");
+    // Over the day's lookups (three per link a file can hold), a file is refused and leaves nothing.
+    const other = await person();
+    await db.requestBudget.create({
+      data: {
+        key: `import-lookups:${other.id}`,
+        count: IMPORT_ROWS * 3,
+        expiresAt: new Date(Date.now() + 86400_000),
+      },
+    });
+    expect((await start(other, `url\n${link()}\n`, "x.csv", 429)).error.code).toBe(
+      "too_many_requests",
+    );
+    expect(await db.importDraft.count({ where: { userId: other.id } })).toBe(0);
+    // Start shows the newest waiting one.
+    const current = await api()
+      .get(`/api/v1/imports/current?hubId=${me.hubId}`)
+      .set(withSession(me.token))
+      .expect(200);
+    expect(current.body.data).toMatchObject({ id: ids[2], fileName: "2.csv", stage: "found" });
+    // Cancelling one makes room.
+    const { version } = await read(me, ids[0]);
+    await api()
+      .delete(`/api/v1/imports/${ids[0]}`)
+      .set(withSession(me.token))
+      .send({ version })
+      .expect(200);
+    await start(me, `url\n${link()}\n`, "5.csv");
+  });
+
+  it("is for those who run the hub, and an import is its person's alone", async () => {
+    const me = await person();
+    const editor = await person();
+    await db.hubMember.create({ data: { hubId: me.hubId, userId: editor.id, role: "editor" } });
+    await start({ ...editor, hubId: me.hubId }, `url\n${link()}\n`, "e.csv", 403);
+    const manager = await person();
+    await db.hubMember.create({ data: { hubId: me.hubId, userId: manager.id, role: "manager" } });
+    const theirs = await start({ ...manager, hubId: me.hubId }, `url\n${link()}\n`, "m.csv");
+    await api().get(`/api/v1/imports/${theirs.data.id}`).set(withSession(me.token)).expect(404);
+    // Once they stop running the hub, their import is out of reach.
+    await db.hubMember.update({
+      where: { hubId_userId: { hubId: me.hubId, userId: manager.id } },
+      data: { role: "editor" },
+    });
+    await api()
+      .get(`/api/v1/imports/${theirs.data.id}`)
+      .set(withSession(manager.token))
+      .expect(404);
+  });
+});
+
+describe("the worker", () => {
+  it("gives a failing commit three attempts, then stops it with the import as it was", async () => {
+    const me = await person();
+    const { data } = await start(me, `url,collection\n${link()},Garden\n`, "a.csv");
+    await lookUp();
+    await step(me, data.id, "commit");
+    const failing = spyOn(ResourcesService.prototype, "insertExternal").mockImplementation(
+      async () => {
+        throw new Error("down");
+      },
+    );
+    try {
+      for (let i = 0; i < IMPORT_JOB_ATTEMPTS; i++) await importJobService(db).runJobBatch();
+    } finally {
+      failing.mockRestore();
+    }
+    const view = await read(me, data.id);
+    expect(view).toMatchObject({ job: null, failedJob: "commit", stage: "found" });
+    expect(view.counts.ready).toBe(1);
+    // Nothing half-made stays behind: the batch rolled back, collection included.
+    expect(await db.collection.count({ where: { hubId: me.hubId, title: "Garden" } })).toBe(0);
+    // Import again works.
+    await step(me, data.id, "commit");
+    await work();
+    expect((await read(me, data.id)).stage).toBe("done");
+  });
+
+  it("deletes imports 30 days after their last change", async () => {
+    const me = await person();
+    const { data } = await start(me, `url\n${link()}\n`, "old.csv");
+    await db.importDraft.update({
+      where: { id: data.id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    await expireImportDrafts(db);
+    expect(await db.importDraft.count({ where: { id: data.id } })).toBe(0);
+  });
 });

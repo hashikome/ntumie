@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it as test } from "bun:test";
-import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -10774,172 +10773,188 @@ describe("signing in and creating an account", () => {
   }, 60000);
 });
 
-it("reviews bookmark collection drafts, edits in place and imports in the background with and without JavaScript", async () => {
+it("imports bookmarks from Start to Done and back with Undo, with and without JavaScript", async () => {
   for (const javascript of [true, false]) {
     const signed = await signInHubOwner(app.getHttpServer(), {
-      email: `collection-review-${crypto.randomUUID()}@example.com`,
+      email: `import-${crypto.randomUUID()}@example.com`,
       name: "Importer",
     });
-    const userId = signed.id;
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.id } });
+    const garden = await prisma.collection.create({
+      data: { hubId: hub.id, title: "Starting a kitchen garden" },
+    });
+    const stem = `https://fixture-links.dev/import-${crypto.randomUUID()}`;
+    const file = `<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p><DT><H3>Kitchen garden</H3><DL><p><DT><A HREF="${stem}/a" TAGS="soil">Soil</A><DT><A HREF="${stem}/b">Beds</A></DL><p><DT><H3>Recipes</H3><DL><p><DT><A HREF="${stem}/c">Chutney</A><DT><A HREF="${stem}/dead">Dead page</A></DL><p></DL><p>`;
     const { page, close } = await freshPage(javascript);
-    try {
-      await page.context().addCookies([{ name: "session", value: signed.token, url: origin }]);
-      await ready(page, "/manage/import-export");
-      const stem = `https://fixture-links.dev/collection-review-${crypto.randomUUID()}`;
-      await page.getByLabel("Bookmarks, CSV or text file").setInputFiles({
-        name: "bookmarks.html",
-        mimeType: "text/html",
-        buffer: Buffer.from(
-          `<DL><DT><H3>Design library</H3><DL><DT><A HREF="${stem}/a">A</A><DT><A HREF="fix-me">Fix me</A></DL><DT><H3>Useful tools</H3><DL><DT><A HREF="${stem}/b">B</A></DL></DL>`,
-        ),
-      });
-      await page.getByRole("button", { name: "Review file", exact: true }).click();
-      await browserExpect(page.locator("h1")).toHaveText("Review collections");
-      await browserExpect(page.locator(".import-drafts li")).toHaveCount(2);
-      await page
-        .locator(".import-drafts")
-        .getByRole("link", { name: "Design library", exact: true })
-        .click();
-      await browserExpect(page.locator("h1")).toHaveText("Design library");
-      await browserExpect(page.locator(".import-table tbody tr")).toHaveCount(2);
-      await browserExpect(page.getByLabel("Who can read it when imported")).toHaveValue("public");
-      await page.getByRole("link", { name: "Edit fix-me", exact: true }).click();
-      await page.getByLabel("Address", { exact: true }).fill(`${stem}/fixed`);
-      await page.getByLabel("Tags, one per line").fill("reference\ndesign");
-      await page.getByRole("button", { name: "Save", exact: true }).click();
-      await browserExpect(page.getByLabel("Address", { exact: true })).toHaveCount(0);
-      await prisma.linkMetadata.updateMany({
-        where: { url: { in: [`${stem}/a`, `${stem}/fixed`, `${stem}/b`] } },
-        data: { state: "ready", fetchedAt: new Date(), title: "Useful reference" },
-      });
-      await page.getByRole("button", { name: "Refresh", exact: true }).click();
-      for (const width of [390, 768, 1280, 1440]) {
+    const fits = async () => {
+      for (const width of [390, 768, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
           true,
         );
-        await page.screenshot({
-          path: `/tmp/collection-review-${javascript}-${width}.png`,
-          fullPage: true,
-        });
       }
-      // An unsubmitted read setting is part of Import itself.
-      await page.getByLabel("Who can read it when imported").selectOption("link");
-      await page.getByRole("button", { name: "Import", exact: true }).click();
+    };
+    const worker = importJobService(prisma);
+    const work = async () => {
+      for (let i = 0; i < 20 && (await worker.runJobBatch()); i++);
+    };
+    try {
+      await page.context().addCookies([{ name: "session", value: signed.token, url: origin }]);
+      await ready(page, "/manage/import");
+      await page.getByRole("link", { name: "CSV", exact: true }).click();
       await browserExpect(
-        page.locator(".notice").filter({ hasText: "Import queued" }).first(),
+        page.getByRole("link", { name: "Download the template", exact: true }),
       ).toBeVisible();
-      expect(await prisma.resource.count({ where: { addedByUserId: userId } })).toBe(0);
-      await page.getByRole("link", { name: "All collections to review", exact: true }).click();
-      await page
-        .locator(".import-drafts")
-        .getByRole("link", { name: "Useful tools", exact: true })
-        .click();
-      await browserExpect(page.locator(".import-table tbody tr")).toHaveCount(1);
-      await page.getByRole("button", { name: "Import", exact: true }).click();
-      await browserExpect(
-        page.locator(".notice").filter({ hasText: "Import queued" }).first(),
-      ).toBeVisible();
-      const worker = importJobService(prisma);
-      await worker.runJobBatch();
-      await worker.runJobBatch();
-      await page.getByRole("button", { name: "Refresh", exact: true }).click();
-      await browserExpect(
-        page.getByRole("link", { name: "View collection", exact: true }),
-      ).toBeVisible();
-      const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: userId } });
-      const collections = await prisma.collection.findMany({
-        where: { hubId: hub.id },
-        include: { resources: true },
+      await fits();
+      await page.locator("#imp-file").setInputFiles({
+        name: "bookmarks.html",
+        mimeType: "text/html",
+        buffer: Buffer.from(file),
       });
-      expect(collections.find((c) => c.title === "Design library")?.visibility).toBe("link");
-      expect(collections.find((c) => c.title === "Useful tools")?.visibility).toBe("public");
-      expect(collections.flatMap((c) => c.resources)).toHaveLength(3);
+      if (!javascript)
+        await page.getByRole("button", { name: "Read the file", exact: true }).click();
+      await browserExpect(page.locator("h1")).toHaveText("What we found");
+      await browserExpect(page.locator(".tf-big")).toHaveText("4 links in 2 folders");
+      await browserExpect(page.locator(".tf-list li").first()).toContainText(
+        "Starting a kitchen garden",
+      );
+      // A folder with no match becomes a new collection named after it.
+      await browserExpect(page.locator(".tf-list li").nth(1)).toContainText(
+        "“Recipes”→New collection “Recipes”",
+      );
+      await browserExpect(page.locator(".tf-list li").first()).toContainText("2 links");
+      // Each page is looked up, as the lookup worker does; one can't be reached.
+      await prisma.linkMetadata.updateMany({
+        where: { url: { in: [`${stem}/a`, `${stem}/b`, `${stem}/c`] } },
+        data: { state: "ready", title: "Page title", fetchedAt: new Date() },
+      });
+      await prisma.linkMetadata.updateMany({
+        where: { url: `${stem}/dead` },
+        data: { state: "failed", attempts: 3 },
+      });
+      await page.getByRole("button", { name: "Review the links", exact: true }).click();
+      await browserExpect(page.locator("h1")).toHaveText("Review Browser bookmarks");
+      await browserExpect(page.locator(".segm")).toContainText("Ready 3");
+      await fits();
+      // The page that couldn't be reached comes in with the file's title.
+      await page.getByRole("link", { name: /^Needs attention 1/ }).click();
+      await browserExpect(page.locator(".mg-why")).toContainText("Couldn't reach the page");
+      await page.locator('.tf-table tbody input[name="rowIds"]').first().check();
+      await page.getByRole("button", { name: "Use the file's title", exact: true }).click();
+      await browserExpect(page.locator(".segm")).toContainText("Ready 4");
+      // Leave out acts at once; with a script its toast puts the link back.
+      await page.getByRole("link", { name: /^Ready 4/ }).click();
+      await browserExpect(page.locator(".tf-table")).toContainText("title from your file");
+      await page.locator('.tf-table tbody input[name="rowIds"]').first().check();
+      await page.getByRole("button", { name: "Leave out", exact: true }).click();
+      await browserExpect(page.locator(".segm")).toContainText("Ready 3");
+      if (javascript) {
+        await page.getByRole("button", { name: "Undo", exact: true }).click();
+        await browserExpect(page.locator(".segm")).toContainText("Ready 4");
+      }
+      // Recipes goes into the garden collection rather than a new one of its own.
+      const recipe = page
+        .locator(".tf-table tbody tr")
+        .filter({ hasText: "from “Recipes”" })
+        .first();
+      await recipe.getByLabel(/^Collection for/).selectOption(`c:${garden.id}`);
+      if (!javascript)
+        await recipe.getByRole("button", { name: "Change", exact: true }).first().click();
+      await browserExpect(
+        page
+          .locator(".tf-table tbody tr")
+          .filter({ hasText: "from “Recipes”" })
+          .first()
+          .getByLabel(/^Collection for/),
+      ).toHaveValue(`c:${garden.id}`);
+      const total = javascript ? 4 : 3;
+      await page.getByRole("button", { name: `Import ${total} links`, exact: true }).click();
+      await browserExpect(page.getByText(`Adding ${total} links.`)).toBeVisible();
+      await work();
+      await page.reload();
+      await browserExpect(page.locator("h1")).toHaveText(`${total} links added`);
+      await browserExpect(page.locator(".tf-list")).toContainText("Starting a kitchen garden");
+      await fits();
+      const links = () =>
+        prisma.resource.count({ where: { collection: { hubId: hub.id }, kind: "external_link" } });
+      expect(await links()).toBe(total);
+      // Undo takes them back out, and the import waits in Review again.
+      await page.getByRole("button", { name: "Undo import", exact: true }).click();
+      await work();
+      await page.reload();
+      await browserExpect(page.locator("h1")).toHaveText("Review Browser bookmarks");
+      expect(await links()).toBe(0);
+      // Cancel forgets it.
+      await page.getByRole("button", { name: "Cancel", exact: true }).first().click();
+      await browserExpect(page.locator("h1")).toHaveText("Import");
+      expect(await prisma.importDraft.count({ where: { userId: signed.id } })).toBe(0);
     } finally {
       await close();
     }
   }
 }, 90000);
 
-it("starts a text import from Manage and protects native uploads from foreign origins", async () => {
-  for (const javascript of [true, false]) {
-    const signed = await signInHubOwner(app.getHttpServer(), {
-      email: `first-import-${crypto.randomUUID()}@example.com`,
-      name: "New collector",
+it("says why a file can't be imported, refuses other sites' uploads, and leads back to a waiting import", async () => {
+  const signed = await signInHubOwner(app.getHttpServer(), {
+    email: `import-start-${crypto.randomUUID()}@example.com`,
+    name: "Importer",
+  });
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.id } });
+  const { page, close } = await freshPage(true);
+  try {
+    await page.context().addCookies([{ name: "session", value: signed.token, url: origin }]);
+    await ready(page, "/manage/import");
+    await page.locator("#imp-file").setInputFiles({
+      name: "empty.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("title\nNothing here\n"),
     });
-    const { page, close } = await freshPage(javascript);
-    try {
-      await page.context().addCookies([{ name: "session", value: signed.token, url: origin }]);
-      await ready(page, "/manage/import-export");
-      await browserExpect(
-        page.getByRole("heading", { name: "New import", exact: true, level: 1 }),
-      ).toBeVisible();
-      await browserExpect(page.getByText("Paste links instead", { exact: true })).toHaveCount(0);
-      await page.getByLabel("File format").selectOption("text");
-      await page.getByLabel("Bookmarks, CSV or text file").setInputFiles({
-        name: "links.txt",
-        mimeType: "text/plain",
-        buffer: Buffer.from("bad-address"),
-      });
-      await page.screenshot({ path: `/tmp/import-text-start-${javascript}.png`, fullPage: true });
-      await page.getByRole("button", { name: "Review file", exact: true }).click();
-      expect(await prisma.hub.count({ where: { ownerUserId: signed.id } })).toBe(1);
-      await page
-        .locator(".import-drafts")
-        .getByRole("link", { name: "Unfiled links", exact: true })
-        .click();
-      await browserExpect(page.locator(".import-summary")).toContainText("Needs attention 1");
-      await page.getByRole("link", { name: "Needs attention 1", exact: true }).click();
-      await page.locator(".import-table tbody tr").first().getByRole("checkbox").check();
-      await page.getByLabel("Collection for selected links").fill("My reading");
-      await page
-        .getByRole("button", { name: /^Set collection for (?:\d+|selected) links?$/ })
-        .click();
-      // Moving the last unfiled row removes that draft collection and returns
-      // to the collection list. Open its new destination to keep reviewing it.
-      await page
-        .locator(".import-drafts")
-        .getByRole("link", { name: "My reading", exact: true })
-        .click();
-      await page.getByRole("link", { name: "Needs attention 1", exact: true }).click();
-      await browserExpect(page).toHaveURL((url) => url.searchParams.get("status") === "failed");
-      await browserExpect(page.locator(".import-table tbody tr")).toHaveCount(1);
-      await browserExpect(page.locator(".import-table")).toContainText("bad-address");
-      await browserExpect(
-        page.getByRole("button", { name: "Discard draft", exact: true }),
-      ).toHaveCount(0);
-
-      const body = new FormData();
-      body.set("sourceKind", "text");
-      body.set("file", new File(["bad-address"], "links.txt", { type: "text/plain" }));
-      expect(
-        (
-          await fetch(`${origin}/forms/import-start`, {
-            method: "POST",
-            headers: { Origin: "https://foreign.invalid" },
-            body,
-            redirect: "manual",
-          })
-        ).status,
-      ).toBe(403);
-      await page
-        .getByRole("navigation", { name: "Manage", exact: true })
-        .getByRole("link", { name: "Import", exact: true })
-        .click();
-      await page.getByRole("link", { name: /^Review \d+ collections?$/ }).click();
-      await page.locator(".import-discard summary").click();
-      await page.getByRole("button", { name: "Confirm discard", exact: true }).click();
-      await browserExpect(page.locator(".import-discard")).toHaveCount(0);
-      const discarded = await prisma.importDraft.findFirstOrThrow({
-        where: { userId: signed.id },
-        include: { rows: true },
-      });
-      expect(discarded.closed).toBe(true);
-      expect(discarded.rows).toHaveLength(1);
-      expect(discarded.rows[0].dropped).toBe(true);
-    } finally {
-      await close();
-    }
+    await browserExpect(page.locator(".set-err")).toContainText("No links found in that file");
+    const body = new FormData();
+    body.set("hubId", hub.id);
+    body.set("file", new File(["url\nhttps://fixture-links.dev/x\n"], "links.csv"));
+    expect(
+      (
+        await fetch(`${origin}/forms/import-start`, {
+          method: "POST",
+          headers: { Origin: "https://foreign.invalid" },
+          body,
+          redirect: "manual",
+        })
+      ).status,
+    ).toBe(403);
+    // A file read, waiting for review: Start, Overview and the notice all lead back to it.
+    const url = `https://fixture-links.dev/waiting-${crypto.randomUUID()}`;
+    await page.locator("#imp-file").setInputFiles({
+      name: "links.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(`url,collection\n${url},Reading\n`),
+    });
+    await browserExpect(page.locator("h1")).toHaveText("What we found");
+    const id = new URL(page.url()).pathname.split("/").pop();
+    await ready(page, "/manage/import");
+    await browserExpect(page.locator(".tf-resume")).toContainText(
+      "CSV file is waiting for review",
+    );
+    await browserExpect(page.getByRole("link", { name: "Continue", exact: true })).toHaveAttribute(
+      "href",
+      `/manage/import/${id}`,
+    );
+    await ready(page, "/manage");
+    await browserExpect(
+      page.getByRole("link", { name: "An import is waiting for your review", exact: true }),
+    ).toHaveAttribute("href", "/manage/import");
+    await prisma.linkMetadata.updateMany({
+      where: { url },
+      data: { state: "ready", title: "Page title", fetchedAt: new Date() },
+    });
+    await importJobService(prisma).notifyReadyDrafts();
+    await ready(page, "/notifications");
+    await browserExpect(
+      page.getByRole("link", { name: /Your import is ready to review: 1 ready/ }),
+    ).toHaveAttribute("href", `/manage/import/${id}`);
+  } finally {
+    await close();
   }
 }, 60000);
 
@@ -11014,412 +11029,6 @@ it("saves collection URLs through Add a link for owners and contributors with an
   }
 }, 180_000);
 
-it("bounds import review tables and loads links by status", async () => {
-  for (const javascript of [true, false]) {
-    const signed = await signInHubOwner(app.getHttpServer(), {
-      email: `review-table-${crypto.randomUUID()}@example.com`,
-      name: "Importer",
-    });
-    const token = signed.token as string;
-    const stem = `https://fixture-links.dev/review-${crypto.randomUUID()}`;
-    const folders = Array.from(
-      { length: 30 },
-      (_, i) =>
-        `<DT><H3>Software Engineering ${i + 1}</H3><DL>${Array.from({ length: 2 }, (_, j) => `<DT><A HREF="${stem}/${i * 2 + j}">Resource</A>`).join("")}</DL>`,
-    ).join("");
-    const html = `<DL><DT><H3>Engineering library</H3><DL><DT><A HREF="invalid-address">Invalid</A>${folders}</DL></DL>`;
-    const draft = (
-      await request(app.getHttpServer())
-        .post("/api/v1/imports")
-        .set(withSession(token))
-        .field("sourceKind", "bookmarks")
-        .attach("file", Buffer.from(html), "bookmarks.html")
-        .expect(201)
-    ).body.data;
-    await prisma.linkMetadata.updateMany({
-      where: { url: { in: Array.from({ length: 30 }, (_, i) => `${stem}/${i}`) } },
-      data: {
-        state: "ready",
-        title:
-          "Practical software engineering: resources, exercises and reference material for a growing personal library",
-        fetchedAt: new Date(),
-      },
-    });
-    const { page, close } = await freshPage(javascript);
-    try {
-      await page.context().addCookies([{ name: "session", value: signed.token, url: origin }]);
-      const here = `/manage/import-export/${draft.id}?collection=${draft.collections.find((c) => c.title === "Engineering library").id}`;
-      await ready(page, here);
-      await browserExpect(page.locator(".import-table thead th")).toHaveText([
-        "Select",
-        "Link",
-        "Tags",
-        "Section",
-        "Collection",
-        "Status",
-        "Edit",
-      ]);
-      await browserExpect(page.locator(".import-table tbody tr")).toHaveCount(25);
-      await browserExpect(page.getByRole("link", { name: /^Imported/ })).toHaveCount(0);
-      await browserExpect(
-        page.getByRole("link", { name: "Processing 30", exact: true }),
-      ).toBeVisible();
-      await browserExpect(
-        page
-          .getByRole("navigation", { name: "Manage", exact: true })
-          .locator(".nav-sect > summary.here"),
-      ).toHaveText("Tools");
-      const region = page.getByRole("region", { name: "Import links", exact: true });
-      for (const theme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: theme });
-        for (const width of [390, 768, 1280, 1440]) {
-          await page.setViewportSize({ width, height: 900 });
-          expect(
-            await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-          ).toBe(true);
-          expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(
-            1600,
-          );
-          if (width >= 1024) {
-            const box = await region.boundingBox();
-            expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThan(860);
-            expect(await region.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
-          }
-          const manageNav = page.getByRole("navigation", { name: "Manage", exact: true });
-          // A phone shows the side list as one row of tabs, the open group's pages in it.
-          await browserExpect(
-            manageNav.getByRole("link", { name: "Import", exact: true }),
-          ).toHaveAttribute("aria-current", "page");
-          if (width >= 768) {
-            const navBox = await manageNav.boundingBox();
-            const contentBox = await page.locator(".manage-content").boundingBox();
-            expect((navBox?.x ?? 0) + (navBox?.width ?? 0)).toBeLessThan(contentBox?.x ?? 0);
-          }
-          await page.screenshot({
-            path: `/tmp/import-review-${javascript}-${theme}-${width}.png`,
-            fullPage: true,
-          });
-        }
-      }
-      await page.emulateMedia({ colorScheme: "light" });
-      await browserExpect(page.getByRole("button", { name: /^Import$/ })).toBeVisible();
-      await browserExpect(
-        page.getByRole("button", { name: "Discard draft", exact: true }),
-      ).toHaveCount(0);
-      if (javascript) {
-        let finishLoad: () => void = () => {};
-        const waiting = new Promise<void>((resolve) => {
-          finishLoad = resolve;
-        });
-        await page.route(`**/api/v1/imports/${draft.id}/rows?*`, async (route) => {
-          await waiting;
-          await route.fulfill({
-            status: 503,
-            contentType: "application/json",
-            body: JSON.stringify({ error: { code: "unavailable" } }),
-          });
-        });
-        await page.getByRole("link", { name: "Load more", exact: true }).click();
-        await browserExpect(
-          page.getByRole("link", { name: "Loading…", exact: true }),
-        ).toHaveAttribute("aria-disabled", "true");
-        await page.screenshot({ path: "/tmp/import-review-loading.png", fullPage: true });
-        finishLoad();
-        await browserExpect(
-          page.getByText("Couldn't load more links. Your current results are still here."),
-        ).toBeVisible();
-        await browserExpect(page.locator(".import-table tbody tr")).toHaveCount(25);
-        await page.getByRole("button", { name: "Try again", exact: true }).scrollIntoViewIfNeeded();
-        await page.screenshot({ path: "/tmp/import-review-load-error.png", fullPage: true });
-        await page.unroute(`**/api/v1/imports/${draft.id}/rows?*`);
-        await page.getByRole("button", { name: "Try again", exact: true }).click();
-        await browserExpect(page.locator(".import-table tbody tr")).toHaveCount(50);
-        const last = page.locator(".import-table tbody tr").last();
-        await last.locator('[data-label="Link"]').click();
-        await browserExpect(last.getByRole("checkbox")).toBeChecked();
-        await browserExpect(page.getByText("1 selected", { exact: true })).toHaveCount(0);
-        await browserExpect(page.locator(".import-remove summary")).toHaveText("Remove 1 link");
-        await page.locator(".import-table tbody tr").first().getByRole("checkbox").check();
-        await browserExpect(page.locator(".import-remove summary")).toHaveText("Remove 2 links");
-        await browserExpect(
-          page
-            .locator(".import-footer > form")
-            .first()
-            .getByRole("button", { name: "Refresh", exact: true }),
-        ).toBeVisible();
-        await browserExpect(
-          page.locator(".import-footer").getByRole("button", { name: "Refresh", exact: true }),
-        ).toBeVisible();
-        await page.getByRole("button", { name: "Clear selection", exact: true }).click();
-        await browserExpect(last.getByRole("checkbox")).not.toBeChecked();
-        await page
-          .getByRole("checkbox", { name: "Select visible links (up to 50)", exact: true })
-          .check();
-        await browserExpect(page.getByText("50 selected", { exact: true })).toHaveCount(0);
-        await browserExpect(
-          page.getByRole("button", { name: /^Revalidate (?:\d+|selected) links?$/ }),
-        ).toHaveCount(0);
-        await page.screenshot({ path: "/tmp/import-review-selection.png", fullPage: true });
-        await page.getByRole("button", { name: "Clear selection", exact: true }).click();
-        await last.getByRole("link", { name: /^Edit/ }).click();
-        await page.getByLabel("Tags, one per line").fill("reference\ntesting");
-        await page.route("**/forms/import-row", (route) =>
-          route.fulfill({
-            status: 503,
-            contentType: "application/json",
-            body: JSON.stringify({ ok: false, code: "unavailable" }),
-          }),
-        );
-        await page.getByRole("button", { name: "Save", exact: true }).click();
-        await browserExpect(page.locator(".import-reason[role=alert]")).toContainText(
-          "Could not save these changes",
-        );
-        await browserExpect(page.getByLabel("Tags, one per line")).toHaveValue(
-          "reference\ntesting",
-        );
-        await page.screenshot({ path: "/tmp/import-inline-error.png", fullPage: true });
-        await page.unroute("**/forms/import-row");
-        await page.getByRole("button", { name: "Save", exact: true }).click();
-        await browserExpect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
-        await browserExpect(page.locator(".import-table tbody tr")).toHaveCount(50);
-        await browserExpect(last.locator('[data-label="Tags"]')).toContainText(
-          "reference, testing",
-        );
-      } else {
-        await page.getByRole("link", { name: "Load more", exact: true }).click();
-        await browserExpect(
-          page.getByRole("link", { name: "First links", exact: true }),
-        ).toBeVisible();
-        await browserExpect(page.locator(".import-table tbody tr")).toHaveCount(25);
-      }
-      await page.getByRole("link", { name: "Ready 30", exact: true }).click();
-      await browserExpect(
-        page.getByRole("button", { name: "Drop failed links", exact: true }),
-      ).toHaveCount(0);
-      await browserExpect(
-        page.getByRole("button", { name: "Revalidate failed", exact: true }),
-      ).toHaveCount(0);
-      await browserExpect(page.getByRole("button", { name: /^Import$/ })).toBeVisible();
-      await page.locator(".import-table tbody tr").first().getByRole("checkbox").check();
-      await browserExpect(page.getByRole("button", { name: /^Import$/ })).toBeVisible();
-      await page.getByRole("button", { name: "Clear selection", exact: true }).click();
-      await browserExpect(page.getByRole("button", { name: /^Import$/ })).toBeVisible();
-      await browserExpect(page.locator(".import-status")).toHaveText(Array(25).fill("Ready"));
-      await page.getByRole("link", { name: "Load more", exact: true }).click();
-      await browserExpect(page.locator(".import-table tbody tr")).toHaveCount(javascript ? 30 : 5);
-      await page.getByRole("link", { name: "Needs attention 1", exact: true }).click();
-      await browserExpect(page.getByRole("button", { name: /^Import .*ready/ })).toHaveCount(0);
-      await browserExpect(
-        page.getByRole("button", { name: "Discard draft", exact: true }),
-      ).toHaveCount(0);
-      await browserExpect(page.locator(".import-table tbody tr")).toHaveCount(1);
-      await browserExpect(page.locator(".import-table")).toContainText("invalid-address");
-      await page.getByRole("link", { name: "Edit invalid-address", exact: true }).click();
-      await page.getByLabel("Address", { exact: true }).focus();
-      await page.screenshot({ path: `/tmp/import-review-edit-${javascript}.png`, fullPage: true });
-      await ready(page, `${here}&status=imported`);
-      await browserExpect(
-        page.getByText("No links match this status.", { exact: false }),
-      ).toBeVisible();
-      await page.screenshot({ path: `/tmp/import-review-empty-${javascript}.png`, fullPage: true });
-      await browserExpect(page.getByLabel("Folder arrangement")).toHaveCount(0);
-      await browserExpect(
-        page.getByRole("button", { name: "Drop failed links", exact: true }),
-      ).toHaveCount(0);
-      await ready(page, `${here}&status=failed`);
-      await page.getByRole("link", { name: "Edit invalid-address", exact: true }).click();
-      await page.getByLabel("Collection", { exact: true }).fill("Engineering library");
-      await page.getByLabel("Section (optional)").fill("Later");
-      for (const width of [390, 768, 1280, 1440]) {
-        await page.setViewportSize({ width, height: 900 });
-        await page.screenshot({
-          path: `/tmp/import-editor-${javascript}-${width}.png`,
-          fullPage: true,
-        });
-      }
-      await page.getByRole("button", { name: "Save", exact: true }).click();
-      const changed = page.locator(".import-table tr").filter({ hasText: "invalid-address" });
-      await page.getByRole("link", { name: "Needs attention 1", exact: true }).click();
-      await browserExpect(changed).toContainText("Engineering library");
-      await browserExpect(changed).toContainText("Later");
-      await changed.getByRole("checkbox").check();
-      await page.locator(".import-remove summary").click();
-      await page.getByRole("button", { name: "Confirm removal", exact: true }).click();
-      await browserExpect(page.getByRole("link", { name: "Skipped 1", exact: true })).toBeVisible();
-    } finally {
-      await close();
-    }
-  }
-}, 180_000);
-
-it("creates CSV collections and sections without destination mapping with and without JavaScript", async () => {
-  for (const javascript of [true, false]) {
-    const signed = await signInHubOwner(app.getHttpServer(), {
-      email: `csv-import-${crypto.randomUUID()}@example.com`,
-      name: "CSV importer",
-    });
-    const userId = signed.id;
-    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: userId } });
-    const existing = await prisma.collection.create({
-      data: { hubId: hub.id, title: "CSV library" },
-    });
-    const { page, close } = await freshPage(javascript);
-    const stem = `https://fixture-links.dev/csv-${crypto.randomUUID()}`;
-    const addresses = [`${stem}/a`, `${stem}/b`, `${stem}/c`];
-    try {
-      await page.context().addCookies([{ name: "session", value: signed.token, url: origin }]);
-      await ready(page, "/manage/import-export");
-      const template = await fetch(`${origin}/import-template.csv`);
-      expect(template.status).toBe(200);
-      expect((await template.text()).split("\n")[0]).toBe("collection,section,url,tags");
-      await page.getByLabel("File format").selectOption("csv");
-      await page.getByLabel("Bookmarks, CSV or text file").setInputFiles({
-        name: "library.csv",
-        mimeType: "text/csv",
-        buffer: Buffer.from(
-          `collection,section,url,tags\nCSV library,References,${addresses[0]},css;tools\nCSV library,References,${addresses[1]},reference\nOther library,,${addresses[2]},\n`,
-        ),
-      });
-      await page.getByRole("button", { name: "Review file", exact: true }).click();
-      await browserExpect(page.locator(".import-drafts li")).toHaveCount(2);
-      await page
-        .locator(".import-drafts")
-        .getByRole("link", { name: "CSV library", exact: true })
-        .click();
-      await browserExpect(
-        page.locator('select[name="targetCollectionId"], select[name="structure"]'),
-      ).toHaveCount(0);
-      await browserExpect(page.locator(".import-table")).toContainText("References");
-      await prisma.linkMetadata.updateMany({
-        where: { url: { in: addresses } },
-        data: { state: "ready", fetchedAt: new Date() },
-      });
-      await page.reload();
-      await browserExpect(page.locator(".import-summary")).toContainText("Ready 2");
-      for (const width of [390, 1280]) {
-        await page.setViewportSize({ width, height: 900 });
-        await page.screenshot({
-          path: `/tmp/structured-csv-${javascript}-${width}.png`,
-          fullPage: true,
-        });
-      }
-      for (const row of await page.locator(".import-table tbody tr").all())
-        await row.getByRole("checkbox").check();
-      await page.getByRole("button", { name: "Import", exact: true }).click();
-      await browserExpect(
-        page.locator(".notice").filter({ hasText: "Import queued" }).first(),
-      ).toBeVisible();
-      await importJobService(prisma).runJobBatch();
-      await page.getByRole("link", { name: "All collections to review", exact: true }).click();
-      await page
-        .locator(".import-drafts")
-        .getByRole("link", { name: "Other library", exact: true })
-        .click();
-      await page.getByRole("button", { name: "Import", exact: true }).click();
-      await browserExpect(
-        page.locator(".notice").filter({ hasText: "Import queued" }).first(),
-      ).toBeVisible();
-      await importJobService(prisma).runJobBatch();
-      const collections = await prisma.collection.findMany({
-        where: { hubId: hub.id, id: { not: existing.id } },
-        include: { resources: { orderBy: { position: "asc" } } },
-      });
-      expect(collections).toHaveLength(2);
-      const library = collections.find((c) => c.title === "CSV library");
-      expect(library?.resources.map((r) => r.titleOverride ?? r.url)).toEqual([
-        "References",
-        addresses[0],
-        addresses[1],
-      ]);
-      expect(library?.resources[0].sectionDescription).toBeNull();
-      const flat = collections.find((c) => c.title === "Other library");
-      expect(flat?.resources.map((r) => r.url)).toEqual([addresses[2]]);
-      expect(collections.every((c) => c.visibility === "public")).toBe(true);
-      expect(await prisma.resource.count({ where: { collectionId: existing.id } })).toBe(0);
-    } finally {
-      await close();
-    }
-  }
-}, 60000);
-
-it("resumes submitted import corrections after sign-in with and without JavaScript", async () => {
-  for (const javascript of [true, false]) {
-    await prisma.requestBudget.deleteMany();
-    const email = `resume-import-${crypto.randomUUID()}@example.com`;
-    const signed = await signInHubOwner(app.getHttpServer(), { email, name: "Importer" });
-    const tags = Array.from({ length: 8 }, (_, i) =>
-      i === 0 ? "research, notes" : i === 1 ? 'a "quoted" tag' : `${i}`.padEnd(80, "界"),
-    );
-    const csvTags = `"${tags.join(";").replaceAll('"', '""')}"`;
-    const d = (
-      await request(app.getHttpServer())
-        .post("/api/v1/imports")
-        .set(withSession(signed.token))
-        .field("sourceKind", "csv")
-        .attach(
-          "file",
-          Buffer.from(
-            `collection,section,url,tags\nSaved correction,References,invalid-address,${csvTags}\n`,
-          ),
-          "links.csv",
-        )
-        .expect(201)
-    ).body.data;
-    const row = await prisma.importRow.findFirstOrThrow({ where: { draftId: d.id } });
-    const here = `/manage/import-export/${d.id}`;
-    const { page, close } = await freshPage(javascript);
-    const verify = async () => {
-      await page.getByLabel("Email", { exact: true }).fill(email);
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
-      await signInWithPassword(page);
-    };
-    try {
-      await ready(page, `${here}/rows/${row.id}?status=failed`);
-      await verify();
-      await browserExpect(page.locator("h1")).toHaveText("Saved correction");
-      await browserExpect(page).toHaveURL((url) => url.searchParams.get("status") === "failed");
-      const address = `https://fixture-links.dev/resumed-${crypto.randomUUID()}/${"a".repeat(1800)}`;
-      await page.getByLabel("Address", { exact: true }).fill(address);
-      await browserExpect(page.getByLabel("Tags, one per line")).toHaveValue(tags.join("\n"));
-      if (javascript) {
-        for (const width of [390, 768, 1280, 1440]) {
-          await page.setViewportSize({ width, height: 900 });
-          await page.screenshot({ path: `/tmp/import-tag-editor-${width}.png`, fullPage: true });
-        }
-      }
-      await page.waitForTimeout(2100);
-      await prisma.userSession.updateMany({
-        where: { user: { email } },
-        data: { expiresAt: new Date(0) },
-      });
-      await page.getByRole("button", { name: "Save", exact: true }).click();
-      await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
-      const recovery = (await page.context().cookies()).find((c) => c.name === "pending_action");
-      expect(recovery?.value).toMatch(/^ref\.[a-f0-9]{64}$/);
-      await verify();
-      await browserExpect(page.locator("h1")).toHaveText("Saved correction");
-      await browserExpect(page).toHaveURL((url) => url.searchParams.get("status") === "failed");
-      // This action's stored payload is gone once replayed (drafts share the store).
-      const recoveryHash = createHash("sha256")
-        .update(recovery?.value.slice(4) ?? "")
-        .digest("hex");
-      expect(await prisma.pendingActionPayload.count({ where: { tokenHash: recoveryHash } })).toBe(
-        0,
-      );
-      const saved = await prisma.importRow.findUniqueOrThrow({
-        where: { id: row.id },
-        include: { folder: { include: { parent: true } } },
-      });
-      expect(saved.address).toBe(address);
-      expect(saved.tags).toEqual(tags);
-      expect(saved.folder.name).toBe("References");
-      expect(saved.folder.parent?.newTitle).toBe("Saved correction");
-    } finally {
-      await close();
-    }
-  }
-}, 90000);
-
 it("keeps slow import uploads attributed to their visitors after proof expiry", async () => {
   const secret = process.env.SERVER_SECRET ?? "dev-server-secret";
   const signed = await signInHubOwner(app.getHttpServer(), {
@@ -11427,6 +11036,7 @@ it("keeps slow import uploads attributed to their visitors after proof expiry", 
     name: "Importer",
   });
   const session = `session=${signed.token}`;
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.id } });
   const key = (source: string) => requestBudgetKey("file", source, secret);
   // Neither the saturated visitor nor the shared web socket may lend capacity.
   for (const source of ["127.0.0.1", "127.0.0.2"])
@@ -11438,7 +11048,7 @@ it("keeps slow import uploads attributed to their visitors after proof expiry", 
   const results = await Promise.all(
     ["127.0.0.2", "127.0.0.3"].map(async (source) => {
       const boundary = `boundary-${crypto.randomUUID()}`;
-      const body = `--${boundary}\r\nContent-Disposition: form-data; name="sourceKind"\r\n\r\ntext\r\n--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="links.txt"\r\nContent-Type: text/plain\r\n\r\nhttps://fixture-links.dev/slow-${crypto.randomUUID()}\r\n--${boundary}--\r\n`;
+      const body = `--${boundary}\r\nContent-Disposition: form-data; name="hubId"\r\n\r\n${hub.id}\r\n--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="links.csv"\r\nContent-Type: text/csv\r\n\r\nurl\nhttps://fixture-links.dev/slow-${crypto.randomUUID()}\r\n--${boundary}--\r\n`;
       const child = Bun.spawn(
         [
           "node",
@@ -11476,9 +11086,10 @@ it("keeps slow import uploads attributed to their visitors after proof expiry", 
   );
   expect(results[0]).toMatchObject({
     status: 303,
-    location: "/manage/import-export?notice=import-limited",
+    location: "/manage/import?notice=import-limited",
   });
-  expect(results[1]).toMatchObject({ status: 303, location: "/manage/import-export?tab=review" });
+  expect(results[1].status).toBe(303);
+  expect(results[1].location).toMatch(/^\/manage\/import\/[a-f0-9-]{36}$/);
   expect(
     (await prisma.requestBudget.findUniqueOrThrow({ where: { key: key("127.0.0.3") } })).count,
   ).toBe(1);

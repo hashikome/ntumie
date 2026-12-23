@@ -47,8 +47,15 @@ Account › Download your data.
   the hub's collections with links and references, and Recent exports; `/manage/export` with the
   chips chooser, a checkbox list without a script; `/forms/hub-export`; `/exports/<id>` and its
   file; the Tools group (Import, Export); Delete hub's "Export first to keep a copy.").
-- [ ] Step 5: Import model.
-- [ ] Step 6: Import screens.
+- [x] (2026-12-23) Step 5: Import model (`import_drafts` per hub with stage, job and receipts,
+  `import_rows` with each link's target; `import_folders` removed; the parser reads Export's
+  bookmarks and CSV back; `POST imports` with the hub, `GET imports/current`, rows by status,
+  `POST :id/rows` with six actions, review, commit and undo as worker jobs in batches of 100 with
+  three attempts, Cancel; `import.complete` and `import.undo` audited).
+- [x] (2026-12-23) Step 6: Import screens (`/manage/import` Start with sources, how-to, the drop area
+  and the CSV template; `/manage/import/<id>` What we found, Review with Ready and Needs attention,
+  selection and Load more, Done with Undo; Overview's line and the notices lead to them; the old
+  `/manage/import-export` pages, review table and their styles removed).
 - [ ] Step 7: Download your data.
 - [ ] Step 8: Docs and close-out (finish-work with the design audit over slices 1 to 7).
 
@@ -189,9 +196,29 @@ Paul, 23 December 2026, answering the gap map's questions ("proceed for all as y
   made" with Export again; one still preparing says "Your export is being prepared". A hub with no
   collections shows "This hub has no collections to export yet." instead of the form. To confirm at
   the design audit.
+- Decision (Paul, 23 December 2026): the import model's migration deletes every unfinished import
+  draft, production's included when slice 7 is pushed (drafts expire after 30 days; imported links
+  are untouched).
+- Decision (step 5): steps 5 and 6 land as one commit. The old web import (pages, review, forms,
+  presentation) and five browser tests are built on the routes and types step 5 replaces, so step 5
+  can't pass verify alone without keeping the old API alive.
+- Decision (step 6, states the board doesn't draw): while pages are looked up, What we found and
+  Review say "Checking N links: their titles and descriptions come from each page." and refresh; a
+  commit or undo running says so ("Adding N links. This page updates when they're in.") and hides the
+  step's buttons; one that gave up after three attempts says what to do. Undo import shows only while it can still be undone (the next import ends it). An import that is
+  gone says "This import is no longer here". To confirm at the design audit.
+- Decision (step 6, Q1 against the board): a folder with no match becomes a new collection named
+  after it and is ready, so What we found lists it as `“Recipes” → New collection “Recipes”` rather
+  than the board's red "No matching collection", a folder's count includes links still being
+  checked, and Start's first line reads "Folders go into your collections when their names match;
+  the rest become new collections. You can change any of them." For Paul to confirm.
+- Decision (step 6): an import fills the hub it names, one its person runs (Paul, Q-answers), so an
+  upload into a deleted hub, or by someone without a hub, is refused and makes no hub; the old
+  behaviour (a hubless draft, a fallback hub) and its tests went.
 - Open (step 4, for Paul): the board's audit entry for an export names its format, collections and
   delivery, but `recordAudit` holds only bounded effect states, never free text; the export is
-  audited without those facts until he decides whether the audit takes them.
+  audited without those facts until he decides whether the audit takes them. The same holds for
+  `import.complete` and `import.undo` (the board's file, where links went, what was made).
 
 ## Outcomes & Retrospective
 
