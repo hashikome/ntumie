@@ -48,16 +48,18 @@ Before the owner approves the whole prototype, review it as the people who will 
   schema, API, screens and live acceptance, through the normal release path, each accepted live
   before the next. Order slices by journey, never by layer, starting with the smallest journey
   someone uses for real.
-- **The approved prototype is the specification.** The codebase is built to be what it shows: its
-  screens, states, words, controls and layout, and nothing it doesn't show. What the code has that the
-  prototype doesn't is removed, not kept. A plan, an ADR or a habit of the codebase never overrides
-  it. When something can't be built as drawn (a security or privacy rule, data the system doesn't
-  have, a cost out of proportion), raise it before building it, with the trade-off and a recommended
-  alternative, and build what the owner decides: never a different design chosen in the code.
+- **Build the approved prototype, end to end.** Its screens, flows, states, words, controls and
+  layout are what gets built, every screen of it, not a mix of the old product and the prototype:
+  what the old design had that the prototype replaced goes. Adding to it is fine where the product
+  needs more than the prototype draws (error pages, paging, a security step); say what was added.
+- **Raise conflicts; don't settle them in the code.** Plans, ADRs, security and privacy rules and
+  the codebase's established patterns exist for a reason. Where the prototype disagrees with one, or
+  can't be built as drawn (data the system doesn't have, a cost out of proportion), raise it before
+  building, with the trade-off and a recommended alternative, and build what the owner decides.
 - **Checked against the prototype, screen by screen.** Each built screen is compared with its
   prototype screen with the same data, at 1440, 768 and 390 wide, light and dark: structure, words,
-  controls, states, and the layout measured in the browser, not judged by eye. Every difference is
-  fixed, removed, or raised as a decision. A slice isn't done while one is open.
+  controls, states, and the layout measured in the browser, not judged by eye. Each difference is
+  fixed or raised. A slice isn't done while one is open.
 - **Tested locally; live only for what dev can't reach.** Everything that can run in development is
   tested there, against the local app and a local auth. A live check is only for what development
   can't reproduce (the production sign-in service, real email delivery, the edge and its caching),
