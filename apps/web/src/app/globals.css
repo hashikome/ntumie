@@ -7582,10 +7582,12 @@ main .sp-form .au-in:focus-visible {
   }
 }
 
-/* The public pages' blue band is the prototype's 80rem column, centred (80px in at 1440). */
+/* The public pages' blue band is the prototype's card, min(100% - 2rem, 80rem) of the window: 1rem in
+   from each edge until it reaches 80rem, then centred (80px in at 1440). The shell's 2rem gutters
+   make that -1rem up to an 80rem window and -2rem from 82rem. */
 @media (min-width: 64rem) {
   :root .pub .brand-band {
-    margin-inline: min(-1rem, calc((100% - 80rem) / 2));
+    margin-inline: clamp(-2rem, (78rem - 100vw) / 2, -1rem);
   }
 }
 
