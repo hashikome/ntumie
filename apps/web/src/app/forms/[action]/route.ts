@@ -39,7 +39,8 @@ import { draftCookie, draftRoom, readDraft, saveDraft } from "../../../lib/captu
 import { clearCommentDraft, keepCommentDraft } from "../../../lib/comment-draft";
 import { serverCookie } from "../../../lib/cookies";
 import { resourceSameTabCookie } from "../../../lib/device-preferences";
-import { collectionEditForm, collectionExportForm } from "../../../lib/edit-forms";
+import { collectionEditForm } from "../../../lib/edit-forms";
+import { collectionExportForm, hubExportForm } from "../../../lib/export-forms";
 import { formNavigationResponse } from "../../../lib/form-navigation";
 import { formData, formPost, redirectResponse } from "../../../lib/form-server";
 import {
@@ -1072,6 +1073,7 @@ const formHandlers: Record<string, FormHandler> = {
   "collection-invite-resume": collectionInviteResumeForm,
   "collection-edit": collectionEditForm,
   "collection-export": collectionExportForm,
+  "hub-export": hubExportForm,
   "current-hub": currentHubForm,
   "hub-start": hubStartForm,
   "hub-profile": hubProfileForm,

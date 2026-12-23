@@ -11,8 +11,10 @@ export async function readFormData(
   if (!request.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded"))
     throw new Error("format");
   // Import edits include up to 30 × 80-character tags, a URL and placement.
-  // Percent-encoded Unicode can use nine bytes per BMP character.
-  const limit = action === "import-row" ? 64 * 1024 : 16 * 1024;
+  // Percent-encoded Unicode can use nine bytes per BMP character. An export names up to 5,000
+  // collections, about 50 bytes each.
+  const limit =
+    action === "hub-export" ? 256 * 1024 : action === "import-row" ? 64 * 1024 : 16 * 1024;
   const reader = request.body?.getReader();
   let size = 0;
   const chunks: Uint8Array[] = [];

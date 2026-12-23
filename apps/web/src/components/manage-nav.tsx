@@ -1,17 +1,14 @@
 "use client";
 
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import type { ManageItem, ManageLink, ManagePage } from "../lib/manage-sections";
 import { Icon } from "./icon";
 import { ScrollRow } from "./scroll-row";
 
-// Which page an address is: Overview is /manage itself; an import's own review pages are Review.
-function pageAt(path: string, tab: string | null, links: ManageLink[]): ManagePage | undefined {
+// Which page an address is: Overview is /manage itself; every import page is Import.
+function pageAt(path: string, links: ManageLink[]): ManagePage | undefined {
   if (path === "/manage") return "overview";
-  if (path.startsWith("/manage/import-export"))
-    return path !== "/manage/import-export" || tab === "review" || tab === "drafts"
-      ? "import-review"
-      : "import";
+  if (path.startsWith("/manage/import-export")) return "import";
   return links.find(
     ({ href, page }) => page !== "overview" && (path === href || path.startsWith(`${href}/`)),
   )?.page;
@@ -22,9 +19,8 @@ function pageAt(path: string, tab: string | null, links: ManageLink[]): ManagePa
 // row of tabs that scrolls sideways, each group's pages in it.
 export function ManageNav({ items }: { items: ManageItem[] }) {
   const pathname = usePathname();
-  const tab = useSearchParams().get("tab");
   const links = items.flatMap((item) => ("group" in item ? item.pages : [item]));
-  const current = pageAt(pathname, tab, links);
+  const current = pageAt(pathname, links);
   const link = ({ page, href, label, icon }: ManageLink) => (
     <a key={page} href={href} aria-current={page === current ? "page" : undefined}>
       {icon && <Icon name={icon} />}

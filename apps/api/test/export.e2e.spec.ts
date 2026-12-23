@@ -296,6 +296,18 @@ describe("Export (e2e)", () => {
       expect(audit?.hubId).toBeDefined();
     });
 
+    it("offers the hub's collections with their links and references, for those who run it", async () => {
+      const page = JSON.parse(
+        (await get(`/api/v1/exports/hub?hubId=${ownerHub}`).expect(200)).body.toString(),
+      ).data;
+      const of = (id: string) => page.collections.find((c: { id: string }) => c.id === id);
+      expect(of(guide)).toMatchObject({ references: expect.arrayContaining([section]) });
+      expect(of(guide).links).toBeGreaterThan(0);
+      expect(of(section).references).toEqual([]);
+      expect(Array.isArray(page.recent)).toBe(true);
+      await get(`/api/v1/exports/hub?hubId=${ownerHub}`, otherBearer).expect(403);
+    });
+
     it("adds the collections they reference when asked, one level", async () => {
       const names = async (refs: boolean) =>
         text(
@@ -386,8 +398,8 @@ describe("Export (e2e)", () => {
       await exportHub({ format: "csv", collectionIds: [big] }).expect(429);
       await get(`/api/v1/exports/${job.id}/file`).expect(404);
       const listed = JSON.parse(
-        (await get(`/api/v1/exports?hubId=${ownerHub}`).expect(200)).body.toString(),
-      ).data;
+        (await get(`/api/v1/exports/hub?hubId=${ownerHub}`).expect(200)).body.toString(),
+      ).data.recent;
       expect(listed.map((x: { id: string }) => x.id)).toContain(job.id);
 
       const jobs = new ExportJobs(prisma);

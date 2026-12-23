@@ -1,5 +1,5 @@
 import { Injectable, UnauthorizedException } from "@nestjs/common";
-import type { ExportJob } from "@ntumie/types";
+import type { ExportJob, HubExportPage } from "@ntumie/types";
 import { gunzipSync } from "fflate";
 import { recordAudit } from "src/common/audit";
 import { recheckSession } from "src/common/authority.interceptor";
@@ -153,16 +153,55 @@ export class ExportsService {
     return file ? { file } : { job: toWire(job as JobRow) };
   }
 
-  /** Recent exports: the person's prepared exports of the hub, for their 7 days. */
-  async list(user: AuthUser, hubId: string): Promise<ExportJob[]> {
-    if (!runsHub(await hubRole(this.prisma, user.userId, hubId))) return [];
-    const jobs = await this.prisma.exportJob.findMany({
-      where: { userId: user.userId, hubId, kind: "export", expiresAt: { gt: new Date() } },
-      orderBy: { createdAt: "desc" },
-      take: 20,
-      select: jobFields,
+  /**
+   * Manage › Export: the hub's collections to choose from (each with its links and the collections
+   * of the hub it references that the person can open, to count "Include N referenced
+   * collections"), and the person's prepared exports of it for their 7 days.
+   */
+  async hubPage(user: AuthUser, hubId: string): Promise<HubExportPage> {
+    if (!runsHub(await hubRole(this.prisma, user.userId, hubId))) throw appError("forbidden");
+    const rows = await this.prisma.collection.findMany({
+      where: { hubId },
+      orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
     });
-    return jobs.map(toWire);
+    const access = await this.policy.resolveMany(rows, user);
+    const collections = rows.filter((c) => access.get(c.id)?.canRead);
+    const ids = collections.map((c) => c.id);
+    const [links, refs, jobs] = await Promise.all([
+      this.prisma.$queryRaw<{ id: string; links: number }[]>`
+        SELECT collection_id AS id, count(*)::int AS links FROM resources
+        WHERE collection_id = ANY(${ids}::uuid[]) AND kind = 'external_link'
+        GROUP BY collection_id`,
+      this.prisma.$queryRaw<
+        { id: string; kind: string; collectionId: string; linkedCollectionId: string | null }[]
+      >`
+        SELECT id, kind, collection_id AS "collectionId", linked_collection_id AS "linkedCollectionId"
+        FROM resources WHERE collection_id = ANY(${ids}::uuid[]) AND kind = 'collection_link'`,
+      this.prisma.exportJob.findMany({
+        where: { userId: user.userId, hubId, kind: "export", expiresAt: { gt: new Date() } },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+        select: jobFields,
+      }),
+    ]);
+    const linkCount = new Map(links.map((row) => [row.id, row.links]));
+    const targets = await this.policy.readableReferences(refs, user);
+    const referenced = new Map<string, Set<string>>();
+    for (const ref of refs) {
+      const target = targets.get(ref.id);
+      if (!target || target.id === ref.collectionId) continue;
+      const set = referenced.get(ref.collectionId) ?? new Set<string>();
+      referenced.set(ref.collectionId, set.add(target.id));
+    }
+    return {
+      collections: collections.map((c) => ({
+        id: c.id,
+        title: c.title,
+        links: linkCount.get(c.id) ?? 0,
+        references: [...(referenced.get(c.id) ?? [])],
+      })),
+      recent: jobs.map(toWire),
+    };
   }
 
   async job(user: AuthUser, id: string): Promise<ExportJob> {

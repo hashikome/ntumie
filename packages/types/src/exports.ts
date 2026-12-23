@@ -42,3 +42,20 @@ export interface ExportJob {
   createdAt: IsoTimestamp;
   expiresAt: IsoTimestamp;
 }
+
+/** A collection Manage › Export offers, with what it needs to count the choice. */
+export interface HubExportChoice {
+  id: string;
+  title: string;
+  links: number;
+  /** The collections of the hub it references that the person can open. */
+  references: string[];
+}
+
+/** GET /exports/hub?hubId=: Manage › Export, for the hub's owner and managers. */
+export interface HubExportPage {
+  /** The hub's collections, most recently updated first. */
+  collections: HubExportChoice[];
+  /** The person's prepared exports of this hub, for their 7 days, newest first. */
+  recent: ExportJob[];
+}

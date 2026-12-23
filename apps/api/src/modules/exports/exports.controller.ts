@@ -67,9 +67,10 @@ export class ExportsController {
     return apiOk(made.job);
   }
 
-  @Get()
-  async list(@CurrentUser() user: AuthUser, @Query("hubId", ParseUUIDPipe) hubId: string) {
-    return apiOk(await this.exportsService.list(user, hubId));
+  // Manage › Export: the hub's collections to choose from and the person's recent exports of it.
+  @Get("hub")
+  async hubPage(@CurrentUser() user: AuthUser, @Query("hubId", ParseUUIDPipe) hubId: string) {
+    return apiOk(await this.exportsService.hubPage(user, hubId));
   }
 
   @Get(":id")

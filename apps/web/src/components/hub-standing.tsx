@@ -116,7 +116,7 @@ export function HubStanding({ hub }: { hub: HubProfile }) {
           <b>Delete hub</b>
           <p className="set-hint">
             Deletes {hub.name} with {its}, after {hubDeletionDays} days; you can restore it until
-            then.
+            then. <a href="/manage/export">Export</a> first to keep a copy.
           </p>
         </div>
         <div>

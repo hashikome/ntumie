@@ -137,6 +137,12 @@ const messages: Record<string, string> = {
   "comment-saved": "Comment updated.",
   "comment-deleted": "Comment deleted.",
   "export-failed": "We couldn't make that file. Try again in a moment.",
+  "export-preparing": "Preparing your export. We'll email you a link when it's ready.",
+  "export-waiting":
+    "An export is already being prepared, or you've asked for today's 10. Wait for its email, or try again tomorrow.",
+  "export-too-big":
+    "One of those collections is too big to export (more than 5,000 links). Leave it out and export the others.",
+  "export-none": "Choose at least one collection to export.",
   "comment-answer": "Marked as the answer.",
   "comment-pinned": "Pinned to the top.",
   "comment-hidden": "Hidden from readers",
@@ -192,13 +198,16 @@ const toasts = new Set([
   "comment-hidden",
   "comment-shown",
 ]);
-const info = new Set(["invitation-accepted", "signin"]);
+const info = new Set(["invitation-accepted", "signin", "export-preparing"]);
 const errors = new Set([
   "link-invalid",
   "name-section",
   "link-not-public",
   "save-failed",
   "export-failed",
+  "export-waiting",
+  "export-too-big",
+  "export-none",
   "hub-limit",
   "subscribe-limit",
   "profile-invalid",

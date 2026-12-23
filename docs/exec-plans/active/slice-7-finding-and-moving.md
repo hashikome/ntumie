@@ -43,7 +43,10 @@ Account › Download your data.
 - [x] (2026-12-23) Step 3: Export API and prepared files (`POST exports` for a collection's
   document, `POST exports/hub` with xlsx, bookmarks, Markdown and CSV, `export_jobs` prepared by the
   worker with its email, `GET exports`, `GET exports/:id[/file]`, the purge; dated names).
-- [ ] Step 4: Manage › Tools › Export.
+- [x] (2026-12-23) Step 4: Manage › Tools › Export (`GET exports/hub?hubId=` replaces `GET exports`:
+  the hub's collections with links and references, and Recent exports; `/manage/export` with the
+  chips chooser, a checkbox list without a script; `/forms/hub-export`; `/exports/<id>` and its
+  file; the Tools group (Import, Export); Delete hub's "Export first to keep a copy.").
 - [ ] Step 5: Import model.
 - [ ] Step 6: Import screens.
 - [ ] Step 7: Download your data.
@@ -177,6 +180,18 @@ Paul, 23 December 2026, answering the gap map's questions ("proceed for all as y
   stored compressed: text compresses well, so only a workbook or a zip of nearly 300,000 links reaches
   that). Only a single collection beyond a batch is refused (413), a collection's own document
   included. Download your data (step 7) writes with it too.
+- Decision (Paul, 23 December 2026): the 5,000-row limit for one collection stays for now (writing a
+  collection across batches can lift it later); the export email's wording and the constants stand
+  (one prepared export waiting, 10 a day, 3 attempts, 1,000 links at once). A prepared file is not
+  re-checked collection by collection at download; it stays like a file already downloaded.
+- Decision (step 4, states the board doesn't draw): a prepared export that failed shows the pill
+  "Couldn't be made" in Recent exports, and its `/exports/<id>` page says "This export couldn't be
+  made" with Export again; one still preparing says "Your export is being prepared". A hub with no
+  collections shows "This hub has no collections to export yet." instead of the form. To confirm at
+  the design audit.
+- Open (step 4, for Paul): the board's audit entry for an export names its format, collections and
+  delivery, but `recordAudit` holds only bounded effect states, never free text; the export is
+  audited without those facts until he decides whether the audit takes them.
 
 ## Outcomes & Retrospective
 

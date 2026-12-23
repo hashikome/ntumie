@@ -47,6 +47,14 @@ export default async function Page({
       </p>
 
       <FormNotice code={queryValue(query.notice)} />
+      {!review && collections.length > 0 && (
+        <p className="meta">
+          <a href="/manage/import-export?tab=review">
+            Review {collections.length === 1 ? "1 collection" : `${collections.length} collections`}
+          </a>{" "}
+          waiting from earlier imports.
+        </p>
+      )}
       {review ? (
         <OperatorTableRegion label="Collection drafts">
           {collections.length === 0 && (

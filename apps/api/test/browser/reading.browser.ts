@@ -13,6 +13,7 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
+import { gzipSync } from "fflate";
 import request from "supertest";
 import { requestBudgetKey } from "../../src/common/middleware/request-budget";
 import { calendarDay } from "../../src/common/utils/time-zone";
@@ -1456,14 +1457,14 @@ describe("explore to resource: production browser journey", () => {
       requestBudgetKey("read", source, process.env.SERVER_SECRET ?? "");
     const first = "127.0.0.2";
     const second = "127.0.0.3";
+    const spent = async (source: string) =>
+      (await prisma.requestBudget.findUnique({ where: { key: key(source) } }))?.count ?? 0;
     expect(await documentFrom(first)).toContain("collection-item");
     expect(await documentFrom(second)).toContain("collection-item");
-    expect(await prisma.requestBudget.findUnique({ where: { key: key(first) } })).toMatchObject({
-      count: 1,
-    });
-    expect(await prisma.requestBudget.findUnique({ where: { key: key(second) } })).toMatchObject({
-      count: 1,
-    });
+    // Each source spends its own budget: Discover's reads (its view and its topic row) per page.
+    const perPage = await spent(second);
+    expect(perPage).toBeGreaterThan(0);
+    expect(await spent(first)).toBeGreaterThanOrEqual(perPage);
     await prisma.requestBudget.update({ where: { key: key(first) }, data: { count: 300 } });
     const denied = await documentFrom(first, {
       "x-forwarded-for": second,
@@ -1471,9 +1472,7 @@ describe("explore to resource: production browser journey", () => {
     });
     expect(denied).not.toContain("collection-item");
     expect(await documentFrom(second)).toContain("collection-item");
-    expect(await prisma.requestBudget.findUnique({ where: { key: key(second) } })).toMatchObject({
-      count: 2,
-    });
+    expect(await spent(second)).toBe(2 * perPage);
     // A trusted ingress can append its actual source, but an arbitrary leftmost
     // header still cannot impersonate another visitor.
     expect(
@@ -4402,13 +4401,11 @@ it("shows collection descriptions and hub attribution without repeated separator
       .expect(201);
     await ready(page, "/discover?tab=newest");
     const row = page.locator(".collection-item").first();
-    await browserExpect(row.locator("p")).toContainText("Collected notes");
-    // Cards name the hub (by its mark and name) and how much the guide holds.
-    await browserExpect(row.locator(".card-hub")).toHaveText(hub.name);
-    await browserExpect(row.locator(".card-hub .hub-mark")).toBeVisible();
-    // A count of none is left out (boards); resources always show.
-    await browserExpect(row.locator(".card-meta").last()).toHaveText("0 resources");
-    expect(await row.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("0px");
+    await browserExpect(row.locator(".pick-d")).toContainText("Collected notes");
+    // Cards name the hub (by its mark and name) and how much the guide holds, in one line.
+    await browserExpect(row.locator(".dc-hub")).toHaveText(hub.name);
+    await browserExpect(row.locator(".dc-hub .hub-mark")).toBeVisible();
+    await browserExpect(row.locator("p.pick-m")).toHaveText(/^0 links · 0 saves · Updated /);
     expect(await page.locator("main").evaluate((el) => getComputedStyle(el).overflowY)).toBe(
       "visible",
     );
@@ -5332,6 +5329,110 @@ describe("editing in place", () => {
       ).toHaveCount(0);
     } finally {
       await reading.close();
+    }
+  }, 90000);
+
+  it("exports the hub's collections from Manage › Tools › Export, at once or prepared", async () => {
+    const source = await collection("Export source", ["Source page"]);
+    const target = await collection("Export target", ["Target page"]);
+    await api()
+      .post(`/api/v1/collections/${source.id}/resources/collection`)
+      .set(withSession(keeper.token))
+      .send({ linkedCollectionId: target.id, position: 1 })
+      .expect(201);
+    const hub = (await prisma.collection.findUniqueOrThrow({ where: { id: source.id } })).hubId;
+    const total = await prisma.collection.count({ where: { hubId: hub } });
+    // A prepared export, ready, as the worker leaves one.
+    const csv =
+      "collection,collection description,section,section description,url,title,tags,note\n";
+    const prepared = await prisma.exportJob.create({
+      data: {
+        userId: keeper.id,
+        hubId: hub,
+        kind: "export",
+        label: "All collections (40)",
+        format: "csv",
+        state: "ready",
+        file: Buffer.from(gzipSync(new TextEncoder().encode(csv))),
+        size: csv.length,
+        fileName: "ntumie-links-2026-12-20.csv",
+        timeZone: "UTC",
+        readyAt: new Date(),
+        expiresAt: new Date(Date.now() + 6 * 86_400_000),
+      },
+    });
+    const { page, close } = await freshPage();
+    try {
+      await signInAs(page, keeper);
+      await ready(page, "/manage/export");
+      await browserExpect(page.getByRole("heading", { level: 1, name: "Export" })).toBeVisible();
+      const nav = page.getByRole("navigation", { name: "Manage" });
+      await browserExpect(nav.getByRole("link", { name: "Export" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      await browserExpect(page.getByRole("radio", { name: /All your collections/ })).toBeChecked();
+      await browserExpect(page.getByText(`${total} collections`, { exact: true })).toBeVisible();
+      const go = page.getByRole("button", { name: /^Export \d+ collections?$/ });
+      await browserExpect(go).toHaveText(`Export ${total} collections`);
+      if (shots) await page.screenshot({ path: `${shots}/manage-export-1440.png`, fullPage: true });
+      // Choose one collection: one search field with chips; its reference is offered.
+      await page.getByRole("radio", { name: "Choose collections" }).check();
+      await browserExpect(go).toHaveText("Export 0 collections");
+      await browserExpect(go).toBeDisabled();
+      const field = page.getByRole("combobox", { name: "Find a collection" });
+      await field.fill("Export source");
+      await field.press("Enter");
+      await browserExpect(page.locator(".tf-chip")).toHaveText(/Export source/);
+      await browserExpect(go).toHaveText("Export 1 collection");
+      const refs = page.getByRole("checkbox", { name: "Include 1 referenced collection" });
+      await browserExpect(refs).toBeVisible();
+      await refs.check();
+      await page.getByRole("radio", { name: /^CSV/ }).check();
+      const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+      const day = calendarDay(new Date(), zone);
+      const download = page.waitForEvent("download");
+      await go.click();
+      const file = await download;
+      expect(file.suggestedFilename()).toBe(`ntumie-links-${day}.csv`);
+      const text = await Bun.file((await file.path()) as string).text();
+      expect(text).toContain('"Export source"');
+      expect(text).toContain('"Export target"');
+      // Recent exports: the prepared one downloads here, and from its emailed page.
+      await ready(page, "/manage/export");
+      const row = page.locator(".mg-row", { hasText: "All collections (40)" });
+      await browserExpect(row).toContainText("CSV");
+      await browserExpect(row).toContainText("Works until");
+      const again = page.waitForEvent("download");
+      await row.getByRole("link", { name: "Download" }).click();
+      expect((await again).suggestedFilename()).toBe("ntumie-links-2026-12-20.csv");
+      await ready(page, `/exports/${prepared.id}`);
+      await browserExpect(
+        page.getByRole("heading", { level: 1, name: "Your export is ready" }),
+      ).toBeVisible();
+      await browserExpect(page.locator(".au-lead")).toContainText("All collections (40), as CSV.");
+      await ready(page, `/exports/${crypto.randomUUID()}`);
+      await browserExpect(
+        page.getByRole("heading", { level: 1, name: "This export has expired" }),
+      ).toBeVisible();
+      await browserExpect(page.getByRole("link", { name: "Export again" })).toHaveAttribute(
+        "href",
+        "/manage/export",
+      );
+    } finally {
+      await close();
+      await prisma.exportJob.deleteMany({ where: { userId: keeper.id } });
+    }
+    // Without a script, the choice is a checkbox list.
+    const plain = await freshPage(false);
+    try {
+      await signInAs(plain.page, keeper);
+      await ready(plain.page, "/manage/export");
+      await browserExpect(
+        plain.page.getByRole("checkbox", { name: /Export target/ }),
+      ).toBeVisible();
+    } finally {
+      await plain.close();
     }
   }, 90000);
 
@@ -7058,15 +7159,15 @@ it("frames Manage by role: the owner's side list, a page outside the role, and n
         "aria-current",
         "page",
       );
-      // Hub and Import are chevron items that open their pages, one at a time.
+      // Hub and Tools are chevron items that open their pages, one at a time.
       const hubItem = nav.locator(".nav-sect").filter({ hasText: "Hub" });
-      const importItem = nav.locator(".nav-sect").filter({ hasText: "Import" });
-      await browserExpect(nav.locator(".nav-sect summary")).toHaveText(["Hub", "Import"]);
+      const importItem = nav.locator(".nav-sect").filter({ hasText: "Tools" });
+      await browserExpect(nav.locator(".nav-sect summary")).toHaveText(["Hub", "Tools"]);
       const originalUrl = page.url();
       await hubItem.locator("summary").click();
       await browserExpect(hubItem.getByRole("link")).toHaveText(["Access", "People", "Profile"]);
       await importItem.locator("summary").click();
-      await browserExpect(importItem.getByRole("link")).toHaveText(["New import", "Review"]);
+      await browserExpect(importItem.getByRole("link")).toHaveText(["Import", "Export"]);
       if (js) await browserExpect(hubItem.getByRole("link")).toHaveCount(0);
       expect(page.url()).toBe(originalUrl);
       await importItem.locator("summary").click();
@@ -10823,8 +10924,9 @@ it("starts a text import from Manage and protects native uploads from foreign or
       ).toBe(403);
       await page
         .getByRole("navigation", { name: "Manage", exact: true })
-        .getByRole("link", { name: "Review", exact: true })
+        .getByRole("link", { name: "Import", exact: true })
         .click();
+      await page.getByRole("link", { name: /^Review \d+ collections?$/ }).click();
       await page.locator(".import-discard summary").click();
       await page.getByRole("button", { name: "Confirm discard", exact: true }).click();
       await browserExpect(page.locator(".import-discard")).toHaveCount(0);
@@ -10966,7 +11068,7 @@ it("bounds import review tables and loads links by status", async () => {
         page
           .getByRole("navigation", { name: "Manage", exact: true })
           .locator(".nav-sect > summary.here"),
-      ).toHaveText("Import");
+      ).toHaveText("Tools");
       const region = page.getByRole("region", { name: "Import links", exact: true });
       for (const theme of ["light", "dark"] as const) {
         await page.emulateMedia({ colorScheme: theme });
@@ -10986,7 +11088,7 @@ it("bounds import review tables and loads links by status", async () => {
           const manageNav = page.getByRole("navigation", { name: "Manage", exact: true });
           // A phone shows the side list as one row of tabs, the open group's pages in it.
           await browserExpect(
-            manageNav.getByRole("link", { name: "Review", exact: true }),
+            manageNav.getByRole("link", { name: "Import", exact: true }),
           ).toHaveAttribute("aria-current", "page");
           if (width >= 768) {
             const navBox = await manageNav.boundingBox();

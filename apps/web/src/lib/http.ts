@@ -232,12 +232,13 @@ export function sessionCookie(raw: string): string {
 
 // A file response (an export), bounded and no-store like every other call; null when it can't be
 // reached. The caller passes its body on unread.
-export async function postForFile(url: string, body: unknown, headers: Headers) {
+// A file the API makes: POSTed with a body (an export made now), or read with none (a prepared one).
+export async function fetchFile(url: string, body: unknown, headers: Headers) {
   try {
     return await fetch(url, {
-      method: "POST",
+      method: body === undefined ? "GET" : "POST",
       headers,
-      body: JSON.stringify(body),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(30000),
       redirect: "error",
       cache: "no-store",

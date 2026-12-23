@@ -57,7 +57,7 @@ export default async function DiscoverPage({
         order: tab === "hubs" && hubOrder === "newest" ? "newest" : undefined,
       });
   const listPath = (by: Order, extra = "") => `/api/v1/discover?order=${by}${extra}` as ApiPath;
-  // One read per view; a failed read shows the page-level error.
+  // One read for the view and one for its topic row; a failed view read shows the page-level error.
   const [read, tags] = await Promise.all([
     tag
       ? serverRead<Collection[]>(
