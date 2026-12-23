@@ -207,11 +207,12 @@ Paul, 23 December 2026, answering the gap map's questions ("proceed for all as y
   commit or undo running says so ("Adding N links. This page updates when they're in.") and hides the
   step's buttons; one that gave up after three attempts says what to do. Undo import shows only while it can still be undone (the next import ends it). An import that is
   gone says "This import is no longer here". To confirm at the design audit.
-- Decision (step 6, Q1 against the board): a folder with no match becomes a new collection named
+- Decision (Paul, 23 December 2026, Q1 against the board): a folder with no match becomes a new collection named
   after it and is ready, so What we found lists it as `“Recipes” → New collection “Recipes”` rather
   than the board's red "No matching collection", a folder's count includes links still being
   checked, and Start's first line reads "Folders go into your collections when their names match;
-  the rest become new collections. You can change any of them." For Paul to confirm.
+  the rest become new collections. You can change any of them." The prototype's What we found is
+  brought to match at the design audit.
 - Decision (step 6): an import fills the hub it names, one its person runs (Paul, Q-answers), so an
   upload into a deleted hub, or by someone without a hub, is refused and makes no hub; the old
   behaviour (a hubless draft, a fallback hub) and its tests went.

@@ -176,6 +176,27 @@ describe("reading an import file", () => {
     expect(() => parseImport(html(IMPORT_ROWS + 1))).toThrow("more than 5,000");
   });
 
+  it("makes each empty section once and counts it toward the file's limit", () => {
+    const head = "collection,section,url\n";
+    const parsed = parseImport(
+      `${head}Garden,Soil,\nGarden,soil,\nGarden,Beds,\nGarden,Beds,https://fixture-links.dev/b\n`,
+    );
+    expect(parsed.emptySections).toEqual([{ folder: "Garden", section: "Soil" }]);
+    const sections = (n: number) =>
+      Array.from({ length: n }, (_, i) => `Garden,Section ${i},`).join("\n");
+    const file = (n: number) => `${head}${sections(n)}\nGarden,,https://fixture-links.dev/a\n`;
+    expect(parseImport(file(IMPORT_ROWS - 1)).emptySections).toHaveLength(IMPORT_ROWS - 1);
+    expect(() => parseImport(file(IMPORT_ROWS))).toThrow("more than 5,000");
+  });
+
+  it("tells a file's kind in linear time, however its tags are left open", () => {
+    const started = performance.now();
+    try {
+      parseImport(`url\n${"<a ".repeat(330_000)}`);
+    } catch {}
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
   it("refuses addresses that aren't public web links", () => {
     expect(importAddress("https://fixture-links.dev/a").failure).toBeNull();
     for (const bad of [

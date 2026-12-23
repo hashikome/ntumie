@@ -552,6 +552,53 @@ describe("limits and who may import", () => {
 });
 
 describe("the worker", () => {
+  it("adds no more to a collection it made once that can't be written into", async () => {
+    const me = await person();
+    const many = Array.from({ length: IMPORT_BATCH + 20 }, () => link());
+    const { data } = await start(
+      me,
+      `url,collection\n${many.map((u) => `${u},Garden`).join("\n")}\n`,
+      "a.csv",
+    );
+    await lookUp();
+    await step(me, data.id, "commit");
+    await importJobService(db).runJobBatch();
+    // The owner makes it private, then leaves the paid plan: it is read-only until they open it.
+    const garden = await db.collection.findFirstOrThrow({
+      where: { hubId: me.hubId, title: "Garden" },
+    });
+    await db.collection.update({ where: { id: garden.id }, data: { visibility: "private" } });
+    await db.user.update({ where: { id: me.id }, data: { plan: "free" } });
+    await work();
+    expect(await read(me, data.id)).toMatchObject({ stage: "done", job: null });
+    expect(await db.resource.count({ where: { collectionId: garden.id } })).toBe(IMPORT_BATCH);
+    expect(await db.collection.count({ where: { hubId: me.hubId, title: "Garden" } })).toBe(1);
+    const held = await rows(me, data.id, "attention");
+    expect(held).toHaveLength(20);
+    expect(held.every((r) => r.reason === "collection_unavailable")).toBe(true);
+  });
+
+  it("makes a file's empty sections a batch at a time", async () => {
+    const me = await person();
+    const empty = IMPORT_BATCH + 5;
+    const sections = Array.from({ length: empty }, (_, i) => `Garden,Section ${i},`).join("\n");
+    const { data } = await start(
+      me,
+      `collection,section,url\n${sections}\nGarden,,${link()}\n`,
+      "a.csv",
+    );
+    await lookUp();
+    await step(me, data.id, "commit");
+    await work();
+    const garden = await db.collection.findFirstOrThrow({
+      where: { hubId: me.hubId, title: "Garden" },
+    });
+    expect(await db.resource.count({ where: { collectionId: garden.id, kind: "heading" } })).toBe(
+      empty,
+    );
+    expect(await read(me, data.id)).toMatchObject({ stage: "done", job: null });
+  });
+
   it("gives a failing commit three attempts, then stops it with the import as it was", async () => {
     const me = await person();
     const { data } = await start(me, `url,collection\n${link()},Garden\n`, "a.csv");

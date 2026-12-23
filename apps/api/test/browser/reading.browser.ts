@@ -10933,9 +10933,7 @@ it("says why a file can't be imported, refuses other sites' uploads, and leads b
     await browserExpect(page.locator("h1")).toHaveText("What we found");
     const id = new URL(page.url()).pathname.split("/").pop();
     await ready(page, "/manage/import");
-    await browserExpect(page.locator(".tf-resume")).toContainText(
-      "CSV file is waiting for review",
-    );
+    await browserExpect(page.locator(".tf-resume")).toContainText("CSV file is waiting for review");
     await browserExpect(page.getByRole("link", { name: "Continue", exact: true })).toHaveAttribute(
       "href",
       `/manage/import/${id}`,

@@ -62,7 +62,8 @@ export async function rowStates(db: Db, draft: LoadedDraft, candidates: ImportCa
   const urls = [...new Set(draft.rows.flatMap((r) => (r.url ? [r.url] : [])))];
   const chosen = [...new Set(draft.rows.flatMap((r) => (r.collectionId ? [r.collectionId] : [])))];
   const ours = draft.rows.flatMap((r) => (r.resourceId ? [r.resourceId] : []));
-  const [metadata, saved] = await Promise.all([
+  const writable = new Set(candidates.map((c) => c.id));
+  const [metadata, saved, lost] = await Promise.all([
     db.linkMetadata.findMany({
       where: { url: { in: urls } },
       select: { url: true, state: true, title: true, attempts: true, leaseToken: true },
@@ -71,7 +72,13 @@ export async function rowStates(db: Db, draft: LoadedDraft, candidates: ImportCa
       where: { collectionId: { in: chosen }, url: { in: urls }, id: { notIn: ours } },
       select: { collectionId: true, url: true },
     }),
+    // Collections this import made that can no longer be written into (read-only, or held).
+    db.collection.findMany({
+      where: { id: { in: draft.madeCollections.filter((id) => !writable.has(id)) } },
+      select: { title: true },
+    }),
   ]);
+  const lostTitles = new Set(lost.map((c) => c.title.toLocaleLowerCase()));
   const meta = new Map(metadata.map((m) => [m.url, m]));
   const already = new Set(saved.map((r) => `${r.collectionId}:${r.url}`));
   const byId = new Map(candidates.map((c) => [c.id, c]));
@@ -90,7 +97,11 @@ export async function rowStates(db: Db, draft: LoadedDraft, candidates: ImportCa
     else if (row.leftOut) status = "left_out";
     else if (!row.url) attention("invalid_address");
     else if (!target) attention("no_collection");
-    else if (row.collectionId && !collection) attention("collection_unavailable");
+    else if (
+      (row.collectionId && !collection) ||
+      (!row.collectionId && lostTitles.has((row.newCollection ?? "").toLocaleLowerCase()))
+    )
+      attention("collection_unavailable");
     else if (row.sectionId && !collection?.sections.some((s) => s.id === row.sectionId))
       attention("section_unavailable");
     else if (row.collectionId && already.has(`${row.collectionId}:${row.url}`))

@@ -329,11 +329,12 @@ export class ImportsService {
     const states = await rowStates(this.prisma, draft, candidates);
     const ready = new Set(states.filter((s) => s.status === "ready").map((s) => s.id));
     const batch = draft.rows.filter((r) => ready.has(r.id)).slice(0, IMPORT_BATCH);
-    if (!batch.length) return this.finishCommit(user, draft);
+    if (!batch.length) return this.finishCommit(user, draft, candidates);
     const descriptions = draft.descriptions as Descriptions;
     // Collections and sections this import makes are found again by name, so a later batch or a
-    // retry adds to them rather than making a second one.
-    const made = await this.madeCollections(draft);
+    // retry adds to them rather than making a second one; only while they can still be written into
+    // (rowStates holds back the rows of one that can't).
+    const made = await this.madeCollections(draft, candidates);
     const groups = new Map<string, { collectionId: string; rows: ImportRow[] }>();
     for (const row of batch) {
       let collectionId = row.collectionId;
@@ -364,7 +365,7 @@ export class ImportsService {
       added += await this.addToCollection(user, draft, collectionId, rows, descriptions);
     // Links that turned out to be in their collection already are left for Review; a batch that adds
     // nothing has no more to add, so the commit ends rather than picking them again.
-    if (!added) return this.finishCommit(user, draft);
+    if (!added) return this.finishCommit(user, draft, candidates);
   }
 
   /**
@@ -511,22 +512,28 @@ export class ImportsService {
     return heading;
   }
 
-  /** Every ready link is in: the sections the file lists with no links, then Done. */
-  private async finishCommit(user: AuthUser, draft: LoadedDraft) {
+  /**
+   * Every ready link is in: the sections the file lists with no links, a batch at a time, then Done.
+   * A section is made only in a collection this import's links from its folder went into and that
+   * can still be written into; one already there by name is skipped, so each batch moves on.
+   */
+  private async finishCommit(user: AuthUser, draft: LoadedDraft, candidates: ImportCandidate[]) {
     const descriptions = draft.descriptions as Descriptions;
-    const made = await this.madeCollections(draft);
+    const made = await this.madeCollections(draft, candidates);
+    const sectionsOf = new Map(
+      candidates.map((c) => [c.id, new Set(c.sections.map((s) => s.title.toLocaleLowerCase()))]),
+    );
+    let making = 0;
     for (const { folder, section } of draft.emptySections as EmptySection[]) {
-      // Only in a collection this import's links from that folder went into.
       const row = draft.rows.find((r) => r.folder === folder && r.resourceId);
       const collectionId =
         row?.collectionId ?? made.get((row?.newCollection ?? "").toLocaleLowerCase());
-      if (!collectionId) continue;
-      const headings = await this.prisma.resource.findMany({
-        where: { collectionId, kind: "heading" },
-        select: { titleOverride: true },
-      });
+      const names = collectionId ? sectionsOf.get(collectionId) : undefined;
       const name = section.toLocaleLowerCase();
-      if (headings.some((h) => (h.titleOverride ?? "").toLocaleLowerCase() === name)) continue;
+      if (!collectionId || !names || names.has(name)) continue;
+      // The rest wait for the next batch, which finds these made and moves past them.
+      if (making++ === IMPORT_BATCH) return;
+      names.add(name);
       const end = await this.prisma.resource.aggregate({
         where: { collectionId },
         _max: { position: true },
@@ -668,12 +675,12 @@ export class ImportsService {
   }
 
   /** The collections this import made, by their title now (a person may have renamed one). */
-  private async madeCollections(draft: LoadedDraft) {
-    const rows = await this.prisma.collection.findMany({
-      where: { id: { in: draft.madeCollections }, hubId: draft.hubId },
-      select: { id: true, title: true },
-    });
-    return new Map(rows.map((c) => [c.title.toLocaleLowerCase(), c.id]));
+  /** The collections this import made that can still be written into, by their lowercase title. */
+  private async madeCollections(draft: LoadedDraft, candidates: ImportCandidate[]) {
+    const made = new Set(draft.madeCollections);
+    return new Map(
+      candidates.filter((c) => made.has(c.id)).map((c) => [c.title.toLocaleLowerCase(), c.id]),
+    );
   }
 
   /** A person's unfinished imports in a hub, newest first: not done, or done with links left. */

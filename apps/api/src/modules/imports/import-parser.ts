@@ -291,12 +291,28 @@ export function parseImport(input: string): ParsedImport {
   if (Buffer.byteLength(input) > IMPORT_BYTES) throw appError("payload_too_large");
   if (input.includes("\0")) throw appError("invalid_import");
   const text = input.replace(/^\uFEFF/, "");
-  const bookmarks = /<!DOCTYPE\s+NETSCAPE-Bookmark-file|<a\s[^>]*href=/i.test(
+  // A pattern that can't run past the next tag, so a file of unclosed "<a " stays linear.
+  const bookmarks = /<!DOCTYPE\s+NETSCAPE-Bookmark-file|<a\s[^<>]{0,2048}href=/i.test(
     text.slice(0, 1_000_000),
   );
   const parsed = bookmarks ? parseBookmarks(text) : parseCsv(text);
   if (!parsed.links.length) throw appError("import_no_links");
-  if (parsed.links.length > IMPORT_ROWS) throw appError("import_too_many_links");
+  // A section named twice, or one with links after all, is made once, with its links.
+  const key = (folder: string, section: string) =>
+    `${folder.toLocaleLowerCase()}\u0000${section.toLocaleLowerCase()}`;
+  const filled = new Set(
+    parsed.links.flatMap((l) => (l.section ? [key(l.folder, l.section)] : [])),
+  );
+  const seen = new Set<string>();
+  parsed.emptySections = parsed.emptySections.filter(({ folder, section }) => {
+    const k = key(folder, section);
+    if (filled.has(k) || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  // Each empty section is a row of the file's own, so it counts toward the same limit.
+  if (parsed.links.length + parsed.emptySections.length > IMPORT_ROWS)
+    throw appError("import_too_many_links");
   return parsed;
 }
 
