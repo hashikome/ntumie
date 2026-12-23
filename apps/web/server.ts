@@ -5,7 +5,7 @@ import proxyaddr from "proxy-addr";
 import { applyEdgeCachePolicy } from "./server/edge-cache";
 import { runEdgeCacheScope } from "./server/edge-cache-scope";
 import { sourceAttribution } from "./server/source";
-import { visitorCountry } from "./src/lib/visitor-source";
+import { visitorCountry } from "./server/visitor-country";
 
 const config = webServerConfig();
 const dev = process.argv.includes("--dev");

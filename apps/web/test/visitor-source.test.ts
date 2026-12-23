@@ -2,7 +2,8 @@ import { expect, it } from "bun:test";
 import { createHmac } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import { sourceAttribution } from "../server/source";
-import { visitorCountry, visitorHeaders } from "../src/lib/visitor-source";
+import { visitorCountry } from "../server/visitor-country";
+import { visitorHeaders } from "../src/lib/visitor-source";
 
 const secret = "synthetic-source-secret";
 function incoming(source: string, issued = Date.now()) {

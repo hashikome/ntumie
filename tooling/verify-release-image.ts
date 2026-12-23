@@ -428,8 +428,8 @@ try {
       "-Atc",
       "SELECT count(*) FROM email_outbox WHERE state='sent' AND payload IS NULL",
     ]);
-    // The startup's invitation to the official account's admin, and the hub invitation above.
-    if (count.trim() === "2") {
+    // The hub invitation above; the startup sends nothing (the admin comes from bootstrap-admin).
+    if (count.trim() === "1") {
       delivered = true;
       break;
     }
