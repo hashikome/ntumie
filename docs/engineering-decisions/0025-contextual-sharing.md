@@ -23,8 +23,7 @@ permission. The read setting and Reset link live in Share.
 Earlier choice: one `/share` page with ShareAction/ShareScreen components and a
 contextual return link, also serving person profiles at `/people/{userId}`. The
 locked redesign prototype replaced the page with the popup, and person profiles
-were removed from the product with the owner's go, so `profile` is not a kind
-(migration `20261208190000_drop_person_profiles` deleted past profile entries).
+were removed from the product with the owner's go, so `profile` is not a kind.
 
 ## Consequences
 

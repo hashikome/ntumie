@@ -12,11 +12,12 @@ Run all Prisma CLI commands from `apps/api`.
   indexes. An unreviewed diff will try to drop them.
 - Evolve the schema with `bunx prisma migrate dev --create-only`, review and
   edit the generated SQL, then apply.
-- The chain starts at `0_init`, a schema dump that preserves SQL-only objects.
-  New schema work uses reviewed additive migrations on top. Until production exists, a further squash is
-  allowed with the same method (apply the chain to a scratch database, dump the
-  schema, confirm `migrate diff` reports no difference) plus a local reset;
-  never rewrite migrations applied in production.
+- The chain starts at `20261223000000_baseline`, a schema dump that preserves SQL-only objects; the
+  production database was built from empty on it. New schema work uses reviewed additive migrations
+  on top, and a migration applied in production is never rewritten. (The baseline was made by
+  applying the earlier chain to a scratch database, dumping the schema without session settings,
+  owners or grants, and confirming that a database built from it dumps the same schema and that
+  `migrate diff` reports no difference.)
 - A release's migration leaves the previous release working: a failed update rolls back to it on the
   migrated schema (ADR-0073). Add first; remove or rename what the previous release still uses only
   in a later release.

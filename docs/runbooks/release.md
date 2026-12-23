@@ -48,7 +48,8 @@ Mark an earlier release as latest: `gh release edit ntumie-<commit> --latest`. T
 it as a release of its own, migration step included.
 
 Before a release, review rollback compatibility for the exact image pair and migration set being
-released. The migration chain starts at `0_init` with reviewed additive changes;
+released. The migration chain starts at `20261223000000_baseline` with reviewed additive changes;
+no release before the baseline can serve it, so a rollback never goes back past it;
 never assume an older binary can serve a newer schema. Roll back an image only
 when compatible, preserve audit data, and never automatically reverse SQL.
 Migration failures require inspection through the

@@ -50,10 +50,8 @@ Paul accepted the prototype's model on 13 December 2026 ("proceed as recommended
 
 ## Consequences
 
-- Old `?s=` addresses stop working; the migration (`20261213180000_three_read_settings`) maps published →
-  public, link sharing on → link (with a new nonce), the rest → private, and deletes remembered link
-  shares. `users.new_collection_published` becomes `new_collection_visibility`; import folders take a
-  visibility.
+- There are no `?s=` addresses: a link key is derived, never stored, and the person's default is
+  `users.new_collection_visibility`; import folders take a visibility.
 - The key leaves the page only where the person sends it: analytics and the edge cache keep allowlisted
   query parameters only (`k` is never one), and the referrer policy is `strict-origin`.
 - Replaces ADR-0028's free private allowance and owner-only private collections, and ADR-0025's "explicit

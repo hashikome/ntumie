@@ -313,8 +313,7 @@ are published by the hub, not the person (`apps/api/src/operations/official-hub.
 invitation, the API makes them if the hub's ID is missing, owned by the admin, in one transaction
 under an advisory lock, so one replica creates them; when present nothing is touched, so edits made
 live are never overwritten. A change to guides that already exist is a migration that rewrites a
-text only where it is still the one first written, so an edit made since stays
-(`20261224090100_guides_import_sources`). With no admin yet they wait (`official_hub.ensured`, outcome
+text only where it is still the one first written, so an edit made since stays. With no admin yet they wait (`official_hub.ensured`, outcome
 `no_admin`). If another hub holds the @ntumie handle or its reservation, the outcome is `conflict`
 (warn) and nothing is created; a deleted official hub is not brought back. A failure logs
 `official_hub.failed` and never stops the API. `ntumie` is a reserved handle and username. Nobody can

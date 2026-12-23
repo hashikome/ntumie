@@ -34,7 +34,6 @@ model User {
   familyName              String?   @map("family_name") @db.VarChar(200)
   // When the account's password last changed, as auth said (Settings › Sign-in and security).
   passwordChangedAt       DateTime? @map("password_changed_at") @db.Timestamptz(6)
-  twoFactorEnabled        Boolean   @default(false) @map("two_factor_enabled")
   emailVerified           Boolean   @default(false) @map("email_verified")
   image                   String?
   // Notification center: the badge counts items newer than seenAt; items at or
@@ -46,15 +45,13 @@ model User {
   createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt               DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
 
-  accountState         String         @default("active") @map("account_state") @db.VarChar(16)
-  operationsVersion    Int            @default(1) @map("operations_version")
+  accountState         String      @default("active") @map("account_state") @db.VarChar(16)
+  operationsVersion    Int         @default(1) @map("operations_version")
   // Why the team suspended or deactivated the account, in the team member's words.
-  stateReason          String?        @map("state_reason") @db.VarChar(500)
-  suspendedAt          DateTime?      @map("suspended_at") @db.Timestamptz(6)
-  deletionScheduledFor DateTime?      @map("deletion_scheduled_for") @db.Timestamptz(6)
-  operatorGrant        OperatorGrant?
+  stateReason          String?     @map("state_reason") @db.VarChar(500)
+  suspendedAt          DateTime?   @map("suspended_at") @db.Timestamptz(6)
+  deletionScheduledFor DateTime?   @map("deletion_scheduled_for") @db.Timestamptz(6)
   teamMember           TeamMember?
-  adminGrant           AdminGrant?
 
   importDrafts              ImportDraft[]
   exportJobs                ExportJob[]
@@ -77,11 +74,7 @@ model User {
   shareEntries              ShareEntry[]
   signInPasskeys            SignInPasskey[]
   saves                     CollectionSave[]
-  sessions                  Session[]
   userSessions              UserSession[]
-  twoFactor                 TwoFactor?
-  passkeys                  Passkey[]
-  accounts                  Account[]
   comments                  CollectionComment[]    @relation("CommentAuthor")
   hiddenComments            CollectionComment[]    @relation("CommentHider")
   reportsMade               Report[]               @relation("ReportReporter")
@@ -457,60 +450,6 @@ model UserSession {
   @@map("user_sessions")
 }
 
-// The earlier sign-in's tables below (Session, Account, Verification, TwoFactor, Passkey) are read
-// by nothing; a held migration drops them at release.
-model Session {
-  authenticationMethod String?   @map("authentication_method") @db.VarChar(16)
-  verifiedAt           DateTime? @map("verified_at") @db.Timestamptz(6)
-  id                   String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  expiresAt            DateTime  @map("expires_at") @db.Timestamptz(6)
-  token                String    @unique
-  ipAddress            String?   @map("ip_address")
-  userAgent            String?   @map("user_agent")
-  userId               String    @map("user_id") @db.Uuid
-  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt            DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-
-  @@index([userId], map: "idx_sessions_user_id")
-  @@map("sessions")
-}
-
-model Account {
-  id                    String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  accountId             String    @map("account_id")
-  providerId            String    @map("provider_id")
-  userId                String    @map("user_id") @db.Uuid
-  accessToken           String?   @map("access_token")
-  refreshToken          String?   @map("refresh_token")
-  idToken               String?   @map("id_token")
-  accessTokenExpiresAt  DateTime? @map("access_token_expires_at") @db.Timestamptz(6)
-  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at") @db.Timestamptz(6)
-  scope                 String?
-  password              String?
-  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-
-  @@unique([providerId, accountId])
-  @@index([userId], map: "idx_accounts_user_id")
-  @@map("accounts")
-}
-
-model Verification {
-  id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  identifier String
-  value      String
-  expiresAt  DateTime @map("expires_at") @db.Timestamptz(6)
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  @@index([identifier], map: "idx_verifications_identifier")
-  @@map("verifications")
-}
-
 // Atomic fixed-window budgets shared across API replicas. The key is a
 // purpose-bound HMAC, never a raw source address or credential.
 model RequestBudget {
@@ -520,19 +459,6 @@ model RequestBudget {
 
   @@index([expiresAt], map: "idx_request_budgets_expires")
   @@map("request_budgets")
-}
-
-// Read by nothing: the held migration that drops the earlier sign-in's tables drops it too.
-model EmailChangeIntent {
-  userId       String   @id @map("user_id") @db.Uuid
-  sessionId    String   @map("session_id") @db.Uuid
-  currentEmail String   @map("current_email")
-  newEmail     String   @map("new_email")
-  phase        String   @db.VarChar(16)
-  expiresAt    DateTime @map("expires_at") @db.Timestamptz(6)
-
-  @@index([expiresAt])
-  @@map("email_change_intents")
 }
 
 model EmailOutbox {
@@ -587,16 +513,6 @@ model TeamMember {
   @@map("team_members")
 }
 
-/// Read by nothing since slice 5 (team_members); dropped by a held migration.
-model OperatorGrant {
-  userId    String   @id @map("user_id") @db.Uuid
-  grantedAt DateTime @default(now()) @map("granted_at") @db.Timestamptz(6)
-  authority String   @db.VarChar(128)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-
-  @@map("operator_grants")
-}
-
 // A hub held by the service's team (Manage › Hubs); updated_at is when it was last held or released.
 model HubHold {
   hubId       String   @id @map("hub_id") @db.Uuid
@@ -624,26 +540,6 @@ model CollectionHold {
   collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@map("collection_holds")
-}
-
-/// Read by nothing since slice 5 (team_members); dropped by a held migration.
-model AdminGrant {
-  userId       String   @id @map("user_id") @db.Uuid
-  grantedAt    DateTime @default(now()) @map("granted_at") @db.Timestamptz(6)
-  invitationId String   @map("invitation_id") @db.Uuid
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-
-  @@map("admin_grants")
-}
-
-/// Read by nothing since slice 5 (the waiting admin invitation); dropped by a held migration.
-model AdminBootstrap {
-  id           Int       @id
-  invitationId String    @map("invitation_id") @db.Uuid
-  claimedById  String?   @map("claimed_by_id") @db.Uuid
-  claimedAt    DateTime? @map("claimed_at") @db.Timestamptz(6)
-
-  @@map("admin_bootstrap")
 }
 
 model ServiceInvitation {
@@ -840,37 +736,6 @@ model HubHandleReservation {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@map("hub_handle_reservations")
-}
-
-model TwoFactor {
-  id                      String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  userId                  String    @unique @map("user_id") @db.Uuid
-  secret                  String
-  backupCodes             String    @map("backup_codes")
-  verified                Boolean   @default(false)
-  failedVerificationCount Int       @default(0) @map("failed_verification_count")
-  lockedUntil             DateTime? @map("locked_until") @db.Timestamptz(6)
-  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-
-  @@map("two_factors")
-}
-
-model Passkey {
-  id           String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  userId       String   @map("user_id") @db.Uuid
-  name         String?  @db.VarChar(100)
-  publicKey    String   @map("public_key")
-  credentialID String   @unique @map("credential_id")
-  counter      Int
-  deviceType   String   @map("device_type")
-  backedUp     Boolean  @map("backed_up")
-  transports   String?
-  aaguid       String?
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-
-  @@index([userId])
-  @@map("passkeys")
 }
 
 // A passkey at auth, as Ntumie records it: auth keeps its ID and name, Ntumie when it was added and
