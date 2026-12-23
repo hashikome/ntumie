@@ -7,15 +7,17 @@ import { apiOk } from "src/common/utils/response.util";
 import { DiscoverSearchQueryDto, HubSearchQueryDto } from "./dto/discover-search.dto";
 import { SearchService } from "./search.service";
 
-// Public search over Discover (public collections and public hubs).
+// Public search over Discover (public collections and public hubs); a viewer only learns which
+// results they saved.
 @ApiTags("discover")
 @Controller("api/v1/discover/search")
 export class SearchController {
   constructor(private readonly search: SearchService) {}
 
+  @UseGuards(OptionalAuthGuard)
   @Get()
-  async discover(@Query() query: DiscoverSearchQueryDto) {
-    const { data, nextCursor } = await this.search.discover(query);
+  async discover(@Query() query: DiscoverSearchQueryDto, @CurrentUser() user: AuthUser | null) {
+    const { data, nextCursor } = await this.search.discover(query, user?.userId);
     return apiOk(data, { nextCursor });
   }
 }

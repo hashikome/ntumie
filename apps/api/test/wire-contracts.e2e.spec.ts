@@ -82,6 +82,12 @@ const collectionShape = {
   sectionCount: (v: unknown) => v === undefined || number(v),
   resourceCount: (v: unknown) => v === undefined || number(v),
   saveCount: (v: unknown) => v === undefined || number(v),
+  viewer: (v: unknown) =>
+    v === undefined ||
+    (typeof v === "object" &&
+      v !== null &&
+      typeof (v as { saved?: unknown }).saved === "boolean" &&
+      typeof (v as { yours?: unknown }).yours === "boolean"),
   reportable: (v: unknown) => v === undefined || typeof v === "boolean",
 } satisfies Shape<Collection>;
 const profileShape = {
@@ -211,6 +217,7 @@ function shape(
     "sectionCount",
     "resourceCount",
     "saveCount",
+    "viewer",
     "reportable",
   ],
 ) {

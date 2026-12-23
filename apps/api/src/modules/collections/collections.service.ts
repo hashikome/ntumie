@@ -8,10 +8,8 @@ import type {
   CollectionOutline,
   CreateShareResult,
   CursorMeta,
-  DiscoverOverview,
   HubCard,
   HubPage,
-  PopularTag,
   SavedCollection,
   ShareDescriptor,
   SharedCollection,
@@ -19,7 +17,6 @@ import type {
   Collection as WireCollection,
 } from "@ntumie/types";
 import { isUUID } from "class-validator";
-import { CursorQueryDto } from "src/common/dto/cursor-query.dto";
 import { ResourceKind } from "src/common/enums/resource-kind.enum";
 import { AuthUser } from "src/common/interfaces/auth-user.interface";
 import { spendSharingEmails } from "src/common/sharing-emails";
@@ -33,13 +30,13 @@ import { invitationLifetime } from "../../common/invitations";
 import { wireToken } from "../../common/utils/wire-token";
 import { emailConfig } from "../../email/config";
 import { officialIds } from "../../operations/official-guides";
+import { readerSaves } from "../analytics/reading-counts";
 import {
   availableCollections,
   hubInSight,
   notHeld,
   openCollections,
   openHub,
-  openHubJoin,
 } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { hubRole, hubsOf, lockHubAs, runsHub } from "../hubs/current-hub";
@@ -680,65 +677,6 @@ export class CollectionsService {
     );
   }
 
-  async discover(query: CursorQueryDto, tag?: string) {
-    return this.listPublicCollections(query, {
-      ...(tag ? { tags: { some: { tag: { name: tag.trim().toLowerCase() } } } } : {}),
-    });
-  }
-
-  // Everything: a taste of each list in one read.
-  async discoverOverview(): Promise<DiscoverOverview> {
-    const [popular, hubs, newest, tags] = await Promise.all([
-      this.discoverPopular(3),
-      this.discoverHubs(4, "popular"),
-      this.listPublicCollections({ limit: 4 } as CursorQueryDto, {}),
-      this.popularTags(6),
-    ]);
-    return { popular, hubs, newest: newest.items, tags };
-  }
-
-  // Popular this month: public collections by saves in the last 30 days,
-  // then the latest update. Only collections someone saved in that window.
-  async discoverPopular(limit: number) {
-    const ranked = await this.prisma.$queryRaw<Array<{ id: string }>>`
-      SELECT c.id
-      FROM collections c
-      JOIN collection_saves cs ON cs.collection_id = c.id
-        AND cs.saved_at > now() - interval '30 days'
-      JOIN hubs h ON h.id = c.hub_id
-      ${openHubJoin}
-      LEFT JOIN collection_holds hold ON hold.collection_id = c.id AND hold.active
-      WHERE c.visibility = 'public' AND hold.collection_id IS NULL
-      GROUP BY c.id, c.updated_at
-      ORDER BY COUNT(*) DESC, c.updated_at DESC, c.id DESC
-      LIMIT ${limit}
-    `;
-    return this.listingsInOrder(ranked.map(({ id }) => id));
-  }
-
-  // Hubs worth following: public hubs (a public collection, an active
-  // owner) by saves of their collections in the last 30 days, or newest first.
-  async discoverHubs(limit: number, order: "popular" | "newest"): Promise<HubCard[]> {
-    const rows = await this.prisma.$queryRaw<Array<{ id: string }>>`
-      SELECT h.id
-      FROM hubs h
-      ${openHubJoin}
-      WHERE h.public_collection_count > 0
-      ORDER BY
-        ${
-          order === "newest"
-            ? Prisma.sql`h.created_at DESC`
-            : Prisma.sql`(SELECT COUNT(*) FROM collection_saves cs
-                JOIN collections c ON c.id = cs.collection_id AND c.visibility = 'public'
-                WHERE c.hub_id = h.id AND cs.saved_at > now() - interval '30 days') DESC,
-              h.public_collection_count DESC`
-        },
-        h.id DESC
-      LIMIT ${limit}
-    `;
-    return this.hubCards(rows.map(({ id }) => id));
-  }
-
   // Hub cards for these hub IDs, in this order (Discover and search).
   async hubCards(ids: string[]): Promise<HubCard[]> {
     const hubs = await this.prisma.hub.findMany({ where: { id: { in: ids } } });
@@ -792,100 +730,31 @@ export class CollectionsService {
     };
   }
 
-  // Tags most used across public collections active in the last 90 days
-  // (PRODUCT §1.6); private content never contributes.
-  async popularTags(limit: number): Promise<PopularTag[]> {
-    const rows = await this.prisma.$queryRaw<Array<{ name: string; collections: number }>>`
-      SELECT t.name, COUNT(*)::int AS collections
-      FROM collection_tags ct
-      JOIN tags t ON t.id = ct.tag_id
-      JOIN collections c ON c.id = ct.collection_id AND c.visibility = 'public'
-      JOIN hubs h ON h.id = c.hub_id
-      ${openHubJoin}
-      LEFT JOIN collection_holds hold ON hold.collection_id = c.id AND hold.active
-      WHERE hold.collection_id IS NULL AND c.updated_at > now() - interval '90 days'
-      GROUP BY t.name
-      ORDER BY collections DESC, t.name ASC
-      LIMIT ${limit}
-    `;
-    return rows;
-  }
-
-  // Saves across each hub's public collections.
+  // Readers' saves across each hub's public collections.
   private async hubSaves(hubIds: string[]) {
     if (!hubIds.length) return new Map<string, number>();
     const rows = await this.prisma.$queryRaw<Array<{ hub_id: string; saves: number }>>`
       SELECT c.hub_id, COUNT(*)::int AS saves
       FROM collection_saves cs
       JOIN collections c ON c.id = cs.collection_id AND c.visibility = 'public'
-      WHERE c.hub_id IN (${Prisma.join(hubIds.map((id) => Prisma.sql`${id}::uuid`))})
+      WHERE NOT cs.by_keeper AND c.hub_id IN (${Prisma.join(hubIds.map((id) => Prisma.sql`${id}::uuid`))})
       GROUP BY c.hub_id
     `;
     return new Map(rows.map((row) => [row.hub_id, row.saves]));
   }
 
-  // Listing rows for these collection IDs, in this order (Discover and search).
-  async listingsInOrder(ids: string[]) {
+  // Listing rows for these collection IDs, in this order (Discover and search); a viewer learns which
+  // they saved and which are theirs.
+  async listingsInOrder(ids: string[], viewerId?: string) {
     const order = new Map(ids.map((id, index) => [id, index]));
     const rows = await this.prisma.collection.findMany({
       where: { id: { in: ids } },
       include: collectionListingInclude,
     });
-    return this.toListings(rows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)));
-  }
-
-  // Guides worth following: public collections ranked by how complete a
-  // guide they are, then by saves, then by the latest update. Completeness is
-  // one point each for a description, two or more sections, three or more
-  // links, no empty section, notes on at least half the links, and a fetched
-  // title and description on at least half the links (a link to another
-  // collection shows that collection's own). There is no minimum: the best
-  // available are shown. A collection with no links is never recommended.
-  async discoverGuides(limit: number) {
-    const ranked = await this.prisma.$queryRaw<Array<{ id: string }>>`
-      WITH items AS (
-        SELECT r.collection_id, r.kind, r.note,
-               LEAD(r.kind) OVER (PARTITION BY r.collection_id ORDER BY r.position) AS next_kind,
-               r.kind = ${ResourceKind.COLLECTION_LINK} OR (
-                 m.state = 'ready'
-                 AND btrim(coalesce(m.title, '')) <> ''
-                 AND btrim(coalesce(m.description, '')) <> ''
-               ) AS described
-        FROM resources r
-        JOIN collections c ON c.id = r.collection_id AND c.visibility = 'public'
-        LEFT JOIN link_metadata m ON m.url = r.url
-      ), stats AS (
-        SELECT collection_id,
-               COUNT(*) FILTER (WHERE kind = ${ResourceKind.HEADING}) AS sections,
-               COUNT(*) FILTER (WHERE kind <> ${ResourceKind.HEADING}) AS links,
-               COUNT(*) FILTER (WHERE kind <> ${ResourceKind.HEADING} AND btrim(coalesce(note, '')) <> '') AS noted,
-               COUNT(*) FILTER (WHERE kind <> ${ResourceKind.HEADING} AND described) AS described,
-               COUNT(*) FILTER (
-                 WHERE kind = ${ResourceKind.HEADING} AND (next_kind IS NULL OR next_kind = ${ResourceKind.HEADING})
-               ) AS empty_sections
-        FROM items
-        GROUP BY collection_id
-      )
-      SELECT c.id
-      FROM collections c
-      JOIN stats s ON s.collection_id = c.id
-      JOIN hubs h ON h.id = c.hub_id
-      ${openHubJoin}
-      LEFT JOIN collection_holds hold ON hold.collection_id = c.id AND hold.active
-      WHERE c.visibility = 'public' AND hold.collection_id IS NULL AND s.links > 0
-      ORDER BY
-        (btrim(coalesce(c.description, '')) <> '')::int
-          + (s.sections >= 2)::int
-          + (s.links >= 3)::int
-          + (s.sections > 0 AND s.empty_sections = 0)::int
-          + (s.noted * 2 >= s.links)::int
-          + (s.described * 2 >= s.links)::int DESC,
-        (SELECT COUNT(*) FROM collection_saves cs WHERE cs.collection_id = c.id) DESC,
-        c.updated_at DESC,
-        c.id DESC
-      LIMIT ${limit}
-    `;
-    return this.listingsInOrder(ranked.map(({ id }) => id));
+    return this.toListings(
+      rows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)),
+      viewerId,
+    );
   }
 
   async getHubPage(hubId: string, viewer: AuthUser | null, query: HubCollectionsQueryDto) {
@@ -1215,17 +1084,6 @@ export class CollectionsService {
     return this.toPublicCollection(saved);
   }
 
-  private async listPublicCollections(
-    query: HubCollectionsQueryDto,
-    extraWhere: Prisma.CollectionWhereInput,
-  ) {
-    return this.listCollectionsKeyset(query, {
-      visibility: "public",
-      ...openCollections,
-      ...extraWhere,
-    });
-  }
-
   // A page of collections, most recently updated first (the default) or by name; a cursor holds its
   // own order, so one from the other order is refused.
   private async listCollectionsKeyset(
@@ -1262,20 +1120,20 @@ export class CollectionsService {
     return new Map(rows.map((row) => [row.collection_id, row.n]));
   }
 
-  private async toListings(items: CollectionListingRow[]) {
-    const sections = await this.sectionsShown(items.map((item) => item.id));
-    const saves = new Map(
-      (
-        await this.prisma.collectionSave.groupBy({
-          by: ["collectionId"],
-          where: { collectionId: { in: items.map((item) => item.id) } },
-          _count: { _all: true },
-        })
-      ).map((row) => [row.collectionId, row._count._all]),
-    );
+  // Save counts are readers' saves (ADR-0083), as everywhere a count of saves is shown.
+  private async toListings(items: CollectionListingRow[], viewerId?: string) {
+    const ids = items.map((item) => item.id);
+    const [sections, saves, viewer] = await Promise.all([
+      this.sectionsShown(ids),
+      readerSaves(this.prisma, ids),
+      viewerId ? this.viewerOf(viewerId, ids) : null,
+    ]);
     return items.map((item) => ({
       ...this.toPublicCollection(item),
-      saveCount: saves.get(item.id) ?? 0,
+      saveCount: saves.get(item.id)?.n ?? 0,
+      ...(viewer
+        ? { viewer: { saved: viewer.saved.has(item.id), yours: viewer.hubs.has(item.hubId) } }
+        : {}),
       sectionCount: sections.get(item.id) ?? 0,
       resourceCount: item._count.resources,
       hub: {
@@ -1284,6 +1142,21 @@ export class CollectionsService {
         name: item.hub.name,
       },
     }));
+  }
+
+  // What a viewer has to do with these collections: which they saved, and the hubs they keep.
+  private async viewerOf(userId: string, ids: string[]) {
+    const [saved, hubs] = await Promise.all([
+      this.prisma.collectionSave.findMany({
+        where: { userId, collectionId: { in: ids } },
+        select: { collectionId: true },
+      }),
+      hubsOf(this.prisma, userId),
+    ]);
+    return {
+      saved: new Set(saved.map((row) => row.collectionId)),
+      hubs: new Set(hubs.map((hub) => hub.id)),
+    };
   }
 
   private async requireCollection(

@@ -34,8 +34,9 @@ Account › Download your data.
 
 - [x] (2026-12-23) Gap map (`ref/slice-7-gap-map.md`, disposable) and Paul's answers to its 15
   questions (all as recommended; Decision Log).
-- [ ] Step 0: the prototype amended where an answer changes it (Q3, Q7, Q11).
-- [ ] Step 1: Discover API.
+- [x] (2026-12-23) Step 0: the prototype amended (Q3, Q7, Q11); journey `checks/slice7-answers`.
+- [x] (2026-12-23) Step 1: Discover API (`DiscoverService`, For you in the overview, search's
+  `why` and link titles, readers' saves, `viewer` on listings; `test/discover.e2e.spec.ts`).
 - [ ] Step 2: Discover screens.
 - [ ] Step 3: Export API and prepared files.
 - [ ] Step 4: Manage › Tools › Export.
@@ -52,6 +53,12 @@ Account › Download your data.
 - Observation: Discover listings count every save, keepers' included.
   Evidence: `collections.service.ts` `toListings` counts `_count.saves` with no `by_keeper` filter.
 - Observation: the tech-debt tracker's `search` fake-door entry is already untrue (search is built).
+- Observation: the board's journeys run at `http://localhost:8700/h-document/`; at the host's address
+  the screens sit in a frame and 24 of 25 fail for that reason alone.
+  Evidence: 26 of 26 pass at `/h-document/` (23 December 2026).
+- Observation: a plain `GET /api/v1/discover` must stay "every public collection, newest first";
+  several tests (and the old Newest list) read it that way. Popular is asked for with `order=popular`
+  and, untagged, lists only what readers saved in the last 30 days.
 
 ## Decision Log
 
@@ -156,9 +163,12 @@ Each step deletes what it replaces and ends with `bun run verify` and a commit; 
    - The overview leaves out the viewer's own hubs (optional auth) and returns 3 newest, by
      `published_at`.
    - `GET discover?tag&order=popular|newest`.
-   - `GET discover/for-you` (signed in): public collections not saved, outside the viewer's hubs,
+   - For you, in the overview (signed in): public collections not saved, outside the viewer's hubs,
      sharing a tag with their saves; ranked by shared tags, then readers' saves; 3, each with the save
      that led to it.
+   - Listings tell a signed-in viewer which they saved and which are theirs (`viewer`), for Save,
+     Saved and Yours on cards.
+   - Discover's feed moves out of `collections.service.ts` into `discover.service.ts`.
    - Popular this month and listings' `saveCount` count readers' saves only.
    - Search matches link titles (`link_metadata.title` or the resource's title override) and returns
      `why` (title, tag, description or link, with the matched text); hubs capped at 3 with a total, so

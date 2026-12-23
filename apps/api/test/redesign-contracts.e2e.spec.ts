@@ -289,8 +289,9 @@ describe("cobalt redesign contracts", () => {
       await prisma.collectionSave.create({ data: { collectionId: loved, userId: who.id } });
     const { hubId } = await prisma.collection.findUniqueOrThrow({ where: { id: loved } });
 
-    const popular = (await request(server()).get("/api/v1/discover/popular?limit=48").expect(200))
-      .body.data as Array<{ id: string; saveCount: number }>;
+    const popular = (
+      await request(server()).get("/api/v1/discover?order=popular&limit=48").expect(200)
+    ).body.data as Array<{ id: string; saveCount: number }>;
     const ids = popular.map((item) => item.id);
     expect(ids).toContain(loved);
     expect(ids).not.toContain(quiet);
@@ -304,7 +305,7 @@ describe("cobalt redesign contracts", () => {
       .data as Array<{ name: string; collections: number }>;
     expect(tags.find((item) => item.name === tag)?.collections).toBe(2);
 
-    for (const order of ["popular", "newest"]) {
+    for (const order of ["subscribers", "newest"]) {
       const hubs = (
         await request(server()).get(`/api/v1/discover/hubs?limit=48&order=${order}`).expect(200)
       ).body.data as Array<{ id: string; collectionSaves: number }>;

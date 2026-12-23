@@ -36,8 +36,10 @@ export interface Collection {
   /** Listings (Discover, hub pages): how many sections and resources it holds. */
   sectionCount?: number;
   resourceCount?: number;
-  /** Listings: how many people saved it. */
+  /** Listings: how many readers saved it (ADR-0083). */
   saveCount?: number;
+  /** Listings for a signed-in viewer: whether they saved it, and whether it's in a hub they keep. */
+  viewer?: { saved: boolean; yours: boolean };
   id: string;
   hubId: string;
   title: string;
@@ -202,7 +204,16 @@ export interface PopularTag {
 }
 
 /** Discover's Everything view in one read. */
+/** For you: a public collection sharing tags with one the viewer saved, and that save. */
+export interface ForYouPick {
+  collection: Collection;
+  /** The saved collection that led here, by the title the viewer saved it under. */
+  because: { collectionId: string; title: string };
+}
+
 export interface DiscoverOverview {
+  /** Signed in: up to 3 picks; empty otherwise. */
+  forYou: ForYouPick[];
   popular: Collection[];
   hubs: import("./hubs.js").HubCard[];
   newest: Collection[];

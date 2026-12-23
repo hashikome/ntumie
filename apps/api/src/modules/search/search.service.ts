@@ -9,10 +9,11 @@ import {
 } from "@ntumie/types";
 import { ResourceKind } from "src/common/enums/resource-kind.enum";
 import { AuthUser } from "src/common/interfaces/auth-user.interface";
-import { decodeCursor, encodeCursor } from "src/common/utils/cursor.util";
+import { offsetCursor, offsetFrom } from "src/common/utils/cursor.util";
 import { PrismaService } from "src/database/prisma.service";
 import { Prisma } from "src/generated/prisma/client";
 import { appError } from "../../common/errors/app-exception";
+import { readerSave } from "../analytics/reading-counts";
 import { CollectionsService } from "../collections/collections.service";
 import { shownSectionsSql } from "../collections/sections-shown";
 import { availableCollections, openHubJoin } from "../hubs/availability";
@@ -20,6 +21,13 @@ import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { type ParsedSearch, parseSearch } from "./search-query";
 
 const marks = `StartSel=${searchMarkStart}, StopSel=${searchMarkEnd}, HighlightAll=true`;
+// The suggestions and the results page show this many hubs; "See all hubs" lists the rest.
+const hubPreview = 3;
+// A link's title as readers see it (an override, else the page's own).
+const linkTitle = Prisma.sql`coalesce(nullif(btrim(r.title_override), ''), nullif(btrim(m.title), ''), '')`;
+const linksOf = (where: Prisma.Sql) => Prisma.sql`FROM resources r
+  LEFT JOIN link_metadata m ON m.url = r.url AND m.state = 'ready'
+  WHERE r.collection_id = c.id AND r.kind = ${ResourceKind.EXTERNAL_LINK} AND ${where}`;
 const marked = (text: string | null) => (text?.includes(searchMarkStart) ? text : null);
 // Each group of a hub's results stops here; a hub search is a jump, not a list.
 const hubGroupLimit = 10;
@@ -33,7 +41,8 @@ const toEntry = ({ id, collectionId, collectionTitle, title }: HubSearchEntry) =
 // Search over what the public can read: public collections and public hubs
 // (a public collection, an active owner, no active hold). Postgres full-text
 // search ranked by ts_rank_cd (title A, description B), with pg_trgm word
-// similarity for typos and tag-prefix matches, then saves and recency.
+// similarity for typos, tag-prefix matches and the titles of its links, then
+// readers' saves and recency. Each result says why it matched.
 // Discover and the reader depend on this module only, so a dedicated engine
 // can replace it later (ADR-0074).
 // In-hub search covers what the viewer can read, private collections included,
@@ -47,23 +56,21 @@ export class SearchService {
     private readonly policy: CollectionPolicyService,
   ) {}
 
-  async discover(input: {
-    q: string;
-    tag?: string;
-    cursor?: string;
-    limit?: number;
-    scope?: "all" | "hubs";
-  }): Promise<{ data: DiscoverSearchResult; nextCursor: string | null }> {
+  async discover(
+    input: { q: string; tag?: string; cursor?: string; limit?: number; scope?: "all" | "hubs" },
+    viewerId?: string,
+  ): Promise<{ data: DiscoverSearchResult; nextCursor: string | null }> {
     const search = parseSearch(input.q);
     if (!search) throw appError("bad_request");
     const limit = input.limit ?? 20;
-    const offset = Math.max(0, Number(decodeCursor<{ o: number }>(input.cursor ?? "")?.o) || 0);
+    const offset = offsetFrom(input.cursor);
+    if (offset === null) throw appError("invalid_cursor");
     const hubsOnly = input.scope === "hubs";
     const [hubs, collections] = await Promise.all([
-      this.hubs(search, hubsOnly ? offset : 0, hubsOnly ? limit : 4),
+      this.hubs(search, hubsOnly ? offset : 0, hubsOnly ? limit : hubPreview),
       hubsOnly
         ? Promise.resolve({ hits: [], total: 0 })
-        : this.collectionHits(search, input.tag, offset, limit),
+        : this.collectionHits(search, input.tag, offset, limit, viewerId),
     ]);
     const shown = hubsOnly ? hubs.cards.length : collections.hits.length;
     const total = hubsOnly ? hubs.total : collections.total;
@@ -75,7 +82,7 @@ export class SearchService {
         collections: collections.hits,
         collectionTotal: collections.total,
       },
-      nextCursor: offset + shown < total ? encodeCursor({ o: offset + shown }) : null,
+      nextCursor: offset + shown < total ? offsetCursor(offset + shown) : null,
     };
   }
 
@@ -184,19 +191,38 @@ export class SearchService {
     tag: string | undefined,
     offset: number,
     limit: number,
+    viewerId?: string,
   ): Promise<{ hits: CollectionSearchHit[]; total: number }> {
     const tagMatch = this.tagMatch(search);
+    const linkMatch = Prisma.sql`EXISTS (SELECT 1 ${linksOf(
+      Prisma.sql`to_tsvector('simple', ${linkTitle}) @@ q.tsq`,
+    )})`;
     const rows = await this.prisma.$transaction(async (tx) => {
       // "compst" is close enough to "compost" (word similarity 0.71).
       await tx.$executeRaw`SET LOCAL pg_trgm.word_similarity_threshold = 0.5`;
       return tx.$queryRaw<
-        Array<{ id: string; title_mark: string; description_mark: string | null; total: bigint }>
+        Array<{
+          id: string;
+          title_mark: string;
+          description_mark: string | null;
+          tag: string | null;
+          link_mark: string | null;
+          total: bigint;
+        }>
       >`
-        WITH q AS (SELECT to_tsquery('simple', ${search.tsquery}) AS tsq, ${search.text}::text AS text)
+        WITH q AS (SELECT to_tsquery('simple', ${search.tsquery}) AS tsq,
+                          to_tsquery('simple', ${search.anyquery}) AS anyq,
+                          ${search.text}::text AS text)
         SELECT c.id,
-               ts_headline('simple', c.title, q.tsq, ${marks}) AS title_mark,
+               ts_headline('simple', c.title, q.anyq, ${marks}) AS title_mark,
                CASE WHEN c.description IS NULL THEN NULL
-                    ELSE ts_headline('simple', c.description, q.tsq, ${marks}) END AS description_mark,
+                    ELSE ts_headline('simple', c.description, q.anyq, ${marks}) END AS description_mark,
+               (SELECT t.name FROM collection_tags ct JOIN tags t ON t.id = ct.tag_id
+                WHERE ct.collection_id = c.id AND lower(t.name) LIKE ANY (${search.tagPatterns}::text[])
+                ORDER BY t.name LIMIT 1) AS tag,
+               (SELECT ts_headline('simple', ${linkTitle}, q.anyq, ${marks})
+                ${linksOf(Prisma.sql`to_tsvector('simple', ${linkTitle}) @@ q.anyq`)}
+                ORDER BY r.position LIMIT 1) AS link_mark,
                COUNT(*) OVER () AS total
         FROM collections c
         CROSS JOIN q
@@ -206,7 +232,8 @@ export class SearchService {
         WHERE c.visibility = 'public' AND hold.collection_id IS NULL
           AND (public.collection_search_vector(c.title, c.description) @@ q.tsq
                OR q.text <% lower(c.title)
-               OR ${tagMatch})
+               OR ${tagMatch}
+               OR ${linkMatch})
           ${
             tag
               ? Prisma.sql`AND EXISTS (SELECT 1 FROM collection_tags ft JOIN tags tt ON tt.id = ft.tag_id
@@ -215,24 +242,28 @@ export class SearchService {
           }
         ORDER BY ts_rank_cd(public.collection_search_vector(c.title, c.description), q.tsq)
                  + 0.5 * word_similarity(q.text, lower(c.title))
-                 + CASE WHEN ${tagMatch} THEN 0.3 ELSE 0 END DESC,
-                 (SELECT COUNT(*) FROM collection_saves cs WHERE cs.collection_id = c.id) DESC,
+                 + CASE WHEN ${tagMatch} THEN 0.3 ELSE 0 END
+                 + CASE WHEN ${linkMatch} THEN 0.1 ELSE 0 END DESC,
+                 (SELECT COUNT(*) FROM collection_saves s
+                  WHERE s.collection_id = c.id AND ${readerSave}) DESC,
                  c.updated_at DESC, c.id DESC
         OFFSET ${offset} LIMIT ${limit}
       `;
     });
-    const listings = await this.collections.listingsInOrder(rows.map((row) => row.id));
+    const listings = await this.collections.listingsInOrder(
+      rows.map((row) => row.id),
+      viewerId,
+    );
     const byId = new Map(rows.map((row) => [row.id, row]));
     return {
-      hits: listings.map((collection) => {
+      hits: listings.flatMap((collection) => {
         const row = byId.get(collection.id);
-        return {
-          collection,
-          highlight: {
-            title: marked(row?.title_mark ?? null),
-            description: marked(row?.description_mark ?? null),
-          },
-        };
+        if (!row) return [];
+        const title = marked(row.title_mark);
+        const description = marked(row.description_mark);
+        return [
+          { collection, highlight: { title, description }, why: why(row, title, description) },
+        ];
       }),
       total: Number(rows[0]?.total ?? 0),
     };
@@ -261,4 +292,18 @@ export class SearchService {
       total: Number(rows[0]?.total ?? 0),
     };
   }
+}
+
+// Why a collection matched, in the order a reader looks: its title, a tag, its description, then a
+// link inside it. A match only by a near spelling (trigram) reads as its title.
+function why(
+  row: { tag: string | null; link_mark: string | null },
+  title: string | null,
+  description: string | null,
+): CollectionSearchHit["why"] {
+  if (title) return { kind: "title" };
+  if (row.tag) return { kind: "tag", tag: row.tag };
+  if (description) return { kind: "description" };
+  const link = marked(row.link_mark);
+  return link ? { kind: "link", title: link } : { kind: "title" };
 }

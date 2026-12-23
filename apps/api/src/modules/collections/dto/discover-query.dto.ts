@@ -9,6 +9,11 @@ export class DiscoverQueryDto extends CursorQueryDto {
   @MaxLength(80)
   @Transform(({ value }) => (typeof value === "string" ? value.trim().toLowerCase() : value))
   tag?: string;
+
+  /** Newest (the default) or popular this month. */
+  @IsOptional()
+  @IsIn(["popular", "newest"])
+  order?: "popular" | "newest";
 }
 
 export class DiscoverListQueryDto {
@@ -21,7 +26,8 @@ export class DiscoverListQueryDto {
 }
 
 export class DiscoverHubsQueryDto extends DiscoverListQueryDto {
+  /** Most subscribed (the default) or newest. */
   @IsOptional()
-  @IsIn(["popular", "newest"])
-  order?: "popular" | "newest";
+  @IsIn(["subscribers", "newest"])
+  order?: "subscribers" | "newest";
 }

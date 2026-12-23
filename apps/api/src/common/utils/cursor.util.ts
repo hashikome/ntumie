@@ -38,3 +38,13 @@ export function readTimeIdCursor<T extends Record<string, unknown> = Record<stri
   const { t: _t, i: _i, ...extra } = payload;
   return { ...(extra as unknown as Partial<T>), createdAt, id: payload.i };
 }
+
+/** A cursor for a ranked list read by position: the next page starts at `offset`. */
+export const offsetCursor = (offset: number) => encodeCursor({ o: offset });
+
+/** Where a ranked list's page starts: 0 without a cursor; null when the cursor is malformed. */
+export function offsetFrom(cursor: string | undefined): number | null {
+  if (!cursor) return 0;
+  const o = decodeCursor<{ o?: unknown }>(cursor)?.o;
+  return typeof o === "number" && Number.isSafeInteger(o) && o >= 0 ? o : null;
+}

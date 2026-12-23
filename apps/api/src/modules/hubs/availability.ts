@@ -27,6 +27,15 @@ export const openHubJoin = Prisma.sql`JOIN users u ON u.id = h.owner_user_id
   AND u.account_state = 'active' AND h.hidden_at IS NULL AND h.deleted_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM hub_holds hh WHERE hh.hub_id = h.id AND hh.active)`;
 
+/**
+ * Public collections everyone may read (an open hub, no active hold), as `c` with its hub `h`:
+ * `SELECT … ${openPublicCollections} WHERE ${openPublic} …`.
+ */
+export const openPublicCollections = Prisma.sql`FROM collections c
+  JOIN hubs h ON h.id = c.hub_id ${openHubJoin}
+  LEFT JOIN collection_holds hold ON hold.collection_id = c.id AND hold.active`;
+export const openPublic = Prisma.sql`c.visibility = 'public' AND hold.collection_id IS NULL`;
+
 /** Hubs this viewer may see: open ones, and the ones they are in. */
 export function hubInSight(viewerId?: string): Prisma.HubWhereInput {
   return viewerId ? { OR: [openHub, inHubOf(viewerId)] } : openHub;

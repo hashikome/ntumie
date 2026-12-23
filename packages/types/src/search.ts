@@ -16,6 +16,15 @@ export interface CollectionSearchHit {
   collection: Collection;
   /** Title and description with matches marked; null when nothing matched there. */
   highlight: { title: string | null; description: string | null };
+  /**
+   * Why it matched, first of: its title; a tag (named); its description; a link inside it (its
+   * title, matches marked).
+   */
+  why:
+    | { kind: "title" }
+    | { kind: "tag"; tag: string }
+    | { kind: "description" }
+    | { kind: "link"; title: string };
 }
 
 /** Discover search: matching hubs first, then collections by best match. */

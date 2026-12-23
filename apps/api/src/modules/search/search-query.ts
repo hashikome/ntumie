@@ -9,6 +9,8 @@ export interface ParsedSearch {
   text: string;
   /** A to_tsquery expression: every word as a prefix, all required. */
   tsquery: string;
+  /** The same words, any one enough: to say where a result matched. */
+  anyquery: string;
   /** LIKE patterns for tag-name prefixes. */
   tagPatterns: string[];
 }
@@ -25,6 +27,7 @@ export function parseSearch(input: string | undefined): ParsedSearch | null {
   return {
     text: words.join(" "),
     tsquery: words.map((word) => `${word}:*`).join(" & "),
+    anyquery: words.map((word) => `${word}:*`).join(" | "),
     tagPatterns: words.map((word) => `${word}%`),
   };
 }

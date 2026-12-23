@@ -44,16 +44,16 @@ export default async function Page({
       ? "newest"
       : "everything";
   const here = tag ? `/discover?tag=${encodeURIComponent(tag)}` : tabPath(tab);
-  const order = queryValue(query.order) === "newest" ? "newest" : "popular";
+  const order = queryValue(query.order) === "newest" ? "newest" : "subscribers";
   // One read per view; a failed read shows the page-level error.
   const read = tag
     ? await serverRead<Collection[]>(
         withCursor(`/api/v1/discover?tag=${encodeURIComponent(tag)}` as ApiPath, cursor),
       )
     : tab === "popular"
-      ? await serverRead<Collection[]>("/api/v1/discover/popular?limit=24")
+      ? await serverRead<Collection[]>("/api/v1/discover?order=popular&limit=24")
       : tab === "newest"
-        ? await serverRead<Collection[]>(withCursor("/api/v1/discover", cursor))
+        ? await serverRead<Collection[]>(withCursor("/api/v1/discover?order=newest", cursor))
         : tab === "hubs"
           ? await serverRead<HubCardData[]>(`/api/v1/discover/hubs?limit=24&order=${order}`)
           : await serverRead<DiscoverOverview>("/api/v1/discover/overview");
@@ -192,7 +192,7 @@ function Newest({ items, nextCursor }: { items: Collection[]; nextCursor?: strin
       <SectionHead id="newest-title" title="Newest collections" />
       <PaginatedList
         layout="cards"
-        path="/api/v1/discover"
+        path="/api/v1/discover?order=newest"
         initial={items}
         nextCursor={nextCursor}
         pageParams={{ tab: "newest" }}
@@ -225,20 +225,20 @@ function Tagged({
   );
 }
 
-function Hubs({ hubs, order }: { hubs: HubCardData[]; order: "popular" | "newest" }) {
+function Hubs({ hubs, order }: { hubs: HubCardData[]; order: "subscribers" | "newest" }) {
   const returnTo = `/discover?tab=hubs${order === "newest" ? "&order=newest" : ""}`;
   return (
     <section aria-labelledby="all-hubs-title">
       <div className="band-section-head">
         <h2 id="all-hubs-title">Hubs</h2>
         <span className="meta">
-          {order === "popular" ? (
+          {order === "subscribers" ? (
             <>
-              Most saved this month · <a href="/discover?tab=hubs&order=newest">Newest</a>
+              Most subscribed · <a href="/discover?tab=hubs&order=newest">Newest</a>
             </>
           ) : (
             <>
-              <a href="/discover?tab=hubs">Most saved this month</a> · Newest
+              <a href="/discover?tab=hubs">Most subscribed</a> · Newest
             </>
           )}
         </span>

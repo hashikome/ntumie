@@ -6,6 +6,7 @@ describe("parseSearch", () => {
     expect(parseSearch("  Compost & soil!")).toEqual({
       text: "compost soil",
       tsquery: "compost:* & soil:*",
+      anyquery: "compost:* | soil:*",
       tagPatterns: ["compost%", "soil%"],
     });
   });
