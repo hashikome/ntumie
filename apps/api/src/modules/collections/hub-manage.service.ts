@@ -34,7 +34,7 @@ const rowSelect = {
   visibility: true,
   updatedAt: true,
   hold: { select: { active: true } },
-  _count: { select: { resources: { where: { kind: { not: ResourceKind.HEADING } } } } },
+  _count: { select: { resources: { where: { kind: ResourceKind.EXTERNAL_LINK } } } },
 } satisfies Prisma.CollectionSelect;
 
 // A discussion is a question (a top-level comment) with its replies; deleted ones stay out. One

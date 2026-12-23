@@ -15,6 +15,8 @@ import { Icon } from "./icon";
 import { ShortTime } from "./local-time";
 import { PopupClose } from "./popup-close";
 import { ReportPopup } from "./report-popup";
+import { SheetHead } from "./sheet-head";
+import { ThreadMore } from "./thread-more";
 
 // The discussion beside a collection (prototype discussion, threadHtml, msgHtml). Every action is a
 // native form posting to /forms/comment-*, so it works without JavaScript; the API decides every
@@ -48,6 +50,7 @@ type Context = {
   canPin: boolean;
   /** Readers may report others' comments (the collection is readable by anyone). */
   reportable: boolean;
+  linkOnly: boolean;
   signedIn: boolean;
   editing?: string;
   /** The question whose replies are being paged through (`?rt=`); they stay open. */
@@ -99,7 +102,8 @@ function CommentMenu({
       >
         <Icon name="more" />
       </button>
-      <div id={menu} className="pop card row-menu comment-menu" popover="auto">
+      <div id={menu} className="pop card row-menu comment-menu menu-sheet" popover="auto">
+        <SheetHead title="Comment" popover={menu} />
         {pin && (
           <ActionForm
             action={comment.pinned ? "comment-unpin" : "comment-pin"}
@@ -358,64 +362,72 @@ function Thread({
           </p>
         </div>
       )}
-      {rest.length > 0 && (
-        <details
-          className="replies"
-          open={ctx.replyTo === question.id || rest.some((reply) => reply.id === ctx.editing)}
-        >
-          <summary className="linkish">
-            {rest.length} {answer ? "more " : ""}
-            {rest.length === 1 ? "reply" : "replies"}
-          </summary>
-          {rest.map((reply) => (
-            <div className="reply-msg" id={`comment-${reply.id}`} key={reply.id}>
-              <Message comment={reply} question={false} ctx={ctx} />
-              <MarkAnswer reply={reply} question={question} ctx={ctx} />
-            </div>
-          ))}
-          {question.repliesNextCursor && (
-            <a
-              className="linkish"
-              href={`${withParams(ctx.returnTo, {
-                ...(commentCursor ? { cc: commentCursor } : {}),
-                rt: question.id,
-                rc: question.repliesNextCursor,
-              })}#comment-${question.id}`}
+      <ThreadMore
+        count={rest.length}
+        more={Boolean(answer)}
+        replyIds={rest.map((reply) => reply.id)}
+        open={ctx.replyTo === question.id || rest.some((reply) => reply.id === ctx.editing)}
+        replies={
+          <div className="replies">
+            {rest.map((reply) => (
+              <div className="reply-msg" id={`comment-${reply.id}`} key={reply.id}>
+                <Message comment={reply} question={false} ctx={ctx} />
+                <MarkAnswer reply={reply} question={question} ctx={ctx} />
+              </div>
+            ))}
+            {question.repliesNextCursor && (
+              <a
+                className="linkish"
+                href={`${withParams(ctx.returnTo, {
+                  ...(commentCursor ? { cc: commentCursor } : {}),
+                  rt: question.id,
+                  rc: question.repliesNextCursor,
+                })}#comment-${question.id}`}
+              >
+                More replies
+              </a>
+            )}
+          </div>
+        }
+        signInHref={
+          !ctx.signedIn && !ctx.linkOnly && question.state !== "deleted"
+            ? `/sign-in?${new URLSearchParams({
+                returnTo: `${withParams(ctx.returnTo, { compose: "comment" })}#comment-composer`,
+              })}`
+            : undefined
+        }
+        replyForm={
+          replying ? (
+            <ActionForm
+              action="comment-post"
+              id={ctx.collectionId}
+              returnTo={ctx.returnTo}
+              className="reply"
             >
-              More replies
-            </a>
-          )}
-        </details>
-      )}
-      {replying && (
-        <details className="reply-box">
-          <summary className="linkish">Reply</summary>
-          <ActionForm
-            action="comment-post"
-            id={ctx.collectionId}
-            returnTo={ctx.returnTo}
-            className="reply"
-          >
-            <input type="hidden" name="parentId" value={question.id} />
-            <label htmlFor={`reply-${question.id}`} className="sr-only">
-              Reply to {name}
-            </label>
-            <textarea
-              id={`reply-${question.id}`}
-              name="body"
-              required
-              maxLength={maxCommentLength}
-              rows={2}
-              placeholder={`Reply to ${name}`}
-            />
-            <div className="acts">
-              <button type="submit" className="btn sm primary">
-                Reply
-              </button>
-            </div>
-          </ActionForm>
-        </details>
-      )}
+              <input type="hidden" name="parentId" value={question.id} />
+              <label htmlFor={`reply-${question.id}`} className="sr-only">
+                Reply to {name}
+              </label>
+              <textarea
+                id={`reply-${question.id}`}
+                name="body"
+                required
+                maxLength={maxCommentLength}
+                rows={2}
+                placeholder={`Reply to ${name}`}
+              />
+              <div className="acts">
+                <button type="button" className="btn sm" data-reply-cancel>
+                  Cancel
+                </button>
+                <button type="submit" className="btn sm primary">
+                  Reply
+                </button>
+              </div>
+            </ActionForm>
+          ) : null
+        }
+      />
     </li>
   );
 }
@@ -435,6 +447,7 @@ export function Comments({
   replyTo,
   ownerName,
   reportable = false,
+  linkOnly = false,
   draft,
 }: {
   collectionId: string;
@@ -456,6 +469,8 @@ export function Comments({
   /** Who pins: the collection's owner, named on the pinned question. */
   ownerName?: string;
   reportable?: boolean;
+  /** Read through its link: only the people added to it comment. */
+  linkOnly?: boolean;
   /** A comment written signed out, back in the box after signing in. */
   draft?: { body: string; refs: string[] };
 }) {
@@ -466,6 +481,7 @@ export function Comments({
     canComment: Boolean(threads?.canComment),
     canPin: Boolean(threads?.canPin),
     reportable,
+    linkOnly,
     signedIn,
     editing,
     replyTo,
@@ -476,7 +492,7 @@ export function Comments({
       <div className="disc-top">
         <div className="pane-head">
           <h2 id="comments-title">Discussion</h2>
-          {threads && threads.total > 0 && (
+          {threads && (
             <nav className="seg comment-filter" aria-label="Show">
               <a href={`${returnTo}#comments`} aria-current={answeredOnly ? undefined : "true"}>
                 All <span>{threads.total}</span>
@@ -511,6 +527,11 @@ export function Comments({
             refs={refs}
             draft={draft}
           />
+        ) : linkOnly ? (
+          <p className="disc-note">
+            Only people added to this collection can comment. You can read it because you have its
+            link.
+          </p>
         ) : signedIn ? (
           <p className="disc-note">
             Only people added to this collection can comment, and not while it's under review.

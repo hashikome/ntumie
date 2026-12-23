@@ -295,7 +295,8 @@ async function collectionSaveForm(request: Request, form: URLSearchParams): Prom
               method: "POST",
               body: {},
               target,
-              label: "save this collection",
+              // "Sign in to save Starting a kitchen garden." (prototype); the title is the reader's own.
+              label: `save ${form.get("title")?.trim().slice(0, 200) || "this collection"}`,
               success: "saved",
               anyone: true,
               issued: Date.now(),

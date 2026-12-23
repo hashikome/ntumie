@@ -14,9 +14,20 @@ export const metadata: Metadata = { title: "Sign in" };
 export const dynamic = "force-dynamic";
 
 // What signing in will let someone do, from where it leads.
-function reason(returnTo: string, asked: boolean, action?: string, signedIn = false) {
-  if (action && signedIn) return `Sign in again to ${action}. It continues once you're in.`;
-  if (action) return `Your session ended before we could ${action}. Sign in and it continues.`;
+function reason(
+  returnTo: string,
+  asked: boolean,
+  action?: { label: string; anyone?: boolean },
+  signedIn = false,
+  why?: string,
+) {
+  if (action && signedIn) return `Sign in again to ${action.label}. It continues once you're in.`;
+  // The link just followed says why, ahead of a save still waiting from an earlier click.
+  if (why === "report") return "Sign in to report it.";
+  // A visitor's own request (Save, Subscribe) is theirs to finish, not a session that ended.
+  if (action?.anyone) return `Sign in to ${action.label}.`;
+  if (action)
+    return `Your session ended before we could ${action.label}. Sign in and it continues.`;
   if (!asked) return null;
   if (returnTo.includes("compose=comment")) return "Sign in to join the discussion.";
   if (returnTo.startsWith("/settings")) return "Sign in to open your settings.";
@@ -41,7 +52,7 @@ export default async function Page({
     readPendingAction(),
   ]);
   // Signed in already, unless an action waits on a recent sign-in (an operator's, say).
-  const waitingAction = pending?.target === returnTo ? pending.label : undefined;
+  const waitingAction = pending?.target === returnTo ? pending : undefined;
   if (session && !waitingAction) redirect(returnTo);
   const error = signInError(query);
   const emailError = error ? error.message : null;
@@ -65,7 +76,13 @@ export default async function Page({
     );
   const lead = draft
     ? "Sign in to save your link."
-    : reason(returnTo, Boolean(queryValue(query.returnTo)), waitingAction, Boolean(session));
+    : reason(
+        returnTo,
+        Boolean(queryValue(query.returnTo)),
+        waitingAction,
+        Boolean(session),
+        queryValue(query.why),
+      );
   return (
     <AuthCard kind="signin" back={draft ? `/capture/${draft.id}` : "/"}>
       <h1 id="au-h">Sign in to Ntumie</h1>

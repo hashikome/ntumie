@@ -1,5 +1,4 @@
 import type { Collection, CollectionOutline, Resource } from "@ntumie/types";
-import { Fragment } from "react";
 import { permalink } from "../lib/http";
 import {
   groupBySection,
@@ -11,6 +10,7 @@ import {
   tagCounts,
 } from "../lib/reader-view";
 import { plural } from "../lib/words";
+import { FilterLine } from "./filter-line";
 import { Icon } from "./icon";
 import { Updated } from "./local-time";
 import { ResourceLink } from "./resource-navigation";
@@ -80,8 +80,8 @@ export function ReaderDocument({
               {" · "}
             </>
           )}
-          Updated <Updated at={collection.updatedAt} /> · {plural(links.length, "link")}
-          {sectionCount > 0 && ` · ${plural(sectionCount, "section")}`}
+          Updated <Updated at={collection.updatedAt} /> · {plural(links.length, "link")} ·{" "}
+          {plural(sectionCount, "section")}
         </p>
         <a
           className="btn quiet icon"
@@ -137,32 +137,7 @@ export function ReaderDocument({
           </div>
         </div>
       )}
-      {filtering && (
-        <p className="filter-n" role="status">
-          {shown ? (
-            <>
-              Showing {plural(shown, "link")}
-              {view.tags.length > 0 && (
-                <>
-                  {" tagged "}
-                  {view.tags.map((tag, i) => (
-                    <Fragment key={tag}>
-                      {i === 0 ? "" : i === view.tags.length - 1 ? " and " : ", "}
-                      <b>{tag}</b>
-                    </Fragment>
-                  ))}
-                </>
-              )}
-              {view.q && ` matching “${view.q}”`}
-            </>
-          ) : (
-            "No links match."
-          )}{" "}
-          <a className="linkish" href={readerHref(id, view, { tags: [], q: "", find: false })}>
-            Clear
-          </a>
-        </p>
-      )}
+      {filtering && <FilterLine id={id} view={view} shown={shown} />}
       <div className="body struct">
         {!links.length && <p className="empty">No links in this collection yet.</p>}
         {groups.map((group) => {

@@ -1,132 +1,200 @@
 "use client";
 import { type HubSearchResult, maxSearchLength } from "@ntumie/types";
-import {
-  type KeyboardEvent,
-  type MouseEvent,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useRouter } from "next/navigation";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { browserRead } from "../lib/browser-api";
-import { HubSearchResults } from "./hub-search-results";
+import { plural } from "../lib/words";
+import { Marked } from "./collection-card";
+import { Icon } from "./icon";
 import { isSlash } from "./slash-key";
 
-// "Search this hub" (/): a dialog over the reader. Without JavaScript the
-// button is a link to the same search as a page.
+type Option = { href: string; title: ReactNode; sub: ReactNode };
+
+/**
+ * Search this hub, in the collection's side list (prototype searchField): results as you type in a
+ * list under the field, a count, then Collections, Sections and Links with the matched words marked;
+ * the arrow keys walk them and Enter opens the chosen one, or the first. "/" focuses it. When nothing
+ * matches, the same words can be tried on Discover.
+ */
 export function HubSearch({ hubId, hubName }: { hubId: string; hubName: string }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const trigger = useRef<HTMLAnchorElement>(null);
+  const router = useRouter();
+  const list = useId();
+  const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
-  const [result, setResult] = useState<HubSearchResult | null>(null);
+  const [found, setFound] = useState<HubSearchResult | null>(null);
   const [failed, setFailed] = useState(false);
-  const page = `/h/${encodeURIComponent(hubId)}/search`;
-  const open = useCallback(() => {
-    if (!dialog.current?.open) dialog.current?.showModal();
-  }, []);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
   useEffect(() => {
-    const shortcut = (event: globalThis.KeyboardEvent) => {
-      if (!isSlash(event)) return;
-      if (trigger.current?.offsetParent === null) return;
+    const focus = (event: globalThis.KeyboardEvent) => {
+      if (!isSlash(event) || input.current?.offsetParent === null) return;
       event.preventDefault();
-      open();
+      input.current?.focus();
     };
-    document.addEventListener("keydown", shortcut);
-    return () => document.removeEventListener("keydown", shortcut);
-  }, [open]);
+    document.addEventListener("keydown", focus);
+    return () => document.removeEventListener("keydown", focus);
+  }, []);
   useEffect(() => {
     const q = text.trim();
     setFailed(false);
-    if (!q) return setResult(null);
+    setActive(-1);
+    if (!q) return setFound(null);
     const controller = new AbortController();
     // Waits for a pause in typing, and a newer search replaces this one.
     const wait = setTimeout(async () => {
-      const found = await browserRead<HubSearchResult>(
+      const read = await browserRead<HubSearchResult>(
         `/api/v1/hubs/${encodeURIComponent(hubId)}/search?${new URLSearchParams({ q })}`,
         controller.signal,
       ).catch(() => null);
       if (controller.signal.aborted) return;
-      if (found?.ok) setResult(found.data);
       // Punctuation alone is not a search.
-      else if (found?.status === 400) setResult(null);
-      else setFailed(true);
+      if (!read?.ok && read?.status !== 400) return setFailed(true);
+      setFound(read.ok ? read.data : { query: q, collections: [], sections: [], links: [] });
+      setOpen(true);
     }, 200);
     return () => {
       clearTimeout(wait);
       controller.abort();
     };
   }, [text, hubId]);
-  const click = (event: MouseEvent) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    open();
+  const groups: [string, Option[]][] = found
+    ? [
+        [
+          "Collections",
+          found.collections.map((collection) => ({
+            href: `/c/${collection.id}`,
+            title: <Marked text={collection.title} />,
+            sub: collection.description && <Marked text={collection.description} />,
+          })),
+        ],
+        [
+          "Sections",
+          found.sections.map((section) => ({
+            href: `/c/${section.collectionId}#section-${section.id}`,
+            title: <Marked text={section.title || "Untitled section"} />,
+            sub: `In ${section.collectionTitle}`,
+          })),
+        ],
+        [
+          "Links",
+          found.links.map((link) => ({
+            href: `/c/${link.collectionId}#item-${link.id}`,
+            title: <Marked text={link.title} />,
+            sub: `In ${link.collectionTitle}`,
+          })),
+        ],
+      ]
+    : [];
+  const options = groups.flatMap(([, rows]) => rows);
+  const keys = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Escape" && open && found) {
+      event.preventDefault();
+      return setOpen(false);
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      setOpen(true);
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setActive((at) =>
+        at < 0
+          ? step > 0
+            ? 0
+            : options.length - 1
+          : (at + step + options.length) % Math.max(1, options.length),
+      );
+    } else if (event.key === "Enter" && open && options.length) {
+      // Nothing looks chosen until the arrow keys move; Enter alone opens the first result.
+      event.preventDefault();
+      router.push(options[Math.max(active, 0)].href);
+    }
   };
-  // Arrow keys walk from the field through the results.
-  const walk = (event: KeyboardEvent<HTMLDialogElement>) => {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    const stops = [...event.currentTarget.querySelectorAll<HTMLElement>("input, a")];
-    const next =
-      stops.indexOf(document.activeElement as HTMLElement) + (event.key === "ArrowDown" ? 1 : -1);
-    event.preventDefault();
-    stops[Math.max(0, Math.min(next, stops.length - 1))]?.focus();
+  let index = 0;
+  const option = (row: Option) => {
+    const at = index++;
+    return (
+      // biome-ignore lint/a11y/useKeyWithClickEvents: the search field handles the keys (combobox).
+      <div
+        key={row.href}
+        id={`${list}-${at}`}
+        role="option"
+        aria-selected={at === active}
+        tabIndex={-1}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => router.push(row.href)}
+      >
+        <span className="r-t">{row.title}</span>
+        {row.sub && <small>{row.sub}</small>}
+      </div>
+    );
   };
   return (
-    <>
-      <a
-        ref={trigger}
-        className="hub-search-button"
-        href={page}
-        aria-haspopup="dialog"
-        onClick={click}
-      >
-        <svg
-          width="17"
-          height="17"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          aria-hidden="true"
-        >
-          <circle cx="11" cy="11" r="6" />
-          <path d="m20 20-4-4" />
-        </svg>
-        Search this hub
+    <search className="menu-search">
+      <label className="bar-q">
+        <Icon name="search" />
+        <span className="sr-only">Search {hubName}</span>
+        <input
+          ref={input}
+          type="search"
+          role="combobox"
+          aria-expanded={open && Boolean(found)}
+          aria-controls={list}
+          aria-autocomplete="list"
+          aria-activedescendant={active >= 0 ? `${list}-${active}` : undefined}
+          autoComplete="off"
+          placeholder="Search this hub"
+          maxLength={maxSearchLength}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setOpen(false)}
+          onKeyDown={keys}
+        />
         <kbd>/</kbd>
-      </a>
-      <dialog
-        ref={dialog}
-        className="hub-search-dialog"
-        aria-label="Search this hub"
-        onKeyDown={walk}
-        onClick={(event) => {
-          if (event.target === dialog.current) dialog.current?.close();
-        }}
-        onClose={() => trigger.current?.focus()}
+      </label>
+      <div
+        className="results card pop"
+        id={list}
+        role="listbox"
+        hidden={!open || !(found || failed)}
       >
-        <search>
-          <form action={page} onSubmit={(event) => event.preventDefault()}>
-            <input
-              type="search"
-              name="q"
-              aria-label="Search this hub"
-              placeholder="Search this hub"
-              autoComplete="off"
-              maxLength={maxSearchLength}
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-            />
-          </form>
-        </search>
-        <div aria-live="polite">
-          {failed ? (
-            <p className="hub-search-status">Search isn't available right now. Try again.</p>
-          ) : (
-            result && <HubSearchResults result={result} hubName={hubName} />
-          )}
-        </div>
-      </dialog>
-    </>
+        {failed ? (
+          <p className="empty" role="status">
+            Search isn't available right now. Try again.
+          </p>
+        ) : options.length ? (
+          <>
+            <p className="r-count" role="status">
+              {plural(options.length, "result")} in {hubName}
+            </p>
+            {groups.map(
+              ([label, rows]) =>
+                rows.length > 0 && (
+                  <div key={label} role="presentation">
+                    <div className="r-group" role="presentation">
+                      {label}
+                    </div>
+                    {rows.map(option)}
+                  </div>
+                ),
+            )}
+          </>
+        ) : (
+          found && (
+            <div className="empty" role="status">
+              <p>
+                Nothing in {hubName} matches “{found.query}”.
+              </p>
+              <a
+                className="btn pill sm"
+                href={`/discover?${new URLSearchParams({ q: found.query })}`}
+                onMouseDown={(event) => event.preventDefault()}
+              >
+                Search Discover
+              </a>
+            </div>
+          )
+        )}
+      </div>
+    </search>
   );
 }

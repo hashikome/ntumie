@@ -45,12 +45,17 @@ export function ReaderSideList({
                 <span>
                   {collection.title}
                   {collection.visibility !== "public" && (
-                    <span className="side-vis" title={readSettings[collection.visibility].label}>
-                      <Icon name={readSettings[collection.visibility].icon} />
-                      <span className="sr-only">
-                        ({readSettings[collection.visibility].label.toLowerCase()})
+                    <>
+                      {" "}
+                      <span
+                        className="side-vis"
+                        role="img"
+                        aria-label={readSettings[collection.visibility].label}
+                        title={readSettings[collection.visibility].label}
+                      >
+                        <Icon name={readSettings[collection.visibility].icon} />
                       </span>
-                    </span>
+                    </>
                   )}
                 </span>
                 {collection.current && <Icon name="check" />}

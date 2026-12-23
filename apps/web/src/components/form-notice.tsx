@@ -42,7 +42,6 @@ const messages: Record<string, string> = {
   "import-changed": "This import changed since you opened it. Here it is as it is now.",
   "import-gone": "That import is no longer here. It was cancelled, or 30 days passed.",
   "collection-started": "Collection started. Name it, and say what it's for.",
-  "collection-deleted": "Collection deleted.",
   "hub-limit": "You've started today's hubs. Try again tomorrow.",
   "link-not-public":
     "Use a public web address. Local, private and example addresses can't be opened by the people you share with.",
@@ -124,7 +123,6 @@ const messages: Record<string, string> = {
   "hub-deleted": `Deleted. It goes after ${hubDeletionDays} days; until then you can restore it.`,
   "hub-restored": "Restored. It's back as it was.",
   "hub-handle-mismatch": "Type the hub's handle exactly to delete it.",
-  "hub-and-collection-deleted": `The hub and its last collection are deleted. They go after ${hubDeletionDays} days; until then you can restore them.`,
   "transfer-sent": "Transfer sent. They become the owner when they accept.",
   "transfer-cancelled": "Transfer cancelled.",
   "transfer-unavailable": "Only a manager of at least 7 days can be given the hub.",
@@ -188,7 +186,6 @@ const toasts = new Set([
   "hub-saved",
   "picture-shuffled",
   "collection-started",
-  "collection-deleted",
   "import-cancelled",
   "import-closed",
   "hub-shown",

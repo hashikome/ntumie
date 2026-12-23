@@ -4,6 +4,7 @@ import { FocusKeys } from "./focus-keys";
 import { Icon, type IconName } from "./icon";
 import { ReportPopup } from "./report-popup";
 import { ScriptOnly } from "./script-only";
+import { SheetHead } from "./sheet-head";
 
 // The strip on the sheet (prototype toolbar and readerIcons). A reader's: the mode menu (Detailed,
 // Compact), then icons of one weight: Save, which fills once saved, Report, and Focus. A keeper's: the
@@ -12,6 +13,7 @@ import { ScriptOnly } from "./script-only";
 // so it is offered only once the page runs it.
 export function ReaderToolbar({
   id,
+  title,
   view,
   canEdit,
   editing,
@@ -24,6 +26,8 @@ export function ReaderToolbar({
   signedIn,
 }: {
   id: string;
+  /** Named when a visitor signs in to save it ("Sign in to save …"). */
+  title: string;
   view: ReaderView;
   canEdit: boolean;
   editing: boolean;
@@ -94,7 +98,8 @@ export function ReaderToolbar({
           <span className="mode-lbl">{current?.label}</span>
           <Icon name="down" />
         </button>
-        <div id="reader-mode" className="pop card mode-menu" popover="auto">
+        <div id="reader-mode" className="pop card mode-menu menu-sheet" popover="auto">
+          <SheetHead title="View" popover="reader-mode" />
           <nav aria-label="View">
             {modes.map((mode) => {
               const link = (
@@ -117,30 +122,23 @@ export function ReaderToolbar({
           </nav>
         </div>
         <span className="sep" aria-hidden="true" />
-        {canEdit || !savable ? null : signedIn ? (
+        {/* Signed out, Save signs in first and then saves (the form route keeps it waiting). */}
+        {canEdit || !savable ? null : (
           <AppForm action="/forms/collection-save" method="post">
             <input type="hidden" name="id" value={id} />
-            <input type="hidden" name="saved" value={String(saved)} />
+            <input type="hidden" name="title" value={title} />
+            <input type="hidden" name="saved" value={String(signedIn && saved)} />
             <input type="hidden" name="returnTo" value={here} />
             <button
               className="btn quiet icon keep-ic"
               type="submit"
-              aria-pressed={saved}
-              aria-label={savedLabel}
-              title={savedLabel}
+              aria-pressed={signedIn && saved}
+              aria-label={signedIn ? savedLabel : "Save"}
+              title={signedIn ? savedLabel : "Save"}
             >
               <Icon name="bookmark" />
             </button>
           </AppForm>
-        ) : (
-          <a
-            className="btn quiet icon keep-ic"
-            href={`/sign-in?${new URLSearchParams({ returnTo: here })}`}
-            aria-label="Save (sign in first)"
-            title="Save"
-          >
-            <Icon name="bookmark" />
-          </a>
         )}
         {reportable && (
           <ReportPopup

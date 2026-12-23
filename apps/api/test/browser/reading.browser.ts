@@ -367,18 +367,6 @@ beforeAll(async () => {
     .set(withSession(owner))
     .send({ linkedCollectionId: targetId, position: 0 })
     .expect(201);
-  const resources = await request(app.getHttpServer())
-    .get(`/api/v1/collections/${sourceId}/resources`)
-    .set(withSession(owner))
-    .expect(200);
-  const referenceResource = resources.body.data.find(
-    (item: { linkedCollectionId: string }) => item.linkedCollectionId === targetId,
-  );
-  await request(app.getHttpServer())
-    .patch(`/api/v1/collections/${sourceId}/resources/${referenceResource.id}`)
-    .set(withSession(owner))
-    .send({ tags: ["reference-tag"], version: referenceResource.version })
-    .expect(200);
   capture = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -408,7 +396,13 @@ beforeAll(async () => {
       .send({
         url: `https://fixture-links.dev/reference/${position}`,
         position,
-        tags: position === 21 ? ["late-page-tag", "reading", "reference"] : [],
+        // A reference takes no tags (prototype), so the fourth tag sits on a link.
+        tags:
+          position === 21
+            ? ["late-page-tag", "reading", "reference"]
+            : position === 2
+              ? ["reference-tag"]
+              : [],
       })
       .expect(201);
     await lookedUp(added.body.data.url, `Reference ${position}`);
@@ -580,7 +574,8 @@ describe("explore to resource: production browser journey", () => {
         try {
           const [name, ...value] = cookie.split("=");
           await context.addCookies([{ name, value: value.join("="), url: origin }]);
-          await ready(page, `/c/${id}`);
+          // The owner reads it (they open in Editing by default).
+          await ready(page, `/c/${id}?mode=detailed`);
           await browserExpect(page.getByRole("heading", { level: 1 })).toHaveText(
             "A collection with sections and many tags",
           );
@@ -605,7 +600,7 @@ describe("explore to resource: production browser journey", () => {
           await browserExpect(page.locator(".filter-n")).toHaveCount(0);
           // On a phone the discussion is a sheet from the bar's Discussion.
           await page.locator(".bar .disc-narrow").tap();
-          const box = page.getByLabel("Add to the discussion");
+          const box = page.getByLabel("Comment", { exact: true });
           await browserExpect(box).toBeVisible();
           await box.fill("A thought");
           for (const selector of [
@@ -2627,7 +2622,7 @@ describe("account shell and appearance", () => {
       try {
         await page.context().addCookies([auth]);
         await second.page.context().addCookies([auth]);
-        await ready(page, `/c/${source.id}`);
+        await ready(page, `/c/${source.id}?mode=detailed`);
         await browserExpect(link(external)).toHaveAttribute("target", "_blank");
         await ready(page, "/settings/account");
         if (js)
@@ -2687,12 +2682,13 @@ describe("account shell and appearance", () => {
           "target",
           "_blank",
         );
-        await ready(page, `/c/${source.id}`);
+        // The owner reads it; Editing's links always open a new tab.
+        await ready(page, `/c/${source.id}?mode=detailed`);
         await browserExpect(link(external)).not.toHaveAttribute("target", "_blank");
         await link(external).click();
         await browserExpect(page.locator("body")).toHaveText("External reference opened");
         expect(captureReferer).toBeNull();
-        await ready(page, `/c/${source.id}`);
+        await ready(page, `/c/${source.id}?mode=detailed`);
         await browserExpect(link("https://fixture-links.dev/device/19")).not.toHaveAttribute(
           "target",
           "_blank",
@@ -2704,7 +2700,7 @@ describe("account shell and appearance", () => {
         expect(
           (await page.context().cookies()).some((cookie) => cookie.name === "resource_same_tab"),
         ).toBe(false);
-        await ready(page, `/c/${source.id}`);
+        await ready(page, `/c/${source.id}?mode=detailed`);
         await browserExpect(link(external)).toHaveAttribute("target", "_blank");
         await browserExpect(link(external)).toHaveAccessibleName(
           "Open the reference (opens in a new tab)",
@@ -2718,12 +2714,12 @@ describe("account shell and appearance", () => {
         await browserExpect(popup.locator("body")).toHaveText("External reference opened");
         expect(await popup.evaluate(() => window.opener === null)).toBe(true);
         expect(captureReferer).toBeNull();
-        expect(page.url()).toBe(`${origin}/c/${source.id}`);
+        expect(page.url()).toBe(`${origin}/c/${source.id}?mode=detailed`);
         await popup.close();
         await link(internal).click();
         await browserExpect(page).toHaveURL(internal);
         expect(page.context().pages()).toHaveLength(1);
-        await ready(page, `/c/${source.id}`);
+        await ready(page, `/c/${source.id}?mode=detailed`);
         await browserExpect(link("https://fixture-links.dev/device/19")).toHaveAttribute(
           "target",
           "_blank",
@@ -4486,7 +4482,7 @@ describe("collection discussion", () => {
         await ready(page, `/c/${id}`);
         const discussion = page.locator("#comments");
         // Signed out, anyone may write; Post asks to sign in first, keeping what they wrote.
-        await page.getByLabel("Add to the discussion").fill(`Where do I start? (${js})`);
+        await page.getByLabel("Comment", { exact: true }).fill(`Where do I start? (${js})`);
         await page.getByRole("button", { name: "Post", exact: true }).click();
         const ask = page.getByRole("dialog", { name: "Sign in to post your comment" });
         await browserExpect(ask).toBeVisible();
@@ -4501,19 +4497,23 @@ describe("collection discussion", () => {
         await browserExpect(page.locator("h1")).toHaveText("Discussion guide");
 
         // Back on the collection, the comment is in the box; they post it themselves.
-        await browserExpect(page.getByLabel("Add to the discussion")).toHaveValue(
+        await browserExpect(page.getByLabel("Comment", { exact: true })).toHaveValue(
           `Where do I start? (${js})`,
         );
-        await browserExpect(discussion.locator(".comment-filter")).toHaveCount(0);
+        // The filter shows from the start, as the prototype's does: nothing yet in either.
+        await browserExpect(discussion.locator(".comment-filter a")).toHaveText([
+          "All 0",
+          "Answered 0",
+        ]);
         await page.getByRole("button", { name: "Post", exact: true }).click();
         await browserExpect(page.locator(".toast")).toContainText("Comment posted");
         // Posted, the box starts over: no text and no pointed-at section or link.
-        await browserExpect(page.getByLabel("Add to the discussion")).toHaveValue("");
+        await browserExpect(page.getByLabel("Comment", { exact: true })).toHaveValue("");
         await browserExpect(page.locator("#comment-composer .refs .ref")).toHaveCount(0);
         const question = discussion.locator("li", { hasText: `Where do I start? (${js})` }).first();
         await browserExpect(question.locator(".msg").first()).toBeVisible();
 
-        await question.locator("summary", { hasText: "Reply" }).first().click();
+        await question.getByRole("button", { name: "Reply", exact: true }).click();
         if (js) await browserExpect(question.getByLabel(/^Reply to /)).toBeFocused();
         await question.getByLabel(/^Reply to /).fill("Start with the first section.");
         await question.getByRole("button", { name: "Reply", exact: true }).click();
@@ -4528,7 +4528,7 @@ describe("collection discussion", () => {
           where: { user: { email: discussant } },
           data: { expiresAt: new Date(0) },
         });
-        await page.getByLabel("Add to the discussion").fill(`After a break (${js})`);
+        await page.getByLabel("Comment", { exact: true }).fill(`After a break (${js})`);
         await page.getByRole("button", { name: "Post", exact: true }).click();
         await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
         await browserExpect(page.locator(".au-lead")).toContainText("post your comment");
@@ -4550,7 +4550,7 @@ describe("collection discussion", () => {
           where: { user: { email: discussant } },
           data: { expiresAt: new Date(0) },
         });
-        await page.getByLabel("Add to the discussion").fill(`Not theirs (${js})`);
+        await page.getByLabel("Comment", { exact: true }).fill(`Not theirs (${js})`);
         await page.getByRole("button", { name: "Post", exact: true }).click();
         await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
         const stranger = `stranger-${crypto.randomUUID()}@example.com`;
@@ -4566,7 +4566,7 @@ describe("collection discussion", () => {
 
         // The comment box is always open; Cancel appears with a draft and clears it.
         await page.setViewportSize({ width: 1280, height: 700 });
-        const composer = page.getByLabel("Add to the discussion");
+        const composer = page.getByLabel("Comment", { exact: true });
         await browserExpect(composer).toBeVisible();
         await composer.fill("Draft while browsing");
         if (js) {
@@ -4661,6 +4661,18 @@ describe("the reader's bar and Save", () => {
       await page.locator(".bar .wordmark").click();
       await page.waitForURL(`${origin}/`);
       await browserExpect(page.locator(".bar .bar-page")).toHaveCount(0);
+      // Save signs in first, naming what it will save; the save waits for the sign-in.
+      await ready(page, `/c/${published}`);
+      await page.locator(".reader-strip .keep-ic").click();
+      await page.waitForURL(/\/sign-in\?returnTo=/);
+      await browserExpect(page.locator(".au-lead")).toHaveText(
+        "Sign in to save Saved from the reader.",
+      );
+      // Report, signed out, says why it asks.
+      await ready(page, `/c/${published}`);
+      await page.getByRole("link", { name: "Report", exact: true }).click();
+      await page.waitForURL(/\/sign-in\?/);
+      await browserExpect(page.locator(".au-lead")).toHaveText("Sign in to report it.");
     } finally {
       await close();
     }
@@ -4769,8 +4781,9 @@ describe("editing in place", () => {
       await browserExpect(modes).toHaveCount(3);
       await browserExpect(modes.first()).toContainText("Editing");
       await browserExpect(modes.first()).toContainText("Add, arrange and describe links");
+      // Editing is a keeper's default, so its address carries no mode.
       await modes.first().click();
-      await page.waitForURL(new RegExp(`/c/${id}\\?mode=editing$`));
+      await page.waitForURL(new RegExp(`/c/${id}$`));
       await browserExpect(page.locator(".reader-strip .mode-btn")).toHaveAttribute(
         "aria-label",
         "View: Editing",
@@ -5008,7 +5021,8 @@ describe("editing in place", () => {
       await browserExpect(later.locator(".sec-empty")).toHaveText(
         "A section can't be empty: add a link to it.",
       );
-      await ready(page, `/c/${id}`);
+      // Reading, as the keeper sees it outside Editing.
+      await ready(page, `/c/${id}?mode=detailed`);
       await browserExpect(page.locator(".doc h2")).toHaveText(["Centre"]);
       await browserExpect(page.locator(".rail")).toContainText("Centre");
       await browserExpect(page.locator(".rail")).not.toContainText("Later");
@@ -5301,8 +5315,8 @@ describe("editing in place", () => {
       );
       expect(await prisma.collection.findUnique({ where: { id } })).not.toBeNull();
       await dialog.getByRole("button", { name: "Delete", exact: true }).click();
-      await page.waitForURL(`${origin}/manage/content?notice=collection-deleted`);
-      await browserExpect(page.locator(".toast")).toContainText("Collection deleted.");
+      await page.waitForURL(`${origin}/manage/content`);
+      await browserExpect(page.locator(".toast")).toHaveText("“Soon gone” deleted");
       expect(await prisma.collection.findUnique({ where: { id } })).toBeNull();
     } finally {
       await close();
@@ -5713,9 +5727,13 @@ it("continues replies on an older question page with the link key and answer int
       const cursor = new URL(page.url()).searchParams.get("cc");
       const thread = page.locator(`#comment-${question.id}`);
       // The answer first, under its question; the other 99 folded behind "99 more replies".
-      await browserExpect(thread.locator(".reply-msg")).toHaveCount(100);
+      await browserExpect(thread.locator(".reply-msg")).toHaveCount(1);
       await browserExpect(thread.locator(".reply-msg").first()).toContainText("Pinned late answer");
-      await thread.locator(".replies > summary").click();
+      await thread.getByRole("button", { name: "99 more replies", exact: true }).click();
+      await browserExpect(thread.locator(".reply-msg")).toHaveCount(100);
+      await browserExpect(
+        thread.getByRole("button", { name: "Hide replies", exact: true }),
+      ).toHaveAttribute("aria-expanded", "true");
       await page.getByRole("link", { name: "More replies", exact: true }).click();
       await browserExpect(thread.locator(".reply-msg")).toHaveCount(6);
       await browserExpect(thread.locator(".reply-msg").first()).toContainText("Pinned late answer");
@@ -5766,7 +5784,7 @@ it("points a question to a section and a link, filters Answered and searches the
       // "#" points a question to a section and a link (one of each); without a script, a select
       // offers the same choice.
       await ready(page, `/c/${id}`);
-      const composer = page.getByLabel("Add to the discussion");
+      const composer = page.getByLabel("Comment", { exact: true });
       await browserExpect(composer).toBeVisible();
       if (js) {
         await composer.pressSequentially("#Gett");
@@ -5804,46 +5822,38 @@ it("points a question to a section and a link, filters Answered and searches the
         "aria-current",
         "true",
       );
-      // Searching the hub: a dialog, or the same results as a page without JavaScript.
-      const hubSearch = page.getByRole("link", { name: /Search this hub/ });
+      // Searching the hub, in place: the side list's field lists what matches as you type.
       if (js) {
+        const hubSearch = page.getByRole("combobox", { name: /^Search / });
         await page.keyboard.press("/");
-        const dialog = page.getByRole("dialog", { name: "Search this hub" });
-        await dialog.getByRole("searchbox").fill("getting");
-        const found = dialog.getByRole("link", { name: /Getting started/ });
+        await browserExpect(hubSearch).toBeFocused();
+        await hubSearch.fill("getting");
+        const results = page.getByRole("listbox");
+        const found = results.getByRole("option", { name: /Getting started/ });
         await browserExpect(found).toBeVisible();
         await browserExpect(found.locator("mark")).toHaveText("Getting");
+        await browserExpect(results.locator(".r-count")).toContainText(/^\d+ results? in /);
+        // The arrow keys walk the results; nothing looks chosen until they do.
+        await browserExpect(results.getByRole("option", { selected: true })).toHaveCount(0);
         await page.keyboard.press("ArrowDown");
-        await browserExpect(dialog.getByRole("link").first()).toBeFocused();
+        await browserExpect(results.getByRole("option").first()).toHaveAttribute(
+          "aria-selected",
+          "true",
+        );
         await page.screenshot({ path: "/tmp/reader-hub-search.png" });
         // Nothing found names the hub and offers the same words on Discover.
-        await dialog.getByRole("searchbox").fill("zzqxw");
-        await browserExpect(dialog.locator(".hub-search-status")).toContainText(
+        await hubSearch.fill("zzqxw");
+        await browserExpect(results.locator(".empty")).toContainText(
           /^Nothing in .+ matches “zzqxw”\./,
         );
-        await browserExpect(dialog.getByRole("link", { name: "Search Discover" })).toHaveAttribute(
+        await browserExpect(results.getByRole("link", { name: "Search Discover" })).toHaveAttribute(
           "href",
           "/discover?q=zzqxw",
         );
-        // Escape in a search field clears its words first; empty, it closes the dialog.
-        await dialog.getByRole("searchbox").fill("");
+        // Escape closes the list and keeps the words.
         await page.keyboard.press("Escape");
-        await browserExpect(dialog).toBeHidden();
-        await browserExpect(hubSearch).toBeFocused();
-      } else {
-        await hubSearch.click();
-        await page.getByRole("searchbox").fill("getting");
-        await page.keyboard.press("Enter");
-        await browserExpect(page.getByRole("link", { name: /Getting started/ })).toBeVisible();
-        await page.getByRole("searchbox").fill("zzqxw");
-        await page.keyboard.press("Enter");
-        await browserExpect(page.locator(".hub-search-status")).toContainText(
-          "Nothing in this hub matches “zzqxw”.",
-        );
-        await browserExpect(page.getByRole("link", { name: "Search Discover" })).toHaveAttribute(
-          "href",
-          "/discover?q=zzqxw",
-        );
+        await browserExpect(results).toBeHidden();
+        await browserExpect(hubSearch).toHaveValue("zzqxw");
       }
       if (js) await page.screenshot({ path: "/tmp/reader-discuss-item.png" });
     } finally {
@@ -5862,10 +5872,10 @@ it("lays the reader out as the prototype: side list, sheet, discussion, and the 
     await browserExpect(rail.locator('a[aria-current="page"]')).toContainText(longTitle);
     await browserExpect(page.locator(".doc-reader h1")).toHaveText(longTitle);
     await browserExpect(page.locator(".doc-reader .byline")).toContainText(
-      // A section count shows only when there are sections.
-      /Updated .* · \d+ links?( · \d+ sections?)?/,
+      // The section count shows always, "0 sections" too (prototype).
+      /Updated .* · \d+ links? · \d+ sections?/,
     );
-    await browserExpect(rail.getByRole("link", { name: /Search this hub/ })).toBeVisible();
+    await browserExpect(rail.getByRole("combobox", { name: /^Search / })).toBeVisible();
     for (const width of [320, 390, 768, 1024, 1280, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -5884,7 +5894,8 @@ it("lays the reader out as the prototype: side list, sheet, discussion, and the 
     // Tablets and phones: the side list opens as a drawer from the bar.
     await page.setViewportSize({ width: 390, height: 844 });
     await browserExpect(rail).toBeHidden();
-    await page.getByRole("button", { name: /^Collections in / }).click();
+    // The bar names the collection; its title opens the drawer.
+    await page.locator(".bar .title-btn", { hasText: "A reader's reference library" }).click();
     const drawer = page.locator("#reader-drawer");
     await browserExpect(drawer.locator('a[aria-current="page"]')).toContainText(longTitle);
     await page.screenshot({ path: "/tmp/reader-phone-drawer.png" });
@@ -6961,7 +6972,7 @@ it("starts a collection signed in and lands in its reader", async () => {
     await browserExpect(page.locator(".comments-empty")).toContainText(
       "No one has said anything yet.",
     );
-    await browserExpect(page.getByLabel("Add to the discussion")).toBeVisible();
+    await browserExpect(page.getByLabel("Comment", { exact: true })).toBeVisible();
     await page.screenshot({ path: "/tmp/start-landed.png", fullPage: true });
   } finally {
     await close();
@@ -7428,7 +7439,7 @@ it("sizes discussion by its own content within the reader frame", async () => {
       expect(empty).toBeLessThan(360);
       await page.screenshot({ path: `/tmp/discussion-empty-${js}.png` });
       // The comment box is always there, the owner's too (prototype).
-      await browserExpect(page.getByLabel("Add to the discussion")).toBeVisible();
+      await browserExpect(page.getByLabel("Comment", { exact: true })).toBeVisible();
 
       await prisma.resource.deleteMany({ where: { collectionId: id, position: { gt: 0 } } });
       await prisma.collectionComment.createMany({
@@ -7886,7 +7897,8 @@ it("shares hubs, collections and the site through one popup", async () => {
       await browserExpect(linkOnly.getByRole("textbox")).toHaveValue(
         `${origin}/c/${restrictedId}?k=${encodeURIComponent(access)}`,
       );
-      await browserExpect(linkOnly).toContainText("Anyone with this link can read it.");
+      // Its "Anyone with this link can read it" note is for those who run it (prototype).
+      await browserExpect(linkOnly).not.toContainText("Anyone with this link can read it.");
       // Without its link, it isn't there to share.
       await ready(page, `/c/${restrictedId}`);
       await browserExpect(page.locator(".share-btn")).toHaveCount(0);
@@ -8456,9 +8468,9 @@ it("lets a signed-in link reader read and save a link-only collection, but not c
       await page.context().addCookies([{ name: "session", value: reader.token, url: origin }]);
       await ready(page, `/c/${id}?k=${key}`);
       await browserExpect(page.locator("h1")).toHaveText("Read by link only");
-      await browserExpect(page.getByLabel("Add to the discussion")).toHaveCount(0);
-      await browserExpect(page.locator(".disc-note")).toContainText(
-        "Only people added to this collection can comment",
+      await browserExpect(page.getByLabel("Comment", { exact: true })).toHaveCount(0);
+      await browserExpect(page.locator(".disc-note")).toHaveText(
+        "Only people added to this collection can comment. You can read it because you have its link.",
       );
       const save = page.locator(".reader-strip .keep-ic");
       await browserExpect(save).toHaveAttribute("aria-pressed", "false");
@@ -10334,7 +10346,12 @@ it("deletes a hub's last collection only with the hub, by its owner (Delete both
       .getByRole("dialog", { name: /^Delete “The only one” and/ })
       .getByRole("button", { name: "Delete both" })
       .click();
-    await page.waitForURL(`${origin}/h/${hub.id}?notice=hub-and-collection-deleted`);
+    // Your home, with a toast naming both and the day they go (prototype).
+    await page.waitForURL(`${origin}/home`);
+    await browserExpect(page.locator(".toast")).toContainText(
+      `${hub.name} and “The only one” will be deleted on`,
+    );
+    await page.goto(`${origin}/h/${hub.id}`);
     await browserExpect(page.locator(".held-note")).toContainText("Deleted on");
     expect(
       (await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).deletedAt,

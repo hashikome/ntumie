@@ -1,10 +1,12 @@
 "use client";
 import { type CollectionImpact, hubDeletionDays } from "@ntumie/types";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { browserRead } from "../lib/browser-api";
 import { submitForm } from "../lib/http";
 import { longDate } from "../lib/time";
 import { plural } from "../lib/words";
+import { flashToast } from "./flash-toast";
 import { FocusOnOpen } from "./focus-on-open";
 import { Icon } from "./icon";
 
@@ -25,6 +27,7 @@ export function DeleteCollection({
   signInHref: string;
 }) {
   const popover = "delete-collection";
+  const router = useRouter();
   const [impact, setImpact] = useState<CollectionImpact | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -60,19 +63,23 @@ export function DeleteCollection({
         ...(last ? { withHub: "1" } : {}),
       }),
     );
-    if (result.ok)
-      return window.location.assign(
+    if (result.ok) {
+      // As the prototype: Manage › Content, or Your home when the hub went too, with a toast that
+      // names them.
+      flashToast(
         last
-          ? `/h/${last.hubId}?notice=hub-and-collection-deleted`
-          : "/manage/content?notice=collection-deleted",
+          ? `${last.hubName} and “${title}” will be deleted on ${longDate(Date.now() + hubDeletionDays * 86_400_000)}`
+          : `“${title}” deleted`,
       );
+      // A client navigation keeps the layout, and with it the toast.
+      return router.push(last ? "/home" : "/manage/content");
+    }
     setBusy(false);
     if (result.status === 401) return window.location.assign(signInHref);
     if (result.code === "version_conflict" || result.code === "hub_never_empty")
       return load("Something changed since this opened. Check it again before deleting.");
     setError("We couldn't delete it. Try again in a moment.");
   };
-  const others = impact?.referenceCount ?? 0;
   return (
     <>
       <button
@@ -117,9 +124,7 @@ export function DeleteCollection({
         {!last ? (
           <p className="act-t">
             It leaves your hub with its {plural(links, "link")} and its discussion. People you
-            shared it with lose access.
-            {others > 0 && ` ${plural(others, "link")} to it in your other collections go too.`}{" "}
-            This can't be undone.
+            shared it with lose access. This can't be undone.
           </p>
         ) : last.owner ? (
           <p className="act-t">

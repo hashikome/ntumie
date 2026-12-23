@@ -97,11 +97,11 @@ export class CommentsService {
     const states = moderator ? ["visible", "hidden"] : ["visible"];
     // A question counts as answered when a reply the viewer can see is marked.
     const hasAnswer = { replies: { some: { accepted: true, state: { in: states } } } };
-    // Both Discussion counts in one statement.
+    // Both Discussion counts in one statement: the threads (as All counts them), and those answered.
     const [{ total, answered }] = await this.prisma.$queryRaw<
       Array<{ total: number; answered: number }>
     >`
-      SELECT COUNT(*)::int AS total,
+      SELECT COUNT(*) FILTER (WHERE c.parent_id IS NULL)::int AS total,
         COUNT(*) FILTER (
           WHERE c.parent_id IS NULL AND EXISTS (
             SELECT 1 FROM collection_comments r

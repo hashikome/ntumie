@@ -939,7 +939,7 @@ export class CollectionsService {
     const [keepers, links, shown] = await Promise.all([
       this.keepers(collection),
       this.prisma.resource.count({
-        where: { collectionId: collection.id, kind: { not: ResourceKind.HEADING } },
+        where: { collectionId: collection.id, kind: ResourceKind.EXTERNAL_LINK },
       }),
       this.sectionsShown([collection.id]),
     ]);
@@ -1203,8 +1203,8 @@ const hubListing = { select: { id: true, handle: true, name: true } } as const;
 const collectionListingInclude = {
   ...collectionTags,
   hub: hubListing,
-  // Links only: headings are sections, counted on their own.
-  _count: { select: { resources: { where: { kind: { not: ResourceKind.HEADING } } } } },
+  // Links only, as the prototype counts them: sections and references to other collections aren't.
+  _count: { select: { resources: { where: { kind: ResourceKind.EXTERNAL_LINK } } } },
 } satisfies Prisma.CollectionInclude;
 type CollectionListingRow = Prisma.CollectionGetPayload<{
   include: typeof collectionListingInclude;

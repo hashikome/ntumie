@@ -22,6 +22,7 @@ import { captureUrl, withScheme } from "../lib/validation";
 import { plural } from "../lib/words";
 import { EditLine, placeEnd } from "./collection-edit-line";
 import { TagField } from "./collection-edit-tags";
+import { FilterLine } from "./filter-line";
 import { Icon, type IconName } from "./icon";
 import { linkProblem } from "./link-field";
 import { Updated } from "./local-time";
@@ -488,7 +489,7 @@ export function CollectionEdit({
     } as Resource);
   }
   const groups = groupBySection(shownItems);
-  const sectionCount = items.length - links.length;
+  const sectionCount = items.filter((item) => item.kind === "heading").length;
 
   const handleButtons = (item: Resource, label: string) => (
     <>
@@ -808,8 +809,8 @@ export function CollectionEdit({
               {" · "}
             </>
           )}
-          Updated <Updated at={collection.updatedAt} /> · {plural(links.length, "link")}
-          {sectionCount > 0 && ` · ${plural(sectionCount, "section")}`}
+          Updated <Updated at={collection.updatedAt} /> · {plural(links.length, "link")} ·{" "}
+          {plural(sectionCount, "section")}
         </p>
       </div>
       {counts.length > 0 && (
@@ -834,14 +835,7 @@ export function CollectionEdit({
           </div>
         </div>
       )}
-      {filtering && (
-        <p className="filter-n" role="status">
-          Showing {plural(links.filter(match).length, "link")}.{" "}
-          <a className="linkish" href={readerHref(id, view, { tags: [], q: "", find: false })}>
-            Clear
-          </a>
-        </p>
-      )}
+      {filtering && <FilterLine id={id} view={view} shown={links.filter(match).length} />}
       {status && (
         <p className="edit-status" role="alert">
           {status.message}

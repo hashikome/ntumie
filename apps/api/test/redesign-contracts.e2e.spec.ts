@@ -515,7 +515,13 @@ describe("cobalt redesign contracts", () => {
     expect(lonely.hub).toMatchObject({ id: expect.any(String) });
     expect(lonely.collections.map((c: { id: string }) => c.id)).toEqual([hiddenId]);
 
-    // The collection read carries its counts.
+    // The collection read carries its counts; a reference to another collection isn't a link.
+    await auth(
+      request(server()).post(`/api/v1/collections/${firstId}/resources/collection`),
+      curator,
+    )
+      .send({ linkedCollectionId: hiddenId, position: 2 })
+      .expect(201);
     const read = (
       await auth(request(server()).get(`/api/v1/collections/${firstId}`), curator).expect(200)
     ).body.data;
@@ -540,12 +546,13 @@ describe("cobalt redesign contracts", () => {
 
     const all = (await request(server()).get(`/api/v1/collections/${id}/comments`).expect(200)).body
       .data;
-    expect(all).toMatchObject({ total: 3, answered: 1 });
+    // All counts threads: two questions, the reply counted on its own.
+    expect(all).toMatchObject({ total: 2, answered: 1 });
     expect(all.comments).toHaveLength(2);
     const answered = (
       await request(server()).get(`/api/v1/collections/${id}/comments?answered=true`).expect(200)
     ).body.data;
     expect(answered.comments.map((c: { id: string }) => c.id)).toEqual([answeredQuestion]);
-    expect(answered).toMatchObject({ total: 3, answered: 1 });
+    expect(answered).toMatchObject({ total: 2, answered: 1 });
   });
 });

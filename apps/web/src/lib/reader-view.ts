@@ -1,14 +1,16 @@
 import type { Resource } from "@ntumie/types";
 import { queryValue } from "./http";
 
-// How a reader is looking at a collection, kept in its address so every control works without
-// JavaScript and a view can be shared: the mode (Detailed by default, Compact, or Editing for those
-// who can edit), the tags that narrow it (together, AND), the words found, Find open, all tags shown,
-// and Focus.
+// How a reader is looking at a collection, kept in its address so a view can be shared: the mode
+// (Editing by default for those who can edit, as the prototype opens it; Detailed by default for
+// everyone else; Compact), the tags that narrow it (together, AND), the words found, Find open, all
+// tags shown, and Focus.
 export type ReaderView = {
   token?: string;
   compact: boolean;
   editing: boolean;
+  /** This reader can edit, so the address without a mode means Editing. */
+  editsByDefault: boolean;
   tags: string[];
   q: string;
   find: boolean;
@@ -18,16 +20,19 @@ export type ReaderView = {
 
 type Query = Record<string, string | string[] | undefined>;
 
-export function readerView(query: Query): ReaderView {
+export function readerView(query: Query, canEdit = false): ReaderView {
   const tags = [query.tag ?? []]
     .flat()
     .map((tag) => tag.trim().toLowerCase())
     .filter((tag) => tag && tag.length <= 64);
   const q = (queryValue(query.q, 200) ?? "").trim();
+  const mode = queryValue(query.mode);
+  const compact = queryValue(query.view) === "compact";
   return {
     token: queryValue(query.k, 64),
-    compact: queryValue(query.view) === "compact",
-    editing: queryValue(query.mode) === "editing",
+    compact,
+    editing: canEdit && (mode === "editing" || (!mode && !compact)),
+    editsByDefault: canEdit,
     tags: [...new Set(tags)].slice(0, 10),
     q,
     find: queryValue(query.find) === "1" || Boolean(q),
@@ -41,8 +46,10 @@ export function readerHref(id: string, view: ReaderView, change: Partial<ReaderV
   const next = { ...view, ...change };
   const params = new URLSearchParams();
   if (next.token) params.set("k", next.token);
-  if (next.editing) params.set("mode", "editing");
-  else if (next.compact) params.set("view", "compact");
+  if (next.editing) {
+    if (!next.editsByDefault) params.set("mode", "editing");
+  } else if (next.compact) params.set("view", "compact");
+  else if (next.editsByDefault) params.set("mode", "detailed");
   for (const tag of next.tags) params.append("tag", tag);
   if (next.q) params.set("q", next.q);
   else if (next.find) params.set("find", "1");
@@ -51,7 +58,9 @@ export function readerHref(id: string, view: ReaderView, change: Partial<ReaderV
   return `/c/${id}${params.size ? `?${params}` : ""}`;
 }
 
-export const isLink = (item: Resource) => item.kind !== "heading";
+/** A web link: what "N links" counts and what takes a note and tags (a reference to another
+ * collection takes neither, as in the prototype). */
+export const isLink = (item: Resource) => item.kind === "external_link";
 
 const words = (item: Resource) =>
   `${item.title ?? ""} ${item.note ?? ""} ${item.description ?? ""} ${item.siteName ?? ""} ${item.url ?? ""} ${item.linkedCollection?.title ?? ""}`.toLowerCase();

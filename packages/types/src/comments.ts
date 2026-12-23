@@ -51,7 +51,7 @@ export interface CommentThreads {
   canComment: boolean;
   /** The collection's owner pins one question to the top. */
   canPin: boolean;
-  /** Every comment the viewer can see, replies included. */
+  /** The threads the viewer can see (Discussion's All); replies are counted on their thread. */
   total: number;
   /** Questions with an answer the viewer can see (the Answered filter). */
   answered: number;

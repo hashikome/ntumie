@@ -2,6 +2,7 @@ import { webServerConfig } from "@ntumie/config/web-server";
 import type { Collection, CollectionOutline } from "@ntumie/types";
 import { Avatar } from "../../../../components/avatar";
 import { DiscussionToggle } from "../../../../components/discussion-toggle";
+import { HeldShare } from "../../../../components/held-share";
 import { Icon } from "../../../../components/icon";
 import { ReaderSideList } from "../../../../components/reader-side-list";
 import { SharePopup } from "../../../../components/share-popup";
@@ -44,12 +45,12 @@ export default async function CollectionBar({
       {outlineResult.ok && (
         <>
           <button
-            className="btn quiet icon title-btn"
+            className="btn quiet title-btn"
             type="button"
             popoverTarget="reader-drawer"
-            aria-label={`Collections in ${outlineResult.data.hub?.name ?? "this hub"}`}
-            title="Collections"
+            aria-haspopup="dialog"
           >
+            <span>{collection.title}</span>
             <Icon name="down" />
           </button>
           <div
@@ -93,7 +94,7 @@ export default async function CollectionBar({
               aria-label={`Contributors: ${names}`}
               title={`Contributors: ${names}`}
             >
-              {people.slice(0, 3).map((person) => (
+              {people.map((person) => (
                 <Avatar key={person.userId} userId={person.userId} />
               ))}
             </button>
@@ -126,7 +127,8 @@ export default async function CollectionBar({
           </>
         )}
       </div>
-      {shareable && (
+      {shareable && collection.restriction && <HeldShare />}
+      {shareable && !collection.restriction && (
         <SharePopup
           title={collection.title}
           url={`${webServerConfig().publicOrigin}${permalink(id, linkKey)}`}
@@ -135,16 +137,14 @@ export default async function CollectionBar({
           token={linkKey ?? undefined}
           apps={collection.visibility !== "private"}
           note={
-            collection.visibility === "public"
-              ? undefined
-              : collection.visibility === "link"
+            collection.visibility === "private"
+              ? "Only people with access can open this link."
+              : collection.visibility === "link" && collection.capabilities?.canManage
                 ? "Anyone with this link can read it."
-                : "Only people with access can open this link."
+                : undefined
           }
           resetLink={
-            collection.visibility === "link" &&
-            collection.capabilities?.canManage &&
-            !collection.restriction
+            collection.visibility === "link" && collection.capabilities?.canManage
               ? { collectionId: id, returnTo: `/c/${id}` }
               : undefined
           }

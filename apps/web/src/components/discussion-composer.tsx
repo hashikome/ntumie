@@ -118,7 +118,7 @@ export function DiscussionComposer({
         </div>
       )}
       <label htmlFor={field} className="sr-only">
-        Add to the discussion
+        Comment
       </label>
       {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: once enhanced the box is a combobox (role set below), which supports aria-expanded. */}
       <textarea

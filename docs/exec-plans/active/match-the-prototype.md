@@ -41,7 +41,24 @@ to end").
       is no deactivate for a person; Privacy keeps the app's own facts, decision 8); Start's
       authenticator card keeps "Step 3 of 3" and the draft. Measured equal at 1440, 768 and 390, light
       and dark, except as noted under Surprises.
-- [ ] M3. The collection screen.
+- [x] (2026-12-24) M3. The collection screen: Editing is the default for
+      those who can edit; the title button opens the side list below 75rem, and every keeper's face
+      is on the people button; the hub search is the prototype's in-place combobox (results listed
+      under the field, "/" to focus, arrows, Escape), and its dialog is removed; a thread shows
+      "N replies" and Reply on one line (`thread-more.tsx`), Reply opening the box in place, and a
+      visitor's Reply signs them in and comes back to the discussion; the discussion counts threads;
+      the comment layout, the composer's growing box, the toolbar's 2rem buttons and the steady
+      scrollbar gutter are the prototype's; the view and comment menus are sheets on a phone
+      (`sheet-head.tsx`); the byline always counts sections; a held collection's Share explains in a
+      toast (`held-share.tsx`); Share's note shows only for private, or link-only to its keepers;
+      signed out, Save and Report go to sign-in, which names what it continues ("Sign in to save
+      {title}", "Sign in to report it."), and the save waits for the sign-in; a link-only reader
+      reads the prototype's note; the read-only note's Upgrade sits in its sentence; Editing's filter
+      line is reading's (`filter-line.tsx`); a delete toasts the collection's name, and deleting a
+      hub's last collection goes to Your home with "{hub} and “title” will be deleted on {date}"
+      (`flash-toast.tsx`: carried in memory across a client navigation, never in the address or
+      browser storage). Left for M8: the already-reported
+      toast and the authors' display names in comment menus.
 - [ ] M4. Your home, hub pages, Discover, Notifications, Save a link, Start a hub.
 - [ ] M5. Manage for a hub's people.
 - [ ] M6. The Ntumie team's Manage and the invitation pages.
@@ -58,6 +75,12 @@ to end").
   the bottom sheet's grab handle sits 0.5rem down, as the prototype's `.sheet-card` intends (a later
   rule of its own puts it flush). The sign-in card sits 60px higher than the prototype's because its
   prototype-only note shares the centring space.
+- M3's readings of the prototype: the discussion's total counts threads, not every reply, as its
+  filter does; a reference to another collection is not a link (no note, no tags), so the byline,
+  the delete popup and the API's link counts leave references out; the side list keeps collections
+  oldest first, where the prototype lists them in the order its data was written (to raise). The skip
+  link stays "Skip to content" on every page; the prototype's "Skip to the document" only fits a
+  collection (to raise).
 - The branch began before `main`'s one-baseline migration; it was rebased onto `main` before M1's
   commit.
 

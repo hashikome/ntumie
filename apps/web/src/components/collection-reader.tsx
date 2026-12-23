@@ -10,7 +10,7 @@ import { Suspense } from "react";
 import { readCommentDraft } from "../lib/comment-draft";
 import { type ApiPath, collectionPath, queryValue, withCursor } from "../lib/http";
 import { readOnlyLine } from "../lib/read-settings";
-import { readerHref, readerView } from "../lib/reader-view";
+import { isLink, readerHref, readerView } from "../lib/reader-view";
 import { readShared, serverRead } from "../lib/server-api";
 import { readSession } from "../lib/session";
 import { CollectionEdit } from "./collection-edit";
@@ -89,7 +89,7 @@ export async function CollectionReader({
   reads: CollectionReads;
 }) {
   const { id } = collection;
-  const view = readerView(query);
+  const view = readerView(query, Boolean(collection.capabilities?.canEdit));
   const token = view.token;
   const commentCursor = queryValue(query.cc);
   const replyTo = queryValue(query.rt),
@@ -158,8 +158,8 @@ export async function CollectionReader({
   const canEdit = Boolean(collection.capabilities?.canEdit);
   // A private collection on its owner's free plan: those who keep it read it, change nothing.
   const readOnly = Boolean(collection.capabilities?.readOnly);
-  // Editing is for those who can edit; anyone else asking for it reads the collection.
-  const editing = view.editing && canEdit && Boolean(signedIn);
+  // Editing is for those who can edit (their default); anyone else asking for it reads the collection.
+  const editing = view.editing && Boolean(signedIn);
   const owner = Boolean(collection.capabilities?.canManage && signedIn);
   const discussionProps: DiscussionProps = {
     collectionId: id,
@@ -173,6 +173,7 @@ export async function CollectionReader({
     replyTo,
     ownerName: collection.hub?.owner?.username,
     reportable: Boolean(collection.reportable),
+    linkOnly: collection.visibility === "link",
     // Back from signing in to post: what they wrote, in the box again.
     draft: signedIn ? ((await readCommentDraft(id)) ?? undefined) : undefined,
   };
@@ -216,10 +217,13 @@ export async function CollectionReader({
         {readOnly && owner && (
           <div className="held-note read-only-note" role="status">
             <Icon name="lock" />
-            <span>{readOnlyLine}</span>
-            <FakeDoor feature="private_collections" returnTo={returnTo} className="btn">
-              Upgrade
-            </FakeDoor>
+            {/* Upgrade sits in the sentence, a link-like button (prototype read-only-note). */}
+            <span>
+              {readOnlyLine}{" "}
+              <FakeDoor feature="private_collections" returnTo={returnTo} className="linkish">
+                Upgrade
+              </FakeDoor>
+            </span>
           </div>
         )}
         {items.partial && (
@@ -234,6 +238,7 @@ export async function CollectionReader({
         <div className="sheet-top">
           <ReaderToolbar
             id={id}
+            title={collection.title}
             view={view}
             canEdit={canEdit}
             editing={editing}
@@ -260,7 +265,7 @@ export async function CollectionReader({
                     <DeleteCollection
                       id={id}
                       title={collection.title}
-                      links={items.data.filter((item) => item.kind !== "heading").length}
+                      links={items.data.filter(isLink).length}
                       signInHref={`/sign-in?${new URLSearchParams({ returnTo })}`}
                     />
                   )}
@@ -360,6 +365,8 @@ type DiscussionProps = {
   ownerName?: string;
   /** Its comments can be reported (anyone can read it). */
   reportable: boolean;
+  /** Read through its link: only the people added to it comment. */
+  linkOnly: boolean;
   draft?: { body: string; refs: string[] };
 };
 
@@ -389,6 +396,7 @@ function DiscussionView({
   replyTo,
   ownerName,
   reportable,
+  linkOnly,
   draft,
 }: DiscussionProps & {
   comments: Awaited<ReturnType<typeof serverRead<CommentThreads>>>;
@@ -417,6 +425,7 @@ function DiscussionView({
       replyTo={replyTo}
       ownerName={ownerName}
       reportable={reportable}
+      linkOnly={linkOnly}
       draft={draft}
     />
   );

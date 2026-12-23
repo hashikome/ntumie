@@ -6,6 +6,7 @@ import { Analytics } from "../components/analytics";
 import { ApiOriginProvider } from "../components/api-origin";
 import { AppNavigation } from "../components/app-navigation";
 import { Bar } from "../components/bar";
+import { FlashToast } from "../components/flash-toast";
 import { FocusMode } from "../components/focus-mode";
 import { PageTrail } from "../components/page-trail";
 import { ReportNotice } from "../components/report-popup";
@@ -84,6 +85,7 @@ export default async function Layout({
                 <Suspense>
                   <ReportNotice />
                 </Suspense>
+                <FlashToast />
               </main>
               {foot}
             </TimeZoneProvider>

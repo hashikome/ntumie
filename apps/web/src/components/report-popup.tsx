@@ -43,8 +43,8 @@ export function ReportPopup({
     return (
       <a
         className={openerClass}
-        href={`/sign-in?${new URLSearchParams({ returnTo })}`}
-        {...(opener ? {} : { ...icon, "aria-label": `${label} (sign in first)` })}
+        href={`/sign-in?${new URLSearchParams({ returnTo, why: "report" })}`}
+        {...(opener ? {} : icon)}
       >
         {opener ?? <Icon name="flag" />}
       </a>
