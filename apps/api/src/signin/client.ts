@@ -5,7 +5,7 @@ import type { SignInConfig } from "./config";
  * Auth's sign-in service, as the API calls it: `POST /v1/<endpoint>` on the product's private
  * network to it, with the product's key and the visitor the edge saw. Every answer is a step or one
  * of a closed set of refusals; this is the one place that reads them, so the rest of the API sees
- * typed answers only. The service's code (auth `deploy/signin/`) is the contract; the workspace's
+ * typed answers only. The service's code (auth `signin/service.go` and `signin/settings.go`) is the contract; the workspace's
  * `plans/shared-identity/tasks/sign-in-service.md` explains it.
  */
 

@@ -3,7 +3,7 @@ import { exportJWK, generateKeyPair, importJWK, type JWK, jwtVerify, SignJWT } f
 
 /**
  * A stand-in for auth over HTTP, for tests: the sign-in service's `/v1/*` (auth
- * `deploy/signin/service.py` and `settings.py` are the contract) and the OIDC issuer's discovery,
+ * `signin/service.go` and `signin/settings.go` are the contract) and the OIDC issuer's discovery,
  * keys, token and userinfo, on one local address. The product's own client and token checks run
  * against it unchanged. It follows the service's steps, refusals and freshness rule closely enough
  * for the product's routes, but checks no passkey's signature and keeps no limits: it is never a
