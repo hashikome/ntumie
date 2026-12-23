@@ -108,17 +108,21 @@ export class DiscoverService {
   }
 
   /**
-   * For you: public collections sharing tags with what the viewer saved, not saved by them and not
-   * in their hubs; by tags shared, then readers' saves; each with the latest save that led there.
+   * For you: public collections sharing tags with the public collections the viewer saved, not saved
+   * by them and not in their hubs; by tags shared, then readers' saves; each with the latest save that led there.
    */
   async forYou(viewerId: string, own: string[], limit = 3): Promise<ForYouPick[]> {
     const rows = await this.prisma.$queryRaw<
       Array<{ id: string; because_id: string; because_title: string }>
     >`
       WITH mine AS (
-        SELECT ct.tag_id, s.collection_id, s.title, s.saved_at
-        FROM collection_saves s JOIN collection_tags ct ON ct.collection_id = s.collection_id
-        WHERE s.user_id = ${viewerId}::uuid
+        -- Only saves still public and open to everyone: the tags of a collection the viewer can no
+        -- longer read must not shape what they're shown.
+        SELECT ct.tag_id, c.id AS collection_id, s.title, s.saved_at
+        ${openPublicCollections}
+        JOIN collection_saves s ON s.collection_id = c.id AND s.user_id = ${viewerId}::uuid
+        JOIN collection_tags ct ON ct.collection_id = c.id
+        WHERE ${openPublic}
       )
       SELECT c.id,
              (array_agg(m.collection_id ORDER BY m.saved_at DESC))[1]::text AS because_id,

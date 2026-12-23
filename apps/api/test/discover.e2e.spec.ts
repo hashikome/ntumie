@@ -162,6 +162,15 @@ describe("Discover (e2e)", () => {
     expect(picks).not.toContain(saved);
     expect(picks).not.toContain(own);
     expect(overview.forYou[0]?.because).toEqual({ collectionId: saved, title: "Saved seed guide" });
+    // A saved collection that is no longer public shapes nothing: its tags stay its own.
+    const hidden = word("hiddentag");
+    const secret = await keeper.create("Turns private", [hidden]);
+    const leak = await keeper.create("Would be suggested", [hidden]);
+    await save(viewer, secret);
+    await prisma.collection.update({ where: { id: secret }, data: { visibility: "private" } });
+    const after = (await viewer.as("get", "/api/v1/discover/overview").expect(200)).body
+      .data as DiscoverOverview;
+    expect(after.forYou.map((pick) => pick.collection.id)).not.toContain(leak);
   });
 
   it("finds a collection by a link's title, says why each matched, and previews 3 hubs", async () => {
