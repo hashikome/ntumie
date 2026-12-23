@@ -41,6 +41,7 @@
     "web:test": "bun run --filter @ntumie/web test",
     "check:web": "bun tooling/check-web-boundaries.ts",
     "test:browser": "bun tooling/verify-browser.ts",
+    "compare:prototype": "bun tooling/compare-prototype.ts",
     "test:dev": "bun tooling/verify-dev-loop.ts",
     "db:seed": "bun run --filter @ntumie/api db:seed",
     "test:browser:critical": "bun tooling/verify-browser.ts --test-name-pattern '\\[critical\\]'"

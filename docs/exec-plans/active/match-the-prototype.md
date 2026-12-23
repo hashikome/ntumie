@@ -19,8 +19,13 @@ to end").
 
 - [x] (2026-12-23) Six-area comparison, app against prototype; owner's decisions taken (Decision Log).
 - [x] (2026-12-23) The public pages' blue band is an inset card below 82rem (`37e3ce02`).
-- [ ] M0. A local comparison run that signs in through the sign-in stand-in on seeded data, so
-      signed-in screens are measured, not only read.
+- [x] (2026-12-23) M0. A local comparison run that signs in through the sign-in stand-in on seeded
+      data, so signed-in screens are measured, not only read: `bun run compare:prototype` (options in
+      `tooling/compare-prototype.ts`; `--list` prints the route map). The worker, seed and measures
+      sit with the browser suite in `apps/api/test/browser/` (`prototype-*.ts`, `web-stack.ts`), since
+      the API's packages and types live there. Not compared yet: the invitation pages, the import
+      review, the reported account, the two invite dialogs and the later sign-in and sign-up steps (they
+      need a token, a draft or the flow begun).
 - [ ] M1. The frame and shared pieces.
 - [ ] M2. Public pages, sign-in and sign-up, Help, legal.
 - [ ] M3. The collection screen.

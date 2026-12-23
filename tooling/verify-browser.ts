@@ -1,23 +1,13 @@
 import { resolve } from "node:path";
+import { browserEnv } from "./browser-env";
 import { withTestDatabase } from "./test-database";
-import { maskVerificationOverrides } from "./verification-env";
 
 const root = resolve(import.meta.dir, "..");
 let child: ReturnType<typeof Bun.spawn> | undefined;
-const env = maskVerificationOverrides({
-  ...process.env,
-  NODE_ENV: "test",
-  EMAIL_PROVIDER: "capture",
-  // Fixtures make many private collections; allowance tests lower it to 3.
-  SUPPORT_EMAIL: "support@example.com",
-  WEB_SOURCE_SECRET: "browser-source-secret-synthetic-only-32-chars",
-  SERVER_SECRET: "browser-test-secret-not-for-production",
-  EMAIL_SUPPRESSION_SECRET: "browser-test-suppression-independent",
-  QUEUE_NAMESPACE: `browser-${crypto.randomUUID()}`,
-  REDIS_URL: process.env.TEST_REDIS_URL ?? "redis://127.0.0.1:6383",
-  API_INTERNAL_ORIGIN: "http://server-origin-canary.invalid",
+const env = {
+  ...browserEnv(),
   BUNDLE_SECRET_CANARY: "synthetic-server-secret-must-not-enter-client",
-});
+};
 async function run(cmd: string[], cwd: string) {
   child = Bun.spawn(cmd, { cwd, env, stdout: "inherit", stderr: "inherit" });
   const code = await child.exited;
