@@ -1,6 +1,9 @@
 import type { ImportRowView, ImportSourceKind } from "@ntumie/types";
 
 export const links = (n: number) => (n === 1 ? "1 link" : `${n.toLocaleString("en")} links`);
+/** "1 needs attention", "3 need attention". */
+export const needAttention = (n: number) =>
+  `${n.toLocaleString("en")} need${n === 1 ? "s" : ""} attention`;
 
 export const importSourceName = (kind: ImportSourceKind) =>
   kind === "bookmarks" ? "Browser bookmarks" : "CSV file";

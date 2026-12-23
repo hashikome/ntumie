@@ -5533,8 +5533,15 @@ button.an-tile:hover {
   .mg-cm {
     flex-wrap: wrap;
   }
-  .mg-cm .mg-acts {
+  /* The comment takes the row beside its picture; its state and actions go on the line below. */
+  .mg-cm > .mg-cm-t {
+    flex-basis: calc(100% - 3rem);
+  }
+  .mg-cm .mg-pill {
     margin-left: 2.75rem;
+  }
+  .mg-cm .mg-acts {
+    margin-left: auto;
   }
 }
 /* Manage › Access: a person, then each collection they can open with its access. */
@@ -5925,7 +5932,7 @@ a.au-line {
   text-decoration: none;
 }
 @media (max-width: 47.99rem) {
-  .mg-card .mg-row > a:not(.btn),
+  .mg-card .mg-row > a:not(.btn):not(.mg-cm-t),
   .ov-row a,
   .mg-card p > .linkish {
     display: inline-flex;
@@ -8911,6 +8918,14 @@ main .tf-upload input[type="file"] {
 }
 .tf-list a {
   text-decoration: underline;
+}
+/* A folder and where it goes read as one phrase, wrapping together; its count keeps the right edge. */
+.tf-where {
+  flex: 1;
+  min-width: 0;
+}
+.tf-list small {
+  white-space: nowrap;
 }
 .tf-list small {
   margin-left: auto;

@@ -7,6 +7,7 @@ import { Icon, type IconName } from "../../components/icon";
 import { LocalTime, Updated } from "../../components/local-time";
 import { MarkNotificationsSeen } from "../../components/mark-seen";
 import { queryValue } from "../../lib/http";
+import { needAttention } from "../../lib/import-words";
 import { serverRead } from "../../lib/server-api";
 export const metadata: Metadata = { title: "Notifications" };
 export const dynamic = "force-dynamic";
@@ -67,7 +68,7 @@ function line(n: NotificationView): [ReactNode, string | null] {
       ];
     case "import_ready":
       return [
-        `Your import is ready to review: ${n.imported?.ready ?? 0} ready, ${n.imported?.attention ?? 0} need attention`,
+        `Your import is ready to review: ${n.imported?.ready ?? 0} ready, ${needAttention(n.imported?.attention ?? 0)}`,
         n.imported?.importId ? `/manage/import/${n.imported.importId}` : "/manage/import",
       ];
     case "import_done":

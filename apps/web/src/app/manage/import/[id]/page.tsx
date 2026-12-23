@@ -249,9 +249,10 @@ function Found({ view, shown, notices }: { view: ImportView; shown: Shown; notic
         <ul className="tf-list">
           {folders.map((f) => (
             <li key={f.folder}>
-              <span>“{f.folder}”</span>
-              <span className="tf-arrow">→</span>
-              <b>{f.isNew ? `New collection “${f.title}”` : f.title}</b>
+              <span className="tf-where">
+                “{f.folder}” <span className="tf-arrow">→</span>{" "}
+                <b>{f.isNew ? `New collection “${f.title}”` : f.title}</b>
+              </span>
               <small>{links(f.ready)}</small>
             </li>
           ))}

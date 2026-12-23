@@ -10874,7 +10874,7 @@ it("imports bookmarks from Start to Done and back with Undo, with and without Ja
       );
       // A folder with no match becomes a new collection named after it.
       await browserExpect(page.locator(".tf-list li").nth(1)).toContainText(
-        "“Recipes”→New collection “Recipes”",
+        "“Recipes” → New collection “Recipes”",
       );
       await browserExpect(page.locator(".tf-list li").first()).toContainText("2 links");
       // Each page is looked up, as the lookup worker does; one can't be reached.

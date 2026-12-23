@@ -86,7 +86,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
         <p className="set-hint">Changing these asks you to confirm it's you.</p>
         <Row
           label="Full name"
-          hint={`${s.givenName} ${s.familyName}, for your account's emails.`.trim()}
+          hint={`${`${s.givenName} ${s.familyName}`.trim() || "No name yet"}, for your account's emails.`}
         >
           <a className="btn quiet" id="nm-open" href={href({ change: "name" })}>
             Change

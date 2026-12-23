@@ -6,7 +6,7 @@ import { ImportDrop } from "../../../components/import-drop";
 import { NotInRole } from "../../../components/manage-refusals";
 import { OperatorFailure } from "../../../components/operator-failure";
 import { type ApiPath, queryValue } from "../../../lib/http";
-import { importSourceName, links } from "../../../lib/import-words";
+import { importSourceName, links, needAttention } from "../../../lib/import-words";
 import { manageAccess } from "../../../lib/manage-access";
 import { operatorRead } from "../../../lib/operator-read";
 export const metadata: Metadata = { title: "Import · Manage" };
@@ -73,8 +73,8 @@ export default async function Page({
           <p>
             <b>{importSourceName(waiting.sourceKind)}</b>{" "}
             {waiting.stage === "done"
-              ? `has ${links(waiting.attention)} that still need attention.`
-              : `is waiting for review: ${waiting.ready} ready, ${waiting.attention} need attention.`}
+              ? `has ${links(waiting.attention)} that still ${waiting.attention === 1 ? "needs" : "need"} attention.`
+              : `is waiting for review: ${waiting.ready} ready, ${needAttention(waiting.attention)}.`}
           </p>
           <a className="btn sm primary" href={`/manage/import/${waiting.id}`}>
             Continue
