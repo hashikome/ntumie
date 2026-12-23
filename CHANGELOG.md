@@ -226,6 +226,10 @@ summary of what changed after completed work has been promoted out of `ref/`.
     reads), comments, saves, subscriptions, account with every hub and role, their own audit events
     and a README; prepared, emailed and kept 7 days, one at a time, two a day. Its fake door and
     interest key are gone.
+  - The close-out's design audit over slices 1 to 7: Manage's comment rows fit a phone, What we
+    found keeps a folder and its collection together, "1 needs attention". A signed-in person whose
+    session can't be read (too many requests, an outage) stays signed in on Home, Manage, Settings ›
+    On this device and Start a hub and is told why (`requireSession`), instead of being sent to sign in.
 - Email is sent with Ntumie's own Resend key (`ntumie_resend_20261215_v1`).
 - Local development, CI (verify, browser) and the release-image rehearsal run Redis 8.6.3, the
   version production's queue moved to on 6 December 2026, so every environment matches.

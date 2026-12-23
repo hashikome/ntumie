@@ -21,7 +21,7 @@ import { WhatsNewList } from "../../../components/whats-new";
 import { type ApiPath, queryValue } from "../../../lib/http";
 import { hubListPath, hubSort } from "../../../lib/hub-page";
 import { serverRead } from "../../../lib/server-api";
-import { readSession } from "../../../lib/session";
+import { requireSession } from "../../../lib/session";
 import { mySubscriptions } from "../../../lib/subscriptions";
 
 export const metadata: Metadata = { title: "Your home" };
@@ -61,8 +61,7 @@ export default async function Page({
   const asked = parts[0] as HomeSection | undefined;
   if (parts.length > 1 || (asked && !sections.includes(asked)) || asked === "hub") notFound();
   const path = asked ? `/home/${asked}` : "/home";
-  const session = await readSession();
-  if (!session) redirect(`/sign-in?returnTo=${encodeURIComponent(path)}`);
+  const session = await requireSession(path);
   const hub = session.hubs.find((row) => row.id === session.currentHubId) ?? null;
   // With no hub there is no hub page, Recent or What's new page (What's new is a card beside the
   // library): the library starts at Shared with me.

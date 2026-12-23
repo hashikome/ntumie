@@ -14,6 +14,19 @@ export function failure(code = "unavailable", status = 0, retryAfter = 0): Failu
   return { ok: false, code, status, retryAfter };
 }
 
+/**
+ * A page that couldn't read its session throws with this digest, which Next passes to the error
+ * page as it is, so the page can say "too many requests" and how long to wait.
+ */
+export const unreadSessionDigest = (result: Failure) =>
+  `session-unread:${result.status}:${result.retryAfter}`;
+export function unreadSessionFailure(digest: string | undefined): Failure {
+  const [kind, status, retryAfter] = (digest ?? "").split(":");
+  return kind === "session-unread"
+    ? failure("unavailable", Number(status) || 0, Number(retryAfter) || 0)
+    : failure();
+}
+
 // WebAuthn needs browser credential APIs. Only sign-in's four passkey steps cross this adapter;
 // ordinary product writes keep their native-form boundary.
 export type PasskeyPath =

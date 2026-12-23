@@ -73,6 +73,11 @@ never reach the browser. `resolveSessionUser` (`common/guards/auth.guard.ts`) re
 with the user's account state in one query; an ended or expired session, or an account that isn't
 active, resolves to nobody. Requests authenticate by the cookie alone.
 
+On the web, a page that needs a person reads the session through `requireSession` (`lib/session.ts`):
+only a session the API answers 401 for sends them to sign in and back. One it couldn't read (too many
+requests, an outage) shows the error page with the reason and a wait, so a signed-in person is never
+asked to sign in because the API refused a read.
+
 `verified_at` says when the person last proved themselves with more than a password: a sign-in with a
 passkey or the authenticator, or a Confirm it's you. The Ntumie team's actions need it within five
 minutes (`recent_auth_required`); the web then sends the team member to sign in again and replays

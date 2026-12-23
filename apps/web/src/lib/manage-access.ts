@@ -1,8 +1,6 @@
 import "server-only";
-import type { SessionView } from "@ntumie/types";
-import { redirect } from "next/navigation";
 import { currentRole, type ManagePage, managePages } from "./manage-sections";
-import { readSession } from "./session";
+import { requireSession } from "./session";
 
 /**
  * Who is asking for a page of Manage: signed out goes to sign in and back; a page outside the
@@ -10,11 +8,10 @@ import { readSession } from "./session";
  * their role in it again on every read.
  */
 export async function manageAccess(page: ManagePage, path: string) {
-  const session = await readSession();
-  if (!session) redirect(`/sign-in?returnTo=${encodeURIComponent(path)}`);
+  const session = await requireSession(path);
   const hub = session.hubs.find((row) => row.id === session.currentHubId) ?? null;
   return {
-    session: session as SessionView,
+    session,
     hub,
     role: currentRole(session),
     allowed: managePages(session).has(page),

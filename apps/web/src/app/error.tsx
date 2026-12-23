@@ -1,6 +1,6 @@
 "use client";
 import { Feedback } from "../components/feedback";
-import { failure } from "../lib/http";
-export default function ErrorPage() {
-  return <Feedback error={failure()} />;
+import { unreadSessionFailure } from "../lib/http";
+export default function ErrorPage({ error }: { error: Error & { digest?: string } }) {
+  return <Feedback error={unreadSessionFailure(error.digest)} />;
 }

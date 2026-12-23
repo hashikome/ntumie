@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import SettingsDevice from "../../../components/settings-device";
 import { queryValue } from "../../../lib/http";
-import { readSession } from "../../../lib/session";
+import { requireSession } from "../../../lib/session";
 import { readTheme } from "../../../lib/theme";
 
 export const metadata: Metadata = { title: "On this device" };
@@ -13,8 +12,11 @@ export default async function Page({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [query, session, theme] = await Promise.all([searchParams, readSession(), readTheme()]);
-  if (!session) redirect("/sign-in?returnTo=%2Fsettings%2Fdevice");
+  const [query, , theme] = await Promise.all([
+    searchParams,
+    requireSession("/settings/device"),
+    readTheme(),
+  ]);
   return (
     <>
       <h1 id="set-h">On this device</h1>

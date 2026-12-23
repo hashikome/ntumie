@@ -2135,6 +2135,29 @@ async function teamAction(page: Page, scope: Locator, verb: string, reason: stri
 const accountAction = (page: Page, verb: string, reason: string) =>
   teamAction(page, page.locator(".op-acts"), verb, reason);
 
+it("keeps a signed-in person signed in when their session read is refused for too many requests", async () => {
+  const { page, close } = await freshPage();
+  try {
+    const [name, ...value] = cookie.split("=");
+    await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
+    for (const path of ["/home", "/manage", "/settings/device"]) {
+      await ready(page, path);
+      // Every budget spent: the next page's reads, the session's among them, answer 429.
+      await prisma.requestBudget.updateMany({ data: { count: 100_000 } });
+      await page.goto(origin + path, { waitUntil: "domcontentloaded" });
+      await browserExpect(page.locator("h1")).toHaveText("We couldn't load this page.");
+      await browserExpect(page.locator(".feedback")).toContainText(
+        "There have been too many requests.",
+      );
+      expect(new URL(page.url()).pathname).toBe(path);
+      await prisma.requestBudget.deleteMany();
+    }
+  } finally {
+    await prisma.requestBudget.deleteMany();
+    await close();
+  }
+});
+
 it("appends filtered audit events, retains rows on retry and hides Load more at the end", async () => {
   const op = await operatorFixture("audit-pagination");
   await prisma.auditLog.createMany({

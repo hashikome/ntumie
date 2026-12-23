@@ -1,14 +1,13 @@
 import { webServerConfig } from "@ntumie/config/web-server";
 import { maxHubNameLength } from "@ntumie/types";
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { AppForm } from "../../../components/app-form";
 import { Icon } from "../../../components/icon";
 import { StartHubCollection } from "../../../components/start-hub-collection";
 import { queryValue } from "../../../lib/http";
 import { linkErrors } from "../../../lib/link-errors";
 import { visibilityFrom } from "../../../lib/read-settings";
-import { readSession } from "../../../lib/session";
+import { requireSession } from "../../../lib/session";
 
 export const metadata: Metadata = { title: "Start a hub" };
 export const dynamic = "force-dynamic";
@@ -23,11 +22,9 @@ export default async function Page({
 }) {
   const query = await searchParams;
   const name = (queryValue(query.name, 255) ?? "").trim();
-  const session = await readSession();
-  if (!session)
-    redirect(
-      `/sign-in?returnTo=${encodeURIComponent(`/hubs/new${name ? `?${new URLSearchParams({ name })}` : ""}`)}`,
-    );
+  const session = await requireSession(
+    `/hubs/new${name ? `?${new URLSearchParams({ name })}` : ""}`,
+  );
   const notice = queryValue(query.notice);
   const asked = query.step === "collection";
   // A hub the person runs (owns) by that name.

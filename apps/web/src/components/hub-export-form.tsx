@@ -17,7 +17,7 @@ const formats: [HubExportFormat, string, string][] = [
   [
     "bookmarks",
     "Browser bookmarks (HTML)",
-    "Into your browser, or for a friend to import as bookmarks; collections and sections as folders. Imports back into ntumie too.",
+    "Into your browser, or for a friend to import as bookmarks; collections and sections as folders. Imports back into Ntumie too.",
   ],
   [
     "markdown",
@@ -27,7 +27,7 @@ const formats: [HubExportFormat, string, string][] = [
   [
     "csv",
     "CSV",
-    "Back into ntumie, or into another tool: everything you added, one file, one row per link.",
+    "Back into Ntumie, or into another tool: everything you added, one file, one row per link.",
   ],
 ];
 
