@@ -38,7 +38,7 @@ removed and added again. How titles are found:
 
 - Add/edit DTOs have no title field for links or references; edits accept tags, notes, position, and a heading's title and description (ADR-0076).
 - Resolved titles never block a save; lookups run after commit.
-- Imports resolve titles like every other save (ADR-0012).
+- Imports resolve titles like every other save ([ADR-0084](0084-imports-match-collections-review-once-and-undo.md)).
 
 ## Links
 

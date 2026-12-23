@@ -199,6 +199,33 @@ summary of what changed after completed work has been promoted out of `ref/`.
   - Migrations: `hub_subscriptions`, `hub_blocks`, `notifications` (replacing
     `notifications_cleared_at`), `notification_settings`, `reading_counts`, `saves_by_keepers` (whether a save was a keeper's,
     fixed when saved, so a later role never moves a count).
+- The redesign's seventh slice, Finding and moving (built on `slice-7`, released with the complete
+  version; ADR-0084 replaces ADR-0012, ADR-0074 amended):
+  - Discover: search in the bar with suggestions as you type (hubs, then collections with why each
+    matched, See all results), matching link titles too; a row of topics with an Order, then For
+    you (public collections sharing tags with the viewer's saves still public), Popular this month,
+    Hubs worth subscribing to and Newest. Every count of saves is readers'. Cards show a
+    collection's links, saves and hub with Save, Saved or Yours. The band, its tabs, the tag chip,
+    Best match and the search fake door are gone.
+  - Export: a collection's own Export is one document for its keepers (PDF, Word or Markdown), dated
+    in the person's zone. Manage › Tools › Export takes a hub's collections, all or chosen, as Excel,
+    browser bookmarks, Markdown or CSV, with the collections they reference if asked; up to 1,000
+    links it downloads at once, beyond that it is prepared by the worker (`export_jobs`), emailed and
+    kept 7 days under Recent exports, only for its owner while they run the hub. A collection over
+    5,000 rows can't be exported. Every CSV export keeps a row for a collection with no links.
+  - Import is Manage › Tools › Import: Start (bookmarks from Chrome, Edge, Firefox or Safari, or a
+    CSV in Export's columns, with a template), What we found, Review (Ready and Needs attention,
+    changed a selection at a time), Done with Undo. Folders go into the collection whose title
+    matches, else into a new one named after them; subfolders become sections. Up to 3 imports wait,
+    5,000 rows a file, kept 30 days after their last change. Import and Undo run in the worker in
+    batches of 100, re-checking the person's role and each collection's write access; Undo removes
+    this import's links, then what it made if nothing else uses it, until the next import starts.
+    Text files are no longer read; `/manage/import-export`, its review table, `import_folders` and the
+    per-collection commit are removed, and the migration deletes unfinished import drafts.
+  - Download your data in Settings › Account: one zip of the person's collections (in the CSV Import
+    reads), comments, saves, subscriptions, account with every hub and role, their own audit events
+    and a README; prepared, emailed and kept 7 days, one at a time, two a day. Its fake door and
+    interest key are gone.
 - Email is sent with Ntumie's own Resend key (`ntumie_resend_20261215_v1`).
 - Local development, CI (verify, browser) and the release-image rehearsal run Redis 8.6.3, the
   version production's queue moved to on 6 December 2026, so every environment matches.

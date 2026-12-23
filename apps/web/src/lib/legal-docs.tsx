@@ -169,11 +169,13 @@ export function PrivacyBody({ email }: { email: string }) {
             collections for two years. Entries are never edited.
           </li>
           <li>
-            <b>Import drafts:</b> 30 days.
+            <b>Imports:</b> the file itself isn't kept; the links read from it are kept until 30
+            days after you last changed the import.
           </li>
           <li>
             <b>Exports:</b> a small export downloads at once and is not kept. A large one is
-            prepared, emailed to you as a link that works for 7 days, and then deleted.
+            prepared, emailed to you as a link that works for 7 days, and then deleted. A copy from
+            Download your data is kept the same way: 7 days, then deleted.
           </li>
           <li>
             <b>Counts of reading:</b> daily totals for 180 days.

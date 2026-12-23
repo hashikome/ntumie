@@ -2,7 +2,8 @@
 
 Status: Accepted; "published" is the Public read setting under
 [ADR-0075](0075-three-read-settings-and-derived-link-keys.md)
-Date: 2026-11-27; analytics address rule widened 2026-12-08 (Help's `helpful`, non-web addresses)
+Date: 2026-11-27; analytics address rule widened 2026-12-08 (Help's `helpful`, non-web addresses);
+Discover's link titles and hub results added 2026-12-23 (slice 7)
 
 ## Context
 
@@ -16,8 +17,15 @@ private collections that only the policy service may decide on.
 - Postgres full-text search with the `simple` configuration (no stemming) and prefix matching, so
   "compo" finds "compost" in any language. Typos are caught by `pg_trgm` word similarity on titles
   and hub names ("compst" finds "compost").
-- Results rank by `ts_rank_cd` over weighted text (title A, description B, tags C), plus a smaller
-  similarity term for near-misses, then saves, then recency.
+- Discover searches public collections by title, description, tag prefix and the titles of their
+  links (as readers see them: the curator's title, else the page's), and public hubs by name. Each
+  result says why it matched (a marked title, description, tag or link title). Matching is at word
+  starts with no stemming: "seed" already finds "seeds".
+- Results rank by `ts_rank_cd` over weighted text (title A, description B), plus a smaller
+  similarity term for near-misses, a tag match and a link-title match, then readers' saves
+  (ADR-0083), then recency.
+- Discover's suggestions and its results page show up to 3 matching hubs, with **See all hubs**
+  (`scope=hubs`) when more match.
 - All search sits behind `SearchService` (`apps/api/src/modules/search/`) with its own result
   types; clients depend on the API contract only.
 - In-hub search asks the policy service which of the hub's collections the viewer can read, then

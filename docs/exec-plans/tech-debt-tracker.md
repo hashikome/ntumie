@@ -31,10 +31,13 @@ Items below are outstanding work, not claims of completed behavior.
 | Tag suggestions | Per-link tags are typed by hand on Save a link | Implemented title/description/site-name metadata supplies no tag suggestions | A separately designed suggestion policy with user review |
 | Generated client in build | `apps/api/src/generated/prisma` compiles inside the app build (`nest build` walks it) | Slower builds | Only if build times hurt |
 | Type-aware lint coverage | Type-aware rules (`no-floating-promises`, `no-unsafe-*`) have no Biome equivalent | Async-safety lint classes (e.g. unhandled promises) are not caught at lint time; type *errors* are still caught by `tsc --noEmit` in `verify` | Revisit if a floating-promise/async bug ships, or if Biome gains type-aware rules |
-| Browser mutation journeys | Shared Origin enforcement, reading, settings, Save a link, Editing in place, Manage access, one collection's Export, discussion, operations, protected authentication and reviewed imports have browser proof; preview cards and multi-collection export remain | Each new form still needs workflow-specific conflict, validation, expiry and download acceptance | With each complete web journey |
+| Browser mutation journeys | Shared Origin enforcement, reading, settings, Save a link, Editing in place, Manage access, one collection's Export, discussion, operations, protected authentication and imports have browser proof, as do Manage's Export and Download your data; preview cards remain | Each new form still needs workflow-specific conflict, validation, expiry and download acceptance | With each complete web journey |
 | Runtime configuration | API/worker keep existing server validation; web has separate server/browser exports and import/bundle checks | Shared server settings are not yet consolidated across API and web | Only when a real cross-runtime setting warrants consolidation |
 | Browser-suite timing flakes | Under the full suite's load, a few journeys occasionally miss their 5 s waits and pass when run alone (29 October 2026: "loads Settings sections on demand…" draft restore, after the move to Bun 1.4.4; earlier "revalidates collection history…") | A full run can fail once without a real defect; reruns cost time Also "loads Settings sections on demand": autosave of "Direct hub entry" missed the poll once (31 Oct), passes alone. | If a journey fails twice in a row, or in CI: find its slow step (trace in `test-results/browser/`) and wait on the real signal instead of time |
 | Settings sections without JavaScript on a cold server | Settings loads each section with `dynamic()` (`apps/web/src/components/profile-editor.tsx`). The first server render of a section after a restart suspends and streams it in, which only JavaScript can reveal, so the first no-JavaScript visitor per section sees "Loading settings…" (found 29 October 2026: "follows the device while signed out…" fails alone, passes in the full suite once warm) | Rare, but that visitor cannot change appearance or other settings without a reload | Next Settings change: render the requested section without suspending (preload the section modules on the server, or import the initially requested section statically) and run that test alone as proof |
+| One collection's size in exports | A collection of more than 5,000 rows, or 1,000,000 bytes of text, is written in one batch, so it can't be exported (its own document, a hub export) or included in Download your data, which then fails whole | A very large collection can't be taken out yet | When someone has one: write a collection across batches ([exports](../design-docs/exports.md)) |
+| Leave out's Undo | Leave out's Undo puts back what the address it returns to names: at most 100 links | Leaving out more than 100 at once can't be undone with its Undo | If people leave out large selections |
+| Audit facts for exports and imports | `collections.export`, `import.complete` and `import.undo` record bounded effects only, not the board's free-text facts (format, collections, the file, where links went, what was made) | The Audit log says an export or import happened, not what it held | Open for Paul: whether the audit takes those facts (ADR-0021's bounded-evidence contract) |
 
 Sign-in goes through Hashikome's sign-in service; [sign-in](../design-docs/sign-in.md) defines
 linking, sessions and the contract's stand-in.
@@ -54,6 +57,8 @@ its own slice:
 
 - `communities`: Join a community, the hub's Communities tab, the owner's
   Communities tab and the profile switch (ADR-0050, paid curators).
+
+## Discover
 
 Popular tags count tags on public collections active in the last 90 days;
 private content never contributes. Date-range filtering needs a concrete

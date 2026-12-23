@@ -170,8 +170,8 @@ Privacy and Terms, settings, notifications, sign-in, capture,
 Editing in place (`/c/<id>?mode=editing`), the Share popup, Manage access and
 Export (the reader's toolbar), discussion and `/manage`. On start the API creates
 the ntumie. hub and its five official guides when they are missing, once there is an admin to own
-them. Reviewed
-imports are available at `/manage/import-export`; preview cards remain planned. The
+them. Import
+and Export are Manage › Tools (`/manage/import`, `/manage/export`); preview cards remain planned. The
 root orchestrator sets `API_PUBLIC_ORIGIN=http://ntumie.localhost:4004` (or `PORT`),
 `WEB_ORIGIN=http://ntumie.localhost:3004` (or `WEB_PORT`)
 and the trusted `API_INTERNAL_ORIGIN=http://127.0.0.1:4004` (or `PORT`). Use

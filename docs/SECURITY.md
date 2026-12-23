@@ -176,18 +176,32 @@ one public origin. Next never proxies API paths (ADR-0036).
 - External input is validated at HTTP and upload boundaries (global
   `ValidationPipe` with whitelist + forbidNonWhitelisted; file size/type
   checks on imports). Multipart import parsing enforces a 10 MiB file limit,
-  one file, two fields and three parts before acquiring the shared authority
+  one file, one field and three parts before acquiring the shared authority
   lock. The authenticated session is rechecked under that lock after parsing.
-- Imports run in a hub the importer runs; a missing first hub comes with the first committed collection (ADR-0079).
-  Private drafts bind to the account and hub; only collections the importer manages in that hub may be targets. No service-role bypass.
-  Invalid addresses remain repairable rows; malformed file structure rejects the
-  upload. Draft edits and commits require a revision. The API rechecks destinations
-  and writes content, receipts and audit evidence in one authority transaction.
-  Shared metadata workers enforce DNS/redirect/SSRF rules outside that transaction.
-- Import lookups have a separate account budget of 15,000 candidate URLs per day;
-  retries count. Reads/polling use the ordinary read budget, draft mutations the
-  write budget; only draft creation consumes the file budget. Files are parsed
-  in memory and not retained; draft rows expire after 30 days without changes.
+  The file's content is read under the lock, so reading it is linear: the check
+  that tells bookmarks from CSV can't run past the next tag, the CSV reader is a
+  bounded state machine, and names from the file are kept in dictionaries with no
+  prototype (a folder named `__proto__` is a folder).
+- An import runs in the hub it names, for that hub's owner and managers; someone
+  without a hub, or naming a deleted one, is refused and nothing is made
+  (ADR-0084). An import is its person's: anyone else, or its person once they no
+  longer run the hub, gets 404. No service-role bypass. Every Import and Undo
+  batch checks again that the account is active and the person runs the hub, and
+  adds only to collections they can still write into (not held from them, not
+  read-only); a row bound for one that can't is held back as unavailable.
+  Invalid addresses remain rows to leave out; malformed file structure rejects
+  the upload. Shared metadata workers enforce DNS/redirect/SSRF rules outside
+  the lock.
+- Import lookups have a separate account budget of 15,000 a day, taken before an
+  import is made; Retry counts again. Files are parsed in memory and not
+  retained; imports expire 30 days after their last change.
+- Prepared exports and Download your data are their owner's alone: `GET
+  /exports/:id` and its file answer only the person who asked, while the file
+  works (7 days), and a hub export only while they still run its hub; anyone
+  else, or an expired file, gets the same 404. A file is made as its owner can
+  see it now (the collection policy decides each collection); a data copy leaves
+  out the titles of collections they can no longer open, and the team's audit
+  records about them.
 - Product HTTP errors use a shared catalog and an explicit trusted exception
   boundary. Arbitrary framework messages/details are discarded; validation
   exposes only declared DTO field paths and bounded rule identifiers. Unknown

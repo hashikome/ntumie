@@ -50,10 +50,6 @@ binding. ADR-0007's immutable target and server-resolved title rules remain bind
 Headings stay when references go, even when a section is left empty
 ([ADR-0076](0076-editing-in-place.md)).
 
-Automatic bookmark imports also create same-owner references between branch
-collections ([ADR-0012](0012-bulk-import-through-reviewed-drafts.md)), under the same
-independent access and lifecycle rules.
-
 ## Validation
 
 API tests cover source/target authorization, aliases, replay, ordinary-URL fallback,

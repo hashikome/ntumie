@@ -179,32 +179,25 @@ curl -s -X POST ntumie.localhost:4004/api/v1/collections/$GUIDE/link/reset "${AU
 # Export: the response IS the file (-OJ honors Content-Disposition)
 curl -s -OJ ntumie.localhost:4004/api/v1/exports "${AUTH[@]}" \
   -H 'content-type: application/json' \
-  -d "{\"format\":\"pdf\",\"collectionIds\":[\"$GUIDE\"],\"expand\":true}"
+  -d "{\"format\":\"pdf\",\"collectionId\":\"$GUIDE\"}"
 ls *.pdf   # open it: H1 guide, H2 section, hyperlinked lines
-# Default expand:false keeps references as links. Explicit expansion stops after
-# one reference level; every target is authorized. Two collectionIds → a zip.
+# A hub's collections export from Manage › Tools › Export (POST exports/hub): up to
+# 1,000 links the answer is the file; a bigger export is prepared by the worker and emailed.
+HUB=$(curl -s ntumie.localhost:4004/api/v1/collections/$GUIDE "${AUTH[@]}" | jq -r .data.hubId)
 
-# Import: stage a creation CSV; bad addresses await repair
+# Import into that hub: folders (here the collection column) match collections by title
 printf 'collection,section,url,tags\nReading,References,https://xyproblem.info,reference\nReading,References,not-a-url,\n' > /tmp/links.csv
-DRAFT=$(curl -s ntumie.localhost:4004/api/v1/imports "${AUTH[@]}" \
-  -F sourceKind=csv -F file=@/tmp/links.csv | jq -r .data.id)
-curl -s ntumie.localhost:4004/api/v1/imports/$DRAFT "${AUTH[@]}" | jq .data
-curl -s ntumie.localhost:4004/api/v1/imports/$DRAFT/rows "${AUTH[@]}" | jq .data
-# Let the worker resolve metadata; inspect collections and their ready counts.
-# DRAFT_COLLECTION is a draft collection ID, not a saved collection ID.
-DRAFT_COLLECTION=$(curl -s ntumie.localhost:4004/api/v1/imports/$DRAFT "${AUTH[@]}" | jq -r '.data.collections[] | select(.title == "Reading") | .id')
-# Review at /manage/import-export/$DRAFT?collection=$DRAFT_COLLECTION.
-# Once a row is ready, queue this collection at the latest draft revision.
-VERSION=$(curl -s ntumie.localhost:4004/api/v1/imports/$DRAFT "${AUTH[@]}" | jq .data.version)
-curl -s ntumie.localhost:4004/api/v1/imports/$DRAFT/collections/$DRAFT_COLLECTION/commit \
-  "${AUTH[@]}" -H 'content-type: application/json' \
-  -d "{\"version\":$VERSION,\"visibility\":\"private\"}" | jq .data
-# The worker imports ready rows in batches. Read the collection again for jobState.
-curl -s ntumie.localhost:4004/api/v1/imports/$DRAFT/collections/$DRAFT_COLLECTION \
-  "${AUTH[@]}" | jq .data.collections
-# The bad address stays for repair. A later job reuses the saved collection.
-# Drafts stay private until import; this example explicitly keeps the result private.
-
+IMPORT=$(curl -s ntumie.localhost:4004/api/v1/imports "${AUTH[@]}" \
+  -F hubId=$HUB -F file=@/tmp/links.csv | jq -r .data.id)
+curl -s ntumie.localhost:4004/api/v1/imports/$IMPORT "${AUTH[@]}" | jq '.data.found, .data.counts'
+# Let the worker look up each page; the bad address needs attention, the good one is ready.
+curl -s "ntumie.localhost:4004/api/v1/imports/$IMPORT/rows?status=attention" "${AUTH[@]}" \
+  | jq '.data.rows[] | {address: .title, reason}'
+# Review it at /manage/import/$IMPORT. Import adds the ready links at the latest revision:
+VERSION=$(curl -s ntumie.localhost:4004/api/v1/imports/$IMPORT "${AUTH[@]}" | jq .data.version)
+curl -s -X POST ntumie.localhost:4004/api/v1/imports/$IMPORT/commit "${AUTH[@]}" \
+  -H 'content-type: application/json' -d "{\"version\":$VERSION}" | jq .data.job
+# The worker adds them in batches; Done then offers Undo until your next import starts.
 ```
 
 **Checkpoint 3**:
@@ -212,7 +205,7 @@ curl -s ntumie.localhost:4004/api/v1/imports/$DRAFT/collections/$DRAFT_COLLECTIO
 - [ ] Why are collection creation and adding a reference separate actions,
       and why does neither action grant access to the reference target?
 - [ ] What proves the export needed no job queue?
-- [ ] What happened to the CSV's bad row?
+- [ ] What happened to the CSV's bad row, and what would Undo remove?
 
 ---
 

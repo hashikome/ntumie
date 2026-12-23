@@ -265,8 +265,8 @@ the API, no web screens yet), or **Planned**.
 
 Purpose: get a link into the right collection in seconds. Status: Built.
 A new collection is Public unless the person chooses Anyone with the link or
-Only people with access; each import collection draft has its own choice.
-Existing collections keep their read setting.
+Only people with access; a collection an import makes starts as described in
+§1.2. Existing collections keep their read setting.
 
 - **Start a collection (signed out):** the home page's main action. The visitor
   names one idea (a blank name falls back to the dated default), pastes one first
@@ -315,37 +315,39 @@ Existing collections keep their read setting.
 ### 1.2 Bulk Import
 
 Purpose: bring an existing library in, reviewed before it lands — Save a link
-at scale. Status: Built (reviewed drafts, API/worker and web);
-design: `docs/design-docs/bulk-import.md`, ADR-0012.
+at scale. Status: Built; design: `docs/design-docs/bulk-import.md`,
+[ADR-0084](docs/engineering-decisions/0084-imports-match-collections-review-once-and-undo.md).
 
-- For those who run a hub, its owner and managers: an import goes into the hub they
-  are in. Editors and contributors have no Import. Someone with no hub can still start
-  one; its first imported collection makes the hub.
-- Sources: bookmarks HTML, plain-text files (one URL per line), and one product CSV
-  layout: `collection,section,url,tags`. CSV is bulk creation:
-  every named collection is new, with no matching or updates to existing content.
-  CSV determines placement directly; preview validates and confirms without
-  asking for collection or folder choices. A downloadable template documents it.
-  Collection/section names are preserved; blank sections create flat collections
-  and tags are optional. Collection and section descriptions are edited after
-  import; resource notes are deferred. Resource titles and metadata are fetched
-  from their URLs.
-- Everything becomes a **draft** first. Titles resolve from the pages like any
-  save (source titles are ignored); each row shows Ready, Failed with a reason,
-  Duplicate or Already saved, with a summary and filters.
-- Failed rows are fixed in place (re-checked), revalidated or dropped.
-- Bookmark imports ignore browser wrappers. Meaningful roots and branching folders
-  become collections named after those folders; leaf children become flat sections.
-  Collection references within the hub preserve navigation; intermediary folders that
-  would contain only one reference are collapsed. Unfiled links need a named
-  collection. There is no arrangement or per-folder mapping step.
-- Review lists **collection drafts**. **Import** queues all ready links in that
-  collection and the worker completes bounded batches without further clicks.
-  Failed/processing links remain for repair; later jobs reuse the same collection.
-- Each draft collection has its own read setting, Public by default. Drafts
-  stay private until import. Existing collections keep their read setting.
-- Limits: 5,000 links and 10 MB per draft, 3 open drafts, 30-day expiry.
-- Lives in Manage › Import (§1.9), with New import for uploads and Review for unfinished imports. File-format guidance lives in Help (`/help`).
+- For those who run a hub, its owner and managers: an import fills the hub it was started
+  in, in Manage › Tools › Import. Editors and contributors have no Import, and someone
+  with no hub has nothing to import into.
+- Sources: a browser's bookmarks file (Chrome, Edge, Firefox, Safari) and a CSV with
+  Export's eight columns (`collection, collection description, section, section
+  description, url, title, tags, note`), matched by name; only `url` is required, unknown
+  columns are ignored and tags are separated by `;` or `|`. Start offers the CSV template.
+  A file Export wrote imports back whole.
+- Two levels: a folder (or the `collection` column) is a collection, its subfolder (or
+  `section`) a section; deeper folders fold into their section and are named. Browser
+  wrappers ("Bookmarks bar", "Other bookmarks") are stripped. A section the file lists
+  with no links is made too.
+- A folder goes into the hub's collection whose title matches it (exactly first, else when
+  every word of the folder starts a word of the title, plurals allowed); otherwise it
+  becomes a new collection named after it. A new collection starts as Only people with
+  access when the hub's owner has the paid plan, Anyone with the link otherwise, and is
+  never listed until the person chooses; Done says which.
+- **Start** → **What we found** (each folder and where it goes) → **Review** (Ready and
+  Needs attention: already saved, repeated in the file, a page that couldn't be reached, no
+  collection; per selection change the collection or section, use the file's title, Retry,
+  or Leave out) → **Import** (the worker adds the links in batches) → **Done** (where the
+  links went, and **Undo import**). Titles come from the pages unless the person chooses
+  the file's title. Nothing is added until Import.
+- **Undo import** takes this import's links back out, even if edited since, then the
+  sections and collections it made if nothing else uses them (a hub's only collection, or
+  one announced, shared, saved, discussed or linked to, stays, emptied). It lasts until the
+  import expires or the person starts the next one.
+- Limits: 5,000 rows (links and empty sections) and 10 MB a file, 3 unfinished imports at
+  a time, the day's page lookups, and 30 days after an import's last change.
+- File-format guidance lives in Help (`/help`).
 
 ### 1.3 Collections And Guides
 
@@ -474,11 +476,14 @@ Built; access requests Planned. Decisions:
 Purpose: find good collections and come back to them. Status: Built
 (`docs/design-docs/hub-home-and-following.md`).
 
-- **Discover** lists public collections, newest first, page by page, and
-  searches them: matching hubs first, then collections by best match with the
-  matched words marked, a removable tag filter, and popular tags when nothing
-  matches ([ADR-0074](docs/engineering-decisions/0074-search-in-postgres.md)).
-  No date-range filter.
+- **Discover** lists public collections with a row of topics and an Order (Newest,
+  Popular this month), **For you** (public collections sharing tags with the ones a
+  person saved, each saying which save led there), and hubs ordered by subscribers or age; collection cards have Save. Its
+  search sits in the bar with suggestions as you type, and matches collections by their
+  title, description, tags and the titles of the links inside, saying why each matched:
+  up to 3 matching hubs first (See all hubs), then collections by best match
+  ([ADR-0074](docs/engineering-decisions/0074-search-in-postgres.md)). Rankings count
+  readers' saves only. No date-range filter.
 - **Search this hub** (Ctrl K in the reader) finds the collections, sections
   and links the viewer can read in that hub.
 - **Public hub page:** the hub's name, handle, description, subscribers, **Subscribe**, the
@@ -576,7 +581,7 @@ The hub's pages:
   links they open; counts only, never who; saves under 5 read "fewer than 5" (ADR-0083).
 - **Profile:** the hub's picture, name, description and handle (the owner's), Hide hub and Delete
   hub (the owner's). A deleted hub can be restored for 30 days and takes nothing new meanwhile.
-- **Import** (those who run the hub).
+- **Tools** (those who run the hub): **Import** (§1.2) and **Export** (§1.10).
 - Editors see Collections, People and their own part of the Audit log.
 - *(planned)* Access requests.
 - **Blocking** from a subscriber row, undone in Access: the account's subscription, shares and
@@ -586,21 +591,31 @@ The hub's pages:
 
 ### 1.10 Download And Export
 
-Purpose: take a collection out of the product as a document. Status: one
-collection's Export Built; several at once from Manage planned.
+Purpose: take collections out of the product, to read or to move. Status: Built
+(`docs/design-docs/exports.md`).
 
-- A hub's people and a collection's contributors **Export** it from its toolbar as PDF
-  (the default), Word or Markdown: one file, named after the collection, to
-  read, print or pass on. Readers read, save, share the link or print the page.
-  Several collections at once (one document each, zipped) are exported from
-  Manage.
+- A collection's keepers **Export** it from its toolbar as PDF (the default), Word or
+  Markdown: one file, named after the collection and dated, to read, print or pass on.
+  Readers read, save, share the link or print the page.
+- **Manage › Tools › Export** (the hub's owner and managers): all the hub's collections or
+  the ones chosen, as an Excel workbook, browser bookmarks, Markdown (a zip of documents)
+  or CSV, optionally with the collections they reference. Up to 1,000 links download at
+  once; a bigger export is prepared, emailed ("Your export is ready") and listed under
+  Recent exports.
+- **Download your data** (Settings › Account): one zip of everything that is the
+  person's: the collections in hubs they own and those they made elsewhere (as the CSV
+  Import reads), their comments and replies still shown, their saves and subscriptions,
+  their account with every hub and their role, and their own audit events. Prepared and
+  emailed ("Your data is ready to download"); one is kept at a time, two a day.
+- A prepared file works for 7 days, only for the person who asked, signed in; then it is
+  deleted and its link says it expired.
 - Each link carries its page's description and the curator's note; a section
-  with no links is left out.
+  with no links is left out of documents.
 - The title and description lead, sections become headings, and references stay
   links unless the reader asks to include readable referenced collections one
   level deep — an expanded guide.
-- Nothing is fetched from linked pages and nothing is stored. Unavailable
-  references get a generic notice that reveals no title or content.
+- Nothing is fetched from linked pages. Unavailable references get a generic notice that
+  reveals no title or content. A collection of more than 5,000 rows can't be exported yet.
 
 ### 1.11 Account And Sign-In
 
@@ -650,7 +665,8 @@ Ntumie, editable hub handles and public Gravatar avatars Built.
   is handed over or deleted, signs them out and schedules the account's deletion in 30 days; signing
   in before then shows it, with Cancel deletion. Then their data is deleted, what they added to
   others' hubs stays without their name, hub handles stay reserved, and the account at the sign-in
-  service is removed too (ADR-0081). Download your data is planned.
+  service is removed too (ADR-0081). Download your data (§1.10) comes first if they want a
+  copy.
 - **No single sign-on:** a person signs in to Ntumie on its own; the account behind it is shared
   with Hashikome's other products but never branded as theirs (`docs/design-docs/identity-sso.md`).
 
@@ -763,8 +779,8 @@ or billing event silently makes a private collection public or deletes it. See [
   it only once it holds a link or collection reference.
 - Stale moves and edits are rejected (409) instead of overwriting concurrent
   changes.
-- Malformed import rows produce per-row errors, never silent partial
-  corruption.
+- Malformed import rows need attention with their reason, never silent partial
+  corruption; Undo removes exactly what an import added.
 - A link's title is never an input when saving or editing; its address, title,
   target never changes after saving. Section titles and descriptions are
   editable (ADR-0076). The planned owner-approved redirect workflow is the
@@ -922,7 +938,8 @@ are scoped, revocable and rate-limited per plan.
   captures read-setting, link-reset and direct-access state changes and
   distinguishes no-op commands. The audit reader shows recorded effects/results;
   older entries retain unknown details. Full audit strategy remains deferred.
-- Import drafts expire after 30 days; account deletion is immediate; exports are never stored.
+- Imports expire 30 days after their last change; account deletion is immediate; prepared
+  exports and copies of a person's data are kept 7 days, then deleted.
 
 ## 4. Out of scope
 
@@ -945,7 +962,7 @@ Nothing is deployed; everything built runs and is verified locally. The API
 | Module | Web | API |
 | --- | --- | --- |
 | 1.1 Saving links | Built | Built |
-| 1.2 Bulk import (reviewed drafts) | Built | Built |
+| 1.2 Bulk import (matched, reviewed, Undo) | Built | Built |
 | 1.3 Collections: reading | Built | Built |
 | 1.3 Editing in place (sections, notes, tags, moves, references) | Built | Built |
 | 1.3 Attribution | Contributors in the bar; Manage audit log | Built |
@@ -961,7 +978,7 @@ Nothing is deployed; everything built runs and is verified locally. The API
 | 1.7 Discussion | Built | Built |
 | 1.8 Notifications | Built | Built |
 | 1.9 Manage | Core built; extensions planned | Core built; extensions planned |
-| 1.10 Download and export | Built (one collection) | Built |
+| 1.10 Download and export (a collection, a hub, your data) | Built | Built |
 | People and hubs: usernames, optional hub | Built | Built |
 | Help, Contact support, legal drafts, Landing and About | Built | Built |
 | 1.11 Sign-in, verification, settings | Built | Built |
@@ -1008,7 +1025,8 @@ Delivery sequence and remaining work (completed foundations are marked):
 10. **Keeping a collection** (§1.3, §1.5, §1.10) — done: read settings, Manage
     access with invitations by email, Editing in place and one collection's
     Export; the Share popup links to WhatsApp, X, LinkedIn and Email, and site
-    sharing lives on `/about`. Exporting several collections from Manage remains.
+    sharing lives on `/about`. Manage's Export of many collections and Download your data
+    followed with Discover's search and the import flow.
 11. **Account** (§1.11) — done: sign-in through Hashikome's sign-in service, Settings › Sign-in
     and security and Leave Ntumie (ADR-0080). Hub-handle changes with a 30-day cooldown and
     permanent retirement are built (ADR-0043).

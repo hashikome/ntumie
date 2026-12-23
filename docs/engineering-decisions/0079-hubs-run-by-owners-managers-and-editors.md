@@ -226,9 +226,8 @@ Each hub has exactly one **owner** (`hubs.owner_user_id`), and any number of **m
 - Every screen and endpoint that found "the signed-in person's hub" takes a hub and checks the role.
 - `AGENTS.md`, `ARCHITECTURE.md`, `PRODUCT.md`, `docs/SECURITY.md` and the design docs for tenancy,
   people and hubs, identity and handles, Manage and bulk import are made current with the slice.
-- Imports (a new draft, its review and its commits) are for those who run the hub, the owner and its
-  managers, as [ADR-0012](0012-bulk-import-through-reviewed-drafts.md)'s management authority; editors
-  have no Import.
+- Imports are for those who run the hub, the owner and its managers
+  ([ADR-0084](0084-imports-match-collections-review-once-and-undo.md)); editors have no Import.
 
 ## Links
 

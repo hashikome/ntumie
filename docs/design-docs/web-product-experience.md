@@ -111,19 +111,25 @@ Product copy speaks of creating an account or signing in, never of linking. See
 
 ## Discover and hubs
 
-Discover shows the API's recency-ordered public collections. Collection rows include
-title, up to two description lines, hub context and update time. Do not imply
-ranking quality or popularity in that list.
+Discover (YouTube's layout) opens on a row of topics (All, Hubs, the most used tags) with an
+Order where a list has one, then **For you** (signed in: collections sharing tags with what the
+person saved, each naming the save that led there), **Popular this month**, **Hubs worth
+subscribing to** and **Newest collections**, each with See all (`/discover?tab=popular|newest|hubs`,
+`?tag=`, `&order=newest`). Collection cards have Save (Saved, or Yours for its keepers; signed
+out it saves after sign-in). Rankings count readers' saves only
+([ADR-0083](../engineering-decisions/0083-first-party-reading-counts.md)).
 
-Searching Discover keeps the query in the address (`/discover?q=&tag=`, `tab=hubs` for
-every hub) and shows matching hubs, then collections by best match with the matched words
-marked, a removable tag chip and Show more results; nothing found offers popular tags.
+Discover's search is in the bar, with suggestions as you type; its words stay in the address's
+query (`/discover?q=`). Results show up to 3 matching hubs (See all hubs), then every collection
+that matches, best first, with the matched words marked and why it matched (its hub, a tag, its
+description, or a link inside it); nothing found offers a few tags to try. Search this hub's
+dialog ends with "Search Discover".
 "Search this hub" (Ctrl K) opens a dialog over the reader, grouping collections, sections
 and links; without JavaScript it is the page `/h/:id/search`. See
 [ADR-0074](../engineering-decisions/0074-search-in-postgres.md).
 
 Hub pages show the hub's picture, independent name, `@handle`, description,
-collection saves and count, Subscribe (a fake door) and Share, then its public
+collection saves and count, Subscribe and Share, then its public
 collections as rows. Never substitute email for a missing name.
 Everyone sees the same page of public collections, sorted by Last updated or
 Name; people in the hub see it as visitors do, with Back to your hub.
@@ -293,11 +299,8 @@ acceptance remain [release requirements](../runbooks/release.md).
 | Home | A Subscriptions view beside the owner hub's My collections, Shared with me and Saved (implemented; an unavailable save shows only the title as last seen and the save date, with “Currently unavailable”, and revives when readable again) |
 | Organizing items | Preview cards; Editing in place and notes are implemented |
 | Sharing extensions | Access requests; read settings, Manage access, invitations by email and the Share popup are implemented |
-| Manage extensions | Hub-wide comments, subscribers/blocking, reviewed import/export and richer access controls; collection management and audit are implemented |
-| Bulk import | Reviewed drafts with per-row validation, folder destinations and deliberate partial commits |
-| Downloads | Several collections at once from Manage (zipped); one collection's Export is implemented |
+| Manage extensions | Richer access controls; collection management, hub-wide comments, subscribers and blocking, Import, Export and the audit log are implemented |
 | Notifications | Broader inbox kinds and per-kind/per-hub preferences |
-| Account export | Download your data before leaving (a fake door); Leave Ntumie is implemented |
 
 Focused designs own these details; planned routes must not appear as working
 navigation before their complete journeys exist.

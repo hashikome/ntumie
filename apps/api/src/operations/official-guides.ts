@@ -73,7 +73,7 @@ export const officialGuides: Guide[] = [
           link(
             "imports",
             "How do I import my bookmarks?",
-            "From Chrome, Firefox, Safari, Pocket or a CSV: you review before anything is added.",
+            "From Chrome, Edge, Firefox, Safari or a CSV: you review before anything is added.",
             "Nothing is added until you've reviewed it.",
             ["start"],
           ),
@@ -319,7 +319,7 @@ export const officialGuides: Guide[] = [
         links: [
           link(
             "imports",
-            "Import from Chrome, Firefox, Safari and Pocket",
+            "Import from Chrome, Edge, Firefox, Safari or a CSV",
             "Manage › Tools › Import.",
             "",
             ["new"],

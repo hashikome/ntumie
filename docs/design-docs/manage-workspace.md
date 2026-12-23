@@ -11,8 +11,10 @@ The API owns every permission, including direct requests to hidden sections.
 
 Manage sections live in a left sidebar at desktop widths. Below 1024px they
 use a native collapsible Manage menu. The global site header stays in place;
-page headings and filters remain in the content area. Import’s New import and
-Review subsections sit beneath Import in the sidebar.
+page headings and filters remain in the content area. For those who run the hub the
+sidebar is its everyday pages (Overview, Collections, Comments, Analytics), then **Hub ›**
+(Access, People, Profile) and **Tools ›** (Import, Export), then the Audit log; editors see
+Collections, People and the Audit log.
 Navigation is server-rendered and permission-scoped, including without JavaScript.
 
 ## Implemented sections
@@ -20,12 +22,13 @@ Navigation is server-rendered and permission-scoped, including without JavaScrip
 | Section | Audience and context |
 | --- | --- |
 | Accounts | The team's managers and admin: search by user ID, name, username, email or hub handle; a row opens in place with the person's hubs, how they sign in, devices, team role and state, and one row of actions ([service operations](service-operations.md#accounts)) |
-| Overview | `/manage`, for the current hub's people: Subscribers, Views (the last 28 days, across its collections) and Saves; its latest collections, each with its views, saves and an Analytics link; the discussions waiting for an answer |
+| Overview | `/manage`, for the current hub's people: Subscribers, Views (the last 28 days, across its collections) and Saves; its latest collections, each with its views, saves and an Analytics link; the discussions waiting for an answer, and the person's unfinished imports in the hub ("An import is waiting for your review", to `/manage/import`) |
 | Access | Those who run the current hub (owner, managers): everyone with access across its collections, by person (each collection with Reader / Contributor / Remove; managers and editors with their fixed hub role; invited addresses), and Shared by link (Copy link, Reset link, Turn off). For the whole hub, also **Subscribers** (newest first, with Remove and Block) and **Blocked** (with Unblock). `/manage/access/<collection>` filters it to one collection; Find a person narrows the list in the browser only. Changes go through the collection's own share and setting forms |
 | Comments | Those who run the current hub: every discussion on its collections, newest first, with a collection select and All / Waiting / Answered / Hidden (counted across the hub); Hide or Show through the discussion's own moderation; a row opens its discussion |
 | Collections | Those in the current hub: its collections, visibility and edit links |
 | Hubs, Holds, Reports | The team's Service group: Hubs (managers and the admin), Holds and Reports (everyone on the team) ([service operations](service-operations.md)) |
-| Import | Those who run the current hub: reviewed bookmarks/CSV/TXT imports into it, folder destinations, repairs and partial commits. A draft started through the API by someone with no hub waits on them, and its hub is made with its first committed collection (a hub is never empty) |
+| Import | Tools › Import, for those who run the current hub ([bulk import](bulk-import.md)): `/manage/import` is Start (the newest waiting import with Continue, the sources and how to export each, the drop area, the CSV template); `/manage/import/<id>` is What we found, Review (Ready and Needs attention, a selection's actions, Load more) and Done (where the links went, Undo import). Each works without a script |
+| Export | Tools › Export, for those who run the current hub ([exports](exports.md)): `/manage/export` chooses all its collections or some (chips with a script, a checkbox list without), one of four formats and the referenced collections; Recent exports lists the prepared ones for 7 days. `/exports/<id>` is the emailed page of a prepared export |
 | People | Everyone in the current hub (editors read only, with Leave): its owner, managers and editors (those who run it also see inactive ones, marked "Inactive", to remove them), invitations waiting, and for the owner the Ownership card: Transfer to a manager of at least 7 days (the popup warns about the free plan when the hub has private collections), or the transfer waiting with Cancel transfer; the transfer's manager keeps no role menu meanwhile |
 | Profile | Those who run the current hub: picture, name, description, handle (owner). The owner's Hide hub (or Hidden, with Show hub) and Delete hub (its handle typed; which answers on the hub's own page; then "Deleted on …" with Restore hub while it is the hub chosen in the switcher) |
 | Team | The team's managers and admin: the team by role, Invite, Remove, the admin's role menu, and pending invitations with Resend and Revoke ([service operations](service-operations.md#team)) |
@@ -46,20 +49,18 @@ still has the team's pages; an ordinary hubless reader does not need Manage.
 
 | Section | What |
 | --- | --- |
-| Collection extensions | Bulk export and richer filtering; single-collection actions are implemented |
+| Collection extensions | Richer filtering; single-collection actions are implemented |
 | Invitations | Send and track collection-access invitations; show the invited collection, viewer/contributor access, recipient and status; resend or revoke pending invitations |
-| Export extensions | Several collections at once (one document each, zipped), optionally including referenced collections; API export exists, web downloads remain planned |
 | Audit extensions | Richer item labels for the implemented hub audit ([attribution-and-activity.md](attribution-and-activity.md)); identity filters and current person usernames are implemented |
 
 Every section uses the pattern of the implemented operations tables: minimal tables,
 one filter row, row actions, and "Confirm it's you" for sensitive actions.
-Import review uses the same bounded table pattern: counted status filters, Load
-more, Select / Link / Tags / Section / Collection / Status / Edit columns and automatic folder-derived
-placement. First-column checkboxes and row clicks expose counted actions for the
-selection: import, retry, confirmed removal, or collection assignment for unfiled
-links. Clear selection hides these actions. Refresh stays available as a button in
-the same footer; whole-draft discard belongs on the imports list. Edit opens inputs in the same row, preserving the bulk workflow. Desktop tables scroll within the workspace; narrow/zoomed screens keep
-controls reachable. Imported rows are partial-commit history.
+Import's Review uses the same bounded table: Ready and Needs attention as tabs, Load more,
+first-column checkboxes, and a selection bar (shown without a script by CSS) with the
+selection's actions: Retry and Use the file's title for links that need attention, Leave out
+(with Undo), and Clear selection. A row's collection and section are selects that change it at
+once, with a Change button without a script. Desktop tables scroll within the workspace;
+narrow screens keep controls reachable.
 
 ## Invitations and people
 
@@ -168,18 +169,6 @@ Additional optional filters go above the buttons; a personal-only option is
 deferred.
 
 
-### Import workspace views
-
-Import has two permanent subsections: **New import** for uploading a file and **Review**
-for all unfinished imports, including those still processing. Opening a draft keeps
-Review active; selecting Review returns to the list without discarding work.
-The former `?tab=drafts` address redirects to `?tab=review`.
-The draft list owns whole-draft discard; New import links there when all three
-slots are occupied. Upload file opens the file picker and displays the selected
-filename; native file input remains available without JavaScript. File-preparation
-instructions live in Help at `/help/imports`, linked from New import.
-There is no completed-history tab while drafts remain temporary working state.
-
-Navigation sections with children use native expand/collapse controls; expanding
-Import never navigates. New import and Review are the navigation links. Sections
-without children remain direct links. The current section starts expanded.
+Navigation groups (Hub, Tools) are chevron items with native expand/collapse controls;
+expanding one never navigates. Their pages are the links; sections without children remain
+direct links. The group holding the current page starts expanded.

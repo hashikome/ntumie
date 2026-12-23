@@ -1,323 +1,166 @@
 # Bulk import
 
-Status: implemented and verified (ExecPlan:
-[deliver-bulk-import](../exec-plans/completed/deliver-bulk-import.md)). Settled in
-[ADR-0012](../engineering-decisions/0012-bulk-import-through-reviewed-drafts.md).
-Bulk import is Save a link at scale: the same rules for every link, a preview
-step to fix things before they land, and destinations that can span many
-collections.
+Status: built (Manage › Tools › Import). Settled in
+[ADR-0084](../engineering-decisions/0084-imports-match-collections-review-once-and-undo.md). Code:
+`apps/api/src/modules/imports/` and the web's `app/manage/import/`, `lib/import-forms.ts`,
+`components/import-drop.tsx`, `components/import-selection.tsx`.
 
-## Personal-library migration follow-up
+Bulk import is Save a link at scale: the same rules for every link, one review to fix things before
+they land, and a way back. A browser's bookmarks or a CSV goes into one hub's collections: each folder
+into the collection whose title matches it, or into a new one; Review shows each link as Ready or
+Needs attention; Import adds them in the background; Done says where they went and offers Undo.
 
-The user supplied a Markdown resource-library export for a future personal
-import. It combines heading levels, explanatory prose and ordered links. Keep
-the original input private and unchanged; use synthetic equivalents for tracked
-parser fixtures. A personal Markdown-to-CSV preparation step is separate from
-shipping a Markdown importer or the paid DOCX/AI workflow.
+## Who imports, and where
 
-Before importing, review the collection/section mapping, prose treatment,
-resource order, destinations and visibility. Sections are flat and their
-optional descriptions are bounded, so nested headings and long prose need an
-explicit mapping rather than silent truncation. Any reset/reseed or two-account
-test setup needs current confirmation of the intended accounts and ownership;
-old session notes are not permission to wipe development data.
-
-### Bookmark structure
-
-Browser wrappers are removed. Meaningful root folders and deeper folders with
-children become named collections; their leaf children become flat sections.
-Parent collections reference their child collections under ADR-0047, without
-inheriting access. Folder names are preserved, rather than replaced with
-"Imported links" or concatenated into nested section labels.
-
-## Ownership prerequisite
-
-Imports are for those who run a hub, its owner and managers; editors and
-contributors have no Import. A draft goes into the hub the person's new work goes
-to: their current hub, or another live one while that is being deleted; no
-`hubId` input is accepted, and someone who only edits that hub is refused. Only
-collections in that hub that the importer manages may be destinations, an
-existing one shared with other people included. The API enforces this
-independently of client guidance.
-
-A person with no live hub can still start a draft. It waits on them with no hub,
-and the hub is made with the first committed collection, in that commit's
-transaction (a hub is never empty, ADR-0079). A draft keeps the hub it was bound
-to; while that hub is being deleted the draft is out of reach, and it returns if
-the hub is restored.
-
-Other accounts cannot read or mutate a draft (404); service roles confer no draft
-access.
+An import fills the hub it names (`hubId`), for those who run it, its owner and managers
+(`runsHub`); editors and contributors have no Import (403). Its collections are the hub's that the
+person can still write into: not held from them, not read-only (a private collection whose owner is on
+the free plan). Someone without a hub, or naming a deleted one, is refused and nothing is made. An
+import is its person's alone: anyone else, or its person once they no longer run the hub, gets 404.
+The worker checks again at every batch: the account is active and the person still runs the hub.
 
 ## Journey
 
-1. **Start** (Manage › Import, `/manage/import-export`, also reached from Save a
-   link's "Bulk import links"): upload
-   a bookmarks file (HTML, as every browser exports it), a CSV, or a plain-text (.txt) file with one URL per line. Nothing is saved to any collection yet.
-2. **Preview**: a table of every row, filling in as titles resolve, with a
-   summary line ("184 ready · 12 need attention · 3 duplicates") and filters
-   All / Ready / Needs attention.
-3. **Placement**: folder structure supplies collection and section names. Links
-   outside meaningful folders need a named collection; choose another collection
-   in this draft or enter a new name. There is no arrangement selector.
-4. **Fix**: edit a failed row's address in place (re-checked at once), add or
-   remove tags, or select rows to revalidate or remove.
-5. **Import**: each collection draft's Import queues all of its ready links, and the
-   worker saves them in batches. Rows that still need attention stay in the draft
-   ("12 links need attention"), reachable from the import page until fixed or
-   dropped. A queued or running draft cannot be edited.
+1. **Start** (`/manage/import`): the resume line for the newest waiting import ("CSV file is waiting
+   for review: 3 ready, 1 need attention." with Continue); sources (Chrome, Edge, Firefox, Safari,
+   CSV), each with how to get its file, CSV with "Download the template"
+   (`/manage/import/template`, Export's columns with two example rows); the drop area, which sends the
+   file on choosing or dropping it ("Read the file" without a script); and what happens next. A file
+   that can't be read says why under the drop area.
+2. **What we found** (`/manage/import/<id>`, step 1 of 3): each folder and where it goes:
+   `“Seeds” → Seed starting indoors`, or `“Recipes” → New collection “Recipes”`, with how many links;
+   folders deeper than a section, folded into their section, are named. **Review links** goes on.
+3. **Review** (step 2 of 3): tabs **Ready** and **Needs attention**, ten links shown with Load more.
+   Each row says its link, where it goes (collection and section) and, when it needs attention, why
+   and what to do. Rows are chosen with checkboxes; the selection bar (shown by CSS while any is
+   checked, so it needs no script) changes their collection or section, or offers Retry, Use the
+   file's title, Leave out, and Clear selection. Leave out says how many with Undo (up to 100 links
+   at a time). **Import N links** adds the ready ones; **Cancel** forgets the import.
+4. **Done** (step 3 of 3): how many links went where, the new collections and their read setting in
+   one line, **Undo import** while it can be undone, **Import another file**, and **Review them** for
+   links still needing attention.
 
-Plain-text files use UTF-8, one URL per line, with no header. Blank lines are
-ignored. There is no inline paste entry point. Files containing NUL characters
-are rejected with a validation response before draft rows are persisted.
+States the board doesn't draw: while pages are looked up, What we found and Review say "Checking N
+links: their titles and descriptions come from each page." and refresh; a commit or undo running
+says so ("Adding N links. This page updates when they're in.") and hides the step's buttons; one that
+gave up after three attempts says what to do; an import that is gone says "This import is no longer
+here". Review's title names the file's kind ("Review Browser bookmarks", "Review CSV file").
+
+Every screen is plain forms posted to `/forms/import-*` (the upload to `/forms/import-start`), with
+the import's `version`; a script adds sending on change and the Leave out toast, each with a
+`<noscript>` fallback.
+
+## Files
+
+One file up to 10 MB. Browser bookmark HTML (Netscape's format) or a CSV; text files aren't read (a
+list of links is a CSV with a `url` header). The kind is told from the content: the bookmarks doctype,
+or an `<a … href=` in the first megabyte, with a pattern that can't run past the next tag. A file with
+a NUL byte is refused.
+
+**Bookmarks.** Browser wrappers ("Bookmarks bar", "Other bookmarks", "Favorites bar" and the
+toolbar's marker) are stripped at the top. A folder is a collection, its subfolder a section; deeper
+folders fold into their section and are named. Links outside any folder go to "Bookmarks". A
+folder's or section's `<DD>` is its description; a link's `TAGS` (comma-separated) and `NOTE` are
+kept, and its label is the file's title. A section folder with no links is an empty section.
+Nesting beyond 64 levels is refused.
+
+**CSV.** Export's eight columns (`collection, collection description, section, section description,
+url, title, tags, note`), matched by name in any order, with the names other tools use (`link`,
+`folder`, `name`, `labels`, `notes`…); only `url` is required, unknown columns are ignored. Tags are
+separated by `;` or `|`. A leading `'` before a formula character, which Export writes, is taken
+off. Descriptions are read once (the first one counts). A row with a section and no `url` is an empty
+section; a row with neither is skipped. Links with no collection go to "Imported". RFC 4180 quoting;
+a malformed quote is refused rather than shifting later cells.
+
+Cells are cut to what their columns hold: names and titles 255, a collection's description 2,000, a
+section's 500, a note 280; tags normalized and capped as everywhere. Names from the file are plain
+keys: a folder named `__proto__` or `constructor` is a folder.
+
+Up to 5,000 rows a file, links and empty sections together (an empty section named twice, or one that
+has links after all, counts once).
+
+## Matching
+
+A folder goes into the hub's collection titled exactly as it is, else into the one every word of the
+folder starts a word of (a trailing "s" allowed: "Seeds" → "Seed starting indoors"), else into a new
+collection named after it. A subfolder goes into the collection's section of the same name, else a
+new section at the end. Review can move any link to another collection or a new one by name, and to
+another section, a new one, or above the sections. A collection an import makes is "Only people with
+access" when the hub's owner has the plan, "Anyone with the link" otherwise; it is never listed until
+the person chooses. No read setting is asked during import.
 
 ## Rows and statuses
 
-Each row holds a resource URL, optional tags and its prescribed or reviewed
-placement. Link titles, link descriptions and site names come from the page;
-bookmark link labels are ignored. CSV collection and section titles are authored structure and are preserved.
+A link's status is worked out when it is read, never stored:
 
-| Status | Meaning | Importable |
-| --- | --- | --- |
-| Processing | Waiting for its title | No (yet) |
-| Ready | Valid public address; title found, or a real site without one (the address stands in) | Yes |
-| Failed | Not an address, not public, domain doesn't exist, or the site couldn't be reached; the reason is shown | After a fix or revalidation |
-| Duplicate | Same canonical address earlier in this draft for the same destination | No; dropped on import |
-| Already saved | Already in its destination collection | No; skipped on import |
-| Imported | Saved to its destination | — |
-| Skipped | Dropped by the owner or inside a skipped folder | No |
+| Status | Meaning |
+| --- | --- |
+| Checking | Its page is being looked up. |
+| Ready | It will be added. |
+| Needs attention | It won't be added until it is changed; the reason says why. |
+| Imported | Added (it holds its resource's ID). |
+| Left out | Left out by the person; Undo or restore puts it back. |
 
-Checks are the Save a link checks: canonical address, the public-address rule,
-tags normalized and capped. Editing an address rechecks it against shared metadata.
-A failed lookup is shown as needing attention after its first failed attempt;
-the worker may still retry it in the background. Selected revalidation schedules
-a fresh attempt. A reachable page without a title is Ready, including successful PDF, image and
-other non-HTML responses; unsupported bodies are not downloaded for metadata.
+| Reason | What to do |
+| --- | --- |
+| `invalid_address` | Not a public web link; it can only be left out. |
+| `unreachable` | The page couldn't be reached: Retry, or Use the file's title. |
+| `no_collection` | Choose a collection. |
+| `collection_unavailable`, `section_unavailable` | The collection or section is gone, or can no longer be written into: choose another. |
+| `already_saved` | Already in that collection: it is skipped unless another is chosen. |
+| `duplicate` | Earlier in this file for the same collection: skipped unless another is chosen. |
 
-## Folders and destinations
+Titles come from the page, as for any save; Use the file's title keeps the file's when the page
+can't be reached. Page lookups share link metadata and run in the worker, outside the write lock,
+against a budget of 15,000 a day per person, counted before the import is made, so a refused file
+leaves nothing.
 
-Bookmark folders form a tree, translated automatically:
+## Jobs and Undo
 
-- Strip browser-owned containers at the export boundary: the toolbar marker or
-  recognized Bookmarks bar/Toolbar/Menu, Other/Mobile/Unfiled bookmarks names.
-  Preserve similarly named folders nested inside user folders.
-- Every meaningful root folder becomes a named collection draft, Public by default, with its read setting chosen before import.
-- A deeper folder with children becomes another named collection, referenced
-  from its parent collection by immutable ID. A leaf child becomes a section,
-  using its own name, inside the nearest collection. Sections never nest.
-- Collapse a collection whose only source content is one child collection
-  reference, promoting that child. Repeat through chains. Keep collections with
-  their own links, sections, or multiple child collections. Ignore empty folders;
-  failed/pending links still count as source content so lookup timing never changes
-  the mapping. Already created collections and manual corrections are preserved.
-- Direct links stay unsectioned in their collection. Direct links precede child
-  references, which precede sections; each group's source order is preserved.
-- Empty and failed-only branches create no collection or section until a ready
-  descendant is committed. Ancestor collections can be created with a reference
-  as their only item. Repeated commits reuse destinations and reference receipts.
-- Wrapper/root links and TXT files have no supplied destination name. They remain
-  Needs attention until a collection is chosen for the unfiled group or per row.
-  Naming a group reuses an unambiguous collection in this draft or creates a new
-  destination draft; existing library collections are never matched by title.
+**Import** and **Undo** are worker jobs on the import (`job`), one batch of 100 links a second, each
+under the authority lock in a savepoint. A batch that throws rolls back and is tried again; after
+three attempts the job stops (`failedJob`) and the import waits as it was.
 
-For example, Library → Engineering → C becomes Engineering with a C section
-when Library has nothing else. If Library has other content, it remains a
-collection containing a reference to Engineering.
-CSV keeps its separate creation contract below.
+- **Import** adds a batch of ready links to their collections: new collections and sections first
+  (recorded on the import, and found again by name in later batches while they can still be written
+  into), then each link at the end of its section or above the sections, with its note, tags and
+  the file's title if chosen. A batch that adds nothing ends the job. Then the file's empty sections,
+  100 a batch, only in collections this import's links from that folder went into; then Done,
+  audited `import.complete`, with the `import_done` notification.
+- **Undo** removes this import's links still present, by resource ID, edited or not; then the
+  sections it made that have nothing under them, and the collections it made that are empty and
+  that nobody else may have found: not the hub's only collection, never announced, with no share,
+  invitation, save, comment or reference. Audited `import.undo`; the import returns to Review.
 
-Optional row corrections affect only that row. The legacy single/split, per-folder
-mapping and publication controls are removed. Existing draft placement is migrated;
-already imported resources and receipt IDs remain intact. Manual corrections remain.
-New collection drafts default to Public, with their own read setting chosen before Import. Drafts stay private until submission; existing collection read settings are preserved.
+Undo stays while Done can be reached: until the import expires or the person starts their next
+import in that hub, which ends it.
 
-Create section headings only alongside an accepted item. Preserve source locations
-in the draft. Partial commits reuse headings and insert repaired rows within their
-section. Reference receipts are not foreign keys: owner deletion cleanup
-must not cause a later import batch to recreate a deliberately removed reference.
+## Limits and lifetime
 
-## Limits
+- Up to 3 unfinished imports a person in a hub; a fourth file is refused (409, `imports_waiting`).
+  An import is unfinished while it isn't done, a job runs, or links are neither added nor left out.
+- An import expires 30 days after its last change; the worker deletes up to 100 expired ones a
+  minute. Deleting or expiring an import never removes what it added.
+- When an import's lookups are done, the worker sends `import_ready` once ("Your import is ready to
+  review: N ready, N need attention"), which opens it.
 
-- One file up to 10 MB and 5,000 links per draft; larger exports are imported in
-  parts (one folder at a time).
-- Up to 3 open drafts per account; a draft expires 30 days after its last change.
-- Title lookups have a separate account budget of 15,000 lookup candidates per
-  rolling day, deduplicated within each submission; retries count again. Shared metadata jobs run with
-  concurrency four and one-second host spacing, outside the write lock.
-- Folder names are capped at 255 characters and source paths at 2,000; up to
-  1,000 source folders and 64 HTML nesting levels. Oversized structure is rejected,
-  never silently truncated.
-- Expiry maintenance removes up to 100 drafts per minute in the worker. Deleting
-  or expiring a draft never deletes imported content.
+## API
 
-## API contract
+- `POST /imports` (multipart: `hubId`, `file`) → the import (`ImportView`). Errors:
+  `import_no_links` (400), `import_too_many_links` or `payload_too_large` (413), `imports_waiting`
+  (409), `too_many_requests` (429), `invalid_import` (400).
+- `GET /imports/current?hubId=` → the newest waiting import in that hub, or null.
+- `GET /imports/:id` → stage, counts, what was found, job state, Done's summary.
+- `GET /imports/:id/rows?status=&cursor=&limit=` → a status's rows in the file's order, 100 at most.
+- `POST /imports/:id/rows { version, rowIds, action, collectionId?, newCollection?, sectionId?,
+  newSection? }`: `collection`, `section`, `retry`, `file_title`, `leave_out`, `restore`.
+- `POST /imports/:id/review`, `/commit`, `/undo { version }`; `DELETE /imports/:id { version }`.
 
-- `POST /api/v1/imports` (`sourceKind`: `bookmarks`, `csv` or `text`; multipart
-  `file` required for every format) → draft summary and folder tree.
-- `GET /api/v1/imports` → open uploads first, then recent completed uploads (up to 23 total); each includes collection drafts.
-- `PATCH /api/v1/imports/:id/destination` (`collectionTitle`) places the unfiled group.
-- `GET /api/v1/imports/:id` → draft summary, folder tree and destinations;
-  `GET /api/v1/imports/:id/rows?status=&cursor=` → paginated rows;
-  `GET /api/v1/imports/:id/rows/:rowId` → one row for correction.
-- `PATCH /api/v1/imports/:id/rows/:rowId` (address, tags, collectionTitle, sectionTitle), `DELETE …/rows/:rowId`.
-- `POST /api/v1/imports/:id/selection` retries, removes, or assigns a collection to selected unfiled rows;
-  `POST /api/v1/imports/:id/revalidate` retries all failed rows; `POST /api/v1/imports/:id/drop-failed`.
-- `GET /api/v1/imports/:id/collections/:collectionId` → collection-scoped counts.
-- `PATCH …/collections/:collectionId` persists `visibility` before creation.
-- `POST …/collections/:collectionId/commit` queues ready links with an optional `visibility` choice, atomically; `DELETE …/collections/:collectionId` discards only that collection draft.
-- `GET …/rows?collectionId=` scopes pagination to that draft collection.
-- `POST /api/v1/imports/:id/commit` → per-destination counts; idempotent per row.
-- `DELETE /api/v1/imports/:id` discards a draft.
-
-Every edit, delete and commit carries the summary's integer `version`, including
-DELETE request bodies. Stale revisions return 409. A completed commit replay
-returns zero new imports. Rows are paginated (maximum 100); cursors bind to the
-draft. Closed receipts can be read until expiry. Destination authority, row
-receipts, content and activity records commit atomically.
-
-The former one-shot `POST /imports/csv` and `/imports/bookmarks-html` routes
-and contracts are removed. Clients must stage, review and submit a commit.
-
-## CSV: bulk creation
-
-CSV creates new collections, Public by default with a per-collection read setting. It never matches, appends to or updates an
-existing collection, even if its title is identical. Repeated titles in this
-file group rows into one new collection; repeated section titles inside that
-collection group their resources. A later upload creates another set of collections;
-only retries of the same draft are idempotent.
-
-The exact headers (in any order) are:
-
-```csv
-collection,section,url,tags
-Web development,HTML,https://developer.mozilla.org/en-US/docs/Web/HTML,html;reference
-Web development,CSS,https://developer.mozilla.org/en-US/docs/Web/CSS,css;reference
-Reading,,https://www.gutenberg.org/,books
-Reading,,https://standardebooks.org/,
-```
-
-All four headers are required; unknown and duplicate headers are rejected.
-`collection` and `url` identify the required destination and resource. Empty or
-invalid resource addresses stay visible as failed rows for repair. `section` and
-`tags` may be empty. Blank sections create a flat collection with no headings.
-Collection and section descriptions are edited after import. Resource notes
-are deferred; description and notes columns are not accepted. A collection or
-section occupies one consecutive block; returning to an earlier block is an
-error. Unsectioned resources precede sections. These rules preserve file order
-without inferred grouping or a second placement decision.
-
-Collection and section titles are at most 255 characters. Separate tags with
-semicolons (at most 8, each at most 80 characters); normal tag normalization
-applies. File-wide limits remain
-10 MB and 5,000 resources. UTF-8 BOMs, quoted commas, escaped quotes, CRLF and
-embedded newlines are supported. Blank records are ignored. Malformed quotes,
-column mismatches, conflicting definitions and invalid sizes fail validation
-before persistence. Link titles are fetched; there is no link-title column.
-
-The web start page offers a downloadable template. CSV preview displays its
-prescribed collections, optional sections and row validation results. It has
-no destination or arrangement controls, and the backend rejects these mutations
-for CSV drafts. Import confirmation still stages and commits ready rows in
-bounded batches. Sections are created only with a ready resource.
-
-## Web
-
-`/manage/import-export` (a section of [Manage](manage-workspace.md)) lists open
-drafts and starts a new one. `/manage/import-export/:id?collection=:collectionId` is the preview:
-links first in a bounded management table with counted status filters and 25-row
-Load more. Imported history appears once there are saved rows; it is never imported
-again. Columns are Select (checkbox), Link (title and address), Tags, Section,
-Collection, Status and Edit.
-Folder structure supplies placement; CSV retains its prescribed placement.
-Edit opens inputs in that row for collection, optional section, address and tags.
-Save and Cancel stay in the review table. Changing placement reuses an unambiguous planned group or creates a
-private draft destination. CSV collection/section fields are read-only. Imported
-rows display their actual saved collection and section. Flat rows insert before
-references and section headings.
-
-Review lists collection drafts rather than file contents. Each opens a scoped table
-with its own counts and read setting (Public by default). Import queues all
-currently ready links in that collection, independently of selection/pagination.
-The existing worker processes durable jobs in 100-link authority transactions;
-ready row IDs are snapshotted at submission. Failed/processing links wait for a
-later job and receipts reuse the same destination. Concurrent workers serialize
-through the authority lock; failures roll back one batch and record a retryable
-failed job. Queued/running collection rows cannot be edited, moved, removed or
-submitted through the legacy synchronous commit endpoint. The worker rechecks
-account status, hub ownership, destination policy and expiry each batch.
-
-Row actions appear after selection: Revalidate N links, confirmed Remove N links,
-or placement for unfiled links. Refresh is always first; Import is last before
-Clear selection. There is no separate selected count. Selection is limited to 50
-pending rows; imported/skipped rows cannot be selected. The read setting belongs to
-the whole collection draft. The Import submission includes an unsaved read setting
-atomically. Once a destination exists, its Manage access owns the setting;
-subsequent jobs preserve it. View collection opens the saved
-result; completion reports remaining failed/processing links. Related child drafts
-remain separately reviewable; ancestor references retain the bookmark mapping.
-Discard on the review list removes only that draft and preserves saved content.
-Discarding unfiled links retains the synthetic export root as a structural anchor
-for other collection drafts. Discarding a real collection promotes its pending
-child collections to its parent, without recreating the discarded collection.
-Native forms and account-bound interrupted actions preserve collection scope.
-The legacy bounded draft-wide API commands remain available to API clients.
-The Manage tab is Import. Planned web export controls belong to individual
-collections and the Manage Collections selection, not this import workflow.
-Mutations preserve the selected status, including after sign-in.
-Account-bound pending actions preserve submitted edits through sign-in.
-Native forms work without JavaScript; Load more follows cursor pages in that case.
-With JavaScript it appends rows and announces completion or a retryable error;
-inline saves and selected actions preserve loaded rows. Without JavaScript, Edit
-uses the same review URL with an `edit` row ID; native forms keep all operations
-available. Old standalone editor URLs redirect to this inline review.
-The page polls every five seconds while lookups or import jobs remain. Polling pauses while a
-form or disclosure is being edited, rows are selected, during submission, in hidden tabs, or after
-loading additional pages; explicit Refresh updates the view. Native
-forms use the shared HTTP adapter and the signed visitor budget boundary.
+Every change carries the import's `version`; an old one is 409 (`version_conflict`), shown as "This
+import changed".
 
 ## Paid or free
 
-Bookmarks and CSV import are free (ADR-0028). File/job and abuse budgets remain
-operational limits, not a payment requirement for ordinary imports. AI curation
-and DOCX import are paid convenience features with separately enforced entitlements.
-
-## Document and AI follow-up
-
-[Document imports and assisted curation](ai-curation.md) extend this draft model
-with paid DOCX extraction, including exported Google Docs, and paid AI organization.
-They reuse ownership, validation and reviewed commit; they cannot commit publication
-without the owner's submission. Direct Google access and other document formats
-remain separate scope choices.
-
-
-### Import workspace views
-
-Import has two permanent subsections: **New import** for uploading a file and **Review**
-for collection drafts and recent results, including those still processing. Opening a draft keeps
-Review active; selecting Review returns to the list without discarding work.
-The former `?tab=drafts` address redirects to `?tab=review`.
-The review list owns collection-draft discard; New import links there when all three
-slots are occupied. Upload file opens the file picker and displays the selected
-filename; native file input remains available without JavaScript. File-preparation
-instructions live in Help at `/help/imports`, linked from New import.
-There is no completed-history tab while drafts remain temporary working state.
-
-Collection-job completion finalizes duplicate and already-saved rows only in the
-submitted collection. Failed and processing rows remain reviewable; other collection
-drafts are untouched. An upload closes once no pending rows remain, freeing its
-open-draft allowance. Destination-name matching excludes discarded collection drafts;
-reusing a discarded title creates or selects a live destination.
-
-## Editing tag lists
-
-The inline row editor uses one tag per line. Persisted tags normalize whitespace
-to spaces, making line breaks an unambiguous editing separator. Commas, semicolons,
-quotes and Unicode remain literal characters within a tag. Saving an address or
-placement change preserves untouched tags; native and enhanced forms use the same
-parser without client-side truncation. The API owns tag validation/normalization.
-The CSV file format remains unchanged (semicolon-separated tags within its cell).
-
-Import-row forms accept up to 64 KiB of URL-encoded data, covering maximum-length
-Unicode tags and placement after percent-encoding; other native forms keep their
-16 KiB limit. Streamed byte counts enforce the bound without trusting Content-Length.
-Origin, encoding and backend field validation still apply. Interrupted valid edits
-use the same lossless pending-action recovery as smaller edits.
+Bookmarks and CSV import are free (ADR-0028). File and lookup budgets are operational limits, not a
+payment requirement. [Document imports and assisted curation](ai-curation.md) are paid and would
+reuse this review.

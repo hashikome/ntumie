@@ -13,23 +13,22 @@
 - Reorder writes use the two-pass temporary-offset transaction to respect the
   unique `(collection, position)` constraint without transient conflicts.
 
-- Reviewed import edits carry a draft revision; stale mutations fail with 409.
-  Commit takes at most 100 ready rows under the authority transaction, rechecks
-  owner access, and atomically writes collections, sections, resources,
-  audit entries and immutable import receipts. Failures/pending rows remain in
-  the draft; a database or audit failure rolls back the whole batch. Completed
-  replay imports zero rows. Source order within each import group survives later repairs and batches.
-  Bookmark collections place direct links before child references and then flat
-  sections; sibling references keep source order across partial commits. Separate
-  source folders sharing a destination also retain their relative order.
-  Import batches plan all section/resource insertions against one snapshot per
-  destination collection. Existing resources move through collision-free temporary
-  positions with two bulk writes, then receive final positions and one version
-  increment. This bounds position-shift queries independently of the number of
-  repaired folders and preserves atomic rollback and unique positions.
-- Draft expiry runs every minute in the worker, deleting at most 100 expired
-  drafts under the authority lock. Draft removal never deletes imported resources.
-  Lookup requests share durable metadata jobs; no network fetch holds this lock.
+- Every change to an import carries its `version`; a stale one fails with 409. Import and Undo
+  are jobs on the import, run by the worker one batch of 100 links at a time under the authority
+  lock, each in a savepoint: a batch that throws rolls back whole and is tried again, and after
+  three attempts the job stops (`failed_job`) with the import as it was. A row holds its resource's
+  ID once added, so a retried batch never adds it twice; collections and sections the import makes
+  are recorded on it and found again by name in later batches. A batch that adds nothing ends the
+  job, so links found already present can't keep it running. Each batch shifts a collection's later
+  items through collision-free temporary positions with two bulk writes. The file's empty sections
+  are made 100 a batch after the links.
+- Undo removes this import's links by resource ID, then only the sections and collections it made
+  that are empty and that nobody else may have found (bulk-import.md); the next import in the hub
+  ends it, so two imports' links are never undone together.
+- Import expiry runs every minute in the worker, deleting at most 100 expired imports under the
+  authority lock. Removing an import never deletes what it added. Page lookups are counted before an
+  import is made, so a refused file leaves nothing; lookups share durable metadata jobs, and no
+  network fetch holds this lock.
 - Sign-in flow issuance and resend eligibility are separate timestamps. A
   refused resend preserves issuance/expiry and stores the server cooldown as
   a retry deadline, including waits longer than the normal resend interval.
@@ -45,8 +44,12 @@
   at most 25 a run, each in its own authority transaction that locks the hub and
   checks its deadline again (a Restore that won the race keeps it), so a rerun is a
   no-op; each purge is a deployment operation in the audit.
-- Exports are synchronous (programmatic renderers, file in the response) and
-  do not queue.
+- An export up to 1,000 links is made in the request, outside the authority lock. A bigger hub
+  export and Download your data are `export_jobs` rows the worker prepares one at a time under a
+  10-minute lease, up to 3 attempts: the file is made with no transaction open, a batch of
+  collections at a time straight into its compressed copy (at most 50 MB, stored in at most 12 MB),
+  then stored and its email queued in one transaction that only the claim holding the lease can
+  finish. The maintenance tick deletes prepared files after 7 days (exports.md).
 - Notices are written in their event's transaction (a publish reaches every unmuted subscriber in
   one statement, once, guarded by `collections.published_at`), so an event never commits without
   its notices ([ADR-0082](engineering-decisions/0082-notifications-are-stored-events.md)).
@@ -152,14 +155,6 @@ return to a fresh preview. Remove only the owner's reference rows, keeping their
 sections' headings, audit those removals, and commit with the lifecycle change.
 A failed cleanup or audit rolls everything back. Ordinary URLs have no reference
 lifecycle. See [ADR-0047](engineering-decisions/0047-owner-scoped-collection-references.md).
-
-Collection imports persist queued ready-row IDs before responding. The worker
-processes at most 100 links per authority transaction and records continuation
-state with receipts. Failed batches roll back to a savepoint before recording
-failure under the same lock. Multiple workers and restart retries cannot duplicate
-receipts. Queued/running collections are frozen against edits; each batch checks
-account status, ownership, expiry and current collection policy. Publication is a
-per-draft creation preference and never overwrites an existing destination.
 
 
 Capture receipts persist the exact immutable resource IDs returned by a save.

@@ -40,7 +40,7 @@ This replaced ADR-0016, which kept everyday private sharing free and framed paid
 features as a professional "Curator account"; the owner chose to charge for private
 sharing and conveniences instead, so public curation stays free for everyone. It also
 replaced the private-by-default creation direction in earlier capture and import
-designs, including ADR-0012's import-destination default. These changes are
+designs, including the earlier import's destination default. These changes are
 prospective: no existing private collection is automatically published.
 
 ## Constraints kept from ADR-0016
@@ -53,7 +53,7 @@ prospective: no existing private collection is automatically published.
   revocable, never a privileged path. Higher rate limits are a plan setting, never an
   exemption from them.
 - AI curation proposes; people decide. Its results arrive as a reviewable draft
-  (ADR-0012) and never rewrite titles (ADR-0007).
+  (ADR-0084) and never rewrite titles (ADR-0007).
 
 ## Backend consequences
 

@@ -11,7 +11,10 @@ description and public collections; it never names its owner. Its banner shows i
 **subscribers** (`hubs.subscriber_count`, kept by a trigger) with **Subscribe** or
 **Subscribed**, as do Discover's hub cards. Collection saves measure readers keeping curated
 collections to return to; individual resource copies through Add to my collection are separate
-and never combined with them. Public counts never reveal private or unavailable collections.
+and never combined with them. Every count and ranking (the hub's saves, Discover's Popular this
+month and For you, guides worth following) counts readers' saves only, never its keepers'
+([ADR-0083](../engineering-decisions/0083-first-party-reading-counts.md)). Public counts never
+reveal private or unavailable collections.
 
 Hubs, collections and the site use the implemented [Share popup](sharing.md);
 site sharing lives on About Ntumie (`/about`).

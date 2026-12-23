@@ -160,19 +160,49 @@ export const helpTopics: HelpTopic[] = [
   {
     id: "imports",
     question: "How do I import my bookmarks?",
-    gist: "In a hub you run, open Manage \u203a Tools \u203a Import and choose New import.",
-    sections: [{ id: "sp-s-review-before-it-s-saved", title: "Review before it's saved" }],
+    gist: "In a hub you run, open Manage \u203a Tools \u203a Import, choose where your links are, and drop the file.",
+    sections: [
+      { id: "sp-s-from-a-browser-or-a-csv", title: "From a browser, or a CSV" },
+      { id: "sp-s-where-the-links-go", title: "Where the links go" },
+      { id: "sp-s-review-then-import", title: "Review, then import" },
+      { id: "sp-s-undo-an-import", title: "Undo an import" },
+    ],
     body: (
       <>
         <p>
-          In a hub you run, open Manage › Tools › Import and choose New import. You can upload
-          browser bookmarks exported as HTML (folders become collections and sections), or a CSV
-          with the header <code>collection,section,url,tags</code>.
+          In a hub you run, open Manage › Tools › <b>Import</b>, choose where your links are, and
+          drop the file. Nothing is added until you've seen what was found and pressed <b>Import</b>
+          .
         </p>
-        <h2 id="sp-s-review-before-it-s-saved">Review before it's saved</h2>
+        <h2 id="sp-s-from-a-browser-or-a-csv">From a browser, or a CSV</h2>
         <p>
-          Review each collection before it's saved; an unfinished import waits in Review for 30
-          days. A file can hold up to 5,000 links and 10 MB.
+          Chrome, Edge, Firefox and Safari each export their bookmarks as a file; Import says where
+          to find it in each. A CSV has the columns Ntumie's own export writes:{" "}
+          <code>collection</code>, <code>collection description</code>, <code>section</code>,{" "}
+          <code>section description</code>, <code>url</code>, <code>title</code>, <code>tags</code>{" "}
+          and <code>note</code>. Only <code>url</code> is needed; start from the template on the
+          Import page. A CSV exported from Ntumie imports back whole.
+        </p>
+        <h2 id="sp-s-where-the-links-go">Where the links go</h2>
+        <p>
+          A folder goes into your collection with the same name, and a folder inside it becomes a
+          section. A folder with no match becomes a new collection named after it: Anyone with the
+          link, or Only people with access when the hub's owner has the paid plan, until you choose
+          otherwise. You can change where any link goes.
+        </p>
+        <h2 id="sp-s-review-then-import">Review, then import</h2>
+        <p>
+          <b>What we found</b> shows each folder and where it goes. <b>Review</b> lists your links
+          as Ready or Needs attention: a link already saved there, one repeated in the file, or a
+          page that couldn't be reached. Select links to move them, use the file's title, try again
+          or leave them out, then press <b>Import</b>. A file can hold up to 5,000 links and 10 MB;
+          up to three imports can wait for you, each for 30 days after you last changed it.
+        </p>
+        <h2 id="sp-s-undo-an-import">Undo an import</h2>
+        <p>
+          When it's done, <b>Undo import</b> takes the links it added back out, and the collections
+          and sections it made if they're empty and nobody else uses them. You can undo until you
+          start your next import.
         </p>
       </>
     ),
@@ -284,6 +314,12 @@ export const helpTopics: HelpTopic[] = [
           format: an <b>Excel workbook</b> to read or pass on, <b>browser bookmarks</b> to keep in a
           browser, <b>Markdown</b> for notes apps, or <b>CSV</b>, which imports back into Ntumie.
           Each file carries the day it was made.
+        </p>
+        <p>
+          A big export is prepared and emailed to you, and listed under Recent exports; its link
+          works for 7 days, only for you. For a copy of everything that's yours (collections,
+          comments, saves, subscriptions and your account), use <b>Download your data</b> in
+          Settings › Account.
         </p>
       </>
     ),
