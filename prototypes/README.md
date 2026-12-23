@@ -48,6 +48,20 @@ Before the owner approves the whole prototype, review it as the people who will 
   schema, API, screens and live acceptance, through the normal release path, each accepted live
   before the next. Order slices by journey, never by layer, starting with the smallest journey
   someone uses for real.
+- **The approved prototype is the specification.** The codebase is built to be what it shows: its
+  screens, states, words, controls and layout, and nothing it doesn't show. What the code has that the
+  prototype doesn't is removed, not kept. A plan, an ADR or a habit of the codebase never overrides
+  it. When something can't be built as drawn (a security or privacy rule, data the system doesn't
+  have, a cost out of proportion), raise it before building it, with the trade-off and a recommended
+  alternative, and build what the owner decides: never a different design chosen in the code.
+- **Checked against the prototype, screen by screen.** Each built screen is compared with its
+  prototype screen with the same data, at 1440, 768 and 390 wide, light and dark: structure, words,
+  controls, states, and the layout measured in the browser, not judged by eye. Every difference is
+  fixed, removed, or raised as a decision. A slice isn't done while one is open.
+- **Tested locally; live only for what dev can't reach.** Everything that can run in development is
+  tested there, against the local app and a local auth. A live check is only for what development
+  can't reproduce (the production sign-in service, real email delivery, the edge and its caching),
+  and it never writes test data into real people's data.
 - **One slice plan** (an ExecPlan in `docs/exec-plans/active/`) sets the order and each slice's
   acceptance; the detailed plans it relies on keep their detail and say the slice plan orders them.
 - **Resumable steps.** Each slice is a list of steps, each ending with `bun run verify` passing and a
