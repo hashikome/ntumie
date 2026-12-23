@@ -689,8 +689,10 @@ contract comes here as a draft for review, and slice 4 is planned in detail agai
     (`readerSave`, one home for Analytics, Overview, Collections and What's new). Whose save it
     is is fixed when saved (`collection_saves.by_keeper`, migration `saves_by_keepers`), so adding
     or removing a role can't reveal by difference whether someone saved.
-- [ ] Slice 7 Finding and moving (planned in `slice-7-finding-and-moving.md`, with Paul's answers of
-  23 December 2026).
+- [x] Slice 7 Finding and moving (branch `slice-7`, merged into local `main` 23 December 2026; plan in
+  `completed/slice-7-finding-and-moving.md`, with Paul's answers of 23 December 2026). Discover and
+  search, Import with Undo, Export, Download your data; finish-work's design audit over slices 1 to
+  7. The complete version waits for Paul's word to push.
 
 ## Surprises & Discoveries
 

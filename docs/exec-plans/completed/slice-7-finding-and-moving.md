@@ -60,7 +60,14 @@ Account › Download your data.
   `export_jobs` prepared by the worker as `ntumie-data-<username>-<date>.zip` with its seven files;
   one kept at a time, two a day; Settings › Account's Your data row; the fake door, its interest key
   and notice removed).
-- [ ] Step 8: Docs and close-out (finish-work with the design audit over slices 1 to 7).
+- [x] (2026-12-23) Step 8: Docs and close-out. ADR-0084 replaces ADR-0012, ADR-0074 amended,
+  `bulk-import.md` and `exports.md` rewritten, PRODUCT, RELIABILITY, SECURITY, Help, the guides
+  and the privacy page brought to the build. Finish-work: the code review's P2 (Undo forgot the
+  collections it kept, so importing again made a duplicate) fixed with an e2e test; the security
+  review found nothing. The design audit over slices 1 to 7 at 1440 and 390, light and dark, fixed
+  Manage's comment rows on a phone (a P1, sideways scrolling), What we found's rows, two wording
+  slips; two findings went to the tech-debt tracker for Paul. The board's What we found now draws
+  an unmatched folder as a new collection, Ready, as built.
 
 ## Surprises & Discoveries
 
@@ -236,7 +243,13 @@ Paul, 23 December 2026, answering the gap map's questions ("proceed for all as y
 
 ## Outcomes & Retrospective
 
-Not started.
+Slice 7 is built: Discover with search, For you and readers' saves; Manage › Tools › Import (one
+review, Import and Undo as jobs) and Export (four formats, prepared past 1,000 links); a
+collection's own document export; Download your data. Its lasting design is in
+`docs/design-docs/bulk-import.md` and `exports.md`, its decisions in ADR-0084 and ADR-0074.
+What it taught: an undo that keeps part of what it made must keep it recorded (the e2e now imports
+again after Undo); a screen tour that measures overflow on every route at 390 found a P1 the
+per-feature browser tests passed; a tour through the real stack must reset its own rate limits.
 
 ## Context And Orientation
 
