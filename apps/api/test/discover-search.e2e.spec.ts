@@ -118,7 +118,12 @@ describe("Discover search (e2e)", () => {
     const me = await owner();
     await me.create(`Shelf ${hubWord}`);
     const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: me.userId } });
-    await prisma.hub.update({ where: { id: hub.id }, data: { name: `The ${hubWord} hub` } });
+    // A handle of its own, so no other suite's hub shares the prefix searched below.
+    const handleWord = word("handle");
+    await prisma.hub.update({
+      where: { id: hub.id },
+      data: { name: `The ${hubWord} hub`, handle: `${handleWord}-shelf` },
+    });
     const hidden = await owner();
     const hiddenHub = await prisma.hub.findFirst({ where: { ownerUserId: hidden.userId } });
     if (hiddenHub)
@@ -126,8 +131,7 @@ describe("Discover search (e2e)", () => {
     const result = (await search({ q: hubWord }).expect(200)).body.data;
     // Only a hub with a public collection is public.
     expect(result.hubs.map((card: { id: string }) => card.id)).toEqual([hub.id]);
-    const byHandle = (await search({ q: hub.handle.split("-")[0] ?? hub.handle }).expect(200)).body
-      .data;
+    const byHandle = (await search({ q: handleWord }).expect(200)).body.data;
     expect(byHandle.hubs.map((card: { id: string }) => card.id)).toContain(hub.id);
 
     const pageWord = word("pageword");

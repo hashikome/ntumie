@@ -1,55 +1,63 @@
-import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { publicOrigins } from "@ntumie/config/public-origins";
-import { zipSync } from "fflate";
-import { ResourceKind } from "src/common/enums/resource-kind.enum";
+import { Injectable, UnauthorizedException } from "@nestjs/common";
+import type { ExportJob } from "@ntumie/types";
+import { gunzipSync } from "fflate";
+import { recordAudit } from "src/common/audit";
+import { recheckSession } from "src/common/authority.interceptor";
+import { appError } from "src/common/errors/app-exception";
 import { AuthUser } from "src/common/interfaces/auth-user.interface";
+import { calendarDay, ianaZone } from "src/common/utils/time-zone";
 import { PrismaService } from "src/database/prisma.service";
-import { Collection, Resource } from "src/generated/prisma/client";
-import { withoutEmptySections } from "../collections/sections-shown";
+import { Collection, Prisma } from "src/generated/prisma/client";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
-import { CreateExportDto } from "./dto/create-export.dto";
-import {
-  EXPORT_CONTENT_TYPES,
-  EXPORT_FILE_EXTENSIONS,
-  ExportDocument,
-  ExportFormat,
-  ExportInline,
-  ExportItem,
-  ExportLink,
-} from "./export-document";
-import { renderDocx } from "./renderers/docx.renderer";
-import { renderMarkdown } from "./renderers/markdown.renderer";
-import { renderPdf } from "./renderers/pdf.renderer";
+import { hubRole, runsHub } from "../hubs/current-hub";
+import { DocumentExportDto } from "./dto/document-export.dto";
+import { HubExportDto } from "./dto/hub-export.dto";
+import { CONTENT_TYPES, EXTENSIONS } from "./export-document";
+import { exportCollections, loadExport, measureExport } from "./export-loader";
+import { type ExportFile, inMemory, renderDocument, writeHubExport } from "./render";
 
-type LinkTitles = Map<string, { title: string | null; description: string | null }>;
+/** Up to this many links (referenced collections' included) an export downloads at once. */
+const AT_ONCE_LINKS = 1000;
+/** And up to this many rows in all (links, sections, references); more is prepared. */
+const AT_ONCE_ROWS = 3000;
+/** A prepared file works this many days, then the purge deletes it. */
+const KEEP_DAYS = 7;
+/** Prepared exports a person may ask for in a day; one waits at a time. */
+const DAILY_PREPARED = 10;
 
-// The file is named after the collection ("starting-a-kitchen-garden.pdf"); a title with no
-// letters or digits falls back to its ID, and a repeated name in one zip takes its ID too.
-function fileName(title: string, id: string, taken: Array<{ name: string }>) {
-  const slug = title
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .slice(0, 80)
-    .replace(/^-+|-+$/g, "");
-  if (!slug || taken.some((file) => file.name.startsWith(`${slug}.`)))
-    return slug ? `${slug}-${id}` : id;
-  return slug;
-}
+const jobFields = {
+  id: true,
+  kind: true,
+  label: true,
+  format: true,
+  state: true,
+  fileName: true,
+  size: true,
+  createdAt: true,
+  expiresAt: true,
+} satisfies Prisma.ExportJobSelect;
+type JobRow = Prisma.ExportJobGetPayload<{ select: typeof jobFields }>;
 
-export interface ExportFile {
-  filename: string;
-  contentType: string;
-  body: Buffer;
-}
+const toWire = (job: JobRow): ExportJob => ({
+  id: job.id,
+  kind: job.kind as ExportJob["kind"],
+  label: job.label,
+  format: job.format as ExportJob["format"],
+  state: job.state as ExportJob["state"],
+  fileName: job.fileName,
+  size: job.size,
+  createdAt: job.createdAt.toISOString(),
+  expiresAt: job.expiresAt.toISOString(),
+});
 
-// Export is synchronous: authorize every collection, build one document per
-// collection, render the requested format, and hand the file back in the same
-// response. One collection returns the file itself; several return a zip.
-// Rendering is programmatic (pdfkit/docx/markdown) — milliseconds even for
-// large collections — so there is no queue, no job table, and no artifact
-// storage to clean up.
+const typeOfName = (name: string) =>
+  (Object.entries(EXTENSIONS).find(([, ext]) => name.endsWith(`.${ext}`))?.[0] ??
+    "zip") as keyof typeof CONTENT_TYPES;
+
+// Export: a collection's own document (PDF, Word or Markdown) for its keepers, made in the request;
+// and Manage's export of a hub's collections for its owner and managers, made in the request up to
+// 1,000 links, prepared by the worker beyond (export-jobs.ts) and kept 7 days for the person who
+// asked.
 @Injectable()
 export class ExportsService {
   constructor(
@@ -57,171 +65,170 @@ export class ExportsService {
     private readonly policy: CollectionPolicyService,
   ) {}
 
-  async export(user: AuthUser, dto: CreateExportDto): Promise<ExportFile> {
-    const ids = [...new Set(dto.collectionIds)];
-    const collections = await this.prisma.collection.findMany({ where: { id: { in: ids } } });
-    const byId = new Map(collections.map((collection) => [collection.id, collection]));
+  /** One collection as a document. Read-only: it runs outside the authority lock. */
+  async document(user: AuthUser, dto: DocumentExportDto): Promise<ExportFile> {
+    const collection = await this.prisma.collection.findUnique({ where: { id: dto.collectionId } });
+    const access =
+      collection && (await this.policy.resolveMany([collection], user)).get(collection.id);
+    // An unreadable collection answers as a missing one; a collection's curation is its keepers' to take.
+    if (!collection || !access?.canRead) throw appError("not_found");
+    if (!access.keeps) throw appError("forbidden");
+    // A document is made whole in the request, so a collection too big for that is refused.
+    if ((await measureExport(this.prisma, [collection])).tooBig)
+      throw appError("payload_too_large");
+    const [exported] = await loadExport(this.prisma, this.policy, user, [collection]);
+    const zone = await this.zoneOf(user, dto.timeZone);
+    return renderDocument(dto.format, exported, calendarDay(new Date(), zone));
+  }
 
-    // Authorize everything up front; the whole request fails before any
-    // rendering if a single collection is missing or unreadable.
-    const access = await this.policy.resolveMany(collections, user);
-    for (const id of ids) {
-      const collection = byId.get(id);
-      if (!collection) {
-        throw new NotFoundException(`Collection not found: ${id}`);
-      }
-      // A collection's curation is its owner's and contributors' to take away (PRODUCT.md, Export).
-      const allowed = access.get(id);
-      if (!allowed?.canRead) throw new NotFoundException("Collection not found");
-      if (!allowed.keeps) throw new ForbiddenException("Forbidden");
+  /**
+   * A hub's collections, at once or prepared. Everything is read and made outside the authority
+   * lock; only the audit entry and the job are written under it, with the session and the role
+   * checked again there.
+   */
+  async hub(user: AuthUser, dto: HubExportDto): Promise<{ file: ExportFile } | { job: ExportJob }> {
+    const { collections, label } = await this.chosen(user, dto.hubId, dto.collectionIds);
+    const refs = dto.refs ?? false;
+    const zone = await this.zoneOf(user, dto.timeZone);
+    const now = new Date();
+    const ids = collections.map((c) => c.id);
+    const size = await measureExport(
+      this.prisma,
+      await exportCollections(this.prisma, this.policy, user, collections, refs),
+    );
+    if (size.tooBig) throw appError("payload_too_large");
+    let file: ExportFile | null = null;
+    if (size.links <= AT_ONCE_LINKS && size.rows <= AT_ONCE_ROWS) {
+      const sink = inMemory();
+      const made = await writeHubExport(
+        dto.format,
+        size.batches,
+        (batch) => loadExport(this.prisma, this.policy, user, batch),
+        zone,
+        now,
+        sink.push,
+      );
+      file = { ...made, body: sink.body() };
     }
-
-    const expand = dto.expand ?? false;
-    const extension = EXPORT_FILE_EXTENSIONS[dto.format];
-    const files: Array<{ name: string; body: Buffer }> = [];
-
-    for (const id of ids) {
-      const collection = byId.get(id) as Collection;
-      const document = await this.buildDocument(collection, expand, user);
-      const body = await this.render(dto.format, document);
-      files.push({
-        name: `${fileName(collection.title, collection.id, files)}.${extension}`,
-        body,
+    const job = await this.prisma.withAuthority(async () => {
+      if (!(await recheckSession(this.prisma, user))) throw new UnauthorizedException();
+      return this.prisma.$transaction(async (tx) => {
+        if (!runsHub(await hubRole(tx, user.userId, dto.hubId))) throw appError("forbidden");
+        await recordAudit(tx, {
+          hubId: dto.hubId,
+          actorUserId: user.userId,
+          action: "collections.export",
+        });
+        if (file) return null;
+        const [waiting, today] = await Promise.all([
+          tx.exportJob.count({
+            where: { userId: user.userId, kind: "export", state: "preparing" },
+          }),
+          tx.exportJob.count({
+            where: {
+              userId: user.userId,
+              kind: "export",
+              createdAt: { gt: new Date(now.getTime() - 86_400_000) },
+            },
+          }),
+        ]);
+        if (waiting || today >= DAILY_PREPARED) throw appError("too_many_requests");
+        return tx.exportJob.create({
+          data: {
+            userId: user.userId,
+            hubId: dto.hubId,
+            kind: "export",
+            label,
+            format: dto.format,
+            collectionIds: ids,
+            refs,
+            timeZone: zone,
+            createdAt: now,
+            expiresAt: new Date(now.getTime() + KEEP_DAYS * 86_400_000),
+          },
+          select: jobFields,
+        });
       });
-    }
-
-    if (files.length === 1) {
-      return {
-        filename: files[0].name,
-        contentType: EXPORT_CONTENT_TYPES[dto.format],
-        body: files[0].body,
-      };
-    }
-
-    const zipped = zipSync(
-      Object.fromEntries(files.map((file) => [file.name, new Uint8Array(file.body)])),
-    );
-    const stamp = new Date().toISOString().slice(0, 10);
-    return {
-      filename: `collections-export-${stamp}.zip`,
-      contentType: "application/zip",
-      body: Buffer.from(zipped),
-    };
-  }
-
-  private collectionUrl(id: string): string {
-    return new URL(`/c/${id}`, publicOrigins(process.env).webOrigin).href;
-  }
-
-  // Stored page titles and descriptions for links (read-only: an export never requests lookups).
-  private async linkTitles(resources: Resource[]) {
-    const urls = resources.filter((r) => r.kind === ResourceKind.EXTERNAL_LINK && r.url);
-    const rows = urls.length
-      ? await this.prisma.linkMetadata.findMany({
-          where: { url: { in: urls.map((r) => r.url as string) } },
-          select: { url: true, title: true, description: true },
-        })
-      : [];
-    return new Map(rows.map((row) => [row.url, row]));
-  }
-
-  private inlineItem(
-    resource: Resource,
-    titles: LinkTitles,
-    references: Map<string, Collection>,
-  ): ExportInline {
-    if (resource.kind === ResourceKind.HEADING)
-      return {
-        kind: "heading",
-        title: resource.titleOverride ?? "Untitled heading",
-        description: resource.sectionDescription ?? undefined,
-      };
-    if (resource.kind !== ResourceKind.COLLECTION_LINK) return this.toLink(resource, titles);
-    const target = references.get(resource.id);
-    if (!target)
-      return { kind: "notice", title: "Collection unavailable — not included in this export." };
-    return {
-      kind: "link",
-      title: target.title,
-      url: this.collectionUrl(target.id),
-      ...(resource.note ? { note: resource.note } : {}),
-    };
-  }
-
-  // Expansion is explicit and bounded to one reference level. Cycles and deeper
-  // references remain links. Never use the root's authority for a destination.
-  private async buildDocument(
-    collection: Collection,
-    expand: boolean,
-    user: AuthUser,
-  ): Promise<ExportDocument> {
-    // A section is exported once it holds a link, as readers see it (ADR-0076).
-    const resources = withoutEmptySections(
-      await this.prisma.resource.findMany({
-        where: { collectionId: collection.id },
-        orderBy: { position: "asc" },
-      }),
-    );
-    const references = await this.policy.readableReferences(resources, user);
-    const expandedIds = expand
-      ? [
-          ...new Set(
-            [...references.values()]
-              .filter((target) => target.id !== collection.id)
-              .map((target) => target.id),
-          ),
-        ]
-      : [];
-    const entries = expandedIds.length
-      ? await this.prisma.resource.findMany({
-          where: { collectionId: { in: expandedIds } },
-          orderBy: [{ collectionId: "asc" }, { position: "asc" }],
-        })
-      : [];
-    const entryReferences = await this.policy.readableReferences(entries, user);
-    const titles = await this.linkTitles([...resources, ...entries]);
-    const byCollection = new Map<string, Resource[]>();
-    for (const entry of entries) {
-      const group = byCollection.get(entry.collectionId) ?? [];
-      group.push(entry);
-      byCollection.set(entry.collectionId, group);
-    }
-    const items: ExportItem[] = resources.map((resource) => {
-      const target = references.get(resource.id);
-      if (expand && target && target.id !== collection.id)
-        return {
-          kind: "section",
-          title: target.title,
-          description: target.description ?? undefined,
-          links: withoutEmptySections(byCollection.get(target.id) ?? []).map((entry) =>
-            this.inlineItem(entry, titles, entryReferences),
-          ),
-        };
-      return this.inlineItem(resource, titles, references);
     });
-    return { title: collection.title, description: collection.description ?? undefined, items };
+    return file ? { file } : { job: toWire(job as JobRow) };
   }
 
-  private toLink(resource: Resource, titles: LinkTitles): ExportLink {
-    const url = resource.url ?? "";
-    const page = titles.get(url);
+  /** Recent exports: the person's prepared exports of the hub, for their 7 days. */
+  async list(user: AuthUser, hubId: string): Promise<ExportJob[]> {
+    if (!runsHub(await hubRole(this.prisma, user.userId, hubId))) return [];
+    const jobs = await this.prisma.exportJob.findMany({
+      where: { userId: user.userId, hubId, kind: "export", expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+      select: jobFields,
+    });
+    return jobs.map(toWire);
+  }
+
+  async job(user: AuthUser, id: string): Promise<ExportJob> {
+    return toWire(await this.owned(user, id, jobFields));
+  }
+
+  /** The prepared file, for the person who asked while it works. */
+  async file(user: AuthUser, id: string): Promise<ExportFile> {
+    const job = await this.owned(user, id, { state: true, fileName: true, file: true });
+    if (job.state !== "ready" || !job.file || !job.fileName) throw appError("not_found");
     return {
-      kind: "link",
-      title: page?.title ?? (url || "Untitled"),
-      url,
-      ...(page?.description ? { description: page.description } : {}),
-      ...(resource.note ? { note: resource.note } : {}),
+      filename: job.fileName,
+      contentType: CONTENT_TYPES[typeOfName(job.fileName)],
+      body: Buffer.from(gunzipSync(job.file)),
     };
   }
 
-  private render(format: ExportFormat, document: ExportDocument): Promise<Buffer> {
-    switch (format) {
-      case "markdown":
-        return Promise.resolve(renderMarkdown(document));
-      case "pdf":
-        return renderPdf(document);
-      case "docx":
-        return renderDocx(document);
-    }
+  // Only its owner, only while it works, and a hub export only while they still run its hub: any
+  // other job, someone else's or an expired one, answers the same not found. The file is read only
+  // once the job is known to be theirs.
+  private async owned<S extends Prisma.ExportJobSelect>(user: AuthUser, id: string, select: S) {
+    const where = { id, userId: user.userId, expiresAt: { gt: new Date() } };
+    const job = await this.prisma.exportJob.findFirst({
+      where,
+      select: { kind: true, hubId: true },
+    });
+    const allowed =
+      job &&
+      (job.kind !== "export" ||
+        (job.hubId !== null && runsHub(await hubRole(this.prisma, user.userId, job.hubId))));
+    const found = allowed && (await this.prisma.exportJob.findFirst({ where, select }));
+    if (!found) throw appError("not_found");
+    return found;
+  }
+
+  // Every collection of the hub, or the ones chosen (all in it, in the order given). The hub's
+  // owner and managers keep every collection in it; anyone else is refused.
+  private async chosen(user: AuthUser, hubId: string, ids?: string[]) {
+    if (!runsHub(await hubRole(this.prisma, user.userId, hubId))) throw appError("forbidden");
+    const wanted = ids && [...new Set(ids)];
+    const rows = await this.prisma.collection.findMany({
+      where: { hubId, ...(wanted ? { id: { in: wanted } } : {}) },
+      orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+    });
+    const access = await this.policy.resolveMany(rows, user);
+    const readable = rows.filter((c) => access.get(c.id)?.canRead);
+    if (wanted && readable.length !== wanted.length) throw appError("not_found");
+    // A hub with no collections has nothing to export.
+    if (!readable.length) throw appError("bad_request");
+    const collections: Collection[] = wanted
+      ? wanted.map((id) => readable.find((c) => c.id === id) as Collection)
+      : readable;
+    const label = !wanted
+      ? `All collections (${collections.length})`
+      : collections.length === 1
+        ? collections[0].title
+        : `${collections.length} collections`;
+    return { collections, label: label.slice(0, 300) };
+  }
+
+  // The day in a file's name: the person's setting, else the browser's zone the form sent, else UTC.
+  private async zoneOf(user: AuthUser, requested?: string) {
+    const person = await this.prisma.user.findUnique({
+      where: { id: user.userId },
+      select: { timeZone: true },
+    });
+    return person?.timeZone ?? (requested && ianaZone(requested)) ?? "UTC";
   }
 }

@@ -1,50 +1,45 @@
 import { Document, ExternalHyperlink, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
-import { ExportDocument, ExportLink, exportLines } from "../export-document";
+import {
+  type DocumentLine,
+  documentLines,
+  type ExportCollection,
+  UNAVAILABLE,
+} from "../export-document";
 
-function linkParagraphs(link: ExportLink): Paragraph[] {
-  return [
-    new Paragraph({
-      bullet: { level: 0 },
-      children: [
-        new ExternalHyperlink({
-          link: link.url,
-          children: [new TextRun({ text: link.title, style: "Hyperlink" })],
-        }),
-        ...(link.description ? [new TextRun({ text: ` — ${link.description}` })] : []),
-      ],
-    }),
-    ...(link.note
-      ? [
-          new Paragraph({
-            indent: { left: 720 },
-            children: [new TextRun({ text: `Note: ${link.note}`, italics: true })],
-          }),
-        ]
-      : []),
-  ];
+const noteParagraph = (note: string) =>
+  new Paragraph({
+    indent: { left: 720 },
+    children: [new TextRun({ text: `Note: ${note}`, italics: true })],
+  });
+
+function paragraphs(line: DocumentLine): Paragraph[] {
+  if (line.kind === "heading")
+    return [new Paragraph({ text: line.title, heading: HeadingLevel.HEADING_2 })];
+  if (line.kind === "text") return [new Paragraph({ text: line.text })];
+  const item =
+    line.kind === "link"
+      ? new Paragraph({
+          bullet: { level: 0 },
+          children: [
+            new ExternalHyperlink({
+              link: line.url,
+              children: [new TextRun({ text: line.title, style: "Hyperlink" })],
+            }),
+            ...(line.description ? [new TextRun({ text: ` — ${line.description}` })] : []),
+          ],
+        })
+      : new Paragraph({ bullet: { level: 0 }, text: UNAVAILABLE });
+  return [item, ...(line.note ? [noteParagraph(line.note)] : [])];
 }
 
-export function renderDocx(document: ExportDocument): Promise<Buffer> {
-  const children: Paragraph[] = [
-    new Paragraph({ text: document.title, heading: HeadingLevel.HEADING_1 }),
+export function renderDocx(
+  collection: ExportCollection,
+  hrefOf: (collectionId: string) => string,
+): Promise<Buffer> {
+  const children = [
+    new Paragraph({ text: collection.title, heading: HeadingLevel.HEADING_1 }),
+    ...(collection.description ? [new Paragraph({ text: collection.description })] : []),
+    ...documentLines(collection, hrefOf).flatMap(paragraphs),
   ];
-  if (document.description) {
-    children.push(new Paragraph({ text: document.description }));
-  }
-
-  for (const item of exportLines(document)) {
-    if (item.kind === "link") children.push(...linkParagraphs(item));
-    else
-      children.push(
-        new Paragraph({
-          text: item.title,
-          ...(item.kind === "heading"
-            ? { heading: item.level === 2 ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_3 }
-            : {}),
-        }),
-      );
-  }
-
-  const doc = new Document({ sections: [{ children }] });
-  return Packer.toBuffer(doc);
+  return Packer.toBuffer(new Document({ sections: [{ children }] }));
 }

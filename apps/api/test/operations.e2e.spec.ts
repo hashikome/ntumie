@@ -439,7 +439,7 @@ describe("service operator authority (HTTP)", () => {
       .send({ emails: [reader.email], role: "contributor" })
       .expect(201);
     const file = await as("post", "/api/v1/exports", reader)
-      .send({ collectionIds: [source.id], format: "markdown", expand: true })
+      .send({ collectionId: source.id, format: "markdown" })
       .expect(201);
     expect(file.text).not.toContain("held-secret");
     const own = await as("get", `/api/v1/collections/${target.id}`, owner).expect(200);

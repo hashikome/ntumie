@@ -201,7 +201,7 @@ describe("Private is premium (e2e)", () => {
       .expect(201);
     // Its keepers can still take it away.
     await as(owner.token)
-      .post("/api/v1/exports", { format: "markdown", collectionIds: [id] })
+      .post("/api/v1/exports", { format: "markdown", collectionId: id })
       .expect(201);
 
     // No content changes, by the owner or a contributor.

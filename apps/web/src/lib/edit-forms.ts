@@ -1,4 +1,4 @@
-import type { CreateExportRequest } from "@ntumie/types";
+import type { DocumentExportRequest } from "@ntumie/types";
 import { collectionEditRequest } from "./collection-edit-request";
 import { formPost, redirectResponse } from "./form-server";
 import { formReply, safeReturn } from "./http";
@@ -27,9 +27,14 @@ export async function collectionExportForm(request: Request, form: URLSearchPara
     return redirectResponse(url.pathname + url.search);
   };
   if (!isUuid(id)) return back("export-failed");
+  const timeZone = form.get("timeZone")?.slice(0, 100);
   const response = await serverDownload(
     "/api/v1/exports",
-    { format, collectionIds: [id] } satisfies CreateExportRequest,
+    {
+      format,
+      collectionId: id,
+      ...(timeZone ? { timeZone } : {}),
+    } satisfies DocumentExportRequest,
     request.headers,
   );
   if (response?.status === 401)

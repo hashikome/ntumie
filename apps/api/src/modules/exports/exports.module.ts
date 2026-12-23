@@ -2,8 +2,8 @@ import { Module } from "@nestjs/common";
 import { ExportsController } from "./exports.controller";
 import { ExportsService } from "./exports.service";
 
-// Export is synchronous — no queue. BullMQ/Redis stay in the stack as the async
-// backbone for future email/notifications (Phase E), wired when that ships.
+// A collection's document and small hub exports are made in the request; bigger hub exports are
+// prepared by the worker (export-jobs.ts) and kept in export_jobs for 7 days.
 @Module({
   controllers: [ExportsController],
   providers: [ExportsService],

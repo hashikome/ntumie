@@ -40,7 +40,9 @@ Account › Download your data.
 - [x] (2026-12-23) Step 2: Discover screens (search in the bar with suggestions, topic row and
   Order, For you, the board's collection and hub cards with Save/Saved/Yours, signed-out Save
   through sign-in, results with why, the empty states, hub search's "Search Discover").
-- [ ] Step 3: Export API and prepared files.
+- [x] (2026-12-23) Step 3: Export API and prepared files (`POST exports` for a collection's
+  document, `POST exports/hub` with xlsx, bookmarks, Markdown and CSV, `export_jobs` prepared by the
+  worker with its email, `GET exports`, `GET exports/:id[/file]`, the purge; dated names).
 - [ ] Step 4: Manage › Tools › Export.
 - [ ] Step 5: Import model.
 - [ ] Step 6: Import screens.
@@ -68,6 +70,21 @@ Account › Download your data.
   suggestions open, Discover's field takes Escape to close them and keep the words.
 - Observation: search results no longer narrow by tag (the board has no tag chip on results), so the
   API's `tag` parameter on `discover/search` went with it.
+- Observation: `audit_logs` checks its content actions in SQL (`audit_content_check`), so a new
+  action needs the constraint widened in its migration; without it the write fails with a 500.
+- Observation: the collection's own document export makes 13 reads (tags and who added each link come
+  in the one row query; the size check and the person's zone are one each), the same for one reference
+  as for twenty; a hub export of one batch makes 18, or 24 with references.
+- Observation: run in a scope with the worker's 256 MiB limit and no swap, a prepared workbook made
+  whole in memory finished at 10,000 short links and was killed for memory at 20,000 (the journal's
+  `oom-kill`); an out-of-memory kill takes the email sender down with it. Written a batch at a time,
+  the same limit made every format at 80,000 links and a workbook of 200,000 in 38 s, with no kill.
+  A single collection written whole fit at 10,000 links and was killed at 20,000, so the per-collection
+  limit of 5,000 keeps half the room. Storing the file is the other bound: PostgreSQL's write takes
+  several times a value's size, and a 15 MB value was stored where a 25 MB one was killed.
+- Observation: Prisma's `findMany` with tags and who added each link failed on a collection of 70,000
+  links (most likely its includes send every row ID as a bind parameter, past PostgreSQL's limit), so
+  the export's rows come from one SQL query with the collections as an array parameter.
 
 ## Decision Log
 
@@ -127,6 +144,39 @@ Paul, 23 December 2026, answering the gap map's questions ("proceed for all as y
 - Decision: slice 7 has its own ExecPlan (this file) rather than a section of the slice plan.
   Rationale: four journeys, two new models and a rebuilt one; too big to read as one section.
   Date/Author: 2026-12-23 / Paul and the session.
+- Decision (step 3): two export requests. `POST exports` is one collection as a document (PDF, Word,
+  Markdown) for its keepers, read-only, outside the lock; `expand`, several IDs and their zip go (the
+  board's popup has only Format). `POST exports/hub` is Manage's: the current hub's collections for
+  its owner and managers (all, or chosen IDs, every one in the hub), as xlsx, bookmarks, Markdown or
+  CSV, with one level of references if asked; at most 1,000 links (references included) download at
+  once, a bigger one is a prepared job (202). Only hub exports are audited (`collections.export`),
+  as the board audits only Manage's.
+  Rationale: one widened request would mix a reader's document with a hub's bulk copy and their rules.
+- Decision (step 3): the date in a file's name is in the person's time-zone setting; with Automatic,
+  the form sends the browser's zone (validated as Settings does), and without a script it is UTC. A
+  prepared file's name is fixed when it is asked for.
+- Decision (step 3): exports leave out sections with no links, as ADR-0076 says (the board's CSV row
+  for a section with no links stays, for a section holding only collection references). A CSV cell
+  starting `=`, `+`, `-` or `@` is written with a leading `'` so a spreadsheet never runs it; step 5's
+  parser strips that one `'`. xlsx cells are inline strings, never formulas.
+- Decision (step 3, constants Paul may change with the email wording): one prepared export waits at a
+  time per person, at most 10 a day; a job that fails 3 times or passes 50 MB is `failed` (no email);
+  a prepared file downloads only while its owner still runs the hub it came from.
+- Decision (step 3, after review): `POST exports/hub` and `GET exports` name the hub (`hubId`), the one
+  Manage shows, rather than reading the person's current hub, so a tab left open on another hub never
+  exports a hub the page didn't show; the role is checked on that hub. The file is read and made outside
+  the authority lock; only the audit entry and the job are written under it, with the session and the
+  role checked again there. "At once" is 1,000 links and 3,000 rows in all (sections and references
+  count). Excel's limits are kept: no sheet called History, no link address over 2,079 characters (that
+  one stays as text); a reference opens its collection's sheet when that collection is in the workbook.
+- Decision (step 3, Paul chose rendering one collection at a time, 23 December 2026): an export is
+  written a batch of collections at a time (up to 5,000 rows and 1,000,000 bytes of text in a batch),
+  each batch loaded, written into the file's compressed stream and dropped before the next, so memory
+  follows the largest collection, not the export. The request and the worker use the one writer (in
+  memory for a download, into its gzip copy for a prepared file, stopped past 50 MB, or past 12 MiB
+  stored compressed: text compresses well, so only a workbook or a zip of nearly 300,000 links reaches
+  that). Only a single collection beyond a batch is refused (413), a collection's own document
+  included. Download your data (step 7) writes with it too.
 
 ## Outcomes & Retrospective
 

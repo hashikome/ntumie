@@ -142,7 +142,7 @@ export class CollectionPolicyService {
   // References authorize their own destination and require current same-hub
   // ownership. Return only readable targets, keyed by the referring resource.
   async readableReferences(
-    items: Resource[],
+    items: Pick<Resource, "id" | "kind" | "collectionId" | "linkedCollectionId">[],
     viewer: AuthUser | null,
   ): Promise<Map<string, Collection>> {
     const refs = items.filter((item) => item.kind === "collection_link" && item.linkedCollectionId);

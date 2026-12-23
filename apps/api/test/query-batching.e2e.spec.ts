@@ -17,12 +17,15 @@ const prisma = new PrismaClient({
 });
 let queries = 0;
 prisma.$on("query", () => queries++);
-const db = prisma as unknown as PrismaService;
+// The authority lock is PrismaService's; here the work runs as it is, its reads still counted.
+const db = Object.assign(prisma, {
+  withAuthority: <T>(work: () => Promise<T>) => work(),
+}) as unknown as PrismaService;
 const policy = new CollectionPolicyService(db);
 const resources = new ResourcesService(db, policy);
 const comments = new CommentsService(db, policy);
 const exportsService = new ExportsService(db, policy);
-let owner: { userId: string }, hubId: string, sourceId: string, smallId: string;
+let owner: { userId: string; sessionId?: string }, hubId: string, sourceId: string, smallId: string;
 let questionId: string;
 async function measured<T>(run: () => Promise<T>) {
   queries = 0;
@@ -41,7 +44,18 @@ beforeAll(async () => {
       plan: "premium",
     },
   });
-  owner = { userId: user.id };
+  // A hub export rechecks its session before it writes.
+  const session = await prisma.userSession.create({
+    data: {
+      userId: user.id,
+      tokenHash: key.padEnd(64, "0"),
+      method: "passkey",
+      authSession: "fixture",
+      refreshToken: "fixture",
+      expiresAt: new Date(Date.now() + 86_400_000),
+    },
+  });
+  owner = { userId: user.id, sessionId: session.id };
   const hub = await prisma.hub.create({ data: { ownerUserId: user.id, handle: `batch-${key}` } });
   hubId = hub.id;
   const create = (title: string) => prisma.collection.create({ data: { hubId, title } });
@@ -126,17 +140,27 @@ it("bounds reference reads independently of page size", async () => {
   console.log("SQL reference page", one.count, many.count);
 });
 
-it("bounds reference export reads including expansion", async () => {
-  for (const expand of [false, true]) {
-    const run = (id: string) =>
-      exportsService.export(owner, { collectionIds: [id], format: "markdown", expand });
-    const one = await measured(() => run(smallId));
-    const many = await measured(() => run(sourceId));
-    expect(many.value.body.toString()).toContain("Target 19");
-    expect(many.count).toBe(one.count);
-    // Expanding resolves access twice: for the collection, then for what it links.
-    expect(many.count).toBeLessThanOrEqual(expand ? 12 : 11);
-    console.log("SQL export", expand, one.count, many.count);
+it("bounds export reads, references and referenced collections included", async () => {
+  const document = (id: string) =>
+    exportsService.document(owner, { collectionId: id, format: "markdown" });
+  const one = await measured(() => document(smallId));
+  const many = await measured(() => document(sourceId));
+  expect(many.value.body.toString()).toContain("Target 19");
+  expect(many.count).toBe(one.count);
+  // The collection and its access, its rows with their tags and who added them, the references'
+  // access, and the person's zone for the file's date.
+  expect(many.count).toBeLessThanOrEqual(15);
+  console.log("SQL export", one.count, many.count);
+  // Manage's export of the hub, with the collections they reference as their own sheets: the
+  // same reads for one reference as for twenty.
+  for (const refs of [false, true]) {
+    const hub = (id: string) =>
+      exportsService.hub(owner, { hubId, format: "xlsx", collectionIds: [id], refs });
+    const small = await measured(() => hub(smallId));
+    const large = await measured(() => hub(sourceId));
+    expect("file" in large.value).toBe(true);
+    expect(large.count).toBe(small.count);
+    console.log("SQL hub export", refs, small.count, large.count);
   }
 });
 
@@ -278,7 +302,7 @@ it("checks mixed grants, holds, suspension and revocation afresh for each batch"
   }
 });
 
-it("redacts foreign, missing and unreadable references in lists and expanded exports", async () => {
+it("redacts foreign, missing and unreadable references in lists and exports", async () => {
   const key = randomUUID().slice(0, 8);
   const other = await prisma.user.create({
     data: { username: `other-${key}`, name: "Other", email: `other-${key}@example.com` },
@@ -347,20 +371,18 @@ it("redacts foreign, missing and unreadable references in lists and expanded exp
   await prisma.collectionShare.create({
     data: { collectionId: source.id, userId: other.id, role: "contributor" },
   });
-  for (const expand of [false, true]) {
-    const exported = await exportsService.export(
-      { userId: other.id },
-      { format: "markdown", collectionIds: [source.id], expand },
-    );
-    const body = exported.body.toString();
-    expect(body).toContain("Readable target");
-    for (const target of [privateTarget, held, foreign]) {
-      expect(body).not.toContain(target.title);
-      expect(body).not.toContain(target.id);
-    }
-    expect(body).not.toContain("Stored sensitive title");
-    expect(body).toContain("Collection unavailable");
+  const exported = await exportsService.document(
+    { userId: other.id },
+    { format: "markdown", collectionId: source.id },
+  );
+  const body = exported.body.toString();
+  expect(body).toContain("Readable target");
+  for (const target of [privateTarget, held, foreign]) {
+    expect(body).not.toContain(target.title);
+    expect(body).not.toContain(target.id);
   }
+  expect(body).not.toContain("Stored sensitive title");
+  expect(body).toContain("A collection that isn't available to you.");
   // A target that leaves the hub is no longer a reference, even when both remain public.
   await prisma.collection.update({ where: { id: publicTarget.id }, data: { hubId: otherHub.id } });
   expect(

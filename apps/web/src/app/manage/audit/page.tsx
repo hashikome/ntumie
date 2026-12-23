@@ -12,7 +12,7 @@ import { operatorRead } from "../../../lib/operator-read";
 export const metadata: Metadata = { title: "Audit log · Manage" };
 export const dynamic = "force-dynamic";
 
-const hubKinds: AuditKind[] = ["access", "collections", "hub", "import"];
+const hubKinds: AuditKind[] = ["access", "collections", "hub", "import", "export"];
 // The team reads its kinds by role (teamAuditKinds); a hub's runner the team's holds and hub actions
 // on it; anyone else the team's actions on their account.
 

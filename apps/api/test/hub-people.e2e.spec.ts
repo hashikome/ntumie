@@ -733,7 +733,7 @@ describe("Hub people and roles (e2e)", () => {
     const manage = async <T>(who: Person, path: string) =>
       (await as(who).get(`/api/v1/hubs/${hub.id}/manage/${path}`).expect(200)).body.data as T;
     const exportOf = (who: Person, id: string) =>
-      as(who).post("/api/v1/exports", { format: "markdown", collectionIds: [id] });
+      as(who).post("/api/v1/exports", { format: "markdown", collectionId: id });
     /** Everything someone in the hub reads, and whether the held collection is named in each. */
     const sees = async (who: Person, runs: boolean) => {
       const lists = [

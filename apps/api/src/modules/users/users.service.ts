@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Profile, UsernameAvailability } from "@ntumie/types";
 import { AuthUser } from "src/common/interfaces/auth-user.interface";
+import { ianaZone } from "src/common/utils/time-zone";
 import { PrismaService } from "src/database/prisma.service";
 import { User } from "src/generated/prisma/client";
 import { appError } from "../../common/errors/app-exception";
@@ -54,15 +55,9 @@ export class UsersService {
     if (dto.timeZone !== undefined) {
       if (dto.timeZone === null) data.timeZone = null;
       else {
-        try {
-          // IANA names/aliases, never a fixed numeric offset that ignores DST.
-          if (!/^[A-Za-z_]+(?:\/[A-Za-z0-9_+.-]+)*$/.test(dto.timeZone)) throw new Error();
-          data.timeZone = new Intl.DateTimeFormat("en", {
-            timeZone: dto.timeZone,
-          }).resolvedOptions().timeZone;
-        } catch {
-          throw new BadRequestException("Choose a valid timezone or Automatic.");
-        }
+        const zone = ianaZone(dto.timeZone);
+        if (!zone) throw new BadRequestException("Choose a valid timezone or Automatic.");
+        data.timeZone = zone;
       }
     }
     if (dto.username !== undefined && dto.username !== user.username) {

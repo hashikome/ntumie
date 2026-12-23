@@ -79,6 +79,7 @@ export const auditActionLabels = {
   "item.removed": "Removed an item",
   "items.reordered": "Reordered items",
   "items.imported": "Imported links",
+  "collections.export": "Exported collections",
   "comment.hidden": "Hid a comment",
   "comment.shown": "Showed a comment",
   "comment.answer_marked": "Marked an answer",

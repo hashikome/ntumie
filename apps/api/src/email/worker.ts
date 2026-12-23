@@ -6,6 +6,7 @@ import {
 } from "../common/observability/telemetry";
 import { validateEnv } from "../config/env.validation";
 import { PrismaService } from "../database/prisma.service";
+import { ExportJobs } from "../modules/exports/export-jobs";
 import { importJobService } from "../modules/imports/import-jobs";
 import { expireImportDrafts } from "../modules/imports/import-maintenance";
 import {
@@ -53,11 +54,25 @@ async function main() {
         importWork = undefined;
       });
   }, 1000);
+  // Prepared exports: one at a time, each made outside any transaction.
+  const exportJobs = new ExportJobs(prisma);
+  let exportWork: Promise<unknown> | undefined;
+  const exportTimer = setInterval(() => {
+    if (exportWork) return;
+    exportWork = exportJobs
+      .runOne()
+      .catch(() => emitEvent("exports.job_failed", {}, "warn"))
+      .finally(() => {
+        exportWork = undefined;
+      });
+  }, 1000);
   let expiryWork: Promise<unknown> | undefined;
   const expire = () => {
     if (expiryWork) return;
     expiryWork = expireImportDrafts(prisma)
       .catch(() => emitEvent("imports.cleanup_failed", {}, "warn"))
+      .then(() => exportJobs.purge())
+      .catch(() => emitEvent("exports.purge_failed", {}, "warn"))
       .then(() => imports.notifyReadyDrafts())
       .catch(() => emitEvent("imports.ready_notice_failed", {}, "warn"))
       .finally(() => {
@@ -73,9 +88,10 @@ async function main() {
     stopping = true;
     clearInterval(expiryTimer);
     clearInterval(importTimer);
+    clearInterval(exportTimer);
     const deadline = setTimeout(() => process.exit(1), 10_000);
     try {
-      await Promise.all([runtime.close(), metadata?.close(), expiryWork, importWork]);
+      await Promise.all([runtime.close(), metadata?.close(), expiryWork, importWork, exportWork]);
       await prisma.$disconnect();
       emitEvent("email.worker_stopped");
       await shutdownTelemetry();

@@ -49,6 +49,7 @@ export type AuditAction =
   | "item.removed"
   | "items.reordered"
   | "items.imported"
+  | "collections.export"
   | "comment.hidden"
   | "comment.shown"
   | "comment.answer_marked"
@@ -182,6 +183,7 @@ export const auditKinds = {
     ],
   },
   import: { label: "Import", category: "content", actions: ["items.imported"] },
+  export: { label: "Export", category: "content", actions: ["collections.export"] },
   account: {
     label: "Accounts",
     category: "operation",

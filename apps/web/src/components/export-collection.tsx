@@ -1,4 +1,5 @@
 import { Icon } from "./icon";
+import { ZoneInput } from "./zone-input";
 
 // Export one collection (prototype openExport), for its owner and contributors: PDF (the default),
 // Word or Markdown, one file at once. A popover and a plain form, so it works without a script.
@@ -54,6 +55,7 @@ export function ExportCollection({
         <form className="act-form" action="/forms/collection-export" method="post">
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="returnTo" value={returnTo} />
+          <ZoneInput />
           <fieldset className="tf-radios">
             <legend>Format</legend>
             {formats.map(([value, label, hint]) => (

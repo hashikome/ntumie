@@ -43,8 +43,9 @@ export function requestBudget(
       return next();
     const scope = path.startsWith("/api/v1/auth/")
       ? "auth"
-      : (path === "/api/v1/imports" && request.method === "POST") ||
-          /^\/api\/v1\/exports(\/|$)/.test(path)
+      : // Making or downloading a file; reading the list of exports is an ordinary read.
+        (request.method === "POST" && /^\/api\/v1\/(imports|exports|exports\/hub)$/.test(path)) ||
+          /^\/api\/v1\/exports\/[^/]+\/file$/.test(path)
         ? "file"
         : path === "/api/v1/link-preview"
           ? "lookup"

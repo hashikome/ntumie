@@ -57,6 +57,7 @@ model User {
   adminGrant           AdminGrant?
 
   importDrafts              ImportDraft[]
+  exportJobs                ExportJob[]
   ownedHubs                 Hub[]                  @relation("HubOwner")
   // The hub this person is in; honoured only while they still have a role in it.
   currentHubId              String?                @map("current_hub_id") @db.Uuid
@@ -128,6 +129,7 @@ model Hub {
   owner                    User                  @relation("HubOwner", fields: [ownerUserId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   currentFor               User[]                @relation("CurrentHub")
   importDrafts             ImportDraft[]
+  exportJobs               ExportJob[]
   collections              Collection[]
   members                  HubMember[]
   invitations              HubInvitation[]
@@ -888,6 +890,42 @@ model SignInPasskey {
 
 // Private review state. Destination and imported IDs are durable receipts, not
 // cascading relations: deleting a collection must not make a row import again.
+// A prepared file: a hub export too big to download at once, or a person's Download your data. Kept
+// gzipped (at most 50 MB) for 7 days, downloaded only by the person who asked (signed in), then
+// purged. The worker claims a preparing job with a lease; `attempts` bounds the retries.
+model ExportJob {
+  id            String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  hubId         String?   @map("hub_id") @db.Uuid
+  // export or data. Checked in SQL.
+  kind          String    @db.VarChar(8)
+  /// What it holds, as Recent exports and the email say it ("All collections (5)").
+  label         String    @db.VarChar(300)
+  format        String    @db.VarChar(16)
+  collectionIds String[]  @default([]) @map("collection_ids") @db.Uuid
+  refs          Boolean   @default(false)
+  /// Named when it is made, dated by the day it was asked for in `timeZone`.
+  fileName      String?   @map("file_name") @db.VarChar(200)
+  timeZone      String    @map("time_zone") @db.VarChar(100)
+  // preparing, ready or failed. Checked in SQL.
+  state         String    @default("preparing") @db.VarChar(12)
+  attempts      Int       @default(0)
+  leasedUntil   DateTime? @map("leased_until") @db.Timestamptz(6)
+  file          Bytes?
+  size          Int?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  readyAt       DateTime? @map("ready_at") @db.Timestamptz(6)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  hub  Hub? @relation(fields: [hubId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([state, createdAt])
+  @@index([expiresAt])
+  @@map("export_jobs")
+}
+
 model ImportDraft {
   id         String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
   userId     String         @map("user_id") @db.Uuid

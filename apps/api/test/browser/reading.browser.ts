@@ -15,6 +15,7 @@ import {
 } from "@playwright/test";
 import request from "supertest";
 import { requestBudgetKey } from "../../src/common/middleware/request-budget";
+import { calendarDay } from "../../src/common/utils/time-zone";
 import type { PrismaService } from "../../src/database/prisma.service";
 import { emailConfig } from "../../src/email/config";
 import { emailKey, unseal } from "../../src/email/outbox";
@@ -5288,16 +5289,19 @@ describe("editing in place", () => {
       );
       await browserExpect(dialog.getByRole("radio", { name: /PDF/ })).toBeChecked();
       if (shots) await page.screenshot({ path: `${shots}/export-1440.png` });
+      // Dated in the browser's zone, which the form sends (the keeper's setting is Automatic).
+      const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+      const day = calendarDay(new Date(), zone);
       const pdf = page.waitForEvent("download");
       await dialog.getByRole("button", { name: "Export", exact: true }).click();
-      expect((await pdf).suggestedFilename()).toBe("exported-guide.pdf");
+      expect((await pdf).suggestedFilename()).toBe(`exported-guide-${day}.pdf`);
       await ready(page, `/c/${id}`);
       await open();
       await dialog.getByRole("radio", { name: /Markdown/ }).check();
       const md = page.waitForEvent("download");
       await dialog.getByRole("button", { name: "Export", exact: true }).click();
       const file = await md;
-      expect(file.suggestedFilename()).toBe("exported-guide.md");
+      expect(file.suggestedFilename()).toBe(`exported-guide-${day}.md`);
       const text = await Bun.file((await file.path()) as string).text();
       expect(text).toContain("# Exported guide");
       expect(text).toContain("- [First page](");
