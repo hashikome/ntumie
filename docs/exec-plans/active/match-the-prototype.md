@@ -1,0 +1,129 @@
+# Match the approved prototype
+
+This ExecPlan is a living document. Keep Progress, Surprises & Discoveries, Decision Log and
+Outcomes current as work proceeds.
+
+## Purpose / Big Picture
+
+The redesign was built in seven slices from the approved prototype
+(`prototypes/ntumie-redesign/h-document/`, git-ignored; served with the prototype skill at
+`http://localhost:8700/h-document/`). A comparison on 23 December 2026 found that several screens
+were built as a mix of the old design and the prototype: about a hundred differences in frame,
+spacing, words, states and flows, plus some leftovers of the old design. After this plan, every
+screen a person meets is the prototype's screen, measured equal at 1440, 768 and 390 wide in light and
+dark with the same data. Additions the product needs and the prototype doesn't draw stay, and are added
+to the prototype. The rule this follows is in `prototypes/README.md` ("Build the approved prototype, end
+to end").
+
+## Progress
+
+- [x] (2026-12-23) Six-area comparison, app against prototype; owner's decisions taken (Decision Log).
+- [x] (2026-12-23) The public pages' blue band is an inset card below 82rem (`37e3ce02`).
+- [ ] M0. A local comparison run that signs in through the sign-in stand-in on seeded data, so
+      signed-in screens are measured, not only read.
+- [ ] M1. The frame and shared pieces.
+- [ ] M2. Public pages, sign-in and sign-up, Help, legal.
+- [ ] M3. The collection screen.
+- [ ] M4. Your home, hub pages, Discover, Notifications, Save a link, Start a hub.
+- [ ] M5. Manage for a hub's people.
+- [ ] M6. The Ntumie team's Manage and the invitation pages.
+- [ ] M7. Settings and emails.
+- [ ] M8. The API additions the decisions need.
+- [ ] M9. No-JavaScript fallbacks removed.
+- [ ] M10. The prototype updated with the additions and decisions; finish-work; merge.
+
+## Surprises & Discoveries
+
+- Signed-in screens could not be measured locally: the dev database was empty and the local sign-in
+  needs auth's shared development service. M0 uses Ntumie's own stand-in
+  (`apps/api/test/fixtures/signin-fake.ts`) instead of changing that shared service.
+
+## Decision Log
+
+The owner accepted every recommendation on 23 December 2026:
+
+- Decision: Confirm it's you before Manage and team actions, in place, as the prototype draws it.
+  Rationale: ADR-0080 already requires a recent proof for changes; the in-place step is the prototype's.
+- Decision: the Audit log records no address, device or session for an event; the prototype drops
+  "Where from". Rationale: privacy; the data is not collected.
+- Decision: saves from 1 to 4 read "Fewer than 5" everywhere; views, clicks and subscribers are exact.
+  Rationale: saves are private; the prototype contradicted itself.
+- Decision: a top-level discussion with "?" is a question, otherwise a comment; Overview's waiting
+  count and notifications follow. Rationale: the prototype's rule.
+- Decision: Private shows Premium on Start's audience step (ADR-0078). The prototype is updated.
+- Decision: appearance is a per-browser choice, applied signed out too.
+- Decision: Shuffle your portrait is built (a person's picture seed).
+- Decision: the privacy notice and the Help answers on import and export keep the app's text, which
+  describes what the service does; the prototype is updated.
+- Decision: the API returns whether the reader already reported a collection, a referenced
+  collection's link count and description, and records which app a Share went to.
+- Decision: a comment points at one section and one link at most, as built.
+- Decision: kept rules the prototype doesn't show: the one admin can't leave; the team can't act on
+  its own hubs or @ntumie; account search keeps the email out of the address; Share's Copy uses a
+  tracked link.
+- Decision: an export of up to 3 collections downloads at once; more are prepared and emailed.
+- Decision: additions that stay and go into the prototype: paging, the 404, error and expired-draft
+  pages, empty-list wording, the invitation pages that keep the token out of logs, moderation wording,
+  the export-ready and support emails.
+- Decision: no-JavaScript fallbacks are removed (ADR-0064 stands): Find's submit buttons, the
+  composer's reference `<select>`, Manage access's `<noscript>` role and Save, the home library's Find
+  button. Reading stays server-rendered.
+
+## Outcomes & Retrospective
+
+(At completion.)
+
+## Context And Orientation
+
+The web app is `apps/web` (Next.js App Router: routes in `apps/web/src/app`, components in
+`apps/web/src/components`, one stylesheet `apps/web/src/app/globals.css`). The API is `apps/api`
+(NestJS). Shared types are `packages/types`; emails `packages/email`. The prototype's screens are
+routed `#<persona>-<screen>`; its personas, screens and walkthrough are declared in
+`prototypes/ntumie-redesign/h-document/app.js` (`proto({...})`), its styles in `app.css`.
+
+The differences, area by area, with file and line on both sides, are listed in the comparison notes
+(kept in the local handoff for the duration of this plan); each milestone below names its groups.
+
+## Plan Of Work
+
+M0: a local comparison script beside the browser verification (`tooling/`), which starts the app on
+the sign-in stand-in with a seed matching the prototype's people and collections, signs in as each
+persona, and measures named elements at 1440, 768 and 390 in light and dark on both the app and the
+prototype, printing the differences. It is a local tool: the prototype is not in the repository.
+
+M1, the frame and shared pieces: the phone frame (bar 3.5rem with its divider, page `--sheet`,
+gutters 1rem, the band's inset); heading weights (700); the hero buttons; the dark band's colours;
+the Not available card (collections and hubs: one card, the prototype's words, one button); the public
+footer under every Start, sign-in and sign-up card; phone menus and confirmations as bottom sheets; the
+account menu's unread count and the team role pill; toasts that name who or what.
+
+M2 to M7 follow the comparison's area lists: fix to match, remove leftovers, and implement the
+decisions in their area. M8 adds the API fields and records the decisions need, with tests. M9
+removes the fallbacks. M10 updates the prototype with what stays, runs finish-work and merges.
+
+## Concrete Steps
+
+Each milestone on the local branch `match-prototype` (from `main`, with `landing-band` merged
+first): change, then `bun run verify` (exit 0), then the M0 comparison for the milestone's screens
+with no unexplained difference, then one commit.
+
+## Validation And Acceptance
+
+Accepted when the M0 comparison reports no difference on any screen in the prototype's `nav` beyond
+the recorded additions, `bun run verify` passes, the browser suite passes, and the owner walks the
+prototype's walkthrough in the local app.
+
+## Idempotence And Recovery
+
+Every milestone is a commit on a local branch; nothing is pushed until the owner says so. A milestone
+can be redone from its parent commit.
+
+## Artifacts And Notes
+
+The comparison's raw notes and screenshots are disposable (`ref/`, scratch).
+
+## Interfaces And Dependencies
+
+M8 changes the API: `packages/types` gains the reported flag, a reference's link count and
+description, the share destination, and a person's picture seed; each change has its migration (on
+the baseline chain) and tests.
