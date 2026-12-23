@@ -9,6 +9,24 @@ summary of what changed after completed work has been promoted out of `ref/`.
 
 ## Unreleased
 
+Release notes for the complete redesign, for people using Ntumie (the GitHub release carries the same
+text):
+
+- **Sign in again, once.** Ntumie now signs in through Hashikome's sign-in service, with a passkey
+  or a password (and an authenticator if you want one). Email codes and Google sign-in are gone.
+  Choose Create an account with the same email address you used before: once you confirm it, you
+  are back in your own account, with your hubs, collections and saves. A role on the Ntumie team is
+  invited again.
+- **Private collections are part of a paid plan.** Public and Anyone with the link stay free and
+  unlimited. A collection that wasn't published before is now Private; on a free account it stays
+  private and readable by the people it was shared with, but it is read-only until you make it
+  Public or Anyone with the link.
+- **Old share links stop working.** Links with `?s=` no longer open a collection, and remembered
+  link shares are removed. Copy the new link from Share.
+- **What's new in the redesign:** several hubs per person with managers and editors; subscriptions,
+  notifications and What's new; analytics of reading; Discover and search; Import with Undo;
+  Export and Download your data; Help.
+
 - The redesign's first slice, Reading, from the locked prototype (built on `slice-1`, released with
   the complete version):
   - The frame: one bar on every page, the wordmark signed out and the icon signed in, the account
