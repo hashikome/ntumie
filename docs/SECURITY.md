@@ -327,8 +327,8 @@ never external telemetry payloads.
 
 An action interrupted by sign-in (a form action whose session ended) is encrypted with AES-GCM for 15 minutes and replayed once after the
 next sign-in, with the new session. Only same-origin form posts can create it (`formData()` rejects
-other origins and cross-site requests), it never targets `/api/v1/auth/*`, and the team's replays keep
-their `operationId`, so they cannot double-apply. A waiting action belongs to someone: every
+other origins and cross-site requests), it never targets `/api/v1/auth/*`, and an action the page's script sends
+(Settings, Manage, the team's operations) is not kept: the person signs in again. A waiting action belongs to someone: every
 sign-in leaves a keyed one-way fingerprint of the email in an HttpOnly `last_account` cookie, an
 interrupted action records it, and the replay runs only if the same email signs in again. A
 different person signing in on that browser gets an ordinary sign-in and the action is discarded;

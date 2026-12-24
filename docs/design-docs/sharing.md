@@ -31,8 +31,8 @@ toolbar (`apps/web/src/components/manage-access-popup.tsx`); see
 
 ## Manage access
 
-The owner's popup, each control also a plain form to `/forms/access-*` and
-`/forms/link-reset` so it works without a script:
+The owner's popup, each control sent by the page's script to `/forms/access-*` and
+`/forms/link-reset`:
 
 - **Add people by email**: an address opens the send step (more addresses as chips,
   Can view or Can contribute, an optional message). `POST /collections/:id/shares`

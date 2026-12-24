@@ -271,7 +271,7 @@ machine name, the person, the reason), What changed (Field, Before, After), Who 
 hub role), When (local and UTC) and the event ID. Sign-in and security rows and refused attempts
 stand out. Filters: Search (all words, case-insensitive, including partial IDs), Kind (the kinds
 the reader's log can hold) and When (All time, Today, Last 7 days, Last 30 days, Custom with two
-days); a choice applies at once, Search on Enter, and Apply without a script. Days resolve in the
+days); a choice applies at once and Search on Enter. Days resolve in the
 account's time zone, else the browser's, else UTC. The log shows actions and decisions only;
 routine reads stay out ([ADR-0072](../engineering-decisions/0072-audit-log-leaves-reads-out.md)).
 Where an event came from isn't recorded (no address, device or session); a team action shows only
@@ -338,8 +338,7 @@ unopened profile/hub fields never become blank updates. Timezone choices populat
 the native select on focus/pointer interaction; initial rendering contains only
 Automatic and the saved choice. The interactive picker requires JavaScript.
 Native
-links and explicit Save changes work without JavaScript, retaining the selected
-section after saving. Desktop rows place labels left and controls right; narrow
+links work without JavaScript; saving a section's fields needs it. Desktop rows place labels left and controls right; narrow
 screens stack labels and fields. View your public hub links to `/h/:hubId`.
 The public hub also resolves by `/@handle`. Its banner card shows the hub's
 picture, name, “@handle” (never the owner, never an email), description,
@@ -355,7 +354,7 @@ In Settings, View your public hub appears beneath Handle, using
 `/h/:hubId`. Ordinary clicks
 wait for pending autosave and use the immutable hub ID.
 Without JavaScript, links use the last saved values. There is no copy-link action.
-Native POST forwards PATCH with signed form-source attribution; Origin, backend
+The page's script posts each save to the web server, which forwards PATCH; Origin, backend
 validation and ownership remain enforced. Credential changes are excluded. Profile includes an autosaving Timezone selector:
 Automatic (device) or a named IANA timezone, persisted on User through the API.
 No public response exposes that preference.
@@ -397,7 +396,7 @@ Profile and hub fields except Handle autosave after an 800ms typing pause. Show 
 status, retain drafts on failure and offer Retry. Edits made during a save queue
 a subsequent save; viewing the public hub flushes pending edits before navigating.
 Handle always has an explicit Save handle action when eligible. Other fields
-use a noscript Save changes button for native editing.
+save only through autosave.
 Success uses green semantic feedback. Debounced handle availability distinguishes
 current, available, reserved, taken and invalid names without exposing owners.
 It is advisory: final validation and the database unique constraint decide the
@@ -581,8 +580,7 @@ collection-list rows use whitespace without decorative separators. Exact values 
   (fine pointers) or keyboard focus.
   The discussion's comment box (`discussion-composer.tsx`) is always open: “Ask a
   question or add what you know.”; typing `#` lists the collection's sections and
-  links to point to (one of each kind), and without a script a select offers the
-  same choice. Signed-out readers see Sign in to join the discussion.
+  links to point to (one of each kind). Signed-out readers see Sign in to join the discussion.
 - Sign-up and email-change codes: the sign-in service decides the resend gap and the expiry
   (`resendAfter`, `expiresIn`); the code card disables “Send a new code” with a live countdown;
   without JavaScript, reload after the wait.
@@ -604,9 +602,9 @@ collection-list rows use whitespace without decorative separators. Exact values 
   as now, 53m, 23h, 2d, then a date ("Oct 7"); the exact time is on hover.
 - Discovery is `GET /api/v1/discover` (web `/discover`).
 
-Collection names are plain-text buttons that open action dialogs. Permitted
-actions on account details use the secondary button style. Native modal dialogs
-are portaled out of tables, centered, labelled, and retain keyboard Escape/focus behavior. Actions are direct links, with no intermediate selector or Run step. Without JavaScript, an expandable native list provides the same operation continuation. Share opens the collection's Share popup; owner-only access controls are the reader toolbar's Manage access popup.
+Collection names in Manage › Collections are links to the collection. Permitted
+actions on account details use the secondary button style. Share is the collection's Share popup;
+owner-only access controls are the reader toolbar's Manage access popup.
 
 Accounts rows open account detail directly. The account name is a plain-text form button for keyboard and JavaScript-free access, without an anchor; copy-ID controls do not navigate. No Select or Action column is shown. Account detail presents permitted action buttons at the bottom without a chooser dialog.
 
@@ -641,7 +639,8 @@ steps: `/sign-in` (the email), `/sign-in/how` (a passkey or the password), `/sig
 `/sign-in/second` (the authenticator), `/sign-in/reset` and `/sign-in/new-password` (a reset from the
 emailed link); `/sign-up` (the email), `/sign-up/code` (the emailed code) and `/sign-up/create`
 (both names, then a passkey or a password). The footer switches entry while keeping the validated
-destination. Every step is a native POST that works without JavaScript; passkeys explain their
+destination. Every sign-in step is a native POST that works without JavaScript; sign-up's last
+step needs it (Create a passkey, or the "Use a password instead" button). Passkeys explain their
 browser requirement. A finished sign-in returns to the destination, or the web server replays the
 interrupted action before redirecting ([interrupted actions](sign-in.md#interrupted-actions)).
 

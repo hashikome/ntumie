@@ -30,7 +30,7 @@ the timestamp or the derived value. Saving the current handle remains harmless.
 
 Settings states the 30-day limit and permanent retirement before a change. During
 cooldown it shows the current handle read-only, the next-change date and a disabled
-Save handle button. Other edits remain available, including without JavaScript.
+Save handle button. Other edits remain available.
 
 ## Migration and validation
 

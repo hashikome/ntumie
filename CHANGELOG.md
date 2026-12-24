@@ -25,6 +25,19 @@ text):
   the earlier chain with the old sign-in's tables and the old operator and admin grants removed; the
   earlier migrations and the tests of their data conversions are deleted. Production's database is
   rebuilt from empty on it at this release (owner's decision, 23 December 2026).
+- The built screens match the approved prototype (`match-prototype`, M0–M10):
+  - A local comparison (`bun run compare:prototype`) measures the app against the prototype at
+    1440, 768 and 390 in both themes.
+  - The frame, public pages, collection, home, hubs, Discover, Notifications, Save a link, Manage,
+    the team's pages, the invitation pages, Settings, sign-in, Help and the emails follow it.
+  - Confirm it's you comes before every Manage and team action that takes something away.
+  - The API adds a plain comment's notice, "You reported this", a referenced collection's
+    description and link count, each share's destination, a team member's role on their audit
+    events, "This invitation has been accepted" for a used link, Shuffle for a person's portrait
+    (a verified Gravatar first) and why a hub search result matched.
+  - Every invitation is Ntumie's own email; a new address signs up from its card.
+  - Actions need the page's script: their no-JavaScript fallbacks are removed, and reading stays
+    server-rendered. Signing up needs a script.
 - The redesign's first slice, Reading, from the locked prototype (built on `slice-1`, released with
   the complete version):
   - The frame: one bar on every page, the wordmark signed out and the icon signed in, the account

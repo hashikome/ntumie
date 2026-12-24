@@ -50,7 +50,7 @@ The gear opens Settings › Notifications. Notices are kept 90 days (the mainten
 - **Hubs you subscribe to**, each with its own switch: the same mute as the bell on Your home's
   Subscriptions.
 
-A switch saves as it changes; without a script, each card has Save.
+A switch saves as it changes.
 
 ## Email
 

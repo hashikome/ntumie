@@ -122,26 +122,17 @@ context, without conflating team roles and collection access.
 
 ## Collection actions
 
-Share is the collection's own [Share popup](sharing.md), in the reader's bar, so
-the Share action opens the collection. Its owner's access controls (people,
-invitations, the read setting, the link) are the reader toolbar's Manage access
-popup, and Delete collection is in the same toolbar
-(`apps/web/src/lib/collection-action-path.ts` maps each action to its place).
+Share is the collection's own [Share popup](sharing.md), in the reader's bar. Its owner's access
+controls (people, invitations, the read setting, the link) are the reader toolbar's Manage access
+popup, and Delete collection is in the same toolbar.
 
-Collections lists Collection, Hub, Visibility, Status and Updated without
-context tabs or an Action column. Clicking a row opens its action dialog; the
-plain-text collection name is a keyboard-accessible button, disabled until the
-dialog is ready. Clicking the ID only copies it. The first enabled click opens
-the popup without expanding the table row. The dialog
-uses the site's canvas, typography, blue links and separated header/footer, with
-Escape/Close returning focus to the collection name. Native disclosure links are available only
-without JavaScript. Choosing a permitted action closes the popup immediately and
-navigates directly to its destination, including when the destination loads slowly.
-Actions follow the API's `availableActions`: anyone who can read gets Open and
-Share; the owner and contributors get **Edit** (`/c/<id>?mode=editing`) and **Add a
-link** (`/capture?collection=<id>`); the owner gets **Delete**, which opens the
-collection, whose toolbar has the Delete collection popup. The team holds public collections from
-Holds, never from here ([service operations](service-operations.md#holds)).
+Collections (`/manage/content`) lists every collection of the hub you're in, whoever can see it,
+with Start a collection and More collections for the next page. Each row
+(`apps/web/src/components/hub-collection-row.tsx`) is the collection's title as a link to it, Held
+when the team holds it, its read setting when it isn't public, its links, saves and when it was
+updated, and, for those who run the hub, Access (Manage › Access filtered to it). The team holds
+public collections from Holds, never from here
+([service operations](service-operations.md#holds)).
 
 Collection pagination preserves PostgreSQL creation-time precision by anchoring
 the next page to a currently authorized row. If that row is deleted or becomes

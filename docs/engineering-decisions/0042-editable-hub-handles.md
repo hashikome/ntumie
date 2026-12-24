@@ -26,7 +26,7 @@ so they survive renames. Which spellings stay retired is ADR-0043's.
 Manage › Profile offers the owner an editable Handle field, availability feedback and an
 explicit Save handle button, which avoids reserving intermediate text while someone
 types. Save handle submits only the handle through its own native form; other
-profile fields keep autosave and their no-JavaScript Save changes form, so a draft
+profile fields keep autosave, so a draft
 handle is never saved implicitly and never blocks other edits. A pending handle save
 locks that field until its confirmed value and cooldown arrive. The account's email is changed only at the sign-in service
 ([ADR-0080](0080-sign-in-through-the-shared-sign-in-service.md)), and immutable user/hub UUIDs remain outside generic mutation payloads.
@@ -36,5 +36,5 @@ locks that field until its confirmed value and cooldown arrive. The account's em
 API tests cover repeated rename, unchanged UUID routes, no-op
 audit behavior, collision races and cross-hub reservation protection including
 after deletion. Migration acceptance upgrades a previously claimed hub and checks
-schema parity. Browser checks exercise repeated changes and other hub edits with
-and without JavaScript at mobile/desktop widths.
+schema parity. Browser checks exercise repeated changes and other hub edits at
+mobile/desktop widths.

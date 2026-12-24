@@ -136,5 +136,6 @@ A form action whose session ended is kept
 encrypted for 15 minutes and replayed once after the next sign-in, only for the same person (a keyed
 fingerprint of the last signed-in email in the `last_account` cookie), then the person lands back where
 they were with the result (`apps/web/src/lib/pending-action.ts`, `complete-sign-in.ts`; large ones
-under [ADR-0051](../engineering-decisions/0051-durable-interrupted-actions.md)). The team's replays keep
-their `operationId`, so they cannot apply twice.
+under [ADR-0051](../engineering-decisions/0051-durable-interrupted-actions.md)). An action the page's
+script sends (Settings, Manage, the team's operations) is not kept: the person signs in again and
+returns to the page.

@@ -37,13 +37,13 @@ const failed = (code: string) =>
         : "Couldn't save. Try again.";
 // Manage › Hub › Profile (prototype settings.js hubSection): the hub's picture with Shuffle and
 // Upload (a fake door), then its name and description, saved as each is left, and the handle, checked
-// as it is typed and changed with its button. Without a script each part is a form of its own.
+// as it is typed and changed with its button, all sent by the page's script.
 export function HubProfileEditor({ hub, host }: { hub: HubProfile; host: string }) {
   const [saved, setSaved] = useState(hub);
   const [field, setField] = useState<{ saved?: Field; error?: [Field, string] }>({});
   const [said, setSaid] = useState("");
   const [busy, setBusy] = useState(false);
-  // Until the script runs, the handle's button submits its form as it is.
+  // The handle's button waits for the script, which sends the change.
   const [enhanced, setEnhanced] = useState(false);
   useEffect(() => setEnhanced(true), []);
   const [handle, setHandle] = useState(hub.handle);
@@ -291,7 +291,7 @@ export function HubProfileEditor({ hub, host }: { hub: HubProfile; host: string 
                   <button
                     className="btn"
                     type="submit"
-                    disabled={enhanced && (busy || check !== "available")}
+                    disabled={!enhanced || busy || check !== "available"}
                   >
                     Change handle
                   </button>

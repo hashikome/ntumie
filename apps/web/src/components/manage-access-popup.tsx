@@ -416,6 +416,7 @@ export function ManageAccessPopup({
           <p className="share-limit">Sharing is on hold. Contact support for review.</p>
         ) : collection.readOnly ? (
           <form className="share-limit" action="/forms/interest" method="post">
+            <input type="hidden" name="returnTo" value={returnTo} />
             <p>{readOnlyLine}</p>
             <input type="hidden" name="feature" value="private_collections" />
             <input type="hidden" name="notice" value="1" />

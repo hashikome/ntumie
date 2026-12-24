@@ -215,8 +215,7 @@ Handle has availability feedback and Save handle when eligible; a 30-day
 cooldown shows a read-only value and the next eligible date. Retired handles are
 never reusable. Shared UUID links survive renaming (ADR-0043). Usernames remain freely editable.
 View your public hub sits beneath Handle. Autosave retains newer drafts and provides
-Saving/Saved or retry feedback; a noscript Save changes button preserves native
-editing. Handle availability is advisory; backend validation decides the write.
+Saving/Saved or retry feedback. Handle availability is advisory; backend validation decides the write.
 Missing hubs show a first-save action instead of empty required fields.
 Only the selected section loads initially. Opening another section loads its
 controls while retaining previous drafts. Timezone choices load when the picker
