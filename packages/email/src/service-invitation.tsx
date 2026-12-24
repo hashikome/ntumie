@@ -1,14 +1,4 @@
-import { Button, render, Text } from "@react-email/components";
-import {
-  companyLine,
-  EmailLayout,
-  productSite,
-  type RenderedEmail,
-  supportLine,
-} from "./layout.js";
-
-const text = { fontSize: "16px", lineHeight: "24px", margin: "16px 0 0" };
-const small = { fontSize: "14px", lineHeight: "21px", margin: "12px 0 0" };
+import { type RenderedEmail, renderEmail } from "./layout.js";
 
 // The team's invitations, in the prototype's words (emails.html): a moderator's (`team-invite`) and a
 // manager's (`team-invite-manager`), and the admin's own (`admin-invite`), sent once to the ntumie.
@@ -64,43 +54,19 @@ export async function renderServiceInvitation(input: {
           note: "If you weren't expecting it, ignore it: nothing changes unless you accept.",
         };
   const after = "It lasts 7 days.";
-  const html = await render(
-    <EmailLayout
-      lang="en"
-      preview={words.preview}
-      footer={{
-        recipient: input.recipient,
-        reason: words.reason,
-        supportUrl: input.supportUrl,
-        prompt: words.note,
-      }}
-    >
-      <Text style={{ fontSize: "20px", lineHeight: "28px", fontWeight: 700, margin: "28px 0 0" }}>
-        {words.title}
-      </Text>
-      <Text style={text}>{words.lead}</Text>
-      <Text style={text}>{words.para}</Text>
-      <Button
-        href={url.href}
-        style={{
-          backgroundColor: "#1e3fbf",
-          color: "#ffffff",
-          borderRadius: "8px",
-          padding: "12px 22px",
-          marginTop: "24px",
-          fontSize: "16px",
-          fontWeight: 700,
-          textDecoration: "none",
-        }}
-      >
-        {words.action}
-      </Button>
-      <Text style={{ ...small, marginTop: "16px" }}>{after}</Text>
-    </EmailLayout>,
-  );
-  return {
-    subject: words.subject,
-    html,
-    text: `${words.title}\n\n${words.lead}\n\n${words.para}\n\n${words.action}: ${url.href}\n\n${after}\n\nSent to ${input.recipient} ${words.reason}\n${words.note}\n${supportLine(input.supportUrl)}\n\nntumie.\n${productSite(input.supportUrl)}\n${companyLine()}`,
+  const footer = {
+    recipient: input.recipient,
+    reason: words.reason,
+    supportUrl: input.supportUrl,
+    prompt: words.note,
   };
+  const { html, text } = await renderEmail({
+    preview: words.preview,
+    title: words.title,
+    paras: [words.lead, words.para],
+    action: [words.action, url.href],
+    after: after,
+    footer,
+  });
+  return { subject: words.subject, html, text };
 }

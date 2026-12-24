@@ -1,11 +1,13 @@
+import type { Collection } from "@ntumie/types";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AuthCard, Consent, EmailField, SignInHelp } from "../../components/auth-card";
 import { NativeForm } from "../../components/native-form";
 import { DraftSummary } from "../../components/start-steps";
 import { readDraft } from "../../lib/capture-server";
-import { queryValue, safeReturn } from "../../lib/http";
+import { collectionPath, queryValue, safeReturn } from "../../lib/http";
 import { readPendingAction } from "../../lib/pending-action";
+import { readShared } from "../../lib/server-api";
 import { readSession } from "../../lib/session";
 import { signInError } from "../../lib/sign-in-errors";
 import { draftId } from "../../lib/validation";
@@ -17,24 +19,35 @@ export const dynamic = "force-dynamic";
 function reason(
   returnTo: string,
   asked: boolean,
-  action?: { label: string; anyone?: boolean },
-  signedIn = false,
+  action?: { label: string },
   why?: string,
+  commentingOn?: string,
 ) {
-  if (action && signedIn) return `Sign in again to ${action.label}. It continues once you're in.`;
   // The link just followed says why, ahead of a save still waiting from an earlier click.
   if (why === "report") return "Sign in to report it.";
-  // A visitor's own request (Save, Subscribe) is theirs to finish, not a session that ended.
-  if (action?.anyone) return `Sign in to ${action.label}.`;
-  if (action)
-    return `Your session ended before we could ${action.label}. Sign in and it continues.`;
+  // What waits to run once they're in: Save, Subscribe, accepting an invitation.
+  if (action) return `Sign in to ${action.label}.`;
   if (!asked) return null;
-  if (returnTo.includes("compose=comment")) return "Sign in to join the discussion.";
-  if (returnTo.startsWith("/settings")) return "Sign in to open your settings.";
+  if (returnTo.includes("compose=comment"))
+    return commentingOn ? `Sign in to comment on ${commentingOn}.` : "Sign in to comment.";
+  if (returnTo.startsWith("/settings")) return "Sign in to open Your account.";
   if (returnTo.startsWith("/notifications")) return "Sign in to see your notifications.";
-  if (returnTo.startsWith("/manage")) return "Sign in to use management.";
+  if (returnTo.startsWith("/manage")) return "Sign in to open Manage.";
   if (/^\/(c\/|@)/.test(returnTo)) return "Sign in to open this collection.";
   return null;
+}
+
+/** The title of the collection a signed-out comment waits on, as its reader may see it. */
+async function commentTitle(returnTo: string) {
+  if (!returnTo.includes("compose=comment")) return undefined;
+  const url = new URL(returnTo, "http://local");
+  const id = url.pathname.match(/^\/c\/([0-9a-f-]{36})$/)?.[1];
+  if (!id) return undefined;
+  const read = await readShared<Collection>(
+    collectionPath(id),
+    url.searchParams.get("k") ?? undefined,
+  );
+  return read.ok ? read.data.title : undefined;
 }
 
 /** Sign in, step one: the address (prototype #visitor-signin); Start a collection's email step. */
@@ -80,8 +93,8 @@ export default async function Page({
         returnTo,
         Boolean(queryValue(query.returnTo)),
         waitingAction,
-        Boolean(session),
         queryValue(query.why),
+        await commentTitle(returnTo),
       );
   return (
     <AuthCard kind="signin" back={draft ? `/capture/${draft.id}` : "/"}>

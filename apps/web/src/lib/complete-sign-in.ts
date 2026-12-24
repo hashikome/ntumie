@@ -8,7 +8,7 @@ import {
   pendingActionCookie,
   readPendingAction,
 } from "./pending-action";
-import { endTotpSetup } from "./settings-forms";
+import { endSettingsFlows } from "./settings-forms";
 import type { SignInFlow } from "./sign-in-flow";
 import { draftId } from "./validation";
 export async function completeSignIn(
@@ -24,7 +24,7 @@ export async function completeSignIn(
     ...(result.setCookies ?? []),
     flowCookie("", 0),
     lastAccountCookie(flow.email),
-    endTotpSetup(),
+    ...(await endSettingsFlows()),
   ];
   // Someone who chose to leave lands on their scheduled deletion, with Cancel deletion.
   if (result.data?.done?.leaving) return redirectResponse("/settings/leave", done);

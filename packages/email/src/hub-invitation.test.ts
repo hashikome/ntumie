@@ -35,6 +35,23 @@ describe("hub invitation email", () => {
     );
   });
 
+  it("takes the shared shape: the plain text's name, separator, help and sign-off", async () => {
+    const mail = await renderHubInvitation({ ...base, role: "manager" });
+    expect(mail.text.startsWith("Ntumie\n\nManage Kitchen garden notes\n\n")).toBe(true);
+    expect(mail.text).toContain(
+      "--\nSent to wanjiru@example.org because Amina Hassan invited this address to manage a hub on Ntumie.",
+    );
+    expect(mail.text).toContain(
+      "Need help? See Help (https://ntumie.link/help), or reply to this email to contact support.",
+    );
+    expect(mail.text).toMatch(
+      /\n\nNtumie\nhttps:\/\/ntumie\.link\n© \d{4} Shikome Technology Limited/,
+    );
+    // The wordmark's dot is the one colour besides the button's.
+    expect(mail.html).toContain('class="dot"');
+    expect(mail.html).toMatch(/<h1[^>]*>Manage Kitchen garden notes<\/h1>/);
+  });
+
   it("refuses a link that isn't http(s)", async () => {
     await expect(
       renderHubInvitation({ ...base, role: "editor", acceptUrl: "javascript:alert(1)" }),

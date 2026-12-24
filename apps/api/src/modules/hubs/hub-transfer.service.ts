@@ -50,7 +50,7 @@ export class HubTransferService {
         data: { hubId, fromUserId: userId, toUserId, tokenHash: hashHubToken(token) },
       });
       const [owner, hasPrivate] = await Promise.all([
-        tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true, email: true } }),
+        tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true } }),
         tx.collection.count({ where: { hubId, visibility: "private" } }),
       ]);
       const config = emailConfig();
@@ -69,7 +69,6 @@ export class HubTransferService {
         }),
         // The transfer itself waits with no expiry; an email not delivered in 30 days is dropped.
         expiresAt: new Date(Date.now() + 30 * 86_400_000),
-        replyTo: owner.email,
       });
       await recordAudit(tx, {
         hubId,

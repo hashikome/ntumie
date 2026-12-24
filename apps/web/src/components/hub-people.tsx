@@ -13,7 +13,7 @@ import { navigateInApp } from "../lib/navigation";
 import { Avatar } from "./avatar";
 import { ConfirmPopup, sayInPopup } from "./confirm-popup";
 import { type Confirmed, popupName, useConfirm } from "./confirm-step";
-import { flashToast } from "./flash-toast";
+import { flashSay } from "./flash-toast";
 import { FocusOnOpen } from "./focus-on-open";
 import { Icon } from "./icon";
 import { LocalTime } from "./local-time";
@@ -61,7 +61,7 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
     return result;
   };
   // A confirmation's verb: with a script, the answer shows here or the page comes back with it,
-  // and a toast that names who or what (`done`).
+  // and words said to screen readers that name who or what (`done`).
   const act =
     (fields: Record<string, string>, done: string) =>
     async (event: FormEvent<HTMLFormElement>, confirmed: Confirmed) => {
@@ -71,7 +71,7 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
       const result = await send(fields, confirmed);
       if (!result) return;
       if (result.ok) {
-        flashToast(done);
+        flashSay(done);
         return navigateInApp(fields.op === "leave" ? "/home" : "/manage/people", true);
       }
       sayInPopup(form, failure(result.code));
@@ -125,7 +125,7 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
           const result = await send({ op: "role", userId: p.userId, role: chosen });
           if (!result) return;
           if (result.ok) {
-            flashToast(`${p.name} is now ${chosen === "manager" ? "a manager" : "an editor"}`);
+            flashSay(`${p.name} is now ${chosen === "manager" ? "a manager" : "an editor"}`);
             return navigateInApp("/manage/people", true);
           }
           setRoleError({ userId: p.userId, text: failure(result.code) });
@@ -486,7 +486,7 @@ function Invite({
     setBusy(false);
     if (!result) return;
     if (result.ok) {
-      flashToast(`Invitation sent to ${email}`);
+      flashSay(`Invitation sent to ${email}`);
       return navigateInApp("/manage/people", true);
     }
     setError(failure(result.code));

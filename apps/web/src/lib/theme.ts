@@ -1,6 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
-import type { Theme } from "../components/theme-picker";
+import type { Theme } from "../components/settings-device";
 import { serverCookie } from "./cookies";
 
 export async function readTheme(): Promise<Theme> {

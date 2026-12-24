@@ -107,6 +107,15 @@ export type Landmarks = {
   h1: { text: string; box: Box; size: number; weight: number } | null;
   headings: { tag: string; text: string; size: number; weight: number }[];
   buttons: { text: string; box: Box }[];
+  /** Each labelled field: its label's font, the field's box and padding, and the gap above it. */
+  fields: {
+    label: string;
+    size: number;
+    weight: number;
+    box: Box;
+    padding: string;
+    background: string;
+  }[];
   lines: string[];
 };
 
@@ -174,6 +183,25 @@ export function measure(page: Page): Promise<Landmarks> {
         .filter(shown)
         .map((el) => ({ tag: el.tagName.toLowerCase(), text: words(el), ...font(el) })),
       buttons,
+      fields: [...document.querySelectorAll("label[for]")].filter(shown).flatMap((label) => {
+        const field = document.getElementById(label.getAttribute("for") ?? "");
+        if (
+          !field ||
+          !shown(field) ||
+          !field.matches("input:not([type=checkbox]):not([type=radio]), textarea, select")
+        )
+          return [];
+        const style = getComputedStyle(field);
+        return [
+          {
+            label: words(label),
+            ...font(label),
+            box: box(field) as Box,
+            padding: style.padding,
+            background: style.backgroundColor,
+          },
+        ];
+      }),
       lines: document.body.innerText
         .split("\n")
         .map((line) => line.replace(/\s+/g, " ").trim())
@@ -235,6 +263,36 @@ export function compare(proto: Landmarks, app: Landmarks) {
     if (!other) found.push({ what: "button missing", prototype: b.text, app: null });
     else if (!near(b.box.h, other.h))
       found.push({ what: `button "${b.text}" h`, prototype: b.box.h, app: other.h });
+  }
+  const appFields = new Map(app.fields.map((f) => [f.label, f]));
+  for (const f of proto.fields) {
+    const other = appFields.get(f.label);
+    if (!other) {
+      found.push({ what: "field missing", prototype: f.label, app: null });
+      continue;
+    }
+    if (!near(f.size, other.size) || f.weight !== other.weight)
+      found.push({
+        what: `label font "${f.label}"`,
+        prototype: `${f.size}px ${f.weight}`,
+        app: `${other.size}px ${other.weight}`,
+      });
+    boxes(`field "${f.label}"`, f.box, other.box, ["h", "w"]);
+    if (f.padding !== other.padding)
+      found.push({ what: `field padding "${f.label}"`, prototype: f.padding, app: other.padding });
+    if (f.background !== other.background)
+      found.push({
+        what: `field colour "${f.label}"`,
+        prototype: f.background,
+        app: other.background,
+      });
+    if (proto.h1 && app.h1 && f === proto.fields[0])
+      boxes(
+        "title to first field",
+        { x: 0, y: f.box.y - proto.h1.box.y, w: 0, h: 0 },
+        { x: 0, y: other.box.y - app.h1.box.y, w: 0, h: 0 },
+        ["y"],
+      );
   }
   const protoButtons = new Set(proto.buttons.map((b) => b.text));
   for (const b of app.buttons)

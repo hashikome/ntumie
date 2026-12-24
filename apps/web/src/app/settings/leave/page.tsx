@@ -1,12 +1,14 @@
 import type { LeaveBlockers, SignInSettings } from "@ntumie/types";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { AutoSubmit } from "../../../components/auto-submit";
 import { LocalTime } from "../../../components/local-time";
 import { NativeForm } from "../../../components/native-form";
 import { Confirm, ConfirmCode, settingsError } from "../../../components/settings-confirm";
 import { FlowFoot, SettingsDialog } from "../../../components/settings-dialog";
 import { queryValue } from "../../../lib/http";
 import { serverRead } from "../../../lib/server-api";
+import { askedNonce, wasAsked } from "../../../lib/settings-forms";
 
 export const metadata: Metadata = { title: "Leave Ntumie" };
 
@@ -44,6 +46,12 @@ export default async function Page({
   const s = settings.data;
   const fresh = s.changesUntil !== null && Date.parse(s.changesUntil) > Date.now();
   const ask = queryValue(query.ask) === "1";
+  const step = queryValue(query.step, 20);
+  // Confirm it's you follows the answered question only; otherwise the question shows.
+  const confirming =
+    !fresh &&
+    (step === "confirm" || step === "confirm-code") &&
+    (await askedNonce("leave")) !== null;
   // A refused step of the dialog shows in it; a refusal of Leave itself, on the page.
   const error = ask ? "" : settingsError(query);
   return (
@@ -121,8 +129,25 @@ export default async function Page({
         </SettingsDialog>
       )}
       {ask && owned.length === 0 && (
-        <SettingsDialog title={fresh ? "Leave Ntumie" : "Confirm it's you"} close="/settings/leave">
-          {fresh ? (
+        <SettingsDialog
+          title={confirming ? "Confirm it's you" : "Leave Ntumie"}
+          close="/settings/leave"
+        >
+          {fresh && (await wasAsked("leave", queryValue(query.go, 64))) ? (
+            // Answered, then confirmed: it runs without asking again.
+            <AutoSubmit action="/forms/settings-leave" />
+          ) : confirming && step === "confirm-code" ? (
+            <ConfirmCode change="leave" query={query} s={s} close="/settings/leave" />
+          ) : confirming ? (
+            <Confirm
+              change="leave"
+              query={query}
+              s={s}
+              next={`/settings/leave?${new URLSearchParams({ ask: "1", go: (await askedNonce("leave")) ?? "" })}`}
+              close="/settings/leave"
+              base={{ ask: "1", step: "confirm" }}
+            />
+          ) : (
             <NativeForm action="/forms/settings-leave" className="cf-form">
               <p className="act-q">Leave Ntumie?</p>
               <p className="set-hint">
@@ -132,17 +157,6 @@ export default async function Page({
               </p>
               <FlowFoot close="/settings/leave" verb="Leave Ntumie" danger />
             </NativeForm>
-          ) : queryValue(query.step) === "confirm-code" ? (
-            <ConfirmCode change="leave" query={query} s={s} close="/settings/leave" />
-          ) : (
-            <Confirm
-              change="leave"
-              query={query}
-              s={s}
-              next="/settings/leave?ask=1"
-              close="/settings/leave"
-              base={{ ask: "1" }}
-            />
           )}
         </SettingsDialog>
       )}

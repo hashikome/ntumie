@@ -1,14 +1,4 @@
-import { Button, render, Text } from "@react-email/components";
-import {
-  companyLine,
-  EmailLayout,
-  productSite,
-  type RenderedEmail,
-  supportLine,
-} from "./layout.js";
-
-const text = { fontSize: "16px", lineHeight: "24px", margin: "16px 0 0" };
-const small = { fontSize: "14px", lineHeight: "21px", margin: "12px 0 0" };
+import { type RenderedEmail, renderEmail } from "./layout.js";
 
 // The owner's transfer of a hub to one of its managers (the prototype's emails.html `transfer`).
 // When the hub holds private collections, it says what the free plan does to them:
@@ -39,42 +29,14 @@ export async function renderHubTransfer(input: {
   const after = `It waits until you accept or ${first} cancels it.`;
   const reason = `because ${who} asked to transfer a hub you manage on Ntumie to this address.`;
   const note = "If you don't want to, ignore it: you stay a manager and nothing changes.";
-  const html = await render(
-    <EmailLayout
-      lang="en"
-      preview={preview}
-      footer={{ recipient: input.recipient, reason, supportUrl: input.supportUrl, prompt: note }}
-    >
-      <Text style={{ fontSize: "20px", lineHeight: "28px", fontWeight: 700, margin: "28px 0 0" }}>
-        {title}
-      </Text>
-      <Text style={text}>{lead}</Text>
-      {paras.map((para) => (
-        <Text key={para} style={text}>
-          {para}
-        </Text>
-      ))}
-      <Button
-        href={url.href}
-        style={{
-          backgroundColor: "#1e3fbf",
-          color: "#ffffff",
-          borderRadius: "8px",
-          padding: "12px 22px",
-          marginTop: "24px",
-          fontSize: "16px",
-          fontWeight: 700,
-          textDecoration: "none",
-        }}
-      >
-        Accept ownership
-      </Button>
-      <Text style={{ ...small, marginTop: "16px" }}>{after}</Text>
-    </EmailLayout>,
-  );
-  return {
-    subject,
-    html,
-    text: `${title}\n\n${lead}\n\n${paras.map((para) => `${para}\n\n`).join("")}Accept ownership: ${url.href}\n\n${after}\n\nSent to ${input.recipient} ${reason}\n${note}\n${supportLine(input.supportUrl)}\n\nntumie.\n${productSite(input.supportUrl)}\n${companyLine()}`,
-  };
+  const footer = { recipient: input.recipient, reason, supportUrl: input.supportUrl, prompt: note };
+  const { html, text } = await renderEmail({
+    preview: preview,
+    title: title,
+    paras: [lead, ...paras],
+    action: ["Accept ownership", url.href],
+    after: after,
+    footer,
+  });
+  return { subject: subject, html, text };
 }

@@ -72,7 +72,7 @@ import {
 import { visibilityFrom } from "../../../lib/read-settings";
 import { serverRead } from "../../../lib/server-api";
 import { readOwnProfile, readSession } from "../../../lib/session";
-import { endTotpSetup, settingsForm } from "../../../lib/settings-forms";
+import { endSettingsFlows, settingsForm } from "../../../lib/settings-forms";
 import { signInForm } from "../../../lib/sign-in-forms";
 import { looksLikeEmail, maxSupportMessage, supportSentCookie } from "../../../lib/support";
 import { appearanceCookie } from "../../../lib/theme";
@@ -790,7 +790,7 @@ async function signOutForm(request: Request, form: URLSearchParams): Promise<Res
           ...(result.setCookies ?? []),
           lastAccountCookie(null),
           await pendingActionCookie(null),
-          endTotpSetup(),
+          ...(await endSettingsFlows()),
         ],
       )
     : redirectResponse("/sign-in?notice=signout-failed");

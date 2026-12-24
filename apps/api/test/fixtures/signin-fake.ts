@@ -99,6 +99,11 @@ export function totpCode(secret: string, at = Date.now()): string {
   return value.toString().padStart(6, "0");
 }
 
+/** A code from this 30-second window or the one before, as a real check allows for drift. */
+function totpMatches(secret: string, code: unknown): boolean {
+  return code === totpCode(secret) || code === totpCode(secret, Date.now() - 30_000);
+}
+
 const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 function base32Decode(text: string): Buffer {
   let bits = "";
@@ -582,7 +587,7 @@ export class SignInFake {
       const account = this.mustAccount(flow.sub);
       if (!["totp", "choose"].includes(flow.next) || !account.totpSecret)
         throw new Refusal("invalid");
-      if (text(body, "code", 12) !== totpCode(account.totpSecret)) throw new Refusal("wrong-code");
+      if (!totpMatches(account.totpSecret, text(body, "code", 12))) throw new Refusal("wrong-code");
       flow.factors.add("totp");
       return this.advance(body.flow as string, flow);
     },
@@ -675,7 +680,7 @@ export class SignInFake {
     "setup/totp/begin": (body) => {
       const flow = this.settingUp(body.flow);
       const account = this.mustAccount(flow.sub);
-      if (account.totpSecret && body.currentCode !== totpCode(account.totpSecret))
+      if (account.totpSecret && !totpMatches(account.totpSecret, body.currentCode))
         throw new Refusal("wrong-code");
       flow.pendingTotp = base32Secret();
       return {
@@ -685,7 +690,7 @@ export class SignInFake {
     },
     "setup/totp/finish": (body) => {
       const flow = this.settingUp(body.flow);
-      if (!flow.pendingTotp || text(body, "code", 12) !== totpCode(flow.pendingTotp))
+      if (!flow.pendingTotp || !totpMatches(flow.pendingTotp, text(body, "code", 12)))
         throw new Refusal("wrong-code");
       this.mustAccount(flow.sub).totpSecret = flow.pendingTotp;
       flow.pendingTotp = null;

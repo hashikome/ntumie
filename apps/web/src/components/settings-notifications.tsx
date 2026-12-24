@@ -32,21 +32,36 @@ const hubKinds: [NotificationSwitch, string, string][] = [
 export function SettingsNotifications({ settings }: { settings: NotificationSettings }) {
   const [off, setOff] = useState(new Set(settings.off));
   const [status, setStatus] = useState("");
+  // The switch that last saved shows "Saved" beside its label (prototype settings.js).
+  const [savedId, setSavedId] = useState("");
+  const changed = useRef<HTMLInputElement | null>(null);
   const busy = useRef(Promise.resolve());
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const body = new URLSearchParams(
       [...new FormData(event.currentTarget)].map(([key, value]) => [key, String(value)]),
     );
-    setStatus("Saving…");
+    const input = changed.current;
+    setSavedId("");
     // One save at a time, in the order the switches changed.
     busy.current = busy.current.then(async () => {
       const result = await submitForm<NotificationSettings>("/forms/notification-settings", body);
-      if (result.ok) setOff(new Set(result.data.off));
-      setStatus(result.ok ? "Saved" : "Couldn't save. Try again.");
+      if (!result.ok) return setStatus("Couldn't save. Try again.");
+      setOff(new Set(result.data.off));
+      setSavedId(input?.id ?? "");
+      setStatus(`${input?.checked ? "On" : "Off"}, saved`);
     });
   };
-  const submit = (event: FormEvent<HTMLInputElement>) => event.currentTarget.form?.requestSubmit();
+  const submit = (event: FormEvent<HTMLInputElement>) => {
+    changed.current = event.currentTarget;
+    event.currentTarget.form?.requestSubmit();
+  };
+  const savedMark = (id: string) =>
+    savedId === id && (
+      <span className="set-saved" aria-hidden="true">
+        Saved
+      </span>
+    );
   const subscriptionsOff = off.has("subscriptions");
   const shown = [...kinds, ...(settings.runsHub ? hubKinds : [])];
   return (
@@ -64,7 +79,10 @@ export function SettingsNotifications({ settings }: { settings: NotificationSett
               <div className="sw-row" key={group}>
                 <input type="hidden" name={`shown-${group}`} value="1" />
                 <label htmlFor={`nk-${group}`}>
-                  <span className="sw-l">{label}</span>
+                  <span className="sw-l">
+                    {label}
+                    {savedMark(`nk-${group}`)}
+                  </span>
                   <span className="set-hint">{hint}</span>
                 </label>
                 <input
@@ -105,24 +123,27 @@ export function SettingsNotifications({ settings }: { settings: NotificationSett
       </section>
       <section className="card set-card" aria-labelledby="nh-h">
         <h2 id="nh-h">Hubs you subscribe to</h2>
+        {settings.hubs.length > 0 && (
+          <p className="set-hint">
+            {subscriptionsOff
+              ? "“New from hubs you subscribe to” is off, so no hub notifies you."
+              : "Turn a hub off to stop hearing about its new collections. It stays in your subscriptions."}
+          </p>
+        )}
         {settings.hubs.length ? (
           <AppForm action="/forms/notification-settings" method="post" onSubmit={save}>
             <input type="hidden" name="card" value="hubs" />
-            <p className="set-hint">
-              {subscriptionsOff
-                ? "“New from hubs you subscribe to” is off, so no hub notifies you."
-                : "Turn a hub off to stop hearing about its new collections. It stays in your subscriptions."}
-            </p>
             <div className="sw-list">
               {settings.hubs.map((hub) => (
                 <div className="sw-row" key={hub.id}>
                   <input type="hidden" name="hub" value={hub.id} />
                   <label htmlFor={`nh-${hub.id}`}>
-                    <span className="sw-hub">
+                    <span className="sw-l sw-hub">
                       <span className="sw-mark" aria-hidden="true">
                         <HubMark hubId={hub.id} seed={hub.pictureSeed} size={28} />
                       </span>
                       {hub.name}
+                      {savedMark(`nh-${hub.id}`)}
                     </span>
                   </label>
                   <input

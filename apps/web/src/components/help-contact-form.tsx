@@ -11,7 +11,16 @@ const messages: Record<string, [Field, string]> = {
 
 // The contact form posts as a plain form; with script, an empty or mistyped field says so beside
 // it before anything is sent, the same words the server answers with.
-export function HelpContactForm({ signedIn, error }: { signedIn: boolean; error?: string }) {
+export function HelpContactForm({
+  signedIn,
+  error,
+  written,
+}: {
+  signedIn: boolean;
+  error?: string;
+  /** The message already written, when a page sends someone here about one thing. */
+  written?: string;
+}) {
   const [shown, setShown] = useState<[Field, string] | undefined>(
     error ? messages[error] : undefined,
   );
@@ -74,6 +83,7 @@ export function HelpContactForm({ signedIn, error }: { signedIn: boolean; error?
         className="au-in"
         id="sp-msg"
         name="message"
+        defaultValue={written}
         rows={6}
         maxLength={maxSupportMessage}
         aria-invalid={invalid("message") || undefined}

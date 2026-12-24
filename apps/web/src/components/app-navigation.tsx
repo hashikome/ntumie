@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useTransition } from "react";
 import { browserRead } from "../lib/browser-api";
 import { isAppUrl, navigationEvent } from "../lib/navigation";
-import type { Theme } from "./theme-picker";
+import type { Theme } from "./settings-device";
 
 const staleAfter = 10 * 60 * 1000;
 

@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
 import type { ReactNode } from "react";
+import { AutoSubmit } from "../../../components/auto-submit";
+import { CopyKey } from "../../../components/copy-key";
 import { FormNotice } from "../../../components/form-notice";
 import { Icon } from "../../../components/icon";
 import { NativeForm } from "../../../components/native-form";
@@ -20,7 +22,7 @@ import { FlowFoot, SettingsDialog } from "../../../components/settings-dialog";
 import { PasskeyButton } from "../../../components/settings-passkey";
 import { queryValue } from "../../../lib/http";
 import { serverRead } from "../../../lib/server-api";
-import { readTotpSetup } from "../../../lib/settings-forms";
+import { askedNonce, readTotpSetup, wasAsked } from "../../../lib/settings-forms";
 import { longDate } from "../../../lib/time";
 
 export const metadata: Metadata = { title: "Sign-in and security" };
@@ -228,11 +230,17 @@ async function ChangeDialog({
   if (!(change in own)) return null;
   const close = page;
   const error = errorOf(query);
-  const asked = queryValue(query.step, 20);
   const id = queryValue(query.id, 64);
+  // Remove passkey's confirm steps follow its answered question only; otherwise the question shows.
+  const answered = change !== "passkey-remove" || (await askedNonce(change, id)) !== null;
+  const asked = answered ? queryValue(query.step, 20) : undefined;
   // Confirm it's you is due when the sign-in is old and no step of the change is under way. Replacing
   // the authenticator confirms with the current app's code, and turning it off with a passkey.
-  const confirmDue = !fresh && !["replace", "totp-off"].includes(change);
+  // Remove passkey asks its question first; Confirm it's you follows when its answer is refused.
+  const confirmDue =
+    !fresh &&
+    !["replace", "totp-off"].includes(change) &&
+    (change !== "passkey-remove" || asked === "confirm");
   const viaPassword = confirmWay(query, s) === "pw" || asked === "confirm-code";
   const inSteps = ["name", "email", "password"].includes(change);
   // Just confirmed, the steps it took still count ("Step 3 of 3").
@@ -259,12 +267,15 @@ async function ChangeDialog({
         : titles[change];
   const at = steps.indexOf(step) + 1;
   const firstOwn = own[change][0];
-  const next = href({
-    change,
-    step: change === "authenticator" ? "begin" : firstOwn,
-    done: "1",
-    ...(id ? { id } : {}),
-  });
+  const next =
+    change === "passkey-remove"
+      ? href({ change, go: (await askedNonce(change, id)) ?? "", ...(id ? { id } : {}) })
+      : href({
+          change,
+          step: change === "authenticator" ? "begin" : firstOwn,
+          done: "1",
+          ...(id ? { id } : {}),
+        });
   const shown = (body: ReactNode, back?: string) => (
     <SettingsDialog
       title={title}
@@ -452,6 +463,9 @@ async function ChangeDialog({
     const key = s.passkeys.find((k) => k.id === id);
     if (!key) return null;
     const only = s.passkeys.length === 1;
+    // Answered, then confirmed: it's removed without asking again.
+    if (fresh && (await wasAsked("passkey-remove", queryValue(query.go, 64), key.id)))
+      return shown(<AutoSubmit action="/forms/settings-passkey-remove" fields={{ id: key.id }} />);
     if (only && !s.password.set)
       return shown(
         <>
@@ -514,8 +528,8 @@ async function ChangeDialog({
         <Field id="code" label="Code from your current app" error={error} {...codeInput} />
         <p className="set-hint">
           Lost your current app?{" "}
-          <a className="linkish" href="/help/contact">
-            Contact support
+          <a className="linkish" href="/help/contact?about=lost-authenticator">
+            contact support
           </a>
           .
         </p>
@@ -524,15 +538,7 @@ async function ChangeDialog({
       </NativeForm>,
     );
   // The authenticator's scan step, after its set-up began (or, from Confirm it's you, begins now).
-  if (step === "begin")
-    return shown(
-      <NativeForm action="/forms/settings-authenticator-begin" className="cf-form">
-        <p className="set-hint">
-          Confirmed. Continue to scan the code with your authenticator app.
-        </p>
-        <FlowFoot close={close} verb="Continue" />
-      </NativeForm>,
-    );
+  if (step === "begin") return shown(<AutoSubmit action="/forms/settings-authenticator-begin" />);
   const setup = await readTotpSetup();
   if (!setup)
     return shown(
@@ -566,7 +572,8 @@ async function ChangeDialog({
         <>
           <p className="set-hint">Or enter this setup key in the app, and pick time-based:</p>
           <p className="sec-key">
-            <code>{setup.secret.replace(/(.{4})/g, "$1 ").trim()}</code>
+            <code>{setup.secret.replace(/(.{4})/g, "$1 ").trim()}</code>{" "}
+            <CopyKey secret={setup.secret} />
           </p>
         </>
       ) : (

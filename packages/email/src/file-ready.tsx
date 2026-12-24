@@ -1,14 +1,4 @@
-import { Button, render, Text } from "@react-email/components";
-import {
-  companyLine,
-  EmailLayout,
-  productSite,
-  type RenderedEmail,
-  supportLine,
-} from "./layout.js";
-
-const text = { fontSize: "16px", lineHeight: "24px", margin: "16px 0 0" };
-const small = { fontSize: "14px", lineHeight: "21px", margin: "16px 0 0" };
+import { type RenderedEmail, renderEmail } from "./layout.js";
 
 // A prepared file is ready: a hub export too big to download at once, or Download your data. One
 // plain email each: what was prepared, Download (it opens signed in), how long it works and for whom.
@@ -38,37 +28,14 @@ export async function renderFileReady(input: {
       ? "because you asked for an export on Ntumie."
       : "because you asked for a copy of your data on Ntumie.";
   const note = "Didn't ask for it? You can ignore this email; the file is deleted after 7 days.";
-  const html = await render(
-    <EmailLayout
-      lang="en"
-      preview={`Works until ${input.until}, only for you.`}
-      footer={{ recipient: input.recipient, reason, supportUrl: input.supportUrl, prompt: note }}
-    >
-      <Text style={{ fontSize: "20px", lineHeight: "28px", fontWeight: 700, margin: "28px 0 0" }}>
-        {title}
-      </Text>
-      <Text style={text}>{lead}</Text>
-      <Button
-        href={url.href}
-        style={{
-          backgroundColor: "#1e3fbf",
-          color: "#ffffff",
-          borderRadius: "8px",
-          padding: "12px 22px",
-          marginTop: "24px",
-          fontSize: "16px",
-          fontWeight: 700,
-          textDecoration: "none",
-        }}
-      >
-        Download
-      </Button>
-      <Text style={small}>{after}</Text>
-    </EmailLayout>,
-  );
-  return {
-    subject: title,
-    html,
-    text: `${title}\n\n${lead}\n\nDownload: ${url.href}\n\n${after}\n\nSent to ${input.recipient} ${reason}\n${note}\n${supportLine(input.supportUrl)}\n\nntumie.\n${productSite(input.supportUrl)}\n${companyLine()}`,
-  };
+  const footer = { recipient: input.recipient, reason, supportUrl: input.supportUrl, prompt: note };
+  const { html, text } = await renderEmail({
+    preview: `Works until ${input.until}, only for you.`,
+    title: title,
+    paras: [lead],
+    action: ["Download", url.href],
+    after: after,
+    footer,
+  });
+  return { subject: title, html, text };
 }

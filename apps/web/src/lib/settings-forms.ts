@@ -1,7 +1,10 @@
 import { errorOf } from "./sign-in-errors";
 import "server-only";
+import { createHash, randomBytes } from "node:crypto";
+import { cookieName, SESSION_COOKIE } from "@ntumie/config/cookies";
 import { webServerConfig } from "@ntumie/config/web-server";
 import type { AuthenticatorSetup, ConfirmAnswer } from "@ntumie/types";
+import { cookies } from "next/headers";
 import { serverCookie } from "./cookies";
 import { formPost, readSealed, redirectResponse } from "./form-server";
 import { formReply } from "./http";
@@ -47,6 +50,9 @@ const firstStep: Record<Change, string> = {
   leave: "ask",
 };
 
+/** Changes that ask their question first; Confirm it's you follows, then the answer runs. */
+const askFirst = new Set<string>(["leave", "passkey-remove"]);
+
 /** A dialog's address: Sign-in and security's, or Leave Ntumie's for leaving. */
 const at = ({ change, ...query }: Record<string, string>) =>
   change === "leave"
@@ -66,8 +72,11 @@ function keepTotp(setup: AuthenticatorSetup | null) {
   const sealed = sealSignInFlow({ ...setup, issued: Date.now() }, webServerConfig().sourceSecret);
   return serverCookie(totpCookie, sealed, totpLifetime / 1000);
 }
-/** Clears an authenticator half set up, whenever the person in this browser may change. */
-export const endTotpSetup = () => keepTotp(null);
+/**
+ * Clears what Settings keeps half done (an authenticator being set up, a question answered),
+ * whenever the person in this browser may change.
+ */
+export const endSettingsFlows = async () => [keepTotp(null), await keepAsked(null)];
 export async function readTotpSetup(): Promise<AuthenticatorSetup | null> {
   const opened = await readSealed(totpCookie, totpLifetime);
   return opened && typeof opened.uri === "string" && typeof opened.secret === "string"
@@ -75,12 +84,77 @@ export async function readTotpSetup(): Promise<AuthenticatorSetup | null> {
     : null;
 }
 
+/**
+ * A question answered (Leave Ntumie, Remove passkey) while Confirm it's you was still due: kept
+ * sealed in its own cookie and tied to the session that answered it, so the change runs by itself
+ * after the confirmation only for that person, never for a link that merely says go, and never for
+ * someone who signs in on this browser after them.
+ */
+const askedCookie = "settings_asked";
+const askedLifetime = 10 * 60_000;
+/** The session this browser holds, hashed; null when there is none (nothing is kept then). */
+async function sessionTag(): Promise<string | null> {
+  const secure = webServerConfig().publicOrigin.startsWith("https:");
+  const session = (await cookies()).get(cookieName(SESSION_COOKIE, secure))?.value;
+  return session ? createHash("sha256").update(session).digest("base64url") : null;
+}
+async function keepAsked(asked: { change: string; id?: string } | null) {
+  const session = asked && (await sessionTag());
+  if (!asked || !session) return serverCookie(askedCookie, "", 0);
+  const sealed = sealSignInFlow(
+    { ...asked, session, nonce: randomBytes(16).toString("base64url"), issued: Date.now() },
+    webServerConfig().sourceSecret,
+  );
+  return serverCookie(askedCookie, sealed, askedLifetime / 1000);
+}
+/**
+ * The one-time value of the question this session answered for `change` (that passkey) in the last
+ * 10 minutes, or null. Only Ntumie's own pages put it in a `go`, after Confirm it's you, so the
+ * change runs by itself for that answer alone.
+ */
+export async function askedNonce(change: string, id?: string): Promise<string | null> {
+  const opened = await readSealed(askedCookie, askedLifetime);
+  const session = await sessionTag();
+  return opened &&
+    session &&
+    opened.session === session &&
+    opened.change === change &&
+    (id === undefined || opened.id === id) &&
+    typeof opened.nonce === "string"
+    ? opened.nonce
+    : null;
+}
+/** Whether `go` carries the answered question's one-time value. */
+export async function wasAsked(
+  change: string,
+  go: string | undefined,
+  id?: string,
+): Promise<boolean> {
+  const nonce = await askedNonce(change, id);
+  return nonce !== null && go !== undefined && go === nonce;
+}
+
 type Failed = { ok: false; code: string; status: number };
 /** A refusal: sign in again, Confirm it's you first, or the step again with its error. */
-function refused(result: Failed, change: string, step: string, extra: Record<string, string> = {}) {
+async function refused(
+  result: Failed,
+  change: string,
+  step: string,
+  extra: Record<string, string> = {},
+) {
   if (result.code === "unauthorized")
     return redirectResponse(`/sign-in?returnTo=${encodeURIComponent(page)}`);
-  if (result.code === "confirm_required") return redirectResponse(at({ change, ...extra }));
+  if (result.code === "confirm_required")
+    // The question itself answered (Remove passkey's) is recorded; a refusal on the way through
+    // Confirm it's you keeps whatever answer there already is.
+    return askFirst.has(change)
+      ? redirectResponse(
+          at({ change, step: "confirm", ...extra }),
+          step === "remove"
+            ? [await keepAsked({ change, ...(extra.id ? { id: extra.id } : {}) })]
+            : [],
+        )
+      : redirectResponse(at({ change, ...extra }));
   if (step === "ask") return redirectResponse(at({ change, error: errorOf(result.code) }));
   return redirectResponse(at({ change, step, ...extra, error: errorOf(result.code) }));
 }
@@ -130,7 +204,10 @@ async function afterConfirm(
   // Replacing the authenticator confirms with the current app: the same code opens the new one.
   if (change === "replace") return replaceBegin(request, form);
   if (change === "authenticator") return authenticatorBegin(request);
-  if (change === "leave") return redirectResponse(at({ change }));
+  if (askFirst.has(change)) {
+    const go = await askedNonce(change, kept(form).id);
+    return redirectResponse(at({ change, ...(go ? { go } : {}), ...kept(form) }));
+  }
   // The steps walked (the password and its code, or one), so the dialog keeps counting them.
   return redirectResponse(at({ change, step: firstStep[change], done: walked, ...kept(form) }));
 }
@@ -234,7 +311,7 @@ async function passkeyRemove(request: Request, form: URLSearchParams) {
   const result = await formPost(request, "/api/v1/me/sign-in/passkeys/remove", {
     id: kept(form).id ?? "",
   });
-  if (result.ok) return redirectResponse(`${page}?notice=passkey-removed`);
+  if (result.ok) return redirectResponse(`${page}?notice=passkey-removed`, [await keepAsked(null)]);
   return refused(result, "passkey-remove", "remove", kept(form));
 }
 
@@ -253,13 +330,16 @@ async function leave(request: Request) {
   if (result.ok)
     return redirectResponse(`/left?${new URLSearchParams({ on: result.data.deletionOn })}`, [
       ...(result.setCookies ?? []),
-      endTotpSetup(),
+      ...(await endSettingsFlows()),
       lastAccountCookie(null),
       await pendingActionCookie(null),
     ]);
   if (result.code === "unauthorized")
     return redirectResponse(`/sign-in?returnTo=${encodeURIComponent("/settings/leave")}`);
-  if (result.code === "confirm_required") return redirectResponse(at({ change: "leave" }));
+  if (result.code === "confirm_required")
+    return redirectResponse(at({ change: "leave", step: "confirm" }), [
+      await keepAsked({ change: "leave" }),
+    ]);
   return redirectResponse(
     `/settings/leave?error=${leaveError[result.code] ?? errorOf(result.code)}`,
   );

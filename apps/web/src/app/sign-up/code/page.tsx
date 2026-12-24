@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { AuthCard, FieldError, SigningInAs } from "../../../components/auth-card";
+import { AuthCard, SigningInAs } from "../../../components/auth-card";
+import { CodeField } from "../../../components/code-field";
 import { NativeForm } from "../../../components/native-form";
 import { ResendCode } from "../../../components/resend-code";
 import { DraftSummary } from "../../../components/start-steps";
@@ -46,20 +47,7 @@ export default async function Page({
         <SigningInAs email={flow.email} change={first} verb="We sent a code to" />
       )}
       <NativeForm action="/forms/sign-up-code" className="au-form">
-        <label className="au-lbl" htmlFor="au-code">
-          Code from the email
-        </label>
-        <input
-          className="au-in au-code-in"
-          id="au-code"
-          name="code"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          spellCheck={false}
-          required
-          {...(error ? { "aria-invalid": true, "aria-describedby": "au-code-err" } : {})}
-        />
-        <FieldError id="au-code-err" message={error} />
+        <CodeField label="Code from the email" error={error} />
         <button type="submit" className="btn primary au-wide">
           Continue
         </button>

@@ -6,7 +6,7 @@ import { submitForm } from "../lib/http";
 import { navigateInApp } from "../lib/navigation";
 import { ConfirmPopup, sayInPopup } from "./confirm-popup";
 import type { Confirmed } from "./confirm-step";
-import { flashToast } from "./flash-toast";
+import { flashSay } from "./flash-toast";
 
 const failures: Partial<Record<string, string>> = {
   forbidden: "Only someone above them on the team can do that.",
@@ -41,7 +41,7 @@ export function OperationPopup({
   version: number;
   /** Where the action returns. */
   href: string;
-  /** The toast that says it's done, naming who or what (and whom `choice` chose). */
+  /** Said to screen readers when it's done, naming who or what (and whom `choice` chose). */
   done: string | ((toUserId: string) => string);
   opener: string;
   openerClass: string;
@@ -72,7 +72,7 @@ export function OperationPopup({
     });
     const result = await confirmed(() => submitForm<unknown>("/forms/operation", body));
     if (result.ok) {
-      flashToast(typeof done === "string" ? done : done(typeof to === "string" ? to : ""));
+      flashSay(typeof done === "string" ? done : done(typeof to === "string" ? to : ""));
       return navigateInApp(href, true);
     }
     // Signed out meanwhile: the plain form goes, and the sign-in that follows finishes it.

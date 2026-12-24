@@ -508,6 +508,21 @@ export const helpTopics: HelpTopic[] = [
     ),
   },
   {
+    id: "transfer",
+    question: "How do I hand my hub over?",
+    gist: "In Manage › Hub › People, choose Transfer and pick a manager who has been one for at least 7 days.",
+    sections: [],
+    body: (
+      <>
+        <p>
+          In Manage › Hub › People, choose <b>Transfer</b> and pick a manager who has been one for
+          at least 7 days. They accept from the email we send; until then nothing changes. Once they
+          accept, you stay on as a manager.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "hide-hub",
     question: "How do I hide my hub?",
     gist: "As its owner, open Manage \u203a Hub \u203a Profile and choose Hide hub.",
@@ -570,7 +585,7 @@ export const helpGroups: Array<{ id: string; title: string; topics: string[] }> 
   {
     id: "hubs",
     title: "Hubs",
-    topics: ["what-is-a-hub", "start-a-hub", "hub-people", "hide-hub", "delete-hub"],
+    topics: ["what-is-a-hub", "start-a-hub", "hub-people", "transfer", "hide-hub", "delete-hub"],
   },
 ];
 

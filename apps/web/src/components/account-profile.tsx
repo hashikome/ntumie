@@ -1,11 +1,12 @@
 "use client";
 
 import type { Profile } from "@ntumie/types";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { submitForm } from "../lib/http";
 import { AppForm } from "./app-form";
 import { Avatar } from "./avatar";
 import { FakeDoor } from "./fake-door";
+import { TimeZoneFinder, zoneCity, zoneOffset } from "./time-zone-finder";
 
 type Field = "displayName" | "username" | "timeZone";
 const usernameRule = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -20,18 +21,7 @@ const failed = (code: string) =>
           ? "Your session ended. Sign in again to save."
           : "Couldn't save. Try again.";
 /** A zone as the board names it: its city, then its offset now ("Nairobi (UTC+3)"). */
-const zoneName = (zone: string) => {
-  const city = zone.replaceAll("_", " ").replace(/^.*\//, "");
-  try {
-    const gmt = new Intl.DateTimeFormat("en", { timeZone: zone, timeZoneName: "shortOffset" })
-      .formatToParts(new Date())
-      .find((part) => part.type === "timeZoneName")?.value;
-    const offset = (gmt ?? "GMT").replace("GMT", "") || "+0";
-    return `${city} (UTC${offset.replace("-", "−")})`;
-  } catch {
-    return city;
-  }
-};
+const zoneName = (zone: string) => `${zoneCity(zone)} (${zoneOffset(zone)})`;
 
 /**
  * Settings › Account's profile card (prototype settings.js account()), as Manage › Profile's: the
@@ -43,13 +33,12 @@ export function AccountProfile({ profile, since }: { profile: Profile; since: st
   const [state, setState] = useState<{ saved?: Field; error?: [Field, string] }>({});
   const [said, setSaid] = useState("");
   const [auto, setAuto] = useState(profile.timeZone === null);
-  const [zones, setZones] = useState<string[]>([]);
   const id = useId().replace(/:/g, "");
-  useEffect(() => setZones(Intl.supportedValuesOf("timeZone")), []);
   const device = typeof Intl === "object" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "";
 
   async function save(key: Field, value: string | null) {
     const next = { ...saved, [key]: value };
+    if (key === "displayName" && !value) return fail(key, "Enter a display name.");
     if (
       key === "username" &&
       (!usernameRule.test(value ?? "") || (value ?? "").length < 3 || (value ?? "").length > 20)
@@ -184,32 +173,16 @@ export function AccountProfile({ profile, since }: { profile: Profile; since: st
           {auto ? (
             <input type="hidden" name="timeZone" value="" />
           ) : (
-            <div className="sv-pickwrap">
-              <label htmlFor={`${id}-tz`}>Find a city</label>
-              <input
-                id={`${id}-tz`}
-                name="timeZone"
-                list={`${id}-zones`}
-                autoComplete="off"
-                placeholder="Type a city or country"
-                defaultValue={saved.timeZone ?? ""}
-                aria-describedby={error("timeZone") ? `${id}-tz-err` : undefined}
-                onChange={(event) => {
-                  const value = event.currentTarget.value;
-                  if (zones.includes(value)) void save("timeZone", value);
-                }}
+            <>
+              <TimeZoneFinder
+                id={id}
+                current={saved.timeZone}
+                onPick={(zone) => void save("timeZone", zone)}
               />
-              <datalist id={`${id}-zones`}>
-                {zones.map((zone) => (
-                  <option key={zone} value={zone}>
-                    {zoneName(zone)}
-                  </option>
-                ))}
-              </datalist>
               <p className="set-err" id={`${id}-tz-err`} hidden={!error("timeZone")}>
                 {error("timeZone")}
               </p>
-            </div>
+            </>
           )}
         </div>
         <noscript>

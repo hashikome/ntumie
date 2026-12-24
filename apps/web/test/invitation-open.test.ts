@@ -96,8 +96,9 @@ it("accepts with the invited address's session, and drops one the API refuses", 
 it("asks a new address for both names before anything else", async () => {
   answers = { [preview]: () => ({ ok: true, data: { ...hub, account: false } }) };
   await open(token);
+  // The card checks both names first; without them, it's shown again and nothing starts.
   expect(await accept(new URLSearchParams({ givenName: "Wanjiru", familyName: " " }))).toBe(
-    "/invitations/accept/continue?error=names",
+    "/invitations/accept/continue",
   );
   expect([...jar.keys()]).toEqual(["invitation_flow"]);
 });

@@ -15,6 +15,12 @@ const failures: Record<string, string> = {
   unavailable: "We couldn't send your message just now. Try again in a few minutes.",
 };
 
+/** Messages a page writes for someone it sends here, by the page's `about` (never free text). */
+const written: Record<string, string> = {
+  "lost-authenticator":
+    "I lost the phone with my authenticator app and can't replace it. Please help me remove it from my account.",
+};
+
 // Contact support: one message to the people who run Ntumie, in one step, no subject. Signed in,
 // the reply goes to the account's address; signed out, the address to reply to comes first.
 export default async function Page({
@@ -61,7 +67,11 @@ export default async function Page({
                 {failures[error]}
               </p>
             )}
-            <HelpContactForm signedIn={Boolean(session)} error={error} />
+            <HelpContactForm
+              signedIn={Boolean(session)}
+              error={error}
+              written={written[queryValue(query.about) ?? ""]}
+            />
           </>
         )}
       </article>

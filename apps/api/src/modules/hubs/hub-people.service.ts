@@ -317,7 +317,7 @@ export class HubPeopleService {
   ) {
     const [hub, inviter] = await Promise.all([
       tx.hub.findUniqueOrThrow({ where: { id: hubId }, select: { name: true } }),
-      tx.user.findUniqueOrThrow({ where: { id: inviterId }, select: { name: true, email: true } }),
+      tx.user.findUniqueOrThrow({ where: { id: inviterId }, select: { name: true } }),
     ]);
     const config = emailConfig();
     const rendered = await renderHubInvitation({
@@ -336,7 +336,6 @@ export class HubPeopleService {
       identifier: hubInvitationMail(invitation.id),
       rendered,
       expiresAt: invitation.expiresAt,
-      replyTo: inviter.email,
     });
   }
 }

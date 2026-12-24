@@ -1,5 +1,5 @@
 import { render, Text } from "@react-email/components";
-import { EmailLayout, type RenderedEmail } from "./layout.js";
+import { EmailLayout, EmailTitle, type RenderedEmail } from "./layout.js";
 
 const text = { fontSize: "16px", lineHeight: "24px", margin: "16px 0 0" };
 const small = { fontSize: "14px", lineHeight: "21px", margin: "12px 0 0", color: "#4b5578" };
@@ -38,11 +38,10 @@ export async function renderSupportMessage(input: {
           : "because someone wrote to Ntumie's support from Help.",
         supportUrl: input.supportUrl,
         prompt: answer,
+        noHelp: true,
       }}
     >
-      <Text style={{ fontSize: "20px", lineHeight: "28px", fontWeight: 700, margin: "28px 0 0" }}>
-        {heading}
-      </Text>
+      <EmailTitle>{heading}</EmailTitle>
       <Text style={small}>From {who}</Text>
       <Text style={{ ...text, whiteSpace: "pre-wrap" }}>{input.message}</Text>
     </EmailLayout>,

@@ -139,7 +139,59 @@ to end").
       words only; a row's buttons stretch to its role menu (40px); Manage's subtitles run the page's
       width; an account row's date leaves out the current year. The plain-form path keeps its
       generic notices until M9 removes it.
-- [ ] M7. Settings and emails.
+- [x] M7 (24 December 2026). Settings, sign-in and sign-up, Help and the emails. Fixed to match:
+      - On this device is one card: its "kept in this browser only" line, Appearance as Light, Dark
+        and System buttons that apply at once, and "Open links to other sites in this tab" as a
+        switch that saves as it changes, "Saved" beside its label (Notifications' switches too);
+        a row after a card's line or heading keeps its space;
+      - the time zone is found by city or country ("Dar es Salaam / Tanzania · UTC+3", six at most,
+        "No city matches …. Try a nearby capital."), in place of the list of zone names;
+      - an empty display name reads "Enter a display name."; Create your account and the invitation
+        card name the missing name ("Enter your first name." or "Enter your last name.") and keep
+        what was typed; a short code reads "Enter all six digits.";
+      - "Use a password instead" switches in place; a new authenticator's scan follows Confirm it's
+        you with no "Continue" step; the setup key has Copy key; "Lost your current app? contact
+        support." opens Contact support with the message written;
+      - Remove passkey and Leave Ntumie ask first, then Confirm it's you, then act; the answer
+        is kept in a sealed, 10-minute cookie (for that passkey, tied to the session cookie under
+        its real name, cleared at sign-in and sign-out) with a one-time value that only Ntumie's
+        own confirmation passes on as `go`, so the change runs by itself only after that answer and
+        that confirmation, never from a link; the answer is recorded only where the question is
+        answered, and the confirm step shows only after it (otherwise the question shows);
+      - sign-in's leads read "Sign in to <what was waiting>." ("Sign in to comment on <title>.",
+        "Sign in to open Manage."), without "Sign in again" or "Your session ended";
+      - Help: an empty search goes back to Help; "How do I hand my hub over?" is back under Hubs;
+        the bar's Discover hides on a phone where the bar has a search, as on Discover;
+      - the team's and a hub's people's confirmations are said to screen readers only, as the
+        prototype does (a removal still says nothing visible; deleting a collection keeps its toast);
+      - the emails take the prototype's layout (emails.html): the wordmark with its blue dot, a
+        24px headline, the 600-weight button, the footer's "Need help? See Help, or reply to this
+        email to contact support." and the plain text's "Ntumie" header, "--" before who and why,
+        and its sign-off; the support inbox's own email leaves out "Need help?". One `renderEmail`
+        draws the headline, paragraphs, action and plain-text twin for every reader's email.
+        Every email's Reply-To is the support inbox, as the transactional-email design says and
+        the prototype shows: the hub and collection invitations and the transfer no longer reply
+        to the inviter (which also showed the inviter's address to whoever was invited);
+      - a card's hint sits under its heading (Notifications' hub card too), and a hub's name in
+        Notifications has its label's weight;
+      - the browser suite's sign-in stand-in accepts an authenticator code from the window before,
+        as a real check does, so a code typed at a window's edge no longer fails a test.
+      Removed: the Save preference button, the theme picker's "Saving…" and "Appearance saved."
+      notices, the zone-name list, the "Confirmed. Continue to scan" step, the `?error=names`
+      path, the old email footer ("Need help? Visit support") and each template's own plain-text
+      builder.
+      Already matching: the sign-in and sign-up footer, the appearance read on signed-out pages
+      (decision 6), the authenticator header during Start, and the fields' sizes, labels and
+      paddings in both themes (measured by the comparison's new field check).
+      For M9: "Use a password instead" is a link only so the plain-form path keeps working; it
+      goes back to the prototype's button when that path goes.
+      Moved to M8: Shuffle's portrait (it needs a picture seed on the person, a migration).
+      To raise: the emails' footer is built as the prototype draws it ("Need help? See Help, or
+      reply to this email to contact support."), where the workspace's email standard says "Need
+      help? Contact support." linking the support form (one line to put back); Lost your authenticator's "Use a
+      passkey" needs the sign-in service to accept a passkey in place of the current code; the
+      prototype underlines links in running text, the app underlines none; the sign-in card sits
+      60px lower than the prototype's (carried from M2).
 - [ ] M8. The API additions the decisions need, and a plain comment's notice ("commented on",
       a "comment" kind, which needs a migration of the notices' kinds) with "your comment" for replies
       to one; the share destination recorded, so Analytics' "Not said" goes.

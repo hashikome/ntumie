@@ -976,7 +976,7 @@ describe("explore to resource: production browser journey", () => {
       await page.context().addCookies([{ name, value: value.join("="), url: origin }]);
       await ready(page, "/settings/device");
       const documentId = await page.evaluate(() => performance.timeOrigin);
-      const theme = page.locator(".theme-picker");
+      const theme = page.locator('section[aria-label="On this device"]');
       let release = () => {};
       const released = new Promise<void>((resolve) => {
         release = resolve;
@@ -986,13 +986,13 @@ describe("explore to resource: production browser journey", () => {
         await route.continue();
       });
       try {
+        // It applies at once, before the save comes back.
         await theme.getByRole("button", { name: "Dark", exact: true }).click();
         await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-        await browserExpect(theme.getByRole("status")).toHaveText("Saving…");
       } finally {
         release();
       }
-      await browserExpect(theme.getByRole("status")).toHaveText("Appearance saved.");
+      await browserExpect(theme.getByRole("status")).toHaveText("Appearance: Dark");
       expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentId);
       const review = process.env.NAVIGATION_REVIEW_DIR;
       if (review) {
@@ -1010,7 +1010,7 @@ describe("explore to resource: production browser journey", () => {
         route.fulfill({ status: 503, body: "Unavailable" }),
       );
       await theme.getByRole("button", { name: "Light", exact: true }).click();
-      await browserExpect(theme.getByRole("status")).toContainText("Couldn’t save");
+      await browserExpect(theme.getByRole("status")).toContainText("Couldn't save");
       await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentId);
       await page.unroute("**/forms/theme");
@@ -2134,13 +2134,15 @@ async function browserSignIn(
   return totpSecret;
 }
 /**
- * What a team or hub action says when it's done: with a script, a toast naming who or what; without
- * one, the plain form's notice.
+ * What a team or hub action says when it's done: with a script, said to screen readers naming who or
+ * what (the page shows the change itself); without one, the plain form's notice.
  */
 async function saysDone(page: Page, js: boolean, named: string, plain: string) {
-  if (js) await browserExpect(page.locator(".toast")).toHaveText(named);
+  if (js) await browserExpect(said(page)).toHaveText(named);
   else await browserExpect(page.getByText(plain, { exact: true })).toBeVisible();
 }
+/** The screen-reader status a team or hub people's action is announced in, never shown. */
+const said = (page: Page) => page.locator("[data-flash-said]");
 // Share is one popup: its button, then the apps, the link and the blue Copy.
 async function openShare(page: Page, within: Locator, name: string | RegExp = /^Share/) {
   await within.getByRole("button", { name }).first().click();
@@ -2492,7 +2494,7 @@ describe("management: production browser journey", () => {
       await step.getByRole("button", { name: "Confirm", exact: true }).click();
       await browserExpect(page.locator("h1")).toHaveText("Accounts");
       const named = (await prisma.user.findUniqueOrThrow({ where: { id: member.id } })).username;
-      await browserExpect(page.locator(".toast")).toHaveText(
+      await browserExpect(said(page)).toHaveText(
         `${named} signed out of Ntumie. They can sign in again at once.`,
       );
       expect(
@@ -2651,7 +2653,8 @@ it("keeps native form budgets source-bound and rejects forged form origins", asy
 }, 15000);
 
 describe("account shell and appearance", () => {
-  for (const js of [true, false]) {
+  // On this device saves with a script (the plain-form path goes, by the no-JavaScript decision).
+  for (const js of [true]) {
     it(`keeps same-tab resource navigation local to this browser, JavaScript=${js}`, async () => {
       const signed = await signInHubOwner(app.getHttpServer(), {
         email: `resource-tabs-${crypto.randomUUID()}@example.com`,
@@ -2692,13 +2695,10 @@ describe("account shell and appearance", () => {
       const first = await freshPage(js);
       const second = await freshPage(false);
       const page = first.page;
+      // The switch saves as it changes, "Saved" beside its label.
       const setting = () =>
-        page.getByRole("switch", { name: "Open external resources in the same tab" });
-      const save = () => page.getByRole("button", { name: "Save preference", exact: true }).click();
-      const saved = () =>
-        browserExpect(
-          page.locator('form[action="/forms/device-preferences"] [role="status"]'),
-        ).toHaveText("Saved");
+        page.getByRole("switch", { name: /^Open links to other sites in this tab/ });
+      const saved = () => browserExpect(page.locator(".sw-row .set-saved")).toHaveText("Saved");
       const link = (href: string) => page.locator(`.doc-reader .res a[href="${href}"]`);
       try {
         await page.context().addCookies([auth]);
@@ -2712,20 +2712,17 @@ describe("account shell and appearance", () => {
           );
         await page.getByRole("link", { name: "On this device", exact: true }).click();
         await browserExpect(setting()).not.toBeChecked();
+        await page.route("**/forms/device-preferences", (route) => route.abort());
         await setting().check();
-        if (js) {
-          await page.route("**/forms/device-preferences", (route) => route.abort());
-          await save();
-          await browserExpect(
-            page.getByRole("status").filter({ hasText: "Couldn't save" }),
-          ).toBeVisible();
-          await browserExpect(setting()).toBeChecked();
-          expect(
-            (await page.context().cookies()).some((cookie) => cookie.name === "resource_same_tab"),
-          ).toBe(false);
-          await page.unroute("**/forms/device-preferences");
-        }
-        await save();
+        await browserExpect(
+          page.getByRole("status").filter({ hasText: "Couldn't save" }),
+        ).toBeAttached();
+        expect(
+          (await page.context().cookies()).some((cookie) => cookie.name === "resource_same_tab"),
+        ).toBe(false);
+        await page.unroute("**/forms/device-preferences");
+        await setting().uncheck();
+        await setting().check();
         await saved();
         const preference = (await page.context().cookies()).find(
           (cookie) => cookie.name === "resource_same_tab",
@@ -2756,7 +2753,7 @@ describe("account shell and appearance", () => {
         }
         await ready(second.page, "/settings/device");
         await browserExpect(
-          second.page.getByRole("switch", { name: "Open external resources in the same tab" }),
+          second.page.getByRole("switch", { name: /^Open links to other sites in this tab/ }),
         ).not.toBeChecked();
         await ready(second.page, `/c/${source.id}`);
         await browserExpect(second.page.locator(`a[href="${external}"]`)).toHaveAttribute(
@@ -2776,7 +2773,6 @@ describe("account shell and appearance", () => {
         );
         await ready(page, "/settings/device");
         await setting().uncheck();
-        await save();
         await saved();
         expect(
           (await page.context().cookies()).some((cookie) => cookie.name === "resource_same_tab"),
@@ -3006,7 +3002,9 @@ describe("account shell and appearance", () => {
     const email = `settings-leave-${crypto.randomUUID()}@example.com`;
     const { page, close } = await freshPage();
     try {
-      await browserSignIn(page, email, "/settings/account", { authenticator: true });
+      const totpSecret = await browserSignIn(page, email, "/settings/account", {
+        authenticator: true,
+      });
       const person = await prisma.user.findUniqueOrThrow({ where: { email } });
       // A hub with nobody else in it waits too: its one owner deletes it first.
       const hub = await prisma.withAuthority(() => ensurePersonalHub(prisma, person.id));
@@ -3026,10 +3024,41 @@ describe("account shell and appearance", () => {
         data: { deletedAt: new Date(), deleteAfter: new Date(Date.now() + 30 * 86_400_000) },
       });
       await page.reload();
-      await page.getByRole("link", { name: "Leave Ntumie" }).click();
+      // A link that only says go, with a fresh sign-in, asks the question; nothing runs.
+      await page.goto(`${origin}/settings/leave?ask=1&go=1`);
       const dialog = page.getByRole("dialog");
+      await browserExpect(dialog.getByRole("button", { name: "Leave Ntumie" })).toBeVisible();
+      await page.waitForTimeout(500);
+      await browserExpect(page).toHaveURL(`${origin}/settings/leave?ask=1&go=1`);
+      expect((await prisma.user.findUniqueOrThrow({ where: { email } })).accountState).toBe(
+        "active",
+      );
+      // Answered with the sign-in older than 10 minutes: Confirm it's you comes next, and once
+      // it's confirmed, leaving runs by itself.
+      // Leave's proof is the session's change window, closed here as if 10 minutes had passed.
+      const window = await prisma.userSession.findFirstOrThrow({
+        where: { userId: person.id },
+        orderBy: { createdAt: "desc" },
+        select: { id: true },
+      });
+      await prisma.userSession.update({
+        where: { id: window.id },
+        data: { changesUntil: lapsed() },
+      });
+      // Sent straight to Confirm it's you without answering, the question shows instead.
+      await page.goto(`${origin}/settings/leave?ask=1&step=confirm`);
+      await browserExpect(dialog.getByRole("heading", { name: "Confirm it's you" })).toHaveCount(0);
+      await page.goto(`${origin}/settings/leave?ask=1`);
       await browserExpect(dialog).toContainText("In 30 days your data is deleted");
       await dialog.getByRole("button", { name: "Leave Ntumie" }).click();
+      await browserExpect(dialog.getByRole("heading", { name: "Confirm it's you" })).toBeVisible();
+      // A link that says go=1 still only asks: the run needs the one-time value Ntumie's own
+      // confirmation carries.
+      await page.goto(`${origin}/settings/leave?ask=1&go=1`);
+      await browserExpect(dialog.getByRole("button", { name: "Leave Ntumie" })).toBeVisible();
+      await page.goto(`${origin}/settings/leave?ask=1&step=confirm`);
+      await dialog.getByLabel("Code from your authenticator app").fill(totpCode(totpSecret ?? ""));
+      await dialog.getByRole("button", { name: "Confirm" }).click();
       await browserExpect(page).toHaveURL(/\/left\?on=/);
       await browserExpect(page.locator("h1")).toHaveText("Your account is scheduled for deletion");
       expect(await prisma.user.findUniqueOrThrow({ where: { email } })).toMatchObject({
@@ -3285,16 +3314,21 @@ describe("account shell and appearance", () => {
         await browserExpect(page).toHaveTitle("Account · Ntumie");
         await page.getByRole("link", { name: "On this device", exact: true }).click();
         const appearance = page.getByRole("group", { name: "Appearance", exact: true });
+        const said = page.locator('section[aria-label="On this device"] [role="status"]');
         await browserExpect(appearance).toBeVisible();
         // Light is the default for someone who hasn't chosen (light-first, ADR-0063).
         await browserExpect(
           appearance.getByRole("button", { name: "Light", exact: true }),
         ).toHaveAttribute("aria-pressed", "true");
-        await appearance.getByRole("button", { name: "Dark", exact: true }).click();
+        // Appearance applies with a script (the plain-form path goes, by the no-JavaScript decision).
+        if (!js)
+          await page.context().addCookies([{ name: "appearance", value: "dark", url: origin }]);
+        else {
+          await appearance.getByRole("button", { name: "Dark", exact: true }).click();
+          await browserExpect(said).toHaveText("Appearance: Dark");
+        }
+        if (!js) await page.reload();
         await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-        await browserExpect(
-          page.getByRole("status").filter({ hasText: "Appearance saved." }),
-        ).toBeVisible();
         expect(
           await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme),
         ).toBe("dark");
@@ -3333,19 +3367,10 @@ describe("account shell and appearance", () => {
         await ready(page, "/home");
         await browserExpect(page.locator("header .theme-picker")).toHaveCount(0);
         await ready(page, "/settings/device");
-        for (const next of ["system", "light", "dark", "system", "light"]) {
-          await appearance
-            .getByRole("button", {
-              name: next[0].toUpperCase() + next.slice(1),
-              exact: true,
-            })
-            .click();
-          if (js)
-            await browserExpect(appearance.getByRole("status")).toHaveText("Appearance saved.");
-          else
-            await browserExpect(page).toHaveURL(
-              `${origin}/settings/device?notice=appearance-saved`,
-            );
+        for (const next of js ? ["system", "light", "dark", "system", "light"] : []) {
+          const label = next[0].toUpperCase() + next.slice(1);
+          await appearance.getByRole("button", { name: label, exact: true }).click();
+          await browserExpect(said).toHaveText(`Appearance: ${label}`);
           await browserExpect(page.locator("html")).toHaveAttribute("data-theme", next);
         }
         if (output && js) {
@@ -3516,7 +3541,16 @@ describe("account shell and appearance", () => {
           const automatic = page.getByRole("switch", { name: /^Set time zone automatically/ });
           await browserExpect(automatic).toBeChecked();
           await automatic.uncheck();
-          await page.getByLabel("Find a city", { exact: true }).fill("Africa/Dar_es_Salaam");
+          // Found by its city or its country, "City · Country · offset" (prototype tzBlock).
+          await page.getByLabel("Find a city", { exact: true }).fill("tanzania");
+          const city = page.getByRole("option", { name: /^Dar es Salaam/ });
+          await browserExpect(city).toContainText("Tanzania · UTC+3");
+          await page.getByLabel("Find a city", { exact: true }).fill("zzqx");
+          await browserExpect(
+            page.getByText("No city matches “zzqx”. Try a nearby capital."),
+          ).toBeVisible();
+          await page.getByLabel("Find a city", { exact: true }).fill("dar es");
+          await page.getByLabel("Find a city", { exact: true }).press("Enter");
           await browserExpect
             .poll(
               async () =>
@@ -3556,9 +3590,9 @@ describe("account shell and appearance", () => {
             await closeSecond();
           }
           await ready(page, "/settings/account");
-          await browserExpect(page.getByLabel("Find a city", { exact: true })).toHaveValue(
-            "Africa/Dar_es_Salaam",
-          );
+          await browserExpect(
+            page.getByText("Dar es Salaam (UTC+3). Dates and times"),
+          ).toBeVisible();
           await page.getByRole("switch", { name: /^Set time zone automatically/ }).check();
           await browserExpect
             .poll(
@@ -4572,7 +4606,9 @@ describe("collection discussion", () => {
         const destination = new URL(page.url()).searchParams.get("returnTo");
         expect(destination).toBe(`/c/${id}?compose=comment#comment-composer`);
         // The sign-in screen says why it's asking.
-        await browserExpect(page.locator(".au-lead")).toHaveText("Sign in to join the discussion.");
+        await browserExpect(page.locator(".au-lead")).toHaveText(
+          "Sign in to comment on Discussion guide.",
+        );
         const discussant = `discussant-${crypto.randomUUID()}@example.com`;
         await browserSignIn(page, discussant, destination ?? "");
         await browserExpect(page.locator("h1")).toHaveText("Discussion guide");
@@ -9347,7 +9383,7 @@ it("runs Manage › People by role: the owner invites, re-roles and removes; a m
       await confirm.getByRole("button", { name: "Leave" }).click();
       if (js) {
         await page.waitForURL(`${origin}/home`);
-        await browserExpect(page.locator(".toast")).toHaveText(`You left ${hub.name}`);
+        await browserExpect(said(page)).toHaveText(`You left ${hub.name}`);
       } else await page.waitForURL(`${origin}/home?notice=hub-left`);
       expect(await prisma.hubMember.count({ where: { hubId: hub.id, userId: editor.id } })).toBe(0);
     } finally {
@@ -9379,9 +9415,9 @@ it("lets a new address invited to a hub give its names, confirm a code, choose a
     // Both names first.
     await page.getByLabel("First name", { exact: true }).fill("Wanjiru");
     await page.getByRole("button", { name: "Continue to Ntumie", exact: true }).click();
-    await browserExpect(page.locator("#au-names-err")).toHaveText(
-      "Enter your first and last name.",
-    );
+    // Each missing name says so under itself; what was typed stays.
+    await browserExpect(page.locator("#au-family-err")).toHaveText("Enter your last name.");
+    await browserExpect(page.getByLabel("First name", { exact: true })).toHaveValue("Wanjiru");
     await page.getByLabel("First name", { exact: true }).fill("Wanjiru");
     await page.getByLabel("Last name", { exact: true }).fill("Kamau");
     // A refusal at auth comes back to the card, worded.
@@ -9514,9 +9550,7 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
     await dialog.getByLabel("Email", { exact: true }).fill(invited);
     await dialog.getByLabel(/Manager/).check();
     await dialog.getByRole("button", { name: "Send invitation", exact: true }).click();
-    await browserExpect(page.locator(".toast")).toHaveText(
-      `Invitation sent to ${invited}. It lasts 7 days.`,
-    );
+    await browserExpect(said(page)).toHaveText(`Invitation sent to ${invited}. It lasts 7 days.`);
     // Other cases leave invitations of their own: this one is found by its address.
     const pending = page
       .getByRole("region", { name: "Pending invitations" })
@@ -9556,7 +9590,7 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
     await role.selectOption("manager");
     await proof.getByLabel("Code from your authenticator app").fill(totpCode(secret ?? ""));
     await proof.getByRole("button", { name: "Confirm", exact: true }).click();
-    await browserExpect(page.locator(".toast")).toHaveText("Juma Ali is a manager now");
+    await browserExpect(said(page)).toHaveText("Juma Ali is a manager now");
     expect((await prisma.teamMember.findUniqueOrThrow({ where: { userId: juma.id } })).role).toBe(
       "manager",
     );
@@ -9569,7 +9603,7 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
     await browserExpect(confirm.getByRole("textbox")).toBeFocused();
     await confirm.getByLabel(/Reason/).fill("Left the moderation rota");
     await confirm.getByRole("button", { name: "Remove", exact: true }).click();
-    await browserExpect(page.locator(".toast")).toHaveText(
+    await browserExpect(said(page)).toHaveText(
       "Juma Ali is no longer on the team. They keep their account.",
     );
     expect(await prisma.teamMember.count({ where: { userId: juma.id } })).toBe(0);
@@ -9589,10 +9623,13 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
       .getByRole("dialog", { name: `Revoke the invitation to ${invited}?` })
       .getByRole("button", { name: "Revoke", exact: true })
       .click();
-    await browserExpect(page.locator(".toast")).toHaveText(
+    await browserExpect(said(page)).toHaveText(
       `Invitation to ${invited} revoked. The link in their email no longer works.`,
     );
-    await browserExpect(page.getByText(invited)).toHaveCount(0);
+    // Gone from the list (the announcement that said so names it too).
+    await browserExpect(
+      page.locator("main").getByText(invited).and(page.locator(":not([data-flash-said])")),
+    ).toHaveCount(0);
   } finally {
     await close();
   }
@@ -9731,9 +9768,7 @@ it("hands a held hub to its editor, then closes and reopens it, in Hubs", async 
     await dialog.getByLabel(/Zawadi Ally/).check();
     await dialog.getByLabel(/Reason/).fill("Owner gone for a year");
     await dialog.getByRole("button", { name: "Hand over", exact: true }).click();
-    await browserExpect(first.page.locator(".toast")).toHaveText(
-      `${hub.name} handed to Zawadi Ally`,
-    );
+    await browserExpect(said(first.page)).toHaveText(`${hub.name} handed to Zawadi Ally`);
     await browserExpect(first.panel).toContainText("Zawadi Ally");
     await review(first.page, "manage-hubs-handed");
   } finally {
@@ -9832,12 +9867,12 @@ it("reports a collection and a comment, and the team holds and hides them in Rep
     await browserExpect(panel).toContainText("The seeds don't exist");
     await review(team.page, "manage-reports-open");
     await teamAction(team.page, panel, "Hold", "Selling seeds that don't exist");
-    await browserExpect(team.page.locator(".toast")).toHaveText(
+    await browserExpect(said(team.page)).toHaveText(
       "“Miracle seeds” held. It's out of sight until released.",
     );
     await team.page.getByRole("link", { name: /comment on Miracle seeds, 1 report/ }).click();
     await teamAction(team.page, team.page.locator(`#rp-exp-${comment}`), "Hide comment", "Spam");
-    await browserExpect(team.page.locator(".toast")).toHaveText(
+    await browserExpect(said(team.page)).toHaveText(
       "Comment hidden. Readers no longer see it; its hub's people still do.",
     );
     await browserExpect(team.page.getByRole("heading", { name: "Done" })).toBeVisible();

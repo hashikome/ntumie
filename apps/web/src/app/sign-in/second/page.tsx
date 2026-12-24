@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { AuthCard, FieldError } from "../../../components/auth-card";
+import { AuthCard } from "../../../components/auth-card";
+import { CodeField } from "../../../components/code-field";
 import { NativeForm } from "../../../components/native-form";
 import { DraftSummary } from "../../../components/start-steps";
 import { readDraft } from "../../../lib/capture-server";
@@ -38,20 +39,7 @@ export default async function Page({
       <h1 id="au-h">Confirm it's you</h1>
       <p className="au-lead">Your account is protected by an authenticator app.</p>
       <NativeForm action="/forms/sign-in-totp" className="au-form">
-        <label className="au-lbl" htmlFor="au-code">
-          Code from your authenticator app
-        </label>
-        <input
-          className="au-in au-code-in"
-          id="au-code"
-          name="code"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          spellCheck={false}
-          required
-          {...(error ? { "aria-invalid": true, "aria-describedby": "au-code-err" } : {})}
-        />
-        <FieldError id="au-code-err" message={error} />
+        <CodeField label="Code from your authenticator app" error={error} />
         <div className="au-tools">
           <span />
           <a className="linkish" href="/help/recovery">

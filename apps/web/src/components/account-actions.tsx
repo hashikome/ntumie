@@ -5,7 +5,7 @@ import { BlockedPopup } from "./confirm-popup";
 import { IdentityCheckPopup } from "./identity-check-popup";
 import { OperationPopup } from "./operation-popup";
 
-/** Each action's toast, naming the account (prototype service.js). */
+/** What each action says to screen readers, naming the account (prototype service.js). */
 const done: Record<AccountOperationAction, (who: string) => string> = {
   "sessions.revoke": (who) => `${who} signed out of Ntumie. They can sign in again at once.`,
   "account.suspend": (who) => `${who} suspended. They're signed out and can't use Ntumie.`,

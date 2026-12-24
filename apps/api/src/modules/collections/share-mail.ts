@@ -36,7 +36,7 @@ export async function queueShareMail(
     collectionTitle: string;
     role: "viewer" | "contributor";
     message?: string | null;
-    inviter: { name: string; email: string };
+    inviter: { name: string };
     expiresAt: Date;
   },
 ) {
@@ -57,7 +57,6 @@ export async function queueShareMail(
     identifier: input.identifier,
     rendered,
     expiresAt: input.expiresAt,
-    replyTo: input.inviter.email,
   });
 }
 

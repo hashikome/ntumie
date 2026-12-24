@@ -1,5 +1,6 @@
 import { maxSearchLength } from "@ntumie/types";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { HelpFramed, HelpRows, NeedMore, searchHelp } from "../../../components/help";
 import { queryValue } from "../../../lib/http";
 
@@ -12,15 +13,15 @@ export default async function Page({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const q = queryValue((await searchParams).q, maxSearchLength)?.trim() ?? "";
+  // No words, no results page: Help's front page has the search box.
+  if (!q) redirect("/help");
   const hits = searchHelp(q);
   return (
     <HelpFramed>
       <h1 className="sp-h1">
-        {!q
-          ? "Search Help"
-          : hits.length
-            ? `${hits.length === 1 ? "1 answer" : `${hits.length} answers`} for “${q}”`
-            : `Nothing in Help matches “${q}”`}
+        {hits.length
+          ? `${hits.length === 1 ? "1 answer" : `${hits.length} answers`} for “${q}”`
+          : `Nothing in Help matches “${q}”`}
       </h1>
       {hits.length > 0 ? (
         <>

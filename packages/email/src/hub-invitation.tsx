@@ -1,14 +1,4 @@
-import { Button, render, Text } from "@react-email/components";
-import {
-  companyLine,
-  EmailLayout,
-  productSite,
-  type RenderedEmail,
-  supportLine,
-} from "./layout.js";
-
-const text = { fontSize: "16px", lineHeight: "24px", margin: "16px 0 0" };
-const small = { fontSize: "14px", lineHeight: "21px", margin: "12px 0 0" };
+import { type RenderedEmail, renderEmail } from "./layout.js";
 
 // An invitation to run a hub as a manager, or to edit its collections as an editor (the prototype's
 // emails.html `manager-invite` and `editor-invite`). The inviter is named without a pronoun: the
@@ -40,38 +30,14 @@ export async function renderHubInvitation(input: {
   const after = "It lasts 7 days.";
   const reason = `because ${who} invited this address to ${verb} a hub on Ntumie.`;
   const note = "If you don't want to, ignore it: nothing changes unless you accept.";
-  const html = await render(
-    <EmailLayout
-      lang="en"
-      preview={preview}
-      footer={{ recipient: input.recipient, reason, supportUrl: input.supportUrl, prompt: note }}
-    >
-      <Text style={{ fontSize: "20px", lineHeight: "28px", fontWeight: 700, margin: "28px 0 0" }}>
-        {title}
-      </Text>
-      <Text style={text}>{lead}</Text>
-      <Text style={text}>{para}</Text>
-      <Button
-        href={url.href}
-        style={{
-          backgroundColor: "#1e3fbf",
-          color: "#ffffff",
-          borderRadius: "8px",
-          padding: "12px 22px",
-          marginTop: "24px",
-          fontSize: "16px",
-          fontWeight: 700,
-          textDecoration: "none",
-        }}
-      >
-        Accept invitation
-      </Button>
-      <Text style={{ ...small, marginTop: "16px" }}>{after}</Text>
-    </EmailLayout>,
-  );
-  return {
-    subject,
-    html,
-    text: `${title}\n\n${lead}\n\n${para}\n\nAccept invitation: ${url.href}\n\n${after}\n\nSent to ${input.recipient} ${reason}\n${note}\n${supportLine(input.supportUrl)}\n\nntumie.\n${productSite(input.supportUrl)}\n${companyLine()}`,
-  };
+  const footer = { recipient: input.recipient, reason, supportUrl: input.supportUrl, prompt: note };
+  const { html, text } = await renderEmail({
+    preview: preview,
+    title: title,
+    paras: [lead, para],
+    action: ["Accept invitation", url.href],
+    after: after,
+    footer,
+  });
+  return { subject: subject, html, text };
 }

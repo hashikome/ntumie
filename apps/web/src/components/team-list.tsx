@@ -13,7 +13,7 @@ import { teamRoleLabel } from "../lib/team-roles";
 import { Avatar } from "./avatar";
 import { ConfirmPopup, sayInPopup } from "./confirm-popup";
 import { type Confirmed, ConfirmOnly, popupName, useConfirm } from "./confirm-step";
-import { flashToast } from "./flash-toast";
+import { flashSay } from "./flash-toast";
 import { FocusOnOpen } from "./focus-on-open";
 import { Icon } from "./icon";
 import { LocalTime } from "./local-time";
@@ -51,7 +51,7 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
   const send = async (
     form: HTMLFormElement,
     fields: Record<string, string>,
-    /** The toast that says it's done, naming who or what. */
+    /** Said to screen readers when it's done, naming who or what. */
     done: string,
     confirmed: Confirmed,
   ) => {
@@ -61,7 +61,7 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
     // Done: undefined. Closed, or signed out (the plain form goes, and the sign-in that follows
     // finishes it): "", nothing to say.
     if (result.ok) {
-      flashToast(done);
+      flashSay(done);
       navigateInApp("/manage/team", true);
       return undefined;
     }
@@ -294,7 +294,7 @@ function Invite({ admin, enhanced }: { admin: boolean; enhanced: boolean }) {
     );
     setBusy(false);
     if (result.ok) {
-      flashToast(`Invitation sent to ${email}. It lasts 7 days.`);
+      flashSay(`Invitation sent to ${email}. It lasts 7 days.`);
       return navigateInApp("/manage/team", true);
     }
     if (result.status === 401) return form.submit();

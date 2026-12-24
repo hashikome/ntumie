@@ -2,6 +2,7 @@ import type { InvitationPreview } from "@ntumie/types";
 import type { Metadata } from "next";
 import { AuthCard, FieldError } from "../../../../components/auth-card";
 import { FormNotice } from "../../../../components/form-notice";
+import { NamePair } from "../../../../components/name-pair";
 import { NativeForm } from "../../../../components/native-form";
 import { queryValue } from "../../../../lib/http";
 import { waitingInvitation } from "../../../../lib/invitation-forms";
@@ -117,8 +118,6 @@ export default async function Page({
         {ignore}
       </AuthCard>
     );
-  const nameError = queryValue(query.error) === "names" ? "Enter your first and last name." : null;
-  const invalid = nameError ? { "aria-invalid": true, "aria-describedby": "au-names-err" } : {};
   return (
     <AuthCard kind="signin" back={home}>
       <h1 id="au-h">{preview.kind === "team" ? "Join the Ntumie team" : `Join ${preview.hub}`}</h1>
@@ -127,39 +126,7 @@ export default async function Page({
         {by} invited {email} {asks(preview)}.
       </p>
       <NativeForm action="/forms/invitation-accept" className="au-form">
-        {!preview.account && (
-          <>
-            <div className="acct-pair">
-              <div>
-                <label className="au-lbl" htmlFor="au-given">
-                  First name
-                </label>
-                <input
-                  className="au-in"
-                  id="au-given"
-                  name="givenName"
-                  autoComplete="given-name"
-                  maxLength={200}
-                  {...invalid}
-                />
-              </div>
-              <div>
-                <label className="au-lbl" htmlFor="au-family">
-                  Last name
-                </label>
-                <input
-                  className="au-in"
-                  id="au-family"
-                  name="familyName"
-                  autoComplete="family-name"
-                  maxLength={200}
-                  {...invalid}
-                />
-              </div>
-            </div>
-            <FieldError id="au-names-err" message={nameError} />
-          </>
-        )}
+        {!preview.account && <NamePair />}
         {refused}
         <button type="submit" className="btn primary au-wide">
           Continue to Ntumie

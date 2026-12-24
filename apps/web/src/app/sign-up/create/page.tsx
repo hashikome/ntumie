@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { AuthCard, Consent, FieldError, SigningInAs } from "../../../components/auth-card";
-import { NativeForm } from "../../../components/native-form";
-import { PasskeyStep } from "../../../components/passkey-step";
+import { AuthCard, Consent, SigningInAs } from "../../../components/auth-card";
+import { CreateAccountForm } from "../../../components/create-account-form";
 import { DraftSummary } from "../../../components/start-steps";
 import { readDraft } from "../../../lib/capture-server";
 import { readFlow } from "../../../lib/form-server";
@@ -26,9 +25,7 @@ export default async function Page({
   const [query, flow] = await Promise.all([searchParams, readFlow()]);
   if (!flow) redirect("/sign-up?error=flow-expired");
   const draft = draftId(flow.returnTo) ? await readDraft(draftId(flow.returnTo) ?? "") : null;
-  const usePassword = queryValue(query.password) === "1";
   const error = signInError(query);
-  const nameError = error?.name === "name-required" ? error.message : null;
   const passwordError = error && error.name !== "name-required" ? error.message : null;
   const change = flow.named
     ? invitationCard
@@ -56,104 +53,12 @@ export default async function Page({
           <SigningInAs email={flow.email} change={change} verb="Creating an account as" />
         </>
       )}
-      <NativeForm action="/forms/sign-up-password" className="au-form" id="au-create">
-        {!flow.named && (
-          <>
-            <div className="acct-pair">
-              <div>
-                <label className="au-lbl" htmlFor="au-given">
-                  First name
-                </label>
-                <input
-                  className="au-in"
-                  id="au-given"
-                  name="givenName"
-                  autoComplete="given-name"
-                  maxLength={200}
-                  required
-                  {...(nameError
-                    ? { "aria-invalid": true, "aria-describedby": "au-names-err" }
-                    : {})}
-                />
-              </div>
-              <div>
-                <label className="au-lbl" htmlFor="au-family">
-                  Last name
-                </label>
-                <input
-                  className="au-in"
-                  id="au-family"
-                  name="familyName"
-                  autoComplete="family-name"
-                  maxLength={200}
-                  required
-                  {...(nameError
-                    ? { "aria-invalid": true, "aria-describedby": "au-names-err" }
-                    : {})}
-                />
-              </div>
-            </div>
-            <FieldError id="au-names-err" message={nameError} />
-            <p className="au-hint">
-              Shown to people you share collections with. You can change how you're shown in
-              Settings.
-            </p>
-          </>
-        )}
-        {usePassword ? (
-          <>
-            <input
-              type="email"
-              name="username"
-              autoComplete="username"
-              defaultValue={flow.email}
-              hidden
-            />
-            <label className="au-lbl" htmlFor="au-newpw">
-              Choose a password
-            </label>
-            <input
-              className="au-in"
-              id="au-newpw"
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              required
-              aria-describedby="au-newpw-hint"
-              {...(passwordError ? { "aria-invalid": true } : {})}
-            />
-            {passwordError ? (
-              <FieldError id="au-newpw-hint" message={passwordError} />
-            ) : (
-              <p className="au-hint" id="au-newpw-hint">
-                At least 12 characters. A few words together is easiest to remember.
-                {/* An invitation's set-up leaves it out, as the prototype does. */}
-                {!flow.named && " You can add a passkey later in Settings."}
-              </p>
-            )}
-            <button type="submit" className="btn primary au-wide">
-              Create account
-            </button>
-          </>
-        ) : null}
-      </NativeForm>
-      {!usePassword && (
-        <>
-          <PasskeyStep
-            mode="set-up"
-            label="Create a passkey"
-            namesForm={flow.named ? undefined : "au-create"}
-          />
-          <a className="btn au-wide" href="/sign-up/create?password=1">
-            Use a password instead
-          </a>
-          {passwordError && (
-            <p className="au-err" role="alert">
-              {passwordError}
-            </p>
-          )}
-        </>
-      )}
+      <CreateAccountForm
+        email={flow.email}
+        named={Boolean(flow.named)}
+        passwordError={passwordError}
+        startWithPassword={queryValue(query.password) === "1"}
+      />
       {flow.named ? (
         <Consent />
       ) : (

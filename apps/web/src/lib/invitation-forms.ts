@@ -87,7 +87,8 @@ export async function acceptInvitation(request: Request, form: URLSearchParams) 
   }
   const given = names(form);
   const named = "givenName" in given && given.givenName && given.familyName ? given : null;
-  if (!preview.account && !named) return redirectResponse(`${invitationCard}?error=names`);
+  // The card checks both names before it sends them; without them, it's shown again.
+  if (!preview.account && !named) return redirectResponse(invitationCard);
   const flow: SignInFlow = {
     intent: preview.account ? "sign-in" : "sign-up",
     email: preview.email,
