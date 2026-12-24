@@ -135,8 +135,9 @@ telemetry ([observability](observability.md)).
 
 Every email uses the shared footer from the workspace
 email standard (`templates/email.md`): who it was sent to and why, a
-purpose-specific unexpected-message prompt, “Need help? Visit support.” with “Visit
-support” as the link (the plain text writes the address after it), then the
+purpose-specific unexpected-message prompt, “Need help? Contact support.” with “Contact
+support” linking Help's contact form, `/help/contact` (the plain text writes the address after it;
+the support inbox's own email leaves the line out), then the
 sign-off: the `ntumie.` wordmark, the product's site (the origin of
 `EMAIL_SUPPORT_URL`), then “© <year> Shikome Technology Limited, Dar es Salaam,
 Tanzania.”, so every email shows where it came from. The copyright names the company, never the

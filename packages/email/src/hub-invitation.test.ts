@@ -41,9 +41,7 @@ describe("hub invitation email", () => {
     expect(mail.text).toContain(
       "--\nSent to wanjiru@example.org because Amina Hassan invited this address to manage a hub on Ntumie.",
     );
-    expect(mail.text).toContain(
-      "Need help? See Help (https://ntumie.link/help), or reply to this email to contact support.",
-    );
+    expect(mail.text).toContain("Need help? Contact support: https://ntumie.link/help/contact");
     expect(mail.text).toMatch(
       /\n\nNtumie\nhttps:\/\/ntumie\.link\n© \d{4} Shikome Technology Limited/,
     );

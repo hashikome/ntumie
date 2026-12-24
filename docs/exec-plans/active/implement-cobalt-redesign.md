@@ -380,8 +380,8 @@ communities (opt-in), and private-collection allowances (monetization).
   Help (#<person>-help[/<topic>]), and the links to it say Help (the public footer, the account
   menu's foot, Settings, sign-in's help); Contact support is how to reach a person: the page's last
   section (#<person>-help/contact), linked from its opening line, by email to support@ntumie.link or a
-  reply to any email Ntumie sends. The emails read "Need help? See Help, or reply to this email to
-  contact support."
+  reply to any email Ntumie sends. The emails read "Need help? Contact support.", linking the contact
+  form (owner, 25 December 2026, the workspace's email standard).
 - Decision (owner, 7 December 2026, replacing the same day's grouped rows): Help takes a help
   centre's layout (Google Account Help's) in Ntumie's design language, on Discover's frame: the
   search in the bar ("Search Help", answers in the product's search dropdown); Discover's chips on

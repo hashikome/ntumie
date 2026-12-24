@@ -177,9 +177,7 @@ function plainText(email: {
     "--",
     `Sent to ${email.footer.recipient} ${email.footer.reason}`,
     prompt,
-    ...(email.footer.noHelp
-      ? []
-      : ["", `Need help? See Help (${site}/help), or reply to this email to contact support.`]),
+    ...(email.footer.noHelp ? [] : ["", `Need help? Contact support: ${site}/help/contact`]),
     "",
     "Ntumie",
     site,
@@ -206,11 +204,9 @@ function EmailFooter({
       <Text style={{ ...styles.small, marginTop: "4px" }}>{prompt}</Text>
       {!noHelp && (
         <Text style={{ ...styles.small, marginTop: "12px" }}>
-          {/* The prototype's help line (emails.html). Help is the product's guide, so the plain
-              text writes its address out; a reply reaches support because every email's Reply-To
-              is the support inbox. */}
-          Need help? See <a href={`${site}/help`}>Help</a>, or reply to this email to contact
-          support.
+          {/* The workspace's help line: the support form, never a mail link. A reply still reaches
+              support, since every email's Reply-To is the support inbox. */}
+          Need help? <a href={`${site}/help/contact`}>Contact support</a>.
         </Text>
       )}
       <Section style={{ margin: "24px 0 0" }}>

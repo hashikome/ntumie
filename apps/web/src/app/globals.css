@@ -383,6 +383,7 @@ svg.i {
 }
 .acct-legal a {
   color: var(--color-muted);
+  text-decoration: none;
 }
 @media (max-width: 63.99rem) {
   .bar {
@@ -463,6 +464,11 @@ a {
 }
 a:hover {
   color: var(--color-link);
+  text-decoration: underline;
+}
+/* A link in running text is underlined, so colour alone never marks it (the prototype's links;
+   WCAG 1.4.1). Navigation and the links a component styles keep their own look. */
+:where(p, blockquote):where(:not(nav *)) a:where(:not([class])) {
   text-decoration: underline;
 }
 button,
