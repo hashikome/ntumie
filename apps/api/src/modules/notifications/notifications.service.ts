@@ -265,6 +265,12 @@ export class NotificationsService {
               ? "viewer"
               : null,
         reason: ev?.reason ?? null,
+        // A hold or a release opens its entry in the Audit log, which its recipients (the hub's
+        // owner and managers) may read.
+        auditEventId:
+          (row.kind === "collection_held" || row.kind === "collection_released") && ev
+            ? ev.id
+            : null,
         until: text(detail, "until"),
         handedTo:
           row.kind === "hub_handed" && ev?.targetUserId

@@ -71,10 +71,29 @@ to end").
       there is none); a hold's and a release's notices open the Audit log narrowed to that
       collection; Notifications signed out goes to sign in; Your home's no-JavaScript Find button is
       removed.
-- [ ] M5. Manage for a hub's people.
+- [x] (2026-12-24) M5. Manage for a hub's people: a discussion without a "?" is a
+      comment (its own pill; only questions wait, and Overview counts those; the rule's one home is
+      `comments/question.ts`); Overview's waiting line opens Comments unfiltered and its latest
+      comments aren't greyed; a Comments row wraps on a phone as drawn; every Audit log event has
+      its own address (`/manage/audit/<id>`, opened in place, Escape closes it, the address follows;
+      the API's `at` starts a page at it), every opened row shows its outcome ("Succeeded" when none
+      was recorded, which search matches), a row's sentence ends with its reason, and a hold names its
+      collection; the Kind filter offers the kinds the reader's log holds (the API's `auditKinds`),
+      and exports are Collections events (the Export kind is removed); held and released notices
+      open their audit entry; a manager sees the handle read-only, "Only the owner, {name}, changes
+      the handle."; Hide and Delete hub say their people are told; Find a person narrows Subscribers;
+      Import's start bullet is the prototype's, an import that isn't here is the Import page, and
+      "Import closed…" is removed; "Import cancelled" and "Preparing your export" are said to screen
+      readers only; Export keeps its form with no collections (0, Export disabled); Recent exports
+      drops the unreachable "Zip"; the Service and Platform groups use lock and layers.
+- [ ] M5b. Confirm it's you before Manage's and the collection's popup actions, in place (the
+      Decision), enforced by the API; the team's actions move from the sign-in round trip to the same
+      step.
 - [ ] M6. The Ntumie team's Manage and the invitation pages.
 - [ ] M7. Settings and emails.
-- [ ] M8. The API additions the decisions need.
+- [ ] M8. The API additions the decisions need, and a plain comment's notice ("commented on",
+      a "comment" kind, which needs a migration of the notices' kinds) with "your comment" for replies
+      to one; the share destination recorded, so Analytics' "Not said" goes.
 - [ ] M9. No-JavaScript fallbacks removed.
 - [ ] M10. The prototype updated with the additions and decisions; finish-work; merge.
 
@@ -92,6 +111,13 @@ to end").
   oldest first, where the prototype lists them in the order its data was written (to raise). The skip
   link stays "Skip to content" on every page; the prototype's "Skip to the document" only fits a
   collection (to raise).
+- M5's readings, kept to raise: the Audit log's line keeps the app's retention ("sign-ins are kept
+  for 90 days and the team's events for two years"), which is what the service does, where the
+  prototype says "Kept for a year"; an editor's line says it holds their own changes, as the API
+  shows them; Recent exports keeps "Couldn't be made" for a job that failed, which the prototype
+  doesn't model; People keeps "· Inactive" (a real account state); Analytics keeps its faded bars for
+  days with 1–4 saves, as the "Fewer than 5" decision asks. Without a script, a not-found page in
+  Manage streams empty (its words come in by script), which the no-JavaScript decision accepts.
 - The branch began before `main`'s one-baseline migration; it was rebased onto `main` before M1's
   commit.
 

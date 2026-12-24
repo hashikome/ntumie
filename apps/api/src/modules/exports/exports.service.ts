@@ -1,5 +1,5 @@
 import { Injectable, UnauthorizedException } from "@nestjs/common";
-import type { ExportJob, HubExportPage } from "@ntumie/types";
+import type { ExportJob, HubExportJob, HubExportPage } from "@ntumie/types";
 import { gunzipSync } from "fflate";
 import { recordAudit } from "src/common/audit";
 import { recheckSession } from "src/common/authority.interceptor";
@@ -212,7 +212,8 @@ export class ExportsService {
         links: linkCount.get(c.id) ?? 0,
         references: [...(referenced.get(c.id) ?? [])],
       })),
-      recent: jobs.map(toWire),
+      // A hub's export is stored with the format asked for; only the data export is a zip.
+      recent: jobs.map((job) => toWire(job) as HubExportJob),
     };
   }
 

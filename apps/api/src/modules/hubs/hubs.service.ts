@@ -134,7 +134,7 @@ export class HubsService {
   }
 
   private async toProfile(
-    db: Pick<Prisma.TransactionClient, "collection" | "hubHold" | "$queryRaw">,
+    db: Pick<Prisma.TransactionClient, "collection" | "hubHold" | "user" | "$queryRaw">,
     hub: Hub,
     userId: string,
     role: HubProfile["role"],
@@ -147,6 +147,8 @@ export class HubsService {
       pictureSeed: hub.pictureSeed,
       handleChangeAvailableAt: handleChangeAvailableAt(hub.handleChangedAt),
       role,
+      // A manager or editor reads who changes the handle.
+      ownerName: role === "owner" ? null : await ownerName(db, hub.ownerUserId),
       state: await hubState(db, hub),
       collectionCount: await db.collection.count({
         where: await hubCollectionsFor(db, hub.id, userId),
@@ -154,6 +156,15 @@ export class HubsService {
       subscriberCount: hub.subscriberCount,
     };
   }
+}
+
+/** A person as others read them: their name, or their username when they gave none. */
+async function ownerName(db: Pick<Prisma.TransactionClient, "user">, userId: string) {
+  const owner = await db.user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { name: true, username: true },
+  });
+  return owner.name || owner.username;
 }
 
 /**

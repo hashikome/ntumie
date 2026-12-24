@@ -87,9 +87,7 @@ export async function importForm(action: string, request: Request, form: URLSear
     );
   // Links an earlier Import added stay in their collections; only what is left is forgotten.
   if (action === "import-cancel")
-    return redirectResponse(
-      `${start}?notice=${form.get("added") ? "import-closed" : "import-cancelled"}`,
-    );
+    return redirectResponse(form.get("added") ? start : `${start}?notice=import-cancelled`);
   if (action === "import-review") {
     // From Done ("Review them") the links that still need attention are what's left to see.
     const view = result.data;

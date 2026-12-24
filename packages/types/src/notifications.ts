@@ -73,6 +73,8 @@ export interface NotificationView {
   role: ShareRole | null;
   /** The team's reason, read from its audit event. */
   reason: string | null;
+  /** A hold or a release: its entry in the Audit log. */
+  auditEventId: string | null;
   /** A hub closed or being deleted: the day it goes. */
   until: IsoTimestamp | null;
   /** A hub handed over: its new owner's name. */

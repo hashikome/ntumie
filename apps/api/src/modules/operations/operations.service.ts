@@ -33,7 +33,7 @@ import {
   auditUsernames,
   resolveAuditFilters,
 } from "../../common/audit-query";
-import { auditSearchIds } from "../../common/audit-search";
+import { auditKindsPresent, auditSearchIds } from "../../common/audit-search";
 import type { AuditLogQueryDto } from "../../common/dto/audit-query.dto";
 import type { CursorQueryDto } from "../../common/dto/cursor-query.dto";
 import { AppException, appError } from "../../common/errors/app-exception";
@@ -1091,7 +1091,16 @@ export class OperationsService {
                 actorRole: null,
               }),
         }));
-        return auditResult(this.prisma, items, page, filters);
+        const result = await auditResult(this.prisma, items, page, filters);
+        return page.cursor
+          ? result
+          : {
+              ...result,
+              meta: {
+                ...result.meta,
+                auditKinds: await auditKindsPresent(this.prisma, accessSql, page.cutoff),
+              },
+            };
       };
       return operator ? this.runWithOutcome(req, false, work, "content") : { value: await work() };
     });

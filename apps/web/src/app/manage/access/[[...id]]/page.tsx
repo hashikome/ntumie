@@ -8,7 +8,6 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { FormNotice } from "../../../../components/form-notice";
 import { HubAccessView } from "../../../../components/hub-access";
-import { HubSubscribers } from "../../../../components/hub-subscribers";
 import { NotInRole } from "../../../../components/manage-refusals";
 import { OperatorFailure } from "../../../../components/operator-failure";
 import { type ApiPath, queryValue } from "../../../../lib/http";
@@ -56,16 +55,17 @@ export default async function Page({
         access={result.data}
         origin={webServerConfig().publicOrigin}
         returnTo={here}
+        subscribers={
+          subscribers?.ok && blocked?.ok
+            ? {
+                hubId: hub.id,
+                count: subscribers.data.count,
+                subscribers: subscribers.data.recent,
+                blocked: blocked.data,
+              }
+            : undefined
+        }
       />
-      {subscribers?.ok && blocked?.ok && (
-        <HubSubscribers
-          hubId={hub.id}
-          count={subscribers.data.count}
-          subscribers={subscribers.data.recent}
-          blocked={blocked.data}
-          returnTo={here}
-        />
-      )}
     </div>
   );
 }

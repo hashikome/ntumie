@@ -119,8 +119,8 @@ export function manageItems(session: SessionView): ManageItem[] {
     ...link("analytics"),
     ...group("hub", "Hub", "grid", ["access", "people", "profile"]),
     ...group("tools", "Tools", "gear", ["import", "export"]),
-    ...group("service", "Service", "flag", ["hubs", "holds", "reports"]),
-    ...group("platform", "Platform", "stack", ["team", "accounts"]),
+    ...group("service", "Service", "lock", ["hubs", "holds", "reports"]),
+    ...group("platform", "Platform", "layers", ["team", "accounts"]),
     ...link("audit"),
   ];
 }

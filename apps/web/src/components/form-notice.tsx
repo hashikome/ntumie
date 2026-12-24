@@ -29,7 +29,6 @@ const messages: Record<string, string> = {
   "authenticator-replaced": "Authenticator replaced. The old one no longer works.",
   "authenticator-off": "Authenticator off",
   "import-cancelled": "Import cancelled. Nothing was added.",
-  "import-closed": "Import closed. The links it added stay in your collections.",
   "import-no-file": "Choose a file to import: browser bookmarks (HTML) or CSV.",
   "import-no-links":
     "No links found in that file. Choose a browser's bookmarks (HTML), or a CSV with a url column.",
@@ -205,7 +204,9 @@ const toasts = new Set([
   "comment-hidden",
   "comment-shown",
 ]);
-const info = new Set(["invitation-accepted", "signin", "export-preparing"]);
+const info = new Set(["invitation-accepted", "signin"]);
+// Said to screen readers only (prototype say): the page itself shows what happened.
+const spoken = new Set(["import-cancelled", "export-preparing"]);
 const errors = new Set([
   "link-invalid",
   "name-section",
@@ -255,6 +256,12 @@ export function FormNotice({ code, wait }: { code?: string; wait?: string }) {
         message={text}
         tone={code === "sent" || code === "resent" || code.startsWith("soon-") ? "info" : "success"}
       />
+    );
+  if (spoken.has(code))
+    return (
+      <p className="sr-only" role="status">
+        {text}
+      </p>
     );
   const tone = info.has(code) ? " info" : errors.has(code) ? " error" : "";
   return (

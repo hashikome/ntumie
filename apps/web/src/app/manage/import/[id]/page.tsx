@@ -1,5 +1,6 @@
 import type { ImportRowStatus, ImportRowsPage, ImportRowView, ImportView } from "@ntumie/types";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { FormNotice } from "../../../../components/form-notice";
 import {
@@ -35,11 +36,12 @@ export default async function Page({
   const here = `/manage/import/${id}`;
   const { allowed } = await manageAccess("import", here);
   if (!allowed) return <NotInRole />;
-  if (!isUuid(id)) return <Gone />;
+  // An import that isn't here (cancelled, expired, never was) is the Import page.
+  if (!isUuid(id)) redirect("/manage/import");
   const query = await searchParams;
   const result = await operatorRead<ImportView>(`/api/v1/imports/${id}` as ApiPath, here);
-  if (!result.ok)
-    return result.status === 404 ? <Gone /> : <OperatorFailure error={result} returnTo={here} />;
+  if (!result.ok && result.status === 404) redirect("/manage/import");
+  if (!result.ok) return <OperatorFailure error={result} returnTo={here} />;
   const view = result.data;
   const asked = queryValue(query.status, 16);
   const shown: Shown = {
@@ -105,25 +107,6 @@ async function rowsOf(id: string, { status, shown }: Shown, here: string) {
     cursor = page.data.nextCursor;
   } while (cursor && rows.length <= shown);
   return rows;
-}
-
-function Gone() {
-  return (
-    <div className="mg-page">
-      <h1 id="mg-h">This import is no longer here</h1>
-      <section className="mg-card">
-        <p className="set-hint">
-          It was cancelled, or 30 days passed since it last changed. Nothing more will be added from
-          it.
-        </p>
-        <p>
-          <a className="btn primary" href="/manage/import">
-            Import a file
-          </a>
-        </p>
-      </section>
-    </div>
-  );
 }
 
 // The step's title with its actions at the right, then where you are; it stays in view while a long

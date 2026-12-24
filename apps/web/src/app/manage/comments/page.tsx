@@ -59,7 +59,7 @@ export default async function Page({
     else to.set("state", s);
     return `/manage/comments${to.size ? `?${to}` : ""}`;
   };
-  const stateLabel: Record<HubCommentState, string> = label;
+  const stateLabel: Record<HubCommentState, string> = { ...label, comment: "Comment" };
   return (
     <div className="mg-page">
       <h1 id="mg-h">Comments</h1>

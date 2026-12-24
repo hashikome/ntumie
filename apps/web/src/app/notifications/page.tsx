@@ -29,10 +29,8 @@ function line(n: NotificationView): [ReactNode, string | null] {
   const collection = n.collection ? `/c/${n.collection.id}` : null;
   const thread = collection && n.threadId ? `${collection}#comment-${n.threadId}` : collection;
   const hubPage = n.hub ? `/h/${n.hub.id}` : null;
-  // A hold or a release opens its entry in the Audit log (prototype): the log narrowed to it.
-  const audited = n.collection
-    ? `/manage/audit?${new URLSearchParams({ targetId: n.collection.id })}`
-    : null;
+  // A hold or a release opens its entry in the Audit log (prototype).
+  const audited = n.auditEventId ? `/manage/audit/${n.auditEventId}` : collection;
   const until = n.until ? <LocalTime at={n.until} variant="day" /> : "its 30th day";
   switch (n.kind) {
     case "question":

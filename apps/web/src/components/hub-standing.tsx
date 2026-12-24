@@ -102,7 +102,7 @@ export function HubStanding({ hub }: { hub: HubProfile }) {
               openerClass="btn mg-danger"
               action="/forms/hub-state"
               question={`Hide ${hub.name}?`}
-              text="Its page and every collection disappear for everyone but its owner, managers and editors, including people you shared a collection with, until you show it again. Nothing is deleted; its managers and editors keep working on it."
+              text="Its page and every collection disappear for everyone but its owner, managers and editors, including people you shared a collection with, until you show it again. Nothing is deleted; its managers and editors keep working on it, and they're told."
               verb="Hide hub"
               danger
               fields={{ hubId: hub.id, op: "hide" }}
@@ -126,7 +126,7 @@ export function HubStanding({ hub }: { hub: HubProfile }) {
             openerClass="btn mg-danger"
             action="/forms/hub-state"
             question={`Delete ${hub.name}?`}
-            text={`Its page and handle, ${hub.subscriberCount ? "" : "and "}${hub.collectionCount === 1 ? "its collection with its" : `its ${things} with their`} links and discussion${hub.subscriberCount ? `, and its ${hub.subscriberCount === 1 ? "subscriber" : `${hub.subscriberCount.toLocaleString("en")} subscribers`}` : ""} go. It's deleted on ${until}; until then you can restore it.`}
+            text={`Its page and handle, ${hub.subscriberCount ? "" : "and "}${hub.collectionCount === 1 ? "its collection with its" : `its ${things} with their`} links and discussion${hub.subscriberCount ? `, and its ${hub.subscriberCount === 1 ? "subscriber" : `${hub.subscriberCount.toLocaleString("en")} subscribers`}` : ""} go. It's deleted on ${until}; until then you can restore it. Its managers and editors are told.`}
             verb="Delete hub"
             danger
             fields={{ hubId: hub.id, op: "delete" }}

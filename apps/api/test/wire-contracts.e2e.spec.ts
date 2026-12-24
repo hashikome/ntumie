@@ -109,6 +109,7 @@ const hubProfileShape = {
   pictureSeed: number,
   handleChangeAvailableAt: nullableString,
   role: (v) => v === "owner",
+  ownerName: (v) => v === null,
   state: (v) =>
     typeof v === "object" && v !== null && "hidden" in v && typeof v.hidden === "boolean",
   collectionCount: number,
@@ -174,6 +175,7 @@ const cursorShape = {
   limit: number,
   nextCursor: nullableString,
   auditFilters: (v: unknown) => v === undefined || (typeof v === "object" && v !== null),
+  auditKinds: (v: unknown) => v === undefined || (Array.isArray(v) && v.every(string)),
 } satisfies Shape<CursorMeta>;
 const auditShape = {
   id: uuid,
@@ -207,6 +209,7 @@ function shape(
   fields: Record<string, (v: unknown) => boolean>,
   optional: string[] = [
     "auditFilters",
+    "auditKinds",
     "total",
     "section",
     "restriction",

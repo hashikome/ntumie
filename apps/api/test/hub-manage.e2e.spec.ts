@@ -52,6 +52,7 @@ describe("Manage › Hub: profile, overview and collections (e2e)", () => {
       pictureSeed: 0,
       handleChangeAvailableAt: null,
       role: "owner",
+      ownerName: null,
       state: { hidden: false, held: null, deleteAfter: null },
       collectionCount: 0,
       subscriberCount: 0,

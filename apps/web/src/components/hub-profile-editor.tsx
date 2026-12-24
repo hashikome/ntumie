@@ -234,6 +234,23 @@ export function HubProfileEditor({ hub, host }: { hub: HubProfile; host: string 
             </button>
           </noscript>
         </AppForm>
+        {saved.role !== "owner" && saved.ownerName && (
+          <div className="set-field" data-field="handle">
+            <label htmlFor={`${id}-handle`}>Handle</label>
+            <div className="set-at">
+              <span aria-hidden="true">{host}/@</span>
+              <input
+                id={`${id}-handle`}
+                value={saved.handle}
+                readOnly
+                aria-describedby={`${id}-handle-hint`}
+              />
+            </div>
+            <p className="set-hint" id={`${id}-handle-hint`}>
+              Only the owner, {saved.ownerName}, changes the handle.
+            </p>
+          </div>
+        )}
         {saved.role === "owner" && (
           <AppForm
             action="/forms/hub-profile"

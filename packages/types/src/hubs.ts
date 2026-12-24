@@ -92,6 +92,8 @@ export interface HubProfile {
   /** When the handle may change again; null when it may now. */
   handleChangeAvailableAt: IsoTimestamp | null;
   role: import("./operations.js").HubRole;
+  /** For a manager or editor: the owner's name, who alone changes the handle. */
+  ownerName: string | null;
   state: HubState;
   /** How many collections the hub holds, and how many subscribe to it, which Delete hub names. */
   collectionCount: number;
@@ -141,10 +143,10 @@ export interface HubCollectionRows {
 }
 
 /**
- * Where a discussion stands: a question waits until one of its visible replies is marked as the
- * answer; hidden is hidden from readers, whatever its answer.
+ * Where a discussion stands: a question (one with a "?") waits until one of its visible replies is
+ * marked as the answer; one without is a comment; hidden is hidden from readers, whatever its answer.
  */
-export type HubCommentState = "waiting" | "answered" | "hidden";
+export type HubCommentState = "waiting" | "answered" | "comment" | "hidden";
 
 /** A discussion (a question and its replies) in Manage › Comments and Overview's Latest comments. */
 export interface HubCommentRow {
@@ -163,8 +165,9 @@ export interface HubCommentRow {
 export interface HubComments {
   /** Every collection of the hub, for the collection select. */
   collections: { id: string; title: string }[];
-  /** Across the hub's collections, whichever collection or state the page shows. */
-  counts: { all: number } & Record<HubCommentState, number>;
+  /** Across the hub's collections, whichever collection or state the page shows; plain comments
+   * have no segment of their own (they show under All). */
+  counts: { all: number } & Record<Exclude<HubCommentState, "comment">, number>;
   comments: HubCommentRow[];
 }
 

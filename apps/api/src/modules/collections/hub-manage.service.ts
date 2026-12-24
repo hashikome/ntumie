@@ -18,6 +18,7 @@ import { wireToken } from "../../common/utils/wire-token";
 import { PrismaService } from "../../database/prisma.service";
 import type { Prisma } from "../../generated/prisma/client";
 import { readerSaves, sum, viewsSince } from "../analytics/reading-counts";
+import { isQuestion, questionBody } from "../comments/question";
 import { hubCollectionsFor } from "../hubs/availability";
 import { hubRole, runsHub } from "../hubs/current-hub";
 import { hubPeopleOf } from "../hubs/hub-people";
@@ -37,18 +38,18 @@ const rowSelect = {
   _count: { select: { resources: { where: { kind: ResourceKind.EXTERNAL_LINK } } } },
 } satisfies Prisma.CollectionSelect;
 
-// A discussion is a question (a top-level comment) with its replies; deleted ones stay out. One
-// definition of each state serves Comments' segments and Overview's waiting count.
+// A discussion is a top-level comment with its replies; deleted ones stay out (question.ts says which
+// is a question). One definition of each state serves Comments' segments and Overview's waiting count.
 const answeredReply = {
   accepted: true,
   state: "visible",
 } satisfies Prisma.CollectionCommentWhereInput;
 const discussionStates = {
   all: { state: { in: ["visible", "hidden"] } },
-  waiting: { state: "visible", replies: { none: answeredReply } },
+  waiting: { state: "visible", body: questionBody, replies: { none: answeredReply } },
   answered: { state: "visible", replies: { some: answeredReply } },
   hidden: { state: "hidden" },
-} satisfies Record<"all" | HubCommentState, Prisma.CollectionCommentWhereInput>;
+} satisfies Record<"all" | Exclude<HubCommentState, "comment">, Prisma.CollectionCommentWhereInput>;
 const discussionSelect = {
   id: true,
   body: true,
@@ -381,7 +382,14 @@ function toDiscussion(
     collectionTitle: c.collection.title,
     body: c.body,
     author: c.author,
-    state: c.state === "hidden" ? "hidden" : c.replies.length ? "answered" : "waiting",
+    state:
+      c.state === "hidden"
+        ? "hidden"
+        : c.replies.length
+          ? "answered"
+          : isQuestion(c.body)
+            ? "waiting"
+            : "comment",
     replies: c._count.replies,
     createdAt: c.createdAt.toISOString(),
   };

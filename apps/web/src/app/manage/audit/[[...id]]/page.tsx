@@ -1,39 +1,56 @@
-import { type AuditKind, type AuditLogEntry, auditKindKeys, teamAuditKinds } from "@ntumie/types";
+import { type AuditLogEntry, auditKindKeys } from "@ntumie/types";
 import type { Metadata } from "next";
-import { AuditEvents } from "../../../components/audit-events";
-import { AuditFilters } from "../../../components/audit-filters";
-import { NotInRole } from "../../../components/manage-refusals";
-import { OperatorFailure } from "../../../components/operator-failure";
-import { auditContinuation, auditQuery } from "../../../lib/audit-query";
-import { type AuditRange, auditRanges } from "../../../lib/audit-ranges";
-import { type ApiPath, queryValue } from "../../../lib/http";
-import { manageAccess } from "../../../lib/manage-access";
-import { operatorRead } from "../../../lib/operator-read";
+import { notFound } from "next/navigation";
+import { AuditEvents } from "../../../../components/audit-events";
+import { AuditFilters } from "../../../../components/audit-filters";
+import { NotInRole } from "../../../../components/manage-refusals";
+import { OperatorFailure } from "../../../../components/operator-failure";
+import { auditContinuation, auditQuery } from "../../../../lib/audit-query";
+import { type AuditRange, auditRanges } from "../../../../lib/audit-ranges";
+import { type ApiPath, queryValue } from "../../../../lib/http";
+import { manageAccess } from "../../../../lib/manage-access";
+import { operatorRead } from "../../../../lib/operator-read";
+import { isUuid } from "../../../../lib/validation";
 export const metadata: Metadata = { title: "Audit log · Manage" };
 export const dynamic = "force-dynamic";
-
-const hubKinds: AuditKind[] = ["access", "collections", "hub", "import", "export"];
-// The team reads its kinds by role (teamAuditKinds); a hub's runner the team's holds and hub actions
-// on it; anyone else the team's actions on their account.
 
 // The Audit log (prototype manage.js auditLog; ADR-0024: one log for everyone). The API decides what
 // each reader sees: the current hub's events (everyone's for those who run it, an editor's own),
 // their own sign-ins and security events (the admin also the team's), the team's events by role, and
-// what the team did to what's theirs, as the Ntumie team's.
+// what the team did to what's theirs, as the Ntumie team's. An event's own address
+// (/manage/audit/<id>) opens it in place: in the first page when it is there, else on the page that
+// starts at it; one the reader can't see is not found.
 export default async function Page({
+  params,
   searchParams,
 }: {
+  params: Promise<{ id?: string[] }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { allowed, hub, role, session } = await manageAccess("audit", "/manage/audit");
+  const { id: path } = await params;
+  const open = path?.[0];
+  if (path && (path.length > 1 || !open || !isUuid(open))) notFound();
+  const { allowed, hub, role, session } = await manageAccess(
+    "audit",
+    open ? `/manage/audit/${open}` : "/manage/audit",
+  );
   const runs = hub !== null && role !== "editor";
   if (!allowed) return <NotInRole />;
   const query = await searchParams;
   const { filters } = auditQuery(query);
-  const result = await operatorRead<AuditLogEntry[]>(
+  const here = open ? `/manage/audit/${open}` : "/manage/audit";
+  let result = await operatorRead<AuditLogEntry[]>(
     `/api/v1/manage/audit?${filters}` as ApiPath,
-    "/manage/audit",
+    here,
   );
+  if (result.ok && open && !result.data.some((event) => event.id === open)) {
+    filters.set("at", open);
+    result = await operatorRead<AuditLogEntry[]>(
+      `/api/v1/manage/audit?${filters}` as ApiPath,
+      here,
+    );
+    if (result.ok && result.data[0]?.id !== open) notFound();
+  }
   if (!result.ok) return <OperatorFailure error={result} />;
   const next = auditContinuation(result.meta);
   const range = queryValue(query.range);
@@ -41,15 +58,10 @@ export default async function Page({
     auditRanges.find(([value]) => value === range)?.[0] ??
     (queryValue(query.from) || queryValue(query.to) ? "custom" : "all");
   if (when !== "all") next.set("range", when);
+  // The Kind filter offers the kinds this reader's log holds (and the one chosen).
+  const chosen = queryValue(query.kind);
   const kinds = auditKindKeys.filter(
-    (key) =>
-      key === "signin" ||
-      key === "security" ||
-      (hub && hubKinds.includes(key)) ||
-      (session.teamRole
-        ? (teamAuditKinds[session.teamRole] as readonly AuditKind[]).includes(key)
-        : key === "account") ||
-      (runs && (key === "hold" || key === "hubs")),
+    (key) => result.meta?.auditKinds?.includes(key) || key === chosen,
   );
   // What this reader's log holds, as the prototype's line says it.
   const holds = [
@@ -92,6 +104,7 @@ export default async function Page({
         filters={next.toString()}
         hub={hub ? { id: hub.id, name: hub.name } : null}
         operator={session.teamRole !== null}
+        open={open}
       />
     </div>
   );

@@ -184,6 +184,7 @@ export const auditKinds = {
       "item.*",
       "items.reordered",
       "comment.*",
+      "collections.export",
     ],
   },
   hub: {
@@ -212,7 +213,6 @@ export const auditKinds = {
     ],
   },
   import: { label: "Import", category: "content", actions: ["import.*", "items.imported"] },
-  export: { label: "Export", category: "content", actions: ["collections.export"] },
   account: {
     label: "Accounts",
     category: "operation",

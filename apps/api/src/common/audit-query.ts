@@ -54,6 +54,7 @@ export function auditPage(query: AuditLogQueryDto, scope: string) {
   const cutoff = cursor?.cutoff ?? new Date().toISOString();
   return {
     cursor,
+    at: cursor ? null : (query.at ?? null),
     limit: query.limit ?? 20,
     cutoff,
     scope: key,

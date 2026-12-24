@@ -44,7 +44,7 @@ export default async function Page({
       o.questionsWaiting === 1
         ? "1 question is waiting for an answer"
         : `${o.questionsWaiting} questions are waiting for an answer`,
-      "/manage/comments?state=waiting",
+      "/manage/comments",
     ]);
   if (o.importsWaiting)
     todo.push([
@@ -127,7 +127,7 @@ export default async function Page({
         {o.latestComments.length ? (
           <ul className="mg-rows">
             {o.latestComments.map((c) => (
-              <li key={c.id} className={`mg-row mg-cm${c.state === "hidden" ? " is-hidden" : ""}`}>
+              <li key={c.id} className="mg-row mg-cm">
                 {c.author && <Avatar userId={c.author.id} />}
                 <a className="mg-cm-t" href={`/c/${c.collectionId}#comment-${c.id}`}>
                   <span className="mg-cm-q">{c.body}</span>

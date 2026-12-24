@@ -48,6 +48,9 @@ export interface DataExportRequest {
   timeZone?: string;
 }
 
+/** A hub's export: one of its formats, never the data export's zip. */
+export type HubExportJob = ExportJob & { kind: "export"; format: HubExportFormat };
+
 /** A prepared file: listed under Recent exports for 7 days, downloaded only by its owner. */
 export interface ExportJob {
   id: string;
@@ -77,5 +80,5 @@ export interface HubExportPage {
   /** The hub's collections, most recently updated first. */
   collections: HubExportChoice[];
   /** The person's prepared exports of this hub, for their 7 days, newest first. */
-  recent: ExportJob[];
+  recent: HubExportJob[];
 }

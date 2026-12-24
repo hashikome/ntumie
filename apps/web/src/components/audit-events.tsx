@@ -58,8 +58,8 @@ const field = (event: AuditLogEntry) =>
  * The Audit log's events (prototype manage.js auditLog): days as headings, one sentence a row with
  * an icon for its kind (sign-ins and security stand out, a refused attempt is marked), who did it,
  * what it acted on, and its time; a row opens in place to what happened, what changed, who, when and
- * its reference. Rows are details elements, so they open without a script. Load more continues the
- * same filters. Addresses, devices and sessions aren't recorded; the team's own actions keep a rough
+ * its reference. One row is open at a time, and the address follows it (/manage/audit/<id>, kept
+ * with the filters, without a page change); Escape closes it. Load more continues the same filters. Addresses, devices and sessions aren't recorded; the team's own actions keep a rough
  * country. The team's actions on what's the reader's are the Ntumie team's, never who on it acted.
  */
 export function AuditEvents({
@@ -68,13 +68,30 @@ export function AuditEvents({
   filters,
   hub,
   operator,
+  open,
 }: {
   initial: AuditLogEntry[];
   nextCursor?: string | null;
   filters: string;
   hub: { id: string; name: string } | null;
   operator: boolean;
+  /** The event the address names, opened in place. */
+  open?: string;
 }) {
+  const [opened, setOpened] = useState(open);
+  useEffect(() => setOpened(open), [open]);
+  // The address follows the open event, the filters kept, without a page change.
+  const follow = (id: string | undefined) => {
+    setOpened(id);
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `/manage/audit${id ? `/${id}` : ""}${window.location.search}`,
+    );
+  };
+  useEffect(() => {
+    if (open) document.getElementById(`au-row-${open}`)?.scrollIntoView({ block: "center" });
+  }, [open]);
   const [items, setItems] = useState(initial);
   const [cursor, setCursor] = useState(nextCursor);
   const [pending, setPending] = useState(false);
@@ -195,7 +212,8 @@ export function AuditEvents({
 
   const detail = (event: AuditLogEntry) => {
     const on = target(event);
-    const outcome = event.outcome ? (auditOutcomeLabels[event.outcome] ?? event.outcome) : null;
+    // An event recorded without an outcome is one that happened.
+    const outcome = auditOutcomeLabels[event.outcome ?? "success"] ?? event.outcome;
     const person =
       event.targetUsername && event.targetUserId !== event.actorUserId && event.kind !== "account"
         ? event.targetUsername
@@ -203,14 +221,12 @@ export function AuditEvents({
     const changed = event.beforeState || event.afterState;
     return (
       <div className="au-exp">
-        {outcome && (
-          <div className="au-exp-head">
-            <p className={`au-outcome ${refused(event) ? "bad" : "ok"}`}>
-              <Icon name={refused(event) ? "x" : "check"} />
-              {outcome}
-            </p>
-          </div>
-        )}
+        <div className="au-exp-head">
+          <p className={`au-outcome ${refused(event) ? "bad" : "ok"}`}>
+            <Icon name={refused(event) ? "x" : "check"} />
+            {outcome}
+          </p>
+        </div>
         <div className="au-cols">
           <div>
             {section("What happened", [
@@ -272,7 +288,7 @@ export function AuditEvents({
             ),
           ])}
         {section("Reference", [row("Event ID", <code>{event.id}</code>)])}
-        {!outcome && !changed && !event.facts && (
+        {!event.outcome && !changed && !event.facts && !event.reason && (
           <p className="set-hint">No more details were recorded for this event.</p>
         )}
       </div>
@@ -292,11 +308,32 @@ export function AuditEvents({
                 .filter((event) => calendarDate(event.createdAt, zone) === day)
                 .map((event) => {
                   const on = target(event);
-                  const label = auditActionLabel(event.action);
+                  // A hold names its collection; the sentence ends with the reason when there is one.
+                  const label =
+                    event.kind === "hold" && event.collectionTitle
+                      ? auditActionLabel(event.action).replace(
+                          "a collection",
+                          `“${event.collectionTitle}”`,
+                        )
+                      : auditActionLabel(event.action);
+                  const named = label !== auditActionLabel(event.action);
                   const security = event.kind === "signin" || event.kind === "security";
                   return (
                     <li key={event.id}>
                       <details
+                        id={`au-row-${event.id}`}
+                        name="au-row"
+                        open={opened === event.id}
+                        onToggle={(toggled) => {
+                          const now = toggled.currentTarget.open;
+                          if (now && opened !== event.id) follow(event.id);
+                          else if (!now && opened === event.id) follow(undefined);
+                        }}
+                        onKeyDown={(key) => {
+                          if (key.key !== "Escape" || opened !== event.id) return;
+                          follow(undefined);
+                          key.currentTarget.querySelector("summary")?.focus();
+                        }}
                         className={`au-row${security || refused(event) ? " sec" : ""}${refused(event) ? " denied" : ""}`}
                       >
                         <summary className="au-line">
@@ -308,7 +345,11 @@ export function AuditEvents({
                           <span className="au-s">
                             <b>{actor(event)}</b> {label.charAt(0).toLowerCase() + label.slice(1)}
                             {refused(event) && <span className="op-denied"> · denied</span>}
-                            {on && <span className="au-target"> · {on}</span>}
+                            {event.reason ? (
+                              <span className="au-target"> · {event.reason}</span>
+                            ) : (
+                              on && !named && <span className="au-target"> · {on}</span>
+                            )}
                           </span>
                           <span className="op-end">
                             <time className="au-t" dateTime={event.createdAt}>

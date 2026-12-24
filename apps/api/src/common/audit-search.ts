@@ -73,7 +73,7 @@ export async function auditSearchIds(
     u.username, c.title, ${actorText},
     ${label(Prisma.sql`a.action`, auditActionLabels)},
     COALESCE((${target})::text, CASE WHEN ${read} THEN 'No individual target' ELSE 'Not recorded' END),
-    COALESCE(${label(Prisma.sql`a.outcome`, auditOutcomeLabels)}, 'Not recorded'),
+    COALESCE(${label(Prisma.sql`a.outcome`, auditOutcomeLabels)}, ${auditOutcomeLabels.success}),
     CASE WHEN a.action = 'sessions.revoke' THEN 'Session count not recorded'
       WHEN a.action LIKE 'collection.transferred_%' THEN concat('Hub ', ${state})
       WHEN a.before_state IS NULL AND a.after_state IS NOT NULL THEN concat('Resulting state: ', ${state})
@@ -104,6 +104,10 @@ export async function auditSearchIds(
     conditions.push(
       Prisma.sql`(a.created_at, a.id) < (${page.cursor.at}::timestamptz, ${page.cursor.id}::uuid)`,
     );
+  else if (page.at)
+    conditions.push(
+      Prisma.sql`(a.created_at, a.id) <= (SELECT s.created_at, s.id FROM audit_logs s WHERE s.id = ${page.at}::uuid)`,
+    );
   for (const term of filters.q?.split(/\s+/) ?? [])
     conditions.push(Prisma.sql`strpos(${text}, ${term}) > 0`);
   const rows = await db.$queryRaw<{ id: string }[]>(Prisma.sql`
@@ -115,4 +119,26 @@ export async function auditSearchIds(
     ORDER BY a.created_at DESC, a.id DESC LIMIT ${page.limit + 1}
   `);
   return rows.map((row) => row.id);
+}
+
+/**
+ * The kinds this reader's log holds (routine reads aside), which its Kind filter offers: one
+ * statement, an EXISTS a kind, under the same authorization as the list.
+ */
+export async function auditKindsPresent(
+  db: Pick<Prisma.TransactionClient, "$queryRaw">,
+  access: Prisma.Sql,
+  cutoff: string,
+): Promise<AuditKind[]> {
+  if (!access) throw new Error("Audit kinds require authorization");
+  const read = Prisma.sql`a.action IN (${Prisma.join([...auditReadActions])})`;
+  const exists = auditKindKeys.map(
+    (key) => Prisma.sql`EXISTS (SELECT 1 FROM audit_logs a WHERE ${access}
+      AND a.created_at <= ${new Date(cutoff)} AND ${kindSql(key)}
+      AND NOT (${read} AND (a.outcome IS NULL OR a.outcome = 'success'))) AS ${Prisma.raw(`"${key}"`)}`,
+  );
+  const [row] = await db.$queryRaw<Record<AuditKind, boolean>[]>(
+    Prisma.sql`SELECT ${Prisma.join(exists, ", ")}`,
+  );
+  return auditKindKeys.filter((key) => row?.[key]);
 }

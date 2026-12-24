@@ -1,4 +1,4 @@
-import type { ExportJob, HubExportPage } from "@ntumie/types";
+import type { HubExportFormat, HubExportPage } from "@ntumie/types";
 import type { Metadata } from "next";
 import { FormNotice } from "../../../components/form-notice";
 import { HubExportForm } from "../../../components/hub-export-form";
@@ -12,12 +12,11 @@ import { operatorRead } from "../../../lib/operator-read";
 export const metadata: Metadata = { title: "Export · Manage" };
 export const dynamic = "force-dynamic";
 
-const formatName: Record<ExportJob["format"], string> = {
+const formatName: Record<HubExportFormat, string> = {
   xlsx: "Excel workbook",
   bookmarks: "Browser bookmarks",
   markdown: "Markdown",
   csv: "CSV",
-  zip: "Zip",
 };
 
 // Manage › Tools › Export (prototype transfer.js renderExport), for those who run the hub: its
@@ -44,13 +43,7 @@ export default async function Page({
         For one collection as a document (PDF, Word or Markdown), use Export on the collection.
       </p>
       <FormNotice code={queryValue((await searchParams).notice, 64)} />
-      {collections.length ? (
-        <HubExportForm hubId={hub.id} collections={collections} />
-      ) : (
-        <section className="mg-card">
-          <p className="set-hint">This hub has no collections to export yet.</p>
-        </section>
-      )}
+      <HubExportForm hubId={hub.id} collections={collections} />
       <section className="mg-card" aria-labelledby="xr-h">
         <h2 id="xr-h">Recent exports</h2>
         <p className="set-hint">Big exports are emailed to you and listed here for 7 days.</p>

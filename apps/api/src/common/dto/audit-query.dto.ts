@@ -12,6 +12,8 @@ export class AuditLogQueryDto extends CursorQueryDto {
   @IsOptional() @IsString() @MaxLength(64) @Matches(/^[a-zA-Z0-9_-]+$/) actor?: string;
   @IsOptional() @IsString() @MaxLength(64) @Matches(/^@?[a-zA-Z0-9_-]+$/) hub?: string;
   @IsOptional() @IsUUID() targetId?: string;
+  // An event's own address: the first page starts at it (inclusive), so it can be opened in place.
+  @IsOptional() @IsUUID() at?: string;
   @IsOptional() @IsISO8601() from?: string;
   @IsOptional() @IsISO8601() to?: string;
 }

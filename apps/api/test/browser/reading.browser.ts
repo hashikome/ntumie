@@ -6936,10 +6936,7 @@ it("lists the current hub's collections in Manage, and sums the hub up in Overvi
       );
       const todo = page.locator('section[aria-labelledby="ov-todo"] .mg-row');
       await browserExpect(todo).toHaveText(["1 question is waiting for an answer"]);
-      await browserExpect(todo.locator("a")).toHaveAttribute(
-        "href",
-        "/manage/comments?state=waiting",
-      );
+      await browserExpect(todo.locator("a")).toHaveAttribute("href", "/manage/comments");
       const latest = page.locator('section[aria-labelledby="ov-latest"] .mg-row');
       await browserExpect(latest).toHaveCount(3);
       await browserExpect(latest.first()).toContainText("saves");
@@ -9862,6 +9859,12 @@ it("runs Manage › Access, Comments and the Audit log across the hub, with and 
       .set(withSession(token(reader)))
       .send({ body: "Which beans first?" })
       .expect(201);
+    // Without a "?", a comment: it never waits for an answer.
+    await request(app.getHttpServer())
+      .post(`/api/v1/collections/${seeds}/comments`)
+      .set(withSession(token(reader)))
+      .send({ body: "Lovely list." })
+      .expect(201);
     // The editor's change shows in the log of those who run the hub.
     await request(app.getHttpServer())
       .patch(`/api/v1/collections/${seeds}`)
@@ -9871,20 +9874,23 @@ it("runs Manage › Access, Comments and the Audit log across the hub, with and 
 
     let { page, close } = await signedPage(js, manager);
     try {
-      // Overview's waiting question opens Comments on Waiting; All comments opens them all.
+      // Overview's waiting question opens Comments, as All comments does.
       await ready(page, "/manage");
       await browserExpect(page.getByRole("link", { name: "All comments" })).toHaveAttribute(
         "href",
         "/manage/comments",
       );
       await page.getByRole("link", { name: "1 question is waiting for an answer" }).click();
-      await browserExpect(page).toHaveURL(`${origin}/manage/comments?state=waiting`);
+      await browserExpect(page).toHaveURL(`${origin}/manage/comments`);
       await browserExpect(page.locator("h1")).toHaveText("Comments");
       const segments = page.getByRole("navigation", { name: "Show" }).getByRole("link");
-      await browserExpect(segments).toHaveText(["All 1", "Waiting 1", "Answered 0", "Hidden 0"]);
-      await browserExpect(segments.nth(1)).toHaveAttribute("aria-current", "page");
-      const row = page.locator("section[aria-label=Discussions] .mg-row");
-      await browserExpect(row).toHaveCount(1);
+      await browserExpect(segments).toHaveText(["All 2", "Waiting 1", "Answered 0", "Hidden 0"]);
+      await browserExpect(segments.first()).toHaveAttribute("aria-current", "page");
+      const rows = page.locator("section[aria-label=Discussions] .mg-row");
+      await browserExpect(rows).toHaveCount(2);
+      await browserExpect(rows.first()).toContainText("Lovely list.");
+      await browserExpect(rows.first().locator(".mg-pill")).toHaveText("Comment");
+      const row = rows.filter({ hasText: "Which beans first?" });
       await browserExpect(row).toContainText("Which beans first?");
       await browserExpect(row).toContainText("Seed library");
       await browserExpect(row.locator(".mg-pill")).toHaveText("Waiting");
@@ -9895,12 +9901,12 @@ it("runs Manage › Access, Comments and the Audit log across the hub, with and 
       if (js) await review(page, "manage-comments");
       await row.getByRole("button", { name: "Hide" }).click();
       await browserExpect(page.getByText("Hidden from readers")).toBeVisible();
-      await browserExpect(segments).toHaveText(["All 1", "Waiting 0", "Answered 0", "Hidden 1"]);
+      await browserExpect(segments).toHaveText(["All 2", "Waiting 0", "Answered 0", "Hidden 1"]);
       await segments.nth(3).click();
       await browserExpect(row.locator(".mg-pill")).toHaveText("Hidden");
       await row.getByRole("button", { name: "Show" }).click();
       await browserExpect(page.getByText("Shown to readers")).toBeVisible();
-      await browserExpect(segments).toHaveText(["All 1", "Waiting 1", "Answered 0", "Hidden 0"]);
+      await browserExpect(segments).toHaveText(["All 2", "Waiting 1", "Answered 0", "Hidden 0"]);
       await page.getByLabel("Collection", { exact: true }).selectOption(compost);
       if (!js) await page.getByRole("button", { name: "Show", exact: true }).click();
       await browserExpect(page).toHaveURL(new RegExp(`collection=${compost}`));
@@ -9965,6 +9971,14 @@ it("runs Manage › Access, Comments and the Audit log across the hub, with and 
       const fans = page.locator("section[aria-labelledby=sb-h] .mg-row");
       await browserExpect(fans).toHaveCount(1);
       await browserExpect(fans).toContainText("Sam Subscriber");
+      if (js) {
+        // Find a person narrows Subscribers too.
+        await page.getByLabel("Find a person").fill("nobody by that name");
+        await browserExpect(fans).toHaveCount(0);
+        await page.getByLabel("Find a person").fill("sam");
+        await browserExpect(fans).toHaveCount(1);
+        await page.getByLabel("Find a person").fill("");
+      }
       await browserExpect(page.locator("section[aria-labelledby=bl-h]")).toContainText("No one.");
       await fans.getByRole("button", { name: "Block" }).click();
       const blockedRows = page.locator("section[aria-labelledby=bl-h] .mg-row");
@@ -10014,6 +10028,23 @@ it("runs Manage › Access, Comments and the Audit log across the hub, with and 
       await event.locator("summary .au-ic").click();
       await browserExpect(event.locator(".au-exp")).toContainText("collection.updated");
       await browserExpect(event.locator(".au-exp")).toContainText("Editor");
+      // An event recorded without an outcome is one that happened.
+      await browserExpect(event.locator(".au-outcome")).toHaveText("Succeeded");
+      // Its own address opens it in place; Escape closes it, and the address follows.
+      const eventId = (await event.locator(".au-exp code").last().textContent()) ?? "";
+      if (js) {
+        await browserExpect(page).toHaveURL(`${origin}/manage/audit/${eventId}`);
+        await page.keyboard.press("Escape");
+        await browserExpect(event.locator(".au-exp")).toBeHidden();
+        await browserExpect(page).toHaveURL(`${origin}/manage/audit`);
+      }
+      await ready(page, `/manage/audit/${eventId}`);
+      await browserExpect(page.locator(`#au-row-${eventId}`)).toHaveAttribute("open", "");
+      // One the reader can't see (or that never was) is not found.
+      const unseen = await page.goto(`${origin}/manage/audit/${crypto.randomUUID()}`);
+      expect(unseen?.status()).toBe(404);
+      if (js) await browserExpect(page.locator("h1")).toHaveText("This page isn't available.");
+      await ready(page, "/manage/audit");
       if (js)
         await review(page, "manage-audit", async () => {
           await page
@@ -10165,6 +10196,7 @@ it("hides and shows a hub, deletes it and restores it, from Profile and its page
       await hide.getByRole("button", { name: "Hide hub" }).click();
       const popup = page.locator(".access-pop:popover-open");
       await browserExpect(popup.getByRole("heading", { name: `Hide ${hub.name}?` })).toBeVisible();
+      await browserExpect(popup).toContainText("keep working on it, and they're told.");
       if (js) await browserExpect(popup.getByRole("button", { name: "Hide hub" })).toBeFocused();
       if (js) await review(page, "hub-hide-popup", () => hide.getByRole("button").click());
       await page
@@ -10259,12 +10291,18 @@ it("hides and shows a hub, deletes it and restores it, from Profile and its page
       await close();
       await visitor.close();
     }
-    // A manager sees no Hide or Delete.
+    // A manager sees no Hide or Delete, and the handle read-only: the owner changes it.
     ({ page, close } = await signedPage(js, manager));
     try {
       await ready(page, "/manage/hub");
       await browserExpect(page.getByRole("button", { name: "Hide hub" })).toHaveCount(0);
       await browserExpect(page.getByRole("button", { name: "Delete hub" })).toHaveCount(0);
+      await browserExpect(page.getByLabel("Handle")).toHaveValue(hub.handle);
+      await browserExpect(page.getByLabel("Handle")).not.toBeEditable();
+      await browserExpect(
+        page.getByText("Only the owner, Amina Hassan, changes the handle."),
+      ).toBeVisible();
+      await browserExpect(page.getByRole("button", { name: "Change handle" })).toHaveCount(0);
     } finally {
       await close();
     }

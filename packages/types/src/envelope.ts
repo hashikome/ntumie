@@ -22,6 +22,8 @@ export interface CursorMeta {
     from?: string;
     to?: string;
   };
+  /** The Audit log's first page: the kinds the reader's log holds, which its Kind filter offers. */
+  auditKinds?: import("./audit.js").AuditKind[];
   /** Discover's lists: how many there are in all. */
   total?: number;
   limit: number;

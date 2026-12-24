@@ -5383,15 +5383,8 @@ button.an-tile:hover {
   .mg-cm {
     flex-wrap: wrap;
   }
-  /* The comment takes the row beside its picture; its state and actions go on the line below. */
-  .mg-cm > .mg-cm-t {
-    flex-basis: calc(100% - 3rem);
-  }
-  .mg-cm .mg-pill {
-    margin-left: 2.75rem;
-  }
   .mg-cm .mg-acts {
-    margin-left: auto;
+    margin-left: 2.75rem;
   }
 }
 /* Manage › Access: a person, then each collection they can open with its access. */

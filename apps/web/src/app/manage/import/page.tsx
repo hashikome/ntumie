@@ -61,8 +61,7 @@ export default async function Page({
   const picked = sources.find(([key]) => key === queryValue(query.src, 16));
   // A file that couldn't be read says why under the drop area; anything else is a notice.
   const notice = queryValue(query.notice, 64);
-  const fileError =
-    notice?.startsWith("import-") && notice !== "import-cancelled" && notice !== "import-closed";
+  const fileError = notice?.startsWith("import-") && notice !== "import-cancelled";
   return (
     <div className="mg-page">
       <h1 id="mg-h">Import</h1>
@@ -116,8 +115,7 @@ export default async function Page({
         )}
         <ul className="tf-what">
           <li>
-            Folders go into your collections when their names match; the rest become new
-            collections. You can change any of them.
+            Folders become collections when their names match one of yours; you choose for the rest.
           </li>
           <li>Links you already saved are skipped.</li>
           <li>Nothing is added until you've seen what was found and pressed Import.</li>

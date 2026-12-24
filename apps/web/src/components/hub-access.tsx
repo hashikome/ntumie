@@ -7,6 +7,7 @@ import { hubRoleLabel } from "../lib/hub-roles";
 import { navigateInApp, refreshInApp } from "../lib/navigation";
 import { premiumLine } from "../lib/read-settings";
 import { Avatar } from "./avatar";
+import { HubSubscribers } from "./hub-subscribers";
 import { Icon } from "./icon";
 import { Toast } from "./toast";
 
@@ -26,10 +27,13 @@ export function HubAccessView({
   access,
   origin,
   returnTo,
+  subscribers,
 }: {
   access: HubAccess;
   origin: string;
   returnTo: string;
+  /** The hub's Subscribers and Blocked, which Find a person narrows too. */
+  subscribers?: Omit<Parameters<typeof HubSubscribers>[0], "returnTo">;
 }) {
   const only = access.collection;
   const [enhanced, setEnhanced] = useState(false);
@@ -60,9 +64,9 @@ export function HubAccessView({
   };
 
   const q = query.trim().toLowerCase();
-  const people = access.people.filter(
-    (p) => !q || `${p.name} @${p.username ?? ""}`.toLowerCase().includes(q),
-  );
+  const found = (p: { name: string; username?: string | null }) =>
+    !q || `${p.name} @${p.username ?? ""}`.toLowerCase().includes(q);
+  const people = access.people.filter(found);
   const link = (id: string, key: string) => `${origin}/c/${id}?k=${encodeURIComponent(key)}`;
   // Turn off asks the setting for the collection's current version first (it may have changed).
   const setting = async (id: string, visibility: "private" | "link", known: number) => {
@@ -264,6 +268,13 @@ export function HubAccessView({
           </p>
         )}
       </section>
+      {subscribers && (
+        <HubSubscribers
+          {...subscribers}
+          subscribers={subscribers.subscribers.filter(found)}
+          returnTo={returnTo}
+        />
+      )}
       {only && (
         <p>
           <a className="set-link" href="/manage/access">

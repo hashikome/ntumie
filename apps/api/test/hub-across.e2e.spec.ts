@@ -177,6 +177,8 @@ describe("Manage across the hub: Access, Comments and the Audit log (e2e)", () =
       data: { collectionId: garden.id, parentId: answered.id, body: "Gone", state: "deleted" },
     });
     const waiting = await ask(compost.id, "Is compost enough?", "visible", 2);
+    // Without a "?" it is a comment: it never waits for an answer.
+    await ask(compost.id, "Lovely list.", "visible", 2.5);
     await ask(garden.id, "Spam", "hidden", 3);
     await ask(garden.id, "Deleted question", "deleted", 4);
     const newest = await ask(compost.id, "How wet?", "visible", 5);
@@ -187,10 +189,11 @@ describe("Manage across the hub: Access, Comments and the Audit log (e2e)", () =
     const path = `/api/v1/hubs/${hub.id}/manage/comments`;
     for (const who of [editor, reader, other]) await get(who, path).expect(403);
     const all = (await get(manager, path).expect(200)).body.data as HubComments;
-    expect(all.counts).toEqual({ all: 4, waiting: 2, answered: 1, hidden: 1 });
+    expect(all.counts).toEqual({ all: 5, waiting: 2, answered: 1, hidden: 1 });
     expect(all.comments.map((c) => [c.body, c.state, c.replies, c.collectionTitle])).toEqual([
       ["How wet?", "waiting", 0, "Compost"],
       ["Spam", "hidden", 0, "Garden"],
+      ["Lovely list.", "comment", 0, "Compost"],
       ["Is compost enough?", "waiting", 0, "Compost"],
       ["Which soil first?", "answered", 1, "Garden"],
     ]);
@@ -213,13 +216,13 @@ describe("Manage across the hub: Access, Comments and the Audit log (e2e)", () =
     await get(amina, `${path}?state=deleted`).expect(400);
 
     // A page at a time; the cursor holds to its hub and filters.
-    const first = await list("limit=3");
-    expect(first.data.comments).toHaveLength(3);
+    const first = await list("limit=4");
+    expect(first.data.comments).toHaveLength(4);
     const cursor = encodeURIComponent(first.meta.nextCursor ?? "");
-    const second = await list(`limit=3&cursor=${cursor}`);
+    const second = await list(`limit=4&cursor=${cursor}`);
     expect(second.data.comments.map((c) => c.id)).toEqual([answered.id]);
     expect(second.meta.nextCursor).toBeNull();
-    await get(amina, `${path}?limit=3&state=waiting&cursor=${cursor}`).expect(400);
+    await get(amina, `${path}?limit=4&state=waiting&cursor=${cursor}`).expect(400);
     await get(
       other,
       `/api/v1/hubs/${(await hubOf(other)).id}/manage/comments?cursor=${cursor}`,
@@ -227,7 +230,7 @@ describe("Manage across the hub: Access, Comments and the Audit log (e2e)", () =
 
     // Hide and Show go through the discussion's own moderation, for the owner and managers.
     await post(manager, `/api/v1/comments/${newest.id}/hide`).expect(200);
-    expect((await list("")).data.counts).toEqual({ all: 4, waiting: 1, answered: 1, hidden: 2 });
+    expect((await list("")).data.counts).toEqual({ all: 5, waiting: 1, answered: 1, hidden: 2 });
     await post(amina, `/api/v1/comments/${newest.id}/show`).expect(200);
     expect((await list("state=waiting")).data.comments[0].id).toBe(newest.id);
     await post(reader, `/api/v1/comments/${newest.id}/hide`).expect(403);
@@ -325,6 +328,20 @@ describe("Manage across the hub: Access, Comments and the Audit log (e2e)", () =
     ]);
     expect(await log(amina, `&q=${encodeURIComponent("another hub's plans")}`)).toEqual([]);
     await get(amina, "/api/v1/manage/audit?kind=everything").expect(400);
+
+    // The first page names the kinds the reader's log holds, for its Kind filter.
+    const kinds = async (who: Person) =>
+      (await get(who, "/api/v1/manage/audit?limit=1").expect(200)).body.meta.auditKinds;
+    expect(await kinds(amina)).toEqual(["signin", "collections", "hub"]);
+    // An event's own address: the page starts at it, if the reader may see it.
+    const middle = (await log(amina)).find((e) => e.action === "item.link_added");
+    const from = (await get(amina, `/api/v1/manage/audit?limit=2&at=${middle?.id}`).expect(200))
+      .body.data as AuditLogEntry[];
+    expect(from.map((e) => e.action)).toEqual(["item.link_added", "collection.updated"]);
+    const theirs = (await log(other)).find((e) => e.action === "collection.updated");
+    const refused = (await get(amina, `/api/v1/manage/audit?at=${theirs?.id}`).expect(200)).body
+      .data as AuditLogEntry[];
+    expect(refused.some((e) => e.id === theirs?.id)).toBe(false);
 
     // The team reads its own events, never a hub's private titles, even by search.
     // The team's authority works through its browser session, not a bearer token.
