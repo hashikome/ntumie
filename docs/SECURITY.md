@@ -45,8 +45,9 @@
 the team role (`team_members`: one admin, managers, moderators) in the backend, at session
 resolution and every content surface. The role is read inside each request's transaction, never
 carried in the session; team requests need the cookie session and refuse an `Authorization` header;
-team actions need the session's `verified_at` within five minutes (a sign-in with a passkey or the
-authenticator, or a Confirm it's you). Nobody acts on themselves or on someone at or above their
+team actions, like a hub's people, Hide and Delete hub, Delete both and removing someone's access,
+need the session's `verified_at` within 10 minutes (a sign-in with a passkey or the authenticator, a
+new account's set-up, or a Confirm it's you; otherwise `confirm_required`). Nobody acts on themselves or on someone at or above their
 rank, nor works what is their own: holds, reports and comment hiding on a hub they own, manage or
 edit, or on their own comment, are refused and left to another team member. The admin comes only from the server (`admin:bootstrap-admin`, `admin:transfer-admin`, at an
 interactive terminal, audited); no address in configuration, startup, email allowlist, first user or
@@ -324,8 +325,7 @@ never external telemetry payloads.
 
 ## Interrupted actions and step-up verification
 
-An action interrupted by sign-in (a team action answered `recent_auth_required`, or any form
-action whose session ended) is encrypted with AES-GCM for 15 minutes and replayed once after the
+An action interrupted by sign-in (a form action whose session ended) is encrypted with AES-GCM for 15 minutes and replayed once after the
 next sign-in, with the new session. Only same-origin form posts can create it (`formData()` rejects
 other origins and cross-site requests), it never targets `/api/v1/auth/*`, and the team's replays keep
 their `operationId`, so they cannot double-apply. A waiting action belongs to someone: every

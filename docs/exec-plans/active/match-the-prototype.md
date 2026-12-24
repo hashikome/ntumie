@@ -86,9 +86,12 @@ to end").
       "Import closed…" is removed; "Import cancelled" and "Preparing your export" are said to screen
       readers only; Export keeps its form with no collections (0, Export disabled); Recent exports
       drops the unreachable "Zip"; the Service and Platform groups use lock and layers.
-- [ ] M5b. Confirm it's you before Manage's and the collection's popup actions, in place (the
-      Decision), enforced by the API; the team's actions move from the sign-in round trip to the same
-      step.
+- [x] (2026-12-24) M5b. Confirm it's you before the prototype's asking popups (a hub's people,
+      Hide and Delete hub, Delete both, Remove access in Share and in Manage › Access, every team
+      action), in place, as the popup's second step (`confirm-step.tsx`), enforced by the API
+      (`sessions/proof.ts`, `RecentProofGuard`, 10 minutes for all; the owner chose one window on 24
+      December 2026); a new account's set-up counts as a proof; the team's sign-in round trip and
+      `recent_auth_required` are removed.
 - [ ] M6. The Ntumie team's Manage and the invitation pages.
 - [ ] M7. Settings and emails.
 - [ ] M8. The API additions the decisions need, and a plain comment's notice ("commented on",
@@ -118,6 +121,13 @@ to end").
   doesn't model; People keeps "· Inactive" (a real account state); Analytics keeps its faded bars for
   days with 1–4 saves, as the "Fewer than 5" decision asks. Without a script, a not-found page in
   Manage streams empty (its words come in by script), which the no-JavaScript decision accepts.
+- M5b's readings: only Delete both (a collection with its hub) asks Confirm it's you; a plain Delete
+  collection doesn't, as the prototype marks it. The prototype's Report popup would ask too (it has no
+  `fresh` mark, likely by accident); reporting isn't a Manage or team action, so it doesn't ask (to
+  raise). A new account's set-up counts as a proof for 10 minutes, as it already did for sign-in
+  changes, so a just-made account could take a team action in that time if it had a team role (to
+  raise). Without a script, a guarded action whose session hasn't proved itself is refused with a
+  generic notice; the no-JavaScript paths go in M9.
 - The branch began before `main`'s one-baseline migration; it was rebased onto `main` before M1's
   commit.
 

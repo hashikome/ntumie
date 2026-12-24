@@ -18,7 +18,7 @@ import { emailConfig } from "../src/email/config";
 import { emailKey, unseal } from "../src/email/outbox";
 import { purgeDeletedHubs } from "../src/modules/hubs/hub-lifecycle.service";
 import { serviceAdmin } from "./fixtures/operator";
-import { signIn, signInHubOwner, withSession } from "./fixtures/sign-in";
+import { lapsed, provedAt, signIn, signInHubOwner, withSession } from "./fixtures/sign-in";
 
 // A hub's life after it starts (ADR-0079), its owner's alone: Hide and Show, Delete hub (30 days,
 // restorable, purged after) and Delete both from its last collection, and the transfer to a manager
@@ -35,7 +35,11 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
     { hub = true, plan = "premium" as "free" | "premium" } = {},
   ): Promise<Person> => {
     const email = address(name);
-    const r = await (hub ? signInHubOwner : signIn)(server(), { email, name }, { plan });
+    const r = await (hub ? signInHubOwner : signIn)(
+      server(),
+      { email, name },
+      { plan, proved: true },
+    );
     return { id: r.id, email, token: r.token as string };
   };
   const as = (who: Person | null) => {
@@ -640,5 +644,54 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
       where: { hubId_userId: { hubId: hub.id, userId: amina.id } },
     });
     expect(member.since.getTime()).toBeGreaterThan(Date.now() - 60_000);
+  });
+  it("asks Confirm it's you before the actions that take something away or hand it over", async () => {
+    const amina = await person("amina-proof"),
+      baraka = await person("baraka-proof", { hub: false }),
+      zawadi = await person("zawadi-proof", { hub: false }),
+      neema = await person("neema-proof");
+    const hub = await hubOf(amina);
+    const c = await create(amina, "Proof list", "private");
+    await join(amina, hub.id, baraka, "manager");
+    const stranger = address("invitee-proof");
+    await as(amina)
+      .post(`/api/v1/collections/${c.id}/shares`, {
+        emails: [zawadi.email, stranger],
+        role: "viewer",
+      })
+      .expect(201);
+    const invitation = await prisma.collectionInvitation.findFirstOrThrow({
+      where: { collectionId: c.id, email: stranger.toLowerCase() },
+    });
+    const only = await create(neema, "Neema's only list");
+    // Signed in more than 10 minutes ago with a password alone: each is refused, and nothing changes.
+    for (const who of [amina, baraka, neema]) await provedAt(who.id, lapsed());
+    const refused = async (sent: request.Test) =>
+      expect((await sent.expect(403)).body.error.code).toBe("confirm_required");
+    const hubs = `/api/v1/hubs/${hub.id}`;
+    await refused(as(amina).post(`${hubs}/invitations`, { email: address("x"), role: "editor" }));
+    await refused(as(amina).post(`${hubs}/hide`));
+    await refused(as(amina).delete(hubs, { handle: hub.handle }));
+    await refused(as(amina).post(`${hubs}/transfer`, { toUserId: baraka.id }));
+    await refused(as(amina).delete(`${hubs}/people/${baraka.id}`));
+    await refused(as(baraka).post(`${hubs}/leave`));
+    await refused(as(amina).delete(`/api/v1/collections/${c.id}/shares/${zawadi.id}`));
+    await refused(as(amina).delete(`/api/v1/collections/${c.id}/invitations/${invitation.id}`));
+    await refused(as(neema).delete(`/api/v1/collections/${only.id}`, { withHub: true }));
+    expect(await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).toMatchObject({
+      hiddenAt: null,
+      deletedAt: null,
+    });
+    expect(await prisma.hubMember.count({ where: { hubId: hub.id, userId: baraka.id } })).toBe(1);
+    expect(await prisma.collectionShare.count({ where: { collectionId: c.id } })).toBe(1);
+    expect(
+      (await prisma.hub.findUniqueOrThrow({ where: { id: only.hubId } })).deletedAt,
+    ).toBeNull();
+    // A plain delete of a collection that isn't the hub's last never asks.
+    const spare = await create(amina, "Spare list");
+    await as(amina).delete(`/api/v1/collections/${spare.id}`).expect(200);
+    // Confirm it's you, and the same action goes through.
+    await provedAt(amina.id);
+    await as(amina).post(`${hubs}/hide`).expect(200);
   });
 });

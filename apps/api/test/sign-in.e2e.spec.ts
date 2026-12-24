@@ -242,9 +242,10 @@ describe("sign-in routes", () => {
     expect(
       await prisma.auditLog.count({ where: { actorUserId: user.id, action: "security.sign_up" } }),
     ).toBe(1);
-    expect((await prisma.userSession.findFirstOrThrow({ where: { userId: user.id } })).method).toBe(
-      "new-account",
-    );
+    const created = await prisma.userSession.findFirstOrThrow({ where: { userId: user.id } });
+    expect(created.method).toBe("new-account");
+    // Set-up proved its person: the actions that ask Confirm it's you don't, for 10 minutes.
+    expect(created.verifiedAt).not.toBeNull();
   });
 
   it("keeps names given before the code, so set-up doesn't ask again", async () => {

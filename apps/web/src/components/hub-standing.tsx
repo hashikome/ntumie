@@ -7,6 +7,7 @@ import { longDate } from "../lib/time";
 import { plural } from "../lib/words";
 import { AppForm } from "./app-form";
 import { ConfirmPopup, sayInPopup } from "./confirm-popup";
+import type { Confirmed } from "./confirm-step";
 
 const failure = (code?: string) =>
   code === "hub_handle_mismatch"
@@ -25,11 +26,15 @@ export function HubStanding({ hub }: { hub: HubProfile }) {
   useEffect(() => setEnhanced(true), []);
   const things = plural(hub.collectionCount, "collection");
   const its = hub.collectionCount === 1 ? "its collection" : `its ${things}`;
-  const send = async (fields: Record<string, string>, done: string, form: HTMLFormElement) => {
-    const result = await submitForm(
-      "/forms/hub-state",
-      new URLSearchParams({ hubId: hub.id, ...fields }),
-    );
+  const send = async (
+    fields: Record<string, string>,
+    done: string,
+    form: HTMLFormElement,
+    confirmed?: Confirmed,
+  ) => {
+    const attempt = () =>
+      submitForm("/forms/hub-state", new URLSearchParams({ hubId: hub.id, ...fields }));
+    const result = await (confirmed ? confirmed(attempt) : attempt());
     // Deleted, it is no longer the hub Manage is about (another live one is): its own page restores it.
     if (result.ok)
       return navigateInApp(
@@ -40,11 +45,12 @@ export function HubStanding({ hub }: { hub: HubProfile }) {
       return navigateInApp(`/sign-in?returnTo=${encodeURIComponent("/manage/hub")}`);
     sayInPopup(form, failure(result.code));
   };
-  const plain = (op: string, done: string) => (event: FormEvent<HTMLFormElement>) => {
-    if (!enhanced) return;
-    event.preventDefault();
-    void send({ op }, done, event.currentTarget);
-  };
+  const plain =
+    (op: string, done: string) => (event: FormEvent<HTMLFormElement>, confirmed?: Confirmed) => {
+      if (!enhanced) return;
+      event.preventDefault();
+      void send({ op }, done, event.currentTarget, confirmed);
+    };
   const deleteAfter = hub.state.deleteAfter;
   if (deleteAfter)
     return (
@@ -131,13 +137,13 @@ export function HubStanding({ hub }: { hub: HubProfile }) {
             danger
             fields={{ hubId: hub.id, op: "delete" }}
             focus="input[name=handle]"
-            onSubmit={(event) => {
+            onSubmit={(event, confirmed) => {
               if (!enhanced) return;
               event.preventDefault();
               const form = event.currentTarget;
               const typed = String(new FormData(form).get("handle") ?? "").replace(/^@/, "");
               if (typed !== hub.handle) return sayInPopup(form, `Type @${hub.handle} exactly.`);
-              void send({ op: "delete", handle: typed }, "hub-deleted", form);
+              void send({ op: "delete", handle: typed }, "hub-deleted", form, confirmed);
             }}
           >
             <label className="act-field">

@@ -26,7 +26,11 @@ describe("Hub people and roles (e2e)", () => {
     name: string,
     { hub = true, plan = "premium" as "free" | "premium", email = address(name) } = {},
   ): Promise<Person> => {
-    const r = await (hub ? signInHubOwner : signIn)(server(), { email, name }, { plan });
+    const r = await (hub ? signInHubOwner : signIn)(
+      server(),
+      { email, name },
+      { plan, proved: true },
+    );
     return { id: r.id, email, token: r.token as string };
   };
   const as = (who: Person) => ({

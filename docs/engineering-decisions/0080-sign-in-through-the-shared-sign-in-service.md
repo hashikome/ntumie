@@ -3,7 +3,9 @@
 **Status:** accepted 17 December 2026 (the owner's decisions of 13, 16 and 17 December 2026); built in
 slice 4 of the redesign ([build plan](../exec-plans/active/build-redesign-in-slices.md)); widened 18
 December 2026, slice 5: deleting an account waits 30 days
-([ADR-0081](0081-the-ntumie-team-and-the-account-lifecycle.md)). Replaces
+([ADR-0081](0081-the-ntumie-team-and-the-account-lifecycle.md)); widened 24 December 2026: the same
+10-minute proof guards the actions that take something away or hand it over, the team's included
+(which had five minutes and a sign-in round trip). Replaces
 ADR-0004, 0010, 0033, 0035, 0039, 0040, 0041, 0044, 0046 and 0065, and the Google callback part of
 [ADR-0036](0036-direct-backend-browser-routing.md).
 
@@ -40,9 +42,16 @@ query so a stopped account has no session. Every completed sign-in is audited on
 link, accepting an invitation) is kept while they sign in and completed afterwards, once, and only for
 the account it belongs to; nothing typed is lost to an ended session.
 
-**Changes need a recent proof.** A sign-in with a passkey or the authenticator, or Confirm it's you
-(a passkey, the authenticator, or the password and then an emailed code), lets that session change the
+**Changes need a recent proof.** A sign-in with a passkey or the authenticator, a new account's
+set-up, or Confirm it's you (a passkey, the authenticator, or the password and then an emailed code),
+lets that session change the
 person's sign-in for 10 minutes and sets `verified_at`; a sign-in with the password alone never does.
+The same proof, within the same 10 minutes, guards the actions that take something away or hand it
+over: a hub's people, Hide and Delete hub, Delete both, removing someone's access, and every team
+action. Without it the API answers `confirm_required` and the popup that asked shows Confirm it's you
+as its own second step, then sends the action once (the prototype's popup); someone who signed in with
+a password alone confirms on their first such action. One window for every proved action keeps the
+rule one rule; five minutes for the team gained little over ten once both need the same proof.
 The email is changed like any other credential, through the service, with a code to the new address.
 Every credential change is audited and ends the person's other sessions.
 

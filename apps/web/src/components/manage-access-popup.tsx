@@ -14,6 +14,7 @@ import {
   settingOption,
   visibilityOrder,
 } from "../lib/read-settings";
+import { popupName, useConfirm } from "./confirm-step";
 import { FocusOnOpen } from "./focus-on-open";
 import { Icon } from "./icon";
 import { Toast } from "./toast";
@@ -90,6 +91,8 @@ export function ManageAccessPopup({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => setEnhanced(true), []);
+  // Removing someone's access asks Confirm it's you first, in this popup.
+  const confirm = useConfirm();
 
   const say = (text: string, undo?: Visibility) =>
     setToast((was) => ({ n: (was?.n ?? 0) + 1, text, undo }));
@@ -98,10 +101,8 @@ export function ManageAccessPopup({
   const send = async (path: `/forms/${string}`, fields: Record<string, string>) => {
     setBusy(true);
     setError("");
-    const result = await submitForm<unknown>(
-      path,
-      new URLSearchParams({ id: collection.id, returnTo, ...fields }),
-    );
+    const body = new URLSearchParams({ id: collection.id, returnTo, ...fields });
+    const result = await confirm.confirmed(() => submitForm<unknown>(path, body));
     setBusy(false);
     if (!result.ok && result.status === 401) {
       // The session ended: sign in again and come back to the collection.
@@ -109,7 +110,7 @@ export function ManageAccessPopup({
       return false;
     }
     if (!result.ok) {
-      setError(failure(result.code));
+      if (result.code !== "confirm_cancelled") setError(failure(result.code));
       return false;
     }
     refreshInApp();
@@ -298,7 +299,8 @@ export function ManageAccessPopup({
   );
 
   let body: ReactNode;
-  if (step === "remove" && removing) {
+  if (confirm.asking) body = confirm.step;
+  else if (step === "remove" && removing) {
     body = (
       <>
         {head("Remove access")}
@@ -603,9 +605,11 @@ export function ManageAccessPopup({
         className="share-pop access-pop"
         popover="auto"
         role="dialog"
-        aria-labelledby={`${popover}-h`}
+        {...popupName(confirm.asking, `${popover}-h`)}
         onToggle={(event) => {
-          if ((event.nativeEvent as ToggleEvent).newState === "closed") reset();
+          if ((event.nativeEvent as ToggleEvent).newState !== "closed") return;
+          confirm.cancel();
+          reset();
         }}
       >
         {body}

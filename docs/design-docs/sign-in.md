@@ -79,9 +79,13 @@ requests, an outage) shows the error page with the reason and a wait, so a signe
 asked to sign in because the API refused a read.
 
 `verified_at` says when the person last proved themselves with more than a password: a sign-in with a
-passkey or the authenticator, or a Confirm it's you. The Ntumie team's actions need it within five
-minutes (`recent_auth_required`); the web then sends the team member to sign in again and replays
-the action (below).
+passkey or the authenticator, a new account's set-up, or a Confirm it's you. The actions that take
+something away or hand it over need it within 10 minutes (`sessions/proof.ts`; otherwise
+`confirm_required`): a hub's people (invite, resend, revoke, remove, leave, transfer and its cancel),
+Hide hub, Delete hub, Delete both, removing someone's access to a collection (a share or an
+invitation), and every action of the Ntumie team. The popup that asked then shows Confirm it's you as
+its second step (`components/confirm-step.tsx`, through the JSON `/forms/confirm-*` steps) and sends
+the action once more.
 
 ## Settings › Sign-in and security
 
@@ -128,7 +132,7 @@ admin's Deactivate in Manage › Accounts ends in the same deletion.
 
 ## Interrupted actions
 
-A form action whose session ended, or a team action answered `recent_auth_required`, is kept
+A form action whose session ended is kept
 encrypted for 15 minutes and replayed once after the next sign-in, only for the same person (a keyed
 fingerprint of the last signed-in email in the `last_account` cookie), then the person lands back where
 they were with the result (`apps/web/src/lib/pending-action.ts`, `complete-sign-in.ts`; large ones

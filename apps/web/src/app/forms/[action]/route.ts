@@ -37,6 +37,7 @@ import { auditContinuation, auditQuery } from "../../../lib/audit-query";
 import type { CaptureDraft } from "../../../lib/capture-draft";
 import { draftCookie, draftRoom, readDraft, saveDraft } from "../../../lib/capture-server";
 import { clearCommentDraft, keepCommentDraft } from "../../../lib/comment-draft";
+import { confirmForm } from "../../../lib/confirm-forms";
 import { serverCookie } from "../../../lib/cookies";
 import { resourceSameTabCookie } from "../../../lib/device-preferences";
 import { collectionEditForm } from "../../../lib/edit-forms";
@@ -63,7 +64,6 @@ import { acceptInvitation, openInvitation, waitingInvitation } from "../../../li
 import { invitationCard } from "../../../lib/invitation-path";
 import { sealSearch } from "../../../lib/manage-search";
 import {
-  accountFingerprint,
   lastAccountCookie,
   type PendingAction,
   pendingActionCookie,
@@ -99,6 +99,8 @@ async function handlePost(request: Request, { params }: { params: Promise<{ acti
   if (signInResponse) return signInResponse;
   const settingsResponse = await settingsForm(action, request, form);
   if (settingsResponse) return settingsResponse;
+  const confirmResponse = await confirmForm(action, request, form);
+  if (confirmResponse) return confirmResponse;
   const handler = formHandlers[action] ?? (action.startsWith("comment-") ? commentForm : undefined);
   return handler ? handler(request, form, action) : new Response("Not found", { status: 404 });
 }
@@ -124,15 +126,6 @@ function opsReturn(value: string | null, fallback: string) {
   return `${path}${query.size ? `?${query}` : ""}`;
 }
 
-// A sensitive action waits while the person signs in again: a passkey or the authenticator proves
-// them, and the action then continues, for the same person only.
-async function confirmFirst(action: PendingAction) {
-  const session = await readSession();
-  if (!session) return resumeAfterSignIn(action);
-  return redirectResponse(`/sign-in?returnTo=${encodeURIComponent(action.target)}`, [
-    await pendingActionCookie({ ...action, owner: accountFingerprint(session.email) }),
-  ]);
-}
 // A session that ended mid-action: sign in, then the action continues — but
 // only for the same person (see readLastAccount).
 async function resumeAfterSignIn(action: PendingAction) {
@@ -899,7 +892,6 @@ async function teamForm(request: Request, form: URLSearchParams): Promise<Respon
   const result = await formPost(request, target.path, target.body, false, target.method);
   if (json) return formReply(result);
   const pending = { ...target, target: "/manage/team", label, success: done, issued: Date.now() };
-  if (!result.ok && result.code === "recent_auth_required") return confirmFirst(pending);
   if (!result.ok && result.status === 401) return resumeAfterSignIn(pending);
   return redirectResponse(
     `/manage/team?notice=${result.ok ? done : noticeFor(result, { 409: "conflict", 403: "forbidden", 400: "invalid" })}`,
@@ -948,7 +940,6 @@ async function operationForm(
     success,
     issued: Date.now(),
   };
-  if (!result.ok && result.code === "recent_auth_required") return confirmFirst(pending);
   if (!result.ok && result.status === 401) return resumeAfterSignIn(pending);
   return redirectResponse(
     withQuery(
@@ -959,8 +950,7 @@ async function operationForm(
 }
 
 // Verify identity, from Accounts: only how many of the three answers matched comes back, as the
-// notice. Its write needs a recent sign-in: without one, the person confirms it's them and the check
-// runs then.
+// notice. Like every team action, it asks Confirm it's you first (the popup's step).
 async function identityForm(request: Request, form: URLSearchParams): Promise<Response> {
   const json = request.headers.get("accept")?.includes("application/json");
   const targetId = form.get("targetId") ?? "";
@@ -989,7 +979,6 @@ async function identityForm(request: Request, form: URLSearchParams): Promise<Re
     success: "identity-checked",
     issued: Date.now(),
   };
-  if (!result.ok && result.code === "recent_auth_required") return confirmFirst(pending);
   if (!result.ok && result.status === 401) return resumeAfterSignIn(pending);
   return redirectResponse(
     withQuery(

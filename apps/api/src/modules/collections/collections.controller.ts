@@ -17,6 +17,7 @@ import type { Request, Response } from "express";
 import { CurrentUser } from "src/common/decorators/current-user.decorator";
 import { AuthGuard } from "src/common/guards/auth.guard";
 import { OptionalAuthGuard } from "src/common/guards/optional-auth.guard";
+import { RecentProofGuard } from "src/common/guards/recent-proof.guard";
 import type { AuthUser } from "src/common/interfaces/auth-user.interface";
 import { conditionalGetHit } from "src/common/utils/etag.util";
 import { linkKeyFrom } from "src/common/utils/link-key.util";
@@ -101,7 +102,7 @@ export class CollectionsController {
   }
 
   @ApiCookieAuth("session")
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RecentProofGuard)
   @Delete(":id/shares/:userId")
   async removeShare(
     @Param("id", new ParseUUIDPipe()) id: string,
@@ -136,7 +137,7 @@ export class CollectionsController {
   }
 
   @ApiCookieAuth("session")
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RecentProofGuard)
   @Delete(":id/invitations/:invitationId")
   async removeInvitation(
     @Param("id", new ParseUUIDPipe()) id: string,

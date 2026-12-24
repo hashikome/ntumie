@@ -1,12 +1,15 @@
 "use client";
 import type { FormEvent, ReactNode } from "react";
+import { type Confirmed, popupName, useConfirm } from "./confirm-step";
 import { FocusOnOpen } from "./focus-on-open";
 import { Icon } from "./icon";
 
 /**
  * A popup that asks first (prototype popup with a question): no title band, the question is its
  * heading, then what happens, any fields, Cancel and the verb (red when it takes something away).
- * A plain form to `action` without a script; with one, `onSubmit` answers in place.
+ * A plain form to `action` without a script; with one, `onSubmit` answers in place, sending through
+ * `confirmed`: an action that asks Confirm it's you first draws that step in the same popup, then
+ * runs once.
  */
 export function ConfirmPopup({
   id,
@@ -39,8 +42,9 @@ export function ConfirmPopup({
   children?: ReactNode;
   /** What takes focus when it opens: the verb, or the first field to fill. */
   focus?: string;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>, confirmed: Confirmed) => void;
 }) {
+  const confirm = useConfirm();
   return (
     <>
       <button className={openerClass} type="button" popoverTarget={id} {...openerProps}>
@@ -51,13 +55,21 @@ export function ConfirmPopup({
         className="share-pop access-pop"
         popover="auto"
         role="dialog"
-        aria-labelledby={`${id}-h`}
+        {...popupName(confirm.asking, `${id}-h`)}
+        onToggle={(event) => {
+          // Opened afresh: no refusal left from before. Closed: a Confirm it's you under way ends.
+          if ((event.nativeEvent as ToggleEvent).newState === "open")
+            for (const line of event.currentTarget.querySelectorAll<HTMLElement>(".act-err"))
+              line.hidden = true;
+          else confirm.cancel();
+        }}
       >
         <form
           className={children ? "act-form" : undefined}
           action={action}
           method="post"
-          onSubmit={onSubmit}
+          hidden={confirm.asking}
+          onSubmit={(event) => onSubmit(event, confirm.confirmed)}
         >
           {Object.entries(fields).map(([key, value]) => (
             <input key={key} type="hidden" name={key} value={value} />
@@ -96,6 +108,7 @@ export function ConfirmPopup({
             </span>
           </div>
         </form>
+        {confirm.step}
       </div>
       <FocusOnOpen popover={id} target={focus} />
     </>

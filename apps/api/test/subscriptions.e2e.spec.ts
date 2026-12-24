@@ -26,7 +26,11 @@ describe("Subscriptions (HTTP)", () => {
   const origin = process.env.API_PUBLIC_ORIGIN ?? "http://localhost:4004";
   const server = () => app.getHttpServer();
   async function login(name: string): Promise<Actor> {
-    const r = await signIn(server(), { email: `subs-${name}-${randomUUID()}@example.com`, name });
+    const r = await signIn(
+      server(),
+      { email: `subs-${name}-${randomUUID()}@example.com`, name },
+      { proved: true },
+    );
     return { id: r.id, cookie: `session=${r.token}` };
   }
   const as = (method: "get" | "post" | "put" | "patch" | "delete", path: string, actor?: Actor) => {

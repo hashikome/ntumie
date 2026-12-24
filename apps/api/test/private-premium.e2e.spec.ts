@@ -35,7 +35,7 @@ describe("Private is premium (e2e)", () => {
   const address = (name: string) => `${name}-${randomUUID()}@example.com`;
   const account = async (name: string, plan: "free" | "premium" = "free"): Promise<Person> => {
     const email = address(name);
-    const login = await signInHubOwner(app.getHttpServer(), { email }, { plan });
+    const login = await signInHubOwner(app.getHttpServer(), { email }, { plan, proved: true });
     return { email, id: login.id as string, token: login.token };
   };
   const as = (token: string) => ({

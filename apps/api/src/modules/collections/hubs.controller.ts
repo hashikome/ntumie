@@ -16,6 +16,7 @@ import { ApiTags } from "@nestjs/swagger";
 import { CurrentUser } from "src/common/decorators/current-user.decorator";
 import { AuthGuard } from "src/common/guards/auth.guard";
 import { OptionalAuthGuard } from "src/common/guards/optional-auth.guard";
+import { RecentProofGuard } from "src/common/guards/recent-proof.guard";
 import type { AuthUser } from "src/common/interfaces/auth-user.interface";
 import { apiOk } from "src/common/utils/response.util";
 import { CursorQueryDto } from "../../common/dto/cursor-query.dto";
@@ -127,7 +128,7 @@ export class HubsController {
   }
 
   // The owner's: Hide and Show, Delete (its handle typed) and Restore.
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RecentProofGuard)
   @Delete(":hubId")
   async deleteHub(
     @Param("hubId", new ParseUUIDPipe()) hubId: string,
@@ -144,7 +145,7 @@ export class HubsController {
     return apiOk(await this.lifecycle.restore(hubId, user.userId));
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RecentProofGuard)
   @Post(":hubId/hide")
   @HttpCode(200)
   async hide(@Param("hubId", new ParseUUIDPipe()) hubId: string, @CurrentUser() user: AuthUser) {
@@ -159,7 +160,7 @@ export class HubsController {
   }
 
   // The owner's transfer to a manager of at least 7 days, and its Cancel.
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RecentProofGuard)
   @Post(":hubId/transfer")
   async transfer(
     @Param("hubId", new ParseUUIDPipe()) hubId: string,
@@ -169,7 +170,7 @@ export class HubsController {
     return apiOk(await this.transfers.start(hubId, user.userId, dto.toUserId));
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RecentProofGuard)
   @Delete(":hubId/transfer")
   async cancelTransfer(
     @Param("hubId", new ParseUUIDPipe()) hubId: string,
@@ -215,7 +216,7 @@ export class HubsController {
     return apiOk(await this.people.list(hubId, user.userId));
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RecentProofGuard)
   @Post(":hubId/invitations")
   async invite(
     @Param("hubId", new ParseUUIDPipe()) hubId: string,
@@ -225,7 +226,7 @@ export class HubsController {
     return apiOk(await this.people.invite(hubId, user.userId, dto.email, dto.role));
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RecentProofGuard)
   @Post(":hubId/invitations/:invitationId/resend")
   @HttpCode(200)
   async resendInvitation(
@@ -236,7 +237,7 @@ export class HubsController {
     return apiOk(await this.people.resend(hubId, user.userId, invitationId));
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RecentProofGuard)
   @Delete(":hubId/invitations/:invitationId")
   async revokeInvitation(
     @Param("hubId", new ParseUUIDPipe()) hubId: string,
@@ -246,7 +247,7 @@ export class HubsController {
     return apiOk(await this.people.revoke(hubId, user.userId, invitationId));
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RecentProofGuard)
   @Post(":hubId/leave")
   @HttpCode(200)
   async leave(@Param("hubId", new ParseUUIDPipe()) hubId: string, @CurrentUser() user: AuthUser) {
@@ -264,7 +265,7 @@ export class HubsController {
     return apiOk(await this.people.changeRole(hubId, user.userId, userId, dto.role));
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RecentProofGuard)
   @Delete(":hubId/people/:userId")
   async removePerson(
     @Param("hubId", new ParseUUIDPipe()) hubId: string,

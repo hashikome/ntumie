@@ -12,6 +12,7 @@ import { hubRoleLabel } from "../lib/hub-roles";
 import { navigateInApp } from "../lib/navigation";
 import { Avatar } from "./avatar";
 import { ConfirmPopup, sayInPopup } from "./confirm-popup";
+import { type Confirmed, popupName, useConfirm } from "./confirm-step";
 import { FocusOnOpen } from "./focus-on-open";
 import { Icon } from "./icon";
 import { LocalTime } from "./local-time";
@@ -47,11 +48,11 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
   const managers = people.people.filter((p) => p.role === "manager");
   const editors = people.people.filter((p) => p.role === "editor");
 
-  const send = async (fields: Record<string, string>) => {
-    const result = await submitForm<unknown>(
-      "/forms/hub-people",
-      new URLSearchParams({ hubId, ...fields }),
-    );
+  // `confirmed` for an action that asks Confirm it's you first (all but a role's change).
+  const send = async (fields: Record<string, string>, confirmed?: Confirmed) => {
+    const attempt = () =>
+      submitForm<unknown>("/forms/hub-people", new URLSearchParams({ hubId, ...fields }));
+    const result = await (confirmed ? confirmed(attempt) : attempt());
     if (!result.ok && result.status === 401) {
       navigateInApp(`/sign-in?returnTo=${encodeURIComponent("/manage/people")}`);
       return null;
@@ -60,11 +61,12 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
   };
   // A confirmation's verb: with a script, the answer shows here or the page comes back with it.
   const act =
-    (fields: Record<string, string>, done: string) => async (event: FormEvent<HTMLFormElement>) => {
+    (fields: Record<string, string>, done: string) =>
+    async (event: FormEvent<HTMLFormElement>, confirmed: Confirmed) => {
       if (!enhanced) return;
       event.preventDefault();
       const form = event.currentTarget;
-      const result = await send(fields);
+      const result = await send(fields, confirmed);
       if (!result) return;
       if (result.ok)
         return navigateInApp(
@@ -318,7 +320,7 @@ function Ownership({
   act: (
     fields: Record<string, string>,
     done: string,
-  ) => (event: FormEvent<HTMLFormElement>) => Promise<void>;
+  ) => (event: FormEvent<HTMLFormElement>, confirmed: Confirmed) => Promise<void>;
 }) {
   const pending = ownership.transferTo;
   const candidates = managers.filter((p) => p.active && mayOwn(p));
@@ -364,13 +366,13 @@ function Ownership({
             verb="Send transfer"
             fields={{ hubId, op: "transfer" }}
             focus="input[name=to]"
-            onSubmit={(event) => {
+            onSubmit={(event, confirmed) => {
               if (!to) {
                 event.preventDefault();
                 sayInPopup(event.currentTarget, "Choose who should own it.");
                 return;
               }
-              void act({ op: "transfer", to }, "transfer-sent")(event);
+              void act({ op: "transfer", to }, "transfer-sent")(event, confirmed);
             }}
           >
             <fieldset className="hp-pick">
@@ -442,9 +444,13 @@ function Invite({
   hubId: string;
   owner: boolean;
   enhanced: boolean;
-  send: (fields: Record<string, string>) => Promise<{ ok: boolean; code?: string } | null>;
+  send: (
+    fields: Record<string, string>,
+    confirmed?: Confirmed,
+  ) => Promise<{ ok: boolean; code?: string } | null>;
 }) {
   const id = "hp-invite";
+  const confirm = useConfirm();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -457,7 +463,10 @@ function Invite({
     if (!/^\S+@\S+\.\S+$/.test(email)) return setError("Enter an email address.");
     setBusy(true);
     setError("");
-    const result = await send({ op: "invite", email, role: String(data.get("role") ?? "editor") });
+    const result = await send(
+      { op: "invite", email, role: String(data.get("role") ?? "editor") },
+      confirm.confirmed,
+    );
     setBusy(false);
     if (!result) return;
     if (result.ok) return navigateInApp("/manage/people?notice=hub-invited", true);
@@ -473,10 +482,19 @@ function Invite({
         className="share-pop access-pop"
         popover="auto"
         role="dialog"
-        aria-labelledby={`${id}-h`}
-        onToggle={() => setError("")}
+        {...popupName(confirm.asking, `${id}-h`)}
+        onToggle={(event) => {
+          setError("");
+          if ((event.nativeEvent as ToggleEvent).newState === "closed") confirm.cancel();
+        }}
       >
-        <form className="act-form" action="/forms/hub-people" method="post" onSubmit={submit}>
+        <form
+          className="act-form"
+          action="/forms/hub-people"
+          method="post"
+          hidden={confirm.asking}
+          onSubmit={submit}
+        >
           <input type="hidden" name="op" value="invite" />
           <input type="hidden" name="hubId" value={hubId} />
           <div className="share-head">
@@ -555,6 +573,7 @@ function Invite({
             </span>
           </div>
         </form>
+        {confirm.step}
       </div>
       <FocusOnOpen popover={id} target="input[name=email]" />
     </>

@@ -43,7 +43,7 @@ describe("Collection invitations (e2e)", () => {
     const login = await (hub ? signInHubOwner : signIn)(
       app.getHttpServer(),
       { email },
-      { plan: "premium" },
+      { plan: "premium", proved: true },
     );
     return { email, id: login.id as string, token: login.token };
   };

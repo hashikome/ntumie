@@ -12,6 +12,7 @@ import { looksLikeEmail } from "../lib/support";
 import { teamRoleLabel } from "../lib/team-roles";
 import { Avatar } from "./avatar";
 import { ConfirmPopup, sayInPopup } from "./confirm-popup";
+import { type Confirmed, ConfirmOnly, popupName, useConfirm } from "./confirm-step";
 import { FocusOnOpen } from "./focus-on-open";
 import { Icon } from "./icon";
 import { LocalTime } from "./local-time";
@@ -39,22 +40,34 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
   useEffect(() => setEnhanced(true), []);
   const [roleError, setRoleError] = useState<{ userId: string; text: string } | null>(null);
 
-  // With a script: the answer here, or the page again with its notice. Confirm it's you is due:
-  // the same form goes again without one, and the sign-in that follows finishes it.
-  const send = async (form: HTMLFormElement, fields: Record<string, string>, done: string) => {
-    const result = await submitForm<unknown>("/forms/team", new URLSearchParams(fields));
+  // A role chosen from its menu confirms it's you in a popup of its own.
+  const roleConfirm = useConfirm();
+  // With a script: the answer here, or the page again with its notice. Every team action asks
+  // Confirm it's you first when the sign-in is older than 10 minutes, then goes once.
+  const send = async (
+    form: HTMLFormElement,
+    fields: Record<string, string>,
+    done: string,
+    confirmed: Confirmed,
+  ) => {
+    const result = await confirmed(() =>
+      submitForm<unknown>("/forms/team", new URLSearchParams(fields)),
+    );
+    // Done: undefined. Closed, or signed out (the plain form goes, and the sign-in that follows
+    // finishes it): "", nothing to say.
     if (result.ok) {
       navigateInApp(`/manage/team?notice=${done}`, true);
-      return null;
+      return undefined;
     }
-    if (result.code === "recent_auth_required" || result.status === 401) {
+    if (result.status === 401) {
       form.submit();
-      return null;
+      return "";
     }
-    return failure(result.code);
+    return result.code === "confirm_cancelled" ? "" : failure(result.code);
   };
   const act =
-    (fields: Record<string, string>, done: string) => async (event: FormEvent<HTMLFormElement>) => {
+    (fields: Record<string, string>, done: string) =>
+    async (event: FormEvent<HTMLFormElement>, confirmed: Confirmed) => {
       if (!enhanced) return;
       event.preventDefault();
       const form = event.currentTarget;
@@ -62,7 +75,7 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
       const all = typeof reason === "string" ? { ...fields, reason } : fields;
       if (typeof reason === "string" && !reason.trim())
         return sayInPopup(form, "Write the reason: it's kept with the action in the Audit log.");
-      const error = await send(form, all, done);
+      const error = await send(form, all, done, confirmed);
       if (error) sayInPopup(form, error);
     };
 
@@ -87,11 +100,9 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
           const form = select.form;
           if (!form) return;
           const fields = { op: "role", id: p.userId, version: String(p.version), role: chosen };
-          const error = await send(form, fields, "team-role-changed");
-          if (error) {
-            select.value = p.role;
-            setRoleError({ userId: p.userId, text: error });
-          }
+          const error = await send(form, fields, "team-role-changed", roleConfirm.confirmed);
+          if (error !== undefined) select.value = p.role;
+          if (error) setRoleError({ userId: p.userId, text: error });
         }}
       >
         <option value="moderator">Moderator</option>
@@ -170,6 +181,7 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
         </div>
         <Invite admin={admin} enhanced={enhanced} />
       </div>
+      <ConfirmOnly id="st-role-confirm" confirm={roleConfirm} />
       <section className="mg-card" aria-labelledby="st-h">
         <h2 id="st-h">People</h2>
         <ul className="mg-rows">
@@ -242,6 +254,7 @@ function ReasonField() {
 function Invite({ admin, enhanced }: { admin: boolean; enhanced: boolean }) {
   const id = "st-invite";
   const title = admin ? "Invite people" : "Invite a moderator";
+  const confirm = useConfirm();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -256,14 +269,13 @@ function Invite({ admin, enhanced }: { admin: boolean; enhanced: boolean }) {
     setBusy(true);
     setError("");
     const role = String(data.get("role") ?? "moderator");
-    const result = await submitForm<unknown>(
-      "/forms/team",
-      new URLSearchParams({ op: "invite", email, role }),
+    const result = await confirm.confirmed(() =>
+      submitForm<unknown>("/forms/team", new URLSearchParams({ op: "invite", email, role })),
     );
     setBusy(false);
     if (result.ok) return navigateInApp("/manage/team?notice=team-invited", true);
-    if (result.code === "recent_auth_required" || result.status === 401) return form.submit();
-    setError(failure(result.code));
+    if (result.status === 401) return form.submit();
+    if (result.code !== "confirm_cancelled") setError(failure(result.code));
   };
   return (
     <>
@@ -275,10 +287,19 @@ function Invite({ admin, enhanced }: { admin: boolean; enhanced: boolean }) {
         className="share-pop access-pop"
         popover="auto"
         role="dialog"
-        aria-labelledby={`${id}-h`}
-        onToggle={() => setError("")}
+        {...popupName(confirm.asking, `${id}-h`)}
+        onToggle={(event) => {
+          setError("");
+          if ((event.nativeEvent as ToggleEvent).newState === "closed") confirm.cancel();
+        }}
       >
-        <form className="act-form" action="/forms/team" method="post" onSubmit={submit}>
+        <form
+          className="act-form"
+          action="/forms/team"
+          method="post"
+          hidden={confirm.asking}
+          onSubmit={submit}
+        >
           <input type="hidden" name="op" value="invite" />
           <div className="share-head">
             <h2 id={`${id}-h`}>{title}</h2>
@@ -357,6 +378,7 @@ function Invite({ admin, enhanced }: { admin: boolean; enhanced: boolean }) {
             </span>
           </div>
         </form>
+        {confirm.step}
       </div>
       <FocusOnOpen popover={id} target="input[name=email]" />
     </>

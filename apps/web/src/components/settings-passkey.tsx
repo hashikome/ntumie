@@ -1,12 +1,12 @@
 "use client";
 
-import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
+import { startRegistration } from "@simplewebauthn/browser";
 import { useEffect, useState } from "react";
 import { submitForm } from "../lib/http";
+import { confirmWithPasskey } from "./confirm-step";
 import { Icon } from "./icon";
 import { deviceName } from "./passkey-step";
 
-type Options = Parameters<typeof startAuthentication>[0]["optionsJSON"];
 const cancelled = (error: unknown) =>
   error instanceof Error && (error.name === "NotAllowedError" || error.name === "AbortError");
 
@@ -14,14 +14,6 @@ async function step<T>(action: string, fields: Record<string, string> = {}) {
   const result = await submitForm<T>(`/forms/${action}`, new URLSearchParams(fields));
   if (!result.ok) throw Object.assign(new Error(result.code), { code: result.code });
   return result.data;
-}
-
-/** Confirm it's you with a passkey: start, the device's answer, then auth's `confirmed`. */
-async function confirmWithPasskey() {
-  await step("settings-confirm-start");
-  const begun = await step<{ passkey: Options }>("settings-confirm-passkey-options");
-  const credential = await startAuthentication({ optionsJSON: begun.passkey });
-  await step("settings-confirm-passkey", { credential: JSON.stringify(credential) });
 }
 
 const sayFailure = (failure: unknown, fallback: string) => {

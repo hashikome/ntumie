@@ -114,12 +114,12 @@ export async function startSession(
       method: input.method,
       authSession: input.authSession,
       refreshToken: seal("session-refresh", input.refreshToken),
-      // A passkey or the authenticator proved the person just now; a password or a new account didn't.
-      verifiedAt: input.method === "passkey" || input.method === "authenticator" ? now : null,
-      // A passkey, the authenticator or a new account's set-up may change the sign-in for 10
-      // minutes; a password alone never.
+      // A passkey, the authenticator or a new account's set-up proved the person just now: for 10
+      // minutes the session may change the sign-in and take the actions that ask Confirm it's you
+      // (sessions/proof.ts). A password alone never does.
       ...(proved
         ? {
+            verifiedAt: now,
             changeFlow: seal(CHANGE_FLOW, input.flow),
             changesUntil: new Date(now.getTime() + CHANGES_MS),
           }

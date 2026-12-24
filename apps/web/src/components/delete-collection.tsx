@@ -6,6 +6,7 @@ import { browserRead } from "../lib/browser-api";
 import { submitForm } from "../lib/http";
 import { longDate } from "../lib/time";
 import { plural } from "../lib/words";
+import { popupName, useConfirm } from "./confirm-step";
 import { flashToast } from "./flash-toast";
 import { FocusOnOpen } from "./focus-on-open";
 import { Icon } from "./icon";
@@ -32,6 +33,8 @@ export function DeleteCollection({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const go = useRef<HTMLButtonElement>(null);
+  // Delete both takes the hub too, so it asks Confirm it's you first, in this popup.
+  const confirm = useConfirm();
   // Delete takes focus once what it changes is known, as the prototype's popup focuses its verb;
   // until then it can't be pressed, so Cancel holds focus.
   useEffect(() => {
@@ -54,15 +57,13 @@ export function DeleteCollection({
     if (!impact) return;
     setBusy(true);
     setError("");
-    const result = await submitForm(
-      "/forms/collection-edit",
-      new URLSearchParams({
-        op: "delete",
-        id,
-        impactToken: impact.token,
-        ...(last ? { withHub: "1" } : {}),
-      }),
-    );
+    const body = new URLSearchParams({
+      op: "delete",
+      id,
+      impactToken: impact.token,
+      ...(last ? { withHub: "1" } : {}),
+    });
+    const result = await confirm.confirmed(() => submitForm("/forms/collection-edit", body));
     if (result.ok) {
       // As the prototype: Manage › Content, or Your home when the hub went too, with a toast that
       // names them.
@@ -76,6 +77,7 @@ export function DeleteCollection({
     }
     setBusy(false);
     if (result.status === 401) return window.location.assign(signInHref);
+    if (result.code === "confirm_cancelled") return;
     if (result.code === "version_conflict" || result.code === "hub_never_empty")
       return load("Something changed since this opened. Check it again before deleting.");
     setError("We couldn't delete it. Try again in a moment.");
@@ -96,91 +98,97 @@ export function DeleteCollection({
         className="share-pop access-pop"
         popover="auto"
         role="dialog"
-        aria-labelledby={`${popover}-h`}
+        {...popupName(confirm.asking, `${popover}-h`)}
         onToggle={(event) => {
           if ((event.nativeEvent as ToggleEvent).newState === "open") void load();
-          else setImpact(null);
+          else {
+            setImpact(null);
+            confirm.cancel();
+          }
         }}
       >
-        {/* No title band (prototype popup with a question): the question is its heading. */}
-        <div className="share-head act-head">
-          <h2 id={`${popover}-h`} className="act-q">
-            {!last
-              ? `Delete “${title}”?`
-              : last.owner
-                ? `Delete “${title}” and ${last.hubName}?`
-                : `“${title}” is ${last.hubName}'s last collection`}
-          </h2>
-          <button
-            className="btn quiet icon"
-            type="button"
-            popoverTarget={popover}
-            popoverTargetAction="hide"
-            aria-label="Close"
-          >
-            <Icon name="x" />
-          </button>
-        </div>
-        {!last ? (
-          <p className="act-t">
-            It leaves your hub with its {plural(links, "link")} and its discussion. People you
-            shared it with lose access. This can't be undone.
-          </p>
-        ) : last.owner ? (
-          <p className="act-t">
-            It's the hub's last collection, and a hub can't be empty, so the hub goes with it:{" "}
-            {last.subscriberCount
-              ? `its page, its handle and its ${last.subscriberCount === 1 ? "subscriber" : `${last.subscriberCount.toLocaleString("en")} subscribers`}`
-              : "its page and its handle"}
-            . Both are deleted on {longDate(Date.now() + hubDeletionDays * 86_400_000)}; until then
-            you can restore them from the hub's page.
-          </p>
-        ) : (
-          <p className="act-t">
-            A hub can't be empty, so it goes only with the hub, and only its owner, {last.ownerName}
-            , deletes a hub.
-          </p>
-        )}
-        {error && (
-          <p className="share-error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="share-foot act-foot">
-          <span />
-          {last && !last.owner ? (
-            <span className="foot-end">
-              <button
-                ref={go}
-                className="btn primary"
-                type="button"
-                popoverTarget={popover}
-                popoverTargetAction="hide"
-              >
-                OK
-              </button>
-            </span>
+        {confirm.step}
+        <div hidden={confirm.asking}>
+          {/* No title band (prototype popup with a question): the question is its heading. */}
+          <div className="share-head act-head">
+            <h2 id={`${popover}-h`} className="act-q">
+              {!last
+                ? `Delete “${title}”?`
+                : last.owner
+                  ? `Delete “${title}” and ${last.hubName}?`
+                  : `“${title}” is ${last.hubName}'s last collection`}
+            </h2>
+            <button
+              className="btn quiet icon"
+              type="button"
+              popoverTarget={popover}
+              popoverTargetAction="hide"
+              aria-label="Close"
+            >
+              <Icon name="x" />
+            </button>
+          </div>
+          {!last ? (
+            <p className="act-t">
+              It leaves your hub with its {plural(links, "link")} and its discussion. People you
+              shared it with lose access. This can't be undone.
+            </p>
+          ) : last.owner ? (
+            <p className="act-t">
+              It's the hub's last collection, and a hub can't be empty, so the hub goes with it:{" "}
+              {last.subscriberCount
+                ? `its page, its handle and its ${last.subscriberCount === 1 ? "subscriber" : `${last.subscriberCount.toLocaleString("en")} subscribers`}`
+                : "its page and its handle"}
+              . Both are deleted on {longDate(Date.now() + hubDeletionDays * 86_400_000)}; until
+              then you can restore them from the hub's page.
+            </p>
           ) : (
-            <span className="foot-end">
-              <button
-                className="btn quiet"
-                type="button"
-                popoverTarget={popover}
-                popoverTargetAction="hide"
-              >
-                Cancel
-              </button>
-              <button
-                ref={go}
-                className="btn danger delete-go"
-                type="button"
-                disabled={busy || !impact}
-                onClick={remove}
-              >
-                {last ? "Delete both" : "Delete"}
-              </button>
-            </span>
+            <p className="act-t">
+              A hub can't be empty, so it goes only with the hub, and only its owner,{" "}
+              {last.ownerName}, deletes a hub.
+            </p>
           )}
+          {error && (
+            <p className="share-error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="share-foot act-foot">
+            <span />
+            {last && !last.owner ? (
+              <span className="foot-end">
+                <button
+                  ref={go}
+                  className="btn primary"
+                  type="button"
+                  popoverTarget={popover}
+                  popoverTargetAction="hide"
+                >
+                  OK
+                </button>
+              </span>
+            ) : (
+              <span className="foot-end">
+                <button
+                  className="btn quiet"
+                  type="button"
+                  popoverTarget={popover}
+                  popoverTargetAction="hide"
+                >
+                  Cancel
+                </button>
+                <button
+                  ref={go}
+                  className="btn danger delete-go"
+                  type="button"
+                  disabled={busy || !impact}
+                  onClick={remove}
+                >
+                  {last ? "Delete both" : "Delete"}
+                </button>
+              </span>
+            )}
+          </div>
         </div>
       </div>
       <FocusOnOpen popover={popover} target=".act-foot .btn.quiet" />

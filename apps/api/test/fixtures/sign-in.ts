@@ -58,6 +58,17 @@ export interface SignedIn {
   token: string;
 }
 
+type SignInOptions = { plan?: "free" | "premium"; authenticator?: boolean; proved?: boolean };
+
+/**
+ * The person's sessions last proved them at `at` (Confirm it's you): now, or a moment more than 10
+ * minutes ago, when the actions that ask Confirm it's you are refused again.
+ */
+export async function provedAt(userId: string, at = new Date()) {
+  await prisma.userSession.updateMany({ where: { userId }, data: { verifiedAt: at } });
+}
+export const lapsed = () => new Date(Date.now() - 11 * 60_000);
+
 // Accounts start on the free plan; `plan: "premium"` is for suites whose owners make private
 // collections (premium; set in the database, as no plans are sold yet).
 export async function setPlan(userId: string, plan: "free" | "premium") {
@@ -67,12 +78,14 @@ export async function setPlan(userId: string, plan: "free" | "premium") {
 /**
  * Signs a person in with a password through Ntumie's routes: their account at auth is made first
  * (both names from `name`), so the first sign-in makes the Ntumie person, as a new account would.
- * `authenticator` adds the authenticator as the second step, which operator writes need.
+ * `authenticator` adds the authenticator as the second step, which proves the session as a passkey
+ * would; `proved` stands for a Confirm it's you just now. Either lets the session take the actions
+ * that ask Confirm it's you first (sessions/proof.ts) for 10 minutes.
  */
 export async function signIn(
   server: App,
   input: { email: string; name?: string },
-  options: { plan?: "free" | "premium"; authenticator?: boolean } = {},
+  options: SignInOptions = {},
 ): Promise<SignedIn> {
   const [givenName, ...rest] = (input.name ?? "").trim().split(/\s+/);
   const names = givenName && rest.length ? { givenName, familyName: rest.join(" ") } : {};
@@ -114,6 +127,7 @@ export async function signIn(
   if (givenName && !rest.length)
     await prisma.user.update({ where: { id }, data: { name: givenName } });
   if (options.plan) await setPlan(id, options.plan);
+  if (options.proved) await provedAt(id);
   return {
     id,
     email: input.email.toLowerCase(),
@@ -127,7 +141,7 @@ export async function signIn(
 export async function signInHubOwner(
   server: App,
   input: { email: string; name?: string },
-  options: { plan?: "free" | "premium"; authenticator?: boolean } = {},
+  options: SignInOptions = {},
 ): Promise<SignedIn> {
   const signedIn = await signIn(server, input, options);
   await ensurePersonalHub(prisma, signedIn.id);

@@ -7,6 +7,7 @@ import { hubRoleLabel } from "../lib/hub-roles";
 import { navigateInApp, refreshInApp } from "../lib/navigation";
 import { premiumLine } from "../lib/read-settings";
 import { Avatar } from "./avatar";
+import { type Confirmed, popupName, useConfirm } from "./confirm-step";
 import { HubSubscribers } from "./hub-subscribers";
 import { Icon } from "./icon";
 import { Toast } from "./toast";
@@ -43,12 +44,19 @@ export function HubAccessView({
   const say = (text: string, undo?: () => void) =>
     setToast((was) => ({ n: (was?.n ?? 0) + 1, text, undo }));
 
-  const send = async (path: `/forms/${string}`, fields: Record<string, string>) => {
-    const result = await submitForm<unknown>(path, new URLSearchParams({ returnTo, ...fields }));
+  // `confirmed` for Remove, which asks Confirm it's you first.
+  const send = async (
+    path: `/forms/${string}`,
+    fields: Record<string, string>,
+    confirmed?: Confirmed,
+  ) => {
+    const attempt = () => submitForm<unknown>(path, new URLSearchParams({ returnTo, ...fields }));
+    const result = await (confirmed ? confirmed(attempt) : attempt());
     if (!result.ok && result.status === 401) {
       navigateInApp(`/sign-in?returnTo=${encodeURIComponent(returnTo)}`);
       return false;
     }
+    if (!result.ok && result.code === "confirm_cancelled") return false;
     if (!result.ok) {
       say(
         result.code === "premium_required"
@@ -310,17 +318,29 @@ function GrantMenu({
   role: ShareRole;
   returnTo: string;
   enhanced: boolean;
-  send: (path: `/forms/${string}`, fields: Record<string, string>) => Promise<boolean>;
+  send: (
+    path: `/forms/${string}`,
+    fields: Record<string, string>,
+    confirmed?: Confirmed,
+  ) => Promise<boolean>;
   say: (text: string) => void;
 }) {
   const confirm = `ac-rm-${useId().replace(/:/g, "")}`;
+  // Remove asks Confirm it's you first, in its own popup, which stays open until it's done.
+  const proof = useConfirm();
   const target: Record<string, string> = grant.invitationId
     ? { invitationId: grant.invitationId }
     : { userId: person.userId ?? "" };
   const who = person.username ?? person.name;
   const apply = async (value: string) => {
-    if (!(await send("/forms/access-role", { id: grant.collectionId, ...target, role: value })))
-      return;
+    const fields = { id: grant.collectionId, ...target, role: value };
+    const done = await send(
+      "/forms/access-role",
+      fields,
+      value === "remove" ? proof.confirmed : undefined,
+    );
+    if (value === "remove") document.getElementById(confirm)?.hidePopover();
+    if (!done) return;
     say(
       value === "remove"
         ? `${who} removed from ${grant.title}`
@@ -368,45 +388,44 @@ function GrantMenu({
         className="share-pop access-pop"
         popover="auto"
         role="dialog"
-        aria-labelledby={`${confirm}-h`}
+        {...popupName(proof.asking, `${confirm}-h`)}
+        onToggle={(event) => {
+          if ((event.nativeEvent as ToggleEvent).newState === "closed") proof.cancel();
+        }}
       >
-        <div className="share-head act-head">
-          <h2 id={`${confirm}-h`} className="act-q">
-            Remove {person.name} from “{grant.title}”?
-          </h2>
-          <button
-            className="btn quiet icon"
-            type="button"
-            popoverTarget={confirm}
-            popoverTargetAction="hide"
-            aria-label="Close"
-          >
-            <Icon name="x" />
-          </button>
-        </div>
-        <p className="act-t">They can no longer open it. You can share it with them again.</p>
-        <div className="share-foot act-foot">
-          <span />
-          <span className="foot-end">
+        {proof.step}
+        <div hidden={proof.asking}>
+          <div className="share-head act-head">
+            <h2 id={`${confirm}-h`} className="act-q">
+              Remove {person.name} from “{grant.title}”?
+            </h2>
             <button
-              className="btn quiet"
+              className="btn quiet icon"
               type="button"
               popoverTarget={confirm}
               popoverTargetAction="hide"
+              aria-label="Close"
             >
-              Cancel
+              <Icon name="x" />
             </button>
-            <button
-              className="btn danger"
-              type="button"
-              onClick={() => {
-                document.getElementById(confirm)?.hidePopover();
-                void apply("remove");
-              }}
-            >
-              Remove
-            </button>
-          </span>
+          </div>
+          <p className="act-t">They can no longer open it. You can share it with them again.</p>
+          <div className="share-foot act-foot">
+            <span />
+            <span className="foot-end">
+              <button
+                className="btn quiet"
+                type="button"
+                popoverTarget={confirm}
+                popoverTargetAction="hide"
+              >
+                Cancel
+              </button>
+              <button className="btn danger" type="button" onClick={() => void apply("remove")}>
+                Remove
+              </button>
+            </span>
+          </div>
         </div>
       </div>
     </>

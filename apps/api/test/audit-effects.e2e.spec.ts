@@ -42,7 +42,7 @@ describe("bounded audit evidence (HTTP)", () => {
         email: `audit-owner-${randomUUID()}@example.com`,
         name: "Audit Owner",
       },
-      { plan: "premium" },
+      { plan: "premium", proved: true },
     );
     token = owner.token;
     actorId = owner.id;

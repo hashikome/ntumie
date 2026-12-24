@@ -272,9 +272,6 @@ async function leave(request: Request) {
 const passkeyPaths: Record<string, `/api/v1/me/${string}`> = {
   "settings-passkey-options": "/api/v1/me/sign-in/passkeys/options",
   "settings-passkey-add": "/api/v1/me/sign-in/passkeys",
-  "settings-confirm-start": "/api/v1/me/sign-in/confirm/start",
-  "settings-confirm-passkey-options": "/api/v1/me/sign-in/confirm/passkey/options",
-  "settings-confirm-passkey": "/api/v1/me/sign-in/confirm/passkey",
   "settings-authenticator-off": "/api/v1/me/sign-in/authenticator/remove",
 };
 async function passkeyStep(action: string, request: Request, form: URLSearchParams) {

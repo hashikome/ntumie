@@ -30,6 +30,7 @@ import { invitationLifetime } from "../../common/invitations";
 import { wireToken } from "../../common/utils/wire-token";
 import { emailConfig } from "../../email/config";
 import { officialIds } from "../../operations/official-guides";
+import { requireRecentProof } from "../../sessions/proof";
 import { readerSaves } from "../analytics/reading-counts";
 import {
   availableCollections,
@@ -169,6 +170,8 @@ export class CollectionsService {
         if (!dto.withHub) throw appError("hub_never_empty");
         if ((await hubRole(tx, user.userId, collection.hubId)) !== "owner")
           throw appError("forbidden");
+        // Deleting the hub too asks Confirm it's you first, as Delete hub does.
+        await requireRecentProof(tx, user);
         const hub = await tx.hub.findUniqueOrThrow({ where: { id: collection.hubId } });
         const deleting = hub.deletedAt ? hub : await startHubDeletion(tx, hub.id, user.userId);
         return { id, deleted: false, hubDeleteAfter: deleting.deleteAfter?.toISOString() ?? null };

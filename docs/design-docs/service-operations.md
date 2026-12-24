@@ -30,9 +30,9 @@ handles it. Holds lists every held collection with Release, which the API refuse
 - The role is read inside each request's transaction (`teamRoleOf`), and only while the account
   is active: a role removed or changed counts at once, and it is never carried in the session.
 - Every team request needs the cookie session; a request with an `Authorization` header is refused.
-  Every team action needs a sign-in within 5 minutes (`verified_at`: a passkey or the authenticator,
-  or Confirm it's you); an older one answers `recent_auth_required`, the web sends the person to
-  sign in again, and the waiting action runs once afterwards with its original operation ID.
+  Every team action needs a proof within 10 minutes (`verified_at`: a sign-in with a passkey or the
+  authenticator, a new account's set-up, or Confirm it's you); an older one answers `confirm_required`, the popup asks
+  Confirm it's you as its second step, and the action goes once more with its operation ID.
 - A refused request is audited (`access.denied` for a missing role, cookie or recent sign-in;
   `action.denied` for an action the API refuses).
 - The side list's **Service** group holds Hubs, Holds and Reports; **Platform** holds Team and

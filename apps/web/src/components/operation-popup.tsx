@@ -5,6 +5,7 @@ import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { submitForm } from "../lib/http";
 import { navigateInApp } from "../lib/navigation";
 import { ConfirmPopup, sayInPopup } from "./confirm-popup";
+import type { Confirmed } from "./confirm-step";
 
 const failures: Partial<Record<string, string>> = {
   forbidden: "Only someone above them on the team can do that.",
@@ -18,9 +19,8 @@ const failure = (code = "") => failures[code] ?? "That didn't work. Try again in
 
 /**
  * One of the team's actions (an account's, a hub's or a hold's): it asks first, with any choice it
- * needs (`choice`, such as Hand over's new owner) and a required reason kept in the Audit log. A plain form to /forms/operation, so it works without a script; with one it
- * answers in place. A write that needs a recent sign-in goes as the plain form, so the person
- * confirms it's them and the action continues.
+ * needs (`choice`, such as Hand over's new owner) and a required reason kept in the Audit log, and
+ * Confirm it's you first when the sign-in is older than 10 minutes; it answers in place.
  */
 export function OperationPopup({
   action,
@@ -52,7 +52,7 @@ export function OperationPopup({
   const [enhanced, setEnhanced] = useState(false);
   useEffect(() => setEnhanced(true), []);
   const fields = { action, targetId, version: String(version), returnTo: href };
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent<HTMLFormElement>, confirmed: Confirmed) => {
     if (!enhanced) return;
     event.preventDefault();
     const form = event.currentTarget;
@@ -61,18 +61,19 @@ export function OperationPopup({
     if (typeof reason !== "string" || !reason.trim())
       return sayInPopup(form, "Write the reason: it's kept with the action in the Audit log.");
     const to = data.get("toUserId");
-    const result = await submitForm<unknown>(
-      "/forms/operation",
-      new URLSearchParams({
-        ...fields,
-        reason,
-        ...(typeof to === "string" ? { toUserId: to } : {}),
-      }),
-    );
+    // One operation ID for the action and its one resend after Confirm it's you.
+    const body = new URLSearchParams({
+      ...fields,
+      reason,
+      operationId: crypto.randomUUID(),
+      ...(typeof to === "string" ? { toUserId: to } : {}),
+    });
+    const result = await confirmed(() => submitForm<unknown>("/forms/operation", body));
     if (result.ok)
       return navigateInApp(`${href}${href.includes("?") ? "&" : "?"}notice=${notice}`, true);
-    if (result.code === "recent_auth_required" || result.status === 401) return form.submit();
-    sayInPopup(form, failure(result.code));
+    // Signed out meanwhile: the plain form goes, and the sign-in that follows finishes it.
+    if (result.status === 401) return form.submit();
+    if (result.code !== "confirm_cancelled") sayInPopup(form, failure(result.code));
   };
   return (
     <ConfirmPopup

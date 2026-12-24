@@ -53,6 +53,7 @@ import {
 import { deletionWaitMs } from "../../operations/account-deletion";
 import { identityMatches } from "../../operations/identity-check";
 import { holds, type TeamPower, teamRoleOf } from "../../operations/team-policy";
+import { provedRecently } from "../../sessions/proof";
 import { revokeAccountAccess } from "../../sessions/revoke-account";
 import { sessionToken } from "../../sessions/sessions";
 import type { SignInClient } from "../../signin/client";
@@ -117,8 +118,8 @@ export class OperationsService {
       const error =
         !role || !holds(role, power) || !cookie || req.headers.authorization
           ? appError("forbidden")
-          : mutation && (!session.verifiedAt || session.verifiedAt.getTime() < Date.now() - 300_000)
-            ? appError("recent_auth_required")
+          : mutation && !provedRecently(session.verifiedAt)
+            ? appError("confirm_required")
             : null;
       if (error) {
         await this.audit(req, { action: "access.denied", outcome: "denied" });

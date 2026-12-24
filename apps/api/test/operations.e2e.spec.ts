@@ -10,7 +10,7 @@ import { RequestBudgetMaintenance } from "../src/common/request-budget-maintenan
 import { PrismaService } from "../src/database/prisma.service";
 import { ensurePersonalHub } from "../src/modules/hubs/hub-onboarding";
 import { joinTeam } from "./fixtures/operator";
-import { signIn } from "./fixtures/sign-in";
+import { lapsed, signIn } from "./fixtures/sign-in";
 
 describe("service operator authority (HTTP)", () => {
   let app: INestApplication, prisma: PrismaService;
@@ -398,10 +398,10 @@ describe("service operator authority (HTTP)", () => {
     expect(JSON.stringify(waitingFor.body)).not.toContain("Clinic rota");
     await prisma.userSession.updateMany({
       where: { userId: operator.id },
-      data: { verifiedAt: new Date(Date.now() - 360000) },
+      data: { verifiedAt: lapsed() },
     });
     const stale = await command("sessions.revoke", reader.id, 1).expect(403);
-    expect(stale.body.error.code).toBe("recent_auth_required");
+    expect(stale.body.error.code).toBe("confirm_required");
     await prisma.userSession.updateMany({
       where: { userId: operator.id },
       data: { verifiedAt: new Date() },

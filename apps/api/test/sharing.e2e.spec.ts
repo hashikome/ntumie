@@ -26,7 +26,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
     const signed = await signIn(
       app.getHttpServer(),
       { email, name: "A sharer" },
-      { plan: "premium" },
+      { plan: "premium", proved: true },
     );
     return {
       id: signed.id as string,

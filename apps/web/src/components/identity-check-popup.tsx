@@ -10,6 +10,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { submitForm } from "../lib/http";
 import { navigateInApp } from "../lib/navigation";
 import { BlockedPopup, ConfirmPopup, sayInPopup } from "./confirm-popup";
+import type { Confirmed } from "./confirm-step";
 
 const failures: Partial<Record<string, string>> = {
   forbidden: "Only someone above them on the team can do that.",
@@ -62,7 +63,7 @@ export function IdentityCheckPopup({
       />
     );
   const fields = { targetId: account.id, returnTo: href };
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent<HTMLFormElement>, confirmed: Confirmed) => {
     if (!enhanced) return;
     event.preventDefault();
     const form = event.currentTarget;
@@ -72,22 +73,22 @@ export function IdentityCheckPopup({
       return sayInPopup(form, "Type at least one answer.");
     if (!value("reason"))
       return sayInPopup(form, "Write the reason: it's kept with the check in the Audit log.");
-    const result = await submitForm<IdentityCheckResult>(
-      "/forms/identity",
-      new URLSearchParams({
-        ...fields,
-        joined: value("joined"),
-        privateCollection: value("privateCollection"),
-        last: value("last"),
-        reason: value("reason"),
-      }),
-    );
+    const body = new URLSearchParams({
+      ...fields,
+      joined: value("joined"),
+      privateCollection: value("privateCollection"),
+      last: value("last"),
+      reason: value("reason"),
+    });
+    const result = await confirmed(() => submitForm<IdentityCheckResult>("/forms/identity", body));
     if (result.ok)
       return navigateInApp(
         `${href}${href.includes("?") ? "&" : "?"}notice=identity-${result.data.matched}`,
         true,
       );
-    if (result.code === "recent_auth_required" || result.status === 401) return form.submit();
+    // Signed out meanwhile: the plain form goes, and the sign-in that follows finishes it.
+    if (result.status === 401) return form.submit();
+    if (result.code === "confirm_cancelled") return;
     sayInPopup(form, failures[result.code ?? ""] ?? "That didn't work. Try again in a moment.");
   };
   return (

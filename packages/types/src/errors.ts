@@ -50,7 +50,6 @@ export const apiErrors = {
     status: 403,
     message: "This private collection is read-only on the free plan.",
   },
-  recent_auth_required: { status: 403, message: "Sign in again to continue" },
   sign_in_not_recognised: {
     status: 401,
     message: "That email and password don't match. Try again, or reset your password.",

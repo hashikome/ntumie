@@ -26,7 +26,7 @@ import { importJobService } from "../../src/modules/imports/import-jobs";
 import { itemTags } from "../../src/modules/resources/item-tags";
 import { queueInvitation } from "../../src/operations/invitations";
 import { expectSignIns } from "../fixtures/authentication-audit";
-import { signIn, signInHubOwner, withSession } from "../fixtures/sign-in";
+import { lapsed, provedAt, signIn, signInHubOwner, withSession } from "../fixtures/sign-in";
 import { startSignInFake, totpCode } from "../fixtures/signin-fake";
 import { diagnosticContext, withBrowserDiagnostics } from "./browser-diagnostic-test";
 import { benchmarkNavigation } from "./navigation-performance";
@@ -2131,6 +2131,7 @@ async function browserSignIn(
   expect(page.url()).not.toContain(encodeURIComponent(email));
   await signInWithPassword(page, totpSecret);
   await browserExpect(page).not.toHaveURL(/\/sign-(in|up)(?:[/?]|$)/);
+  return totpSecret;
 }
 // Share is one popup: its button, then the apps, the link and the blue Copy.
 async function openShare(page: Page, within: Locator, name: string | RegExp = /^Share/) {
@@ -2439,8 +2440,8 @@ describe("management: production browser journey", () => {
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
       await browserExpect(page).not.toHaveURL(/\/sign-in/);
       expect(new URL(page.url()).origin).toBe(origin);
-      // A sensitive action with a stale sign-in asks the operator to sign in again, then
-      // finishes the action by itself.
+      // A team action with a sign-in older than 10 minutes asks Confirm it's you in its popup (the
+      // authenticator's code), then goes once.
       const member = await signInHubOwner(app.getHttpServer(), {
         email: `stale-target-${crypto.randomUUID()}@example.com`,
         name: "Stale target",
@@ -2451,13 +2452,14 @@ describe("management: production browser journey", () => {
         data: { verifiedAt: new Date(0) },
       });
       await accountAction(page, "Sign out", "They asked, from their address");
-      await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
-      await browserExpect(page.locator(".au-lead")).toHaveText(
-        "Sign in again to sign this account out of Ntumie. It continues once you're in.",
-      );
-      await page.getByLabel("Email", { exact: true }).fill(op.email);
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
-      await signInWithPassword(page, totpSecret);
+      const step = page.locator("[popover]:popover-open");
+      await browserExpect(step.getByRole("heading", { name: "Confirm it's you" })).toBeVisible();
+      await browserExpect(step).toContainText("You signed in a while ago.");
+      await step.getByLabel("Code from your authenticator app").fill("12");
+      await step.getByRole("button", { name: "Confirm", exact: true }).click();
+      await browserExpect(step.getByRole("alert")).toHaveText("Enter the six-digit code.");
+      await step.getByLabel("Code from your authenticator app").fill(totpCode(totpSecret ?? ""));
+      await step.getByRole("button", { name: "Confirm", exact: true }).click();
       await browserExpect(page.locator("h1")).toHaveText("Accounts");
       await browserExpect(
         page.getByText("Signed out of Ntumie. They can sign in again at once.", { exact: true }),
@@ -8841,8 +8843,26 @@ it("invites, changes and removes people and sets general access in Manage access
         expect(await invitation()).not.toBeNull();
         await access.getByLabel(`Access for ${invitee}`, { exact: true }).selectOption("remove");
         await access.getByRole("button", { name: "Remove", exact: true }).click();
+        // Signed in with a password alone: Confirm it's you in the same card, the password and
+        // then the code auth emails, and the removal goes once.
+        await browserExpect(
+          access.getByRole("heading", { name: "Confirm it's you" }),
+        ).toBeVisible();
+        await access.getByLabel("Password", { exact: true }).fill("not the password at all");
+        await access.getByRole("button", { name: "Continue", exact: true }).click();
+        await browserExpect(access.getByRole("alert")).toHaveText(
+          "That password doesn't match. Try again.",
+        );
+        expect(await invitation()).not.toBeNull();
+        await access.getByLabel("Password", { exact: true }).fill(fixturePassword);
+        await access.getByRole("button", { name: "Continue", exact: true }).click();
+        await browserExpect(access).toContainText(`Enter the code we've just emailed to ${email}.`);
+        await access.getByLabel("Code", { exact: true }).fill(await authMail(email));
+        await access.getByRole("button", { name: "Confirm", exact: true }).click();
         await browserExpect(access.locator(".toast")).toContainText(`${invitee} removed`);
       } else {
+        // Without a script nothing asks, so the session has just confirmed it's them.
+        await provedAt(signed.id);
         await row.getByRole("button", { name: "Save", exact: true }).click();
         await browserExpect(page).toHaveURL(`${origin}${path}?notice=access-removed`);
         access = await openAccess(page, js);
@@ -9098,7 +9118,8 @@ it("lets a signed-out invitee open the invitation, make an account and land in t
   }
 }, 60000);
 
-// A hub's people: accounts by the API, an invitation's link from the outbox.
+// A hub's people: accounts by the API, an invitation's link from the outbox. Each has just confirmed
+// it's them, so the actions that ask Confirm it's you go at once.
 const hubPerson = async (name: string, hub = false, plan: "free" | "premium" = "premium") =>
   (hub ? signInHubOwner : signIn)(
     app.getHttpServer(),
@@ -9106,7 +9127,7 @@ const hubPerson = async (name: string, hub = false, plan: "free" | "premium" = "
       email: `${name.toLowerCase().replace(/\s+/g, "-")}-${crypto.randomUUID()}@example.com`,
       name,
     },
-    { plan },
+    { plan, proved: true },
   );
 const hubInviteLink = async (hubId: string, email: string) => {
   const invitation = await prisma.hubInvitation.findFirstOrThrow({ where: { hubId, email } });
@@ -9434,7 +9455,7 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
   const invited = `team-new-${crypto.randomUUID().slice(0, 8)}@example.com`;
   const { page, close } = await freshPage(true);
   try {
-    await browserSignIn(page, admin.email, "/manage/team", { authenticator: true });
+    const secret = await browserSignIn(page, admin.email, "/manage/team", { authenticator: true });
     await browserExpect(page.locator("h1")).toHaveText("Team");
     const people = page.getByRole("region", { name: "People" });
     await browserExpect(people.getByText("(you)")).toBeVisible();
@@ -9464,8 +9485,27 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
     );
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
 
-    // A role changed in place, at once.
-    await people.getByLabel("Role for Juma Ali", { exact: true }).selectOption("manager");
+    // A role changed in place, at once; with a sign-in older than 10 minutes, Confirm it's you
+    // opens on its own first. Closed, nothing changes.
+    await prisma.userSession.updateMany({
+      where: { userId: admin.id },
+      data: { verifiedAt: lapsed() },
+    });
+    const role = people.getByLabel("Role for Juma Ali", { exact: true });
+    await role.selectOption("manager");
+    const proof = page.getByRole("dialog", { name: "Confirm it's you" });
+    await browserExpect(
+      proof.getByText("Enter the code your authenticator app shows."),
+    ).toBeVisible();
+    await proof.getByRole("button", { name: "Cancel", exact: true }).click();
+    await browserExpect(proof).toBeHidden();
+    await browserExpect(role).toHaveValue("moderator");
+    expect((await prisma.teamMember.findUniqueOrThrow({ where: { userId: juma.id } })).role).toBe(
+      "moderator",
+    );
+    await role.selectOption("manager");
+    await proof.getByLabel("Code from your authenticator app").fill(totpCode(secret ?? ""));
+    await proof.getByRole("button", { name: "Confirm", exact: true }).click();
     await browserExpect(page.getByText("Role changed.")).toBeVisible();
     expect((await prisma.teamMember.findUniqueOrThrow({ where: { userId: juma.id } })).role).toBe(
       "manager",
@@ -9945,6 +9985,20 @@ it("runs Manage › Access, Comments and the Audit log across the hub, with and 
         ).toBeVisible();
         await confirm.getByRole("button", { name: "Cancel" }).click();
         await browserExpect(grant).toHaveValue("contributor");
+        // Signed in more than 10 minutes ago: Remove asks Confirm it's you in the same popup, which
+        // stays open; closed there, Peter keeps his access.
+        await provedAt(manager.id, lapsed());
+        await grant.selectOption("remove");
+        await confirm.getByRole("button", { name: "Remove", exact: true }).click();
+        await browserExpect(
+          confirm.getByRole("heading", { name: "Confirm it's you" }),
+        ).toBeVisible();
+        await browserExpect(confirm.getByLabel("Password", { exact: true })).toBeFocused();
+        await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+        await browserExpect(confirm).toHaveCount(0);
+        await browserExpect(grant).toHaveValue("contributor");
+        expect(await prisma.collectionShare.count({ where: { userId: reader.id } })).toBe(1);
+        await provedAt(manager.id);
       }
       // Everyone across the hub: both collections, Shared by link with Compost notes.
       await page.getByRole("link", { name: "Everyone with access across your hub" }).click();
@@ -10379,6 +10433,8 @@ it("says why Show hub and Restore hub didn't work", async () => {
     ] as const) {
       await prisma.hub.update({ where: { id: hub.id }, data: state });
       await ready(page, "/manage/hub");
+      // The page's script answers in place; a click before it loads would go as the plain form.
+      await page.waitForLoadState("networkidle");
       // Handed over in another tab meanwhile.
       await ownedBy(other);
       const card = page.locator(".set-card").filter({ hasText: verb });
@@ -10428,10 +10484,17 @@ it("deletes a hub's last collection only with the hub, by its owner (Delete both
     );
     await browserExpect(both.getByRole("button", { name: "Delete both" })).toBeFocused();
     await review(page, "delete-both", () => strip(page).click());
-    await page
-      .getByRole("dialog", { name: /^Delete “The only one” and/ })
-      .getByRole("button", { name: "Delete both" })
-      .click();
+    // It takes the hub too: with a sign-in older than 10 minutes, Confirm it's you in the same
+    // popup (the password, then the code auth emails), and the delete goes once.
+    await provedAt(owner.id, lapsed());
+    const asked = page.locator(".access-pop:popover-open");
+    await asked.getByRole("button", { name: "Delete both" }).click();
+    await browserExpect(asked.getByRole("heading", { name: "Confirm it's you" })).toBeVisible();
+    await asked.getByLabel("Password", { exact: true }).fill(fixturePassword);
+    await asked.getByRole("button", { name: "Continue", exact: true }).click();
+    await browserExpect(asked).toContainText("Enter the code we've just emailed to");
+    await asked.getByLabel("Code", { exact: true }).fill(await authMail(owner.email as string));
+    await asked.getByRole("button", { name: "Confirm", exact: true }).click();
     // Your home, with a toast naming both and the day they go (prototype).
     await page.waitForURL(`${origin}/home`);
     await browserExpect(page.locator(".toast")).toContainText(
