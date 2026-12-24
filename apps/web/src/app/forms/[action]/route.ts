@@ -776,12 +776,13 @@ async function manageSearchForm(_request: Request, form: URLSearchParams): Promi
   return redirectResponse(`/manage/accounts${query.size ? `?${query}` : ""}`);
 }
 
-// Manage › Team: invite, resend, revoke, a role changed and Remove (TeamList). With a script the
-// answer comes as JSON; without one, back to Team with a notice. Every team write needs a recent
-// sign-in: without one, the person signs in again and the action continues (confirmFirst).
-const teamOps = { invite: true, resend: true, revoke: true, role: true, remove: true } as const;
+// Manage › Team: invite, resend, revoke, a role changed and Remove (TeamList), answered as JSON.
+// The API refuses a write without a recent proof; the page asks Confirm it's you and sends again.
+const teamOps = ["invite", "resend", "revoke", "role", "remove"] as const;
+type TeamOp = (typeof teamOps)[number];
+const isTeamOp = (op: string): op is TeamOp => (teamOps as readonly string[]).includes(op);
 function teamRequest(
-  op: keyof typeof teamOps,
+  op: TeamOp,
   form: URLSearchParams,
 ): Pick<PendingAction, "path" | "body" | "method"> | null {
   const operationId = form.get("operationId") ?? crypto.randomUUID();
@@ -815,7 +816,7 @@ function teamRequest(
 }
 async function teamForm(request: Request, form: URLSearchParams): Promise<Response> {
   const op = form.get("op") ?? "";
-  const target = Object.hasOwn(teamOps, op) ? teamRequest(op as keyof typeof teamOps, form) : null;
+  const target = isTeamOp(op) ? teamRequest(op, form) : null;
   if (!target) return formReply({ ok: false, code: "bad_request", status: 400 });
   return formReply(await formPost(request, target.path, target.body, false, target.method));
 }

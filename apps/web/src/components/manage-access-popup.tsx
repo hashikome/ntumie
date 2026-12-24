@@ -101,7 +101,7 @@ export function ManageAccessPopup({
   const send = async (path: `/forms/${string}`, fields: Record<string, string>) => {
     setBusy(true);
     setError("");
-    const body = new URLSearchParams({ id: collection.id, returnTo, ...fields });
+    const body = new URLSearchParams({ id: collection.id, ...fields });
     const result = await confirm.confirmed(() => submitForm<unknown>(path, body));
     setBusy(false);
     if (!result.ok && result.status === 401) {
@@ -232,7 +232,6 @@ export function ManageAccessPopup({
   const roleSelect = (target: Target, value: Role) => (
     <form action="/forms/access-role" method="post">
       <input type="hidden" name="id" value={collection.id} />
-      <input type="hidden" name="returnTo" value={returnTo} />
       <input
         type="hidden"
         name={target.kind === "user" ? "userId" : "invitationId"}
@@ -419,7 +418,6 @@ export function ManageAccessPopup({
           <form className="share-limit" action="/forms/interest" method="post">
             <p>{readOnlyLine}</p>
             <input type="hidden" name="feature" value="private_collections" />
-            <input type="hidden" name="returnTo" value={returnTo} />
             <input type="hidden" name="notice" value="1" />
             <button
               className="btn"
@@ -436,7 +434,6 @@ export function ManageAccessPopup({
         ) : (
           <form className="share-add" action="/forms/access-add" method="post" onSubmit={start}>
             <input type="hidden" name="id" value={collection.id} />
-            <input type="hidden" name="returnTo" value={returnTo} />
             <label className="sr-only" htmlFor={`${popover}-email`}>
               Add people
             </label>
@@ -509,7 +506,6 @@ export function ManageAccessPopup({
         <h3 className="share-sub">General access</h3>
         <form className="share-general" action="/forms/access-visibility" method="post">
           <input type="hidden" name="id" value={collection.id} />
-          <input type="hidden" name="returnTo" value={returnTo} />
           <input type="hidden" name="version" value={collection.version} />
           <span className="ga-icon">
             <Icon name={read.icon} />

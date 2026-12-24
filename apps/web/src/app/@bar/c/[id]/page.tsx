@@ -145,7 +145,7 @@ export default async function CollectionBar({
           }
           resetLink={
             collection.visibility === "link" && collection.capabilities?.canManage
-              ? { collectionId: id, returnTo: `/c/${id}` }
+              ? { collectionId: id }
               : undefined
           }
         />

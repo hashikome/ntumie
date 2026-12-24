@@ -2,19 +2,9 @@
 
 import { startRegistration } from "@simplewebauthn/browser";
 import { useEffect, useState } from "react";
-import { submitForm } from "../lib/http";
-import { confirmWithPasskey } from "./confirm-step";
+import { cancelled, confirmWithPasskey, post as step } from "./confirm-step";
 import { Icon } from "./icon";
 import { deviceName } from "./passkey-step";
-
-const cancelled = (error: unknown) =>
-  error instanceof Error && (error.name === "NotAllowedError" || error.name === "AbortError");
-
-async function step<T>(action: string, fields: Record<string, string> = {}) {
-  const result = await submitForm<T>(`/forms/${action}`, new URLSearchParams(fields));
-  if (!result.ok) throw Object.assign(new Error(result.code), { code: result.code });
-  return result.data;
-}
 
 const sayFailure = (failure: unknown, fallback: string) => {
   const code = (failure as { code?: string }).code;

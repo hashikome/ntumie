@@ -5,7 +5,7 @@ import { cookieName, SESSION_COOKIE } from "@ntumie/config/cookies";
 import { webServerConfig } from "@ntumie/config/web-server";
 import type { AuthenticatorSetup, ConfirmAnswer } from "@ntumie/types";
 import { cookies } from "next/headers";
-import { serverCookie } from "./cookies";
+import { secureCookies, serverCookie } from "./cookies";
 import { formPost, readSealed, redirectResponse } from "./form-server";
 import { formReply } from "./http";
 import { lastAccountCookie, pendingActionCookie } from "./pending-action";
@@ -94,8 +94,7 @@ const askedCookie = "settings_asked";
 const askedLifetime = 10 * 60_000;
 /** The session this browser holds, hashed; null when there is none (nothing is kept then). */
 async function sessionTag(): Promise<string | null> {
-  const secure = webServerConfig().publicOrigin.startsWith("https:");
-  const session = (await cookies()).get(cookieName(SESSION_COOKIE, secure))?.value;
+  const session = (await cookies()).get(cookieName(SESSION_COOKIE, secureCookies()))?.value;
   return session ? createHash("sha256").update(session).digest("base64url") : null;
 }
 async function keepAsked(asked: { change: string; id?: string } | null) {
@@ -108,7 +107,7 @@ async function keepAsked(asked: { change: string; id?: string } | null) {
   return serverCookie(askedCookie, sealed, askedLifetime / 1000);
 }
 /**
- * The one-time value of the question this session answered for `change` (that passkey) in the last
+ * The random value of the question this session answered for `change` (that passkey) in the last
  * 10 minutes, or null. Only Ntumie's own pages put it in a `go`, after Confirm it's you, so the
  * change runs by itself for that answer alone.
  */
@@ -124,7 +123,10 @@ export async function askedNonce(change: string, id?: string): Promise<string | 
     ? opened.nonce
     : null;
 }
-/** Whether `go` carries the answered question's one-time value. */
+/**
+ * Whether `go` carries the answered question's random value: a link can't know it, and only that
+ * session can use it again, within the 10 minutes.
+ */
 export async function wasAsked(
   change: string,
   go: string | undefined,

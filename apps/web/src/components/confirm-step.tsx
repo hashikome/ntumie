@@ -11,10 +11,12 @@ type Started = ConfirmAnswer & { email: string };
 /** The step drawn: one way to confirm, or the code emailed once the password was right. */
 type Step = "passkey" | "totp" | "pw" | "pw-code";
 
-const cancelled = (error: unknown) =>
+/** The browser's passkey prompt was dismissed or timed out: nothing to say. */
+export const cancelled = (error: unknown) =>
   error instanceof Error && (error.name === "NotAllowedError" || error.name === "AbortError");
 
-async function post<T>(action: string, fields: Record<string, string> = {}) {
+/** One step of a scripted flow: its data, or a thrown error carrying the answer's code. */
+export async function post<T>(action: string, fields: Record<string, string> = {}) {
   const result = await submitForm<T>(`/forms/${action}`, new URLSearchParams(fields));
   if (!result.ok) throw Object.assign(new Error(result.code), { code: result.code });
   return result.data;

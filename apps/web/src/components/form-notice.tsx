@@ -135,20 +135,11 @@ const toasts = new Set([
   "authenticator-on",
   "authenticator-replaced",
   "authenticator-off",
-  "handle-changed",
-  "hub-saved",
-  "picture-shuffled",
   "collection-started",
   "import-cancelled",
-  "import-closed",
   "hub-shown",
   "hub-restored",
-  "transfer-cancelled",
-  "profile-saved",
-  "settings-saved",
   "done",
-  "sent",
-  "resent",
   "signed-out",
   "comment-posted",
   "comment-saved",
@@ -158,7 +149,7 @@ const toasts = new Set([
   "comment-hidden",
   "comment-shown",
 ]);
-const info = new Set(["invitation-accepted", "signin"]);
+const info = new Set(["signin"]);
 // Said to screen readers only (prototype say): the page itself shows what happened.
 const spoken = new Set(["import-cancelled", "export-preparing"]);
 const errors = new Set([
@@ -181,13 +172,6 @@ const errors = new Set([
   "import-gone",
   "hub-limit",
   "subscribe-limit",
-  "profile-invalid",
-  "handle-unavailable",
-  "handle-invalid",
-  "handle-cooldown",
-  "hub-invalid",
-  "hub-handle-mismatch",
-  "transfer-unavailable",
   "invite-retry",
   "invalid",
   "unavailable",
@@ -216,7 +200,7 @@ export function FormNotice({
       <Toast
         key={`${code}:${text}`}
         message={text}
-        tone={code === "sent" || code === "resent" || code.startsWith("soon-") ? "info" : "success"}
+        tone={code.startsWith("soon-") ? "info" : "success"}
       />
     );
   if (spoken.has(code))

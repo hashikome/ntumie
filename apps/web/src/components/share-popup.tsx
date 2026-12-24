@@ -47,7 +47,7 @@ export function SharePopup({
   /** The share icon before the label (About's band button is words only). */
   icon?: boolean;
   /** The owner of a link-only collection: Reset link makes a new one (prototype). */
-  resetLink?: { collectionId: string; returnTo: string };
+  resetLink?: { collectionId: string };
 }) {
   const id = useId().replace(/:/g, "");
   const popover = `share-${id}`;
@@ -211,10 +211,7 @@ export function SharePopup({
                   event.preventDefault();
                   const result = await submitForm<unknown>(
                     "/forms/link-reset",
-                    new URLSearchParams({
-                      id: resetLink.collectionId,
-                      returnTo: resetLink.returnTo,
-                    }),
+                    new URLSearchParams({ id: resetLink.collectionId }),
                   );
                   setStatus(
                     result.ok
@@ -225,7 +222,6 @@ export function SharePopup({
                 }}
               >
                 <input type="hidden" name="id" value={resetLink.collectionId} />
-                <input type="hidden" name="returnTo" value={resetLink.returnTo} />
                 <button className="linkish" type="submit">
                   Reset link
                 </button>

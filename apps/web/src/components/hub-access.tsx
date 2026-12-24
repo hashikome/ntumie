@@ -50,7 +50,7 @@ export function HubAccessView({
     fields: Record<string, string>,
     confirmed?: Confirmed,
   ) => {
-    const attempt = () => submitForm<unknown>(path, new URLSearchParams({ returnTo, ...fields }));
+    const attempt = () => submitForm<unknown>(path, new URLSearchParams(fields));
     const result = await (confirmed ? confirmed(attempt) : attempt());
     if (!result.ok && result.status === 401) {
       navigateInApp(`/sign-in?returnTo=${encodeURIComponent(returnTo)}`);
@@ -163,7 +163,6 @@ export function HubAccessView({
                           person={p}
                           grant={g}
                           role={g.role}
-                          returnTo={returnTo}
                           enhanced={enhanced}
                           send={send}
                           say={say}
@@ -230,7 +229,6 @@ export function HubAccessView({
                       }}
                     >
                       <input type="hidden" name="id" value={c.id} />
-                      <input type="hidden" name="returnTo" value={returnTo} />
                       <button className="btn sm quiet" type="submit">
                         Reset link
                       </button>
@@ -251,7 +249,6 @@ export function HubAccessView({
                       }}
                     >
                       <input type="hidden" name="id" value={c.id} />
-                      <input type="hidden" name="returnTo" value={returnTo} />
                       <input type="hidden" name="visibility" value="private" />
                       <input type="hidden" name="version" value={c.version} />
                       <button className="btn sm quiet" type="submit">
@@ -303,7 +300,6 @@ function GrantMenu({
   person,
   grant,
   role,
-  returnTo,
   enhanced,
   send,
   say,
@@ -311,7 +307,6 @@ function GrantMenu({
   person: HubAccessPerson;
   grant: Grant;
   role: ShareRole;
-  returnTo: string;
   enhanced: boolean;
   send: (
     path: `/forms/${string}`,
@@ -347,7 +342,6 @@ function GrantMenu({
     <>
       <form action="/forms/access-role" method="post">
         <input type="hidden" name="id" value={grant.collectionId} />
-        <input type="hidden" name="returnTo" value={returnTo} />
         {Object.entries(target).map(([key, value]) => (
           <input key={key} type="hidden" name={key} value={value} />
         ))}
