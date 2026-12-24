@@ -8,6 +8,7 @@ import type {
   IdentityCheckResult,
   OperationCommand,
   Profile,
+  ProfilePictureRequest,
   UpdateCommentRequest,
   UpdateProfileRequest,
 } from "@ntumie/types";
@@ -211,7 +212,7 @@ async function shareForm(
     action === "share-create"
       ? await formPost<CreatedShareEntry>(request, `/api/v1/share${query}`, {
           ...target,
-          context: { destination: "copy_link" },
+          context: { destination: form.get("destination") },
           operationId: form.get("operationId"),
         })
       : await formPost(request, `/api/v1/share/${shareId}/opens${query}`, {
@@ -730,6 +731,20 @@ async function themeForm(request: Request, form: URLSearchParams): Promise<Respo
   return redirectResponse("/settings/device?notice=appearance-saved", [cookie]);
 }
 
+/** Account › Your picture, from the page's script: Shuffle, or back to their Gravatar. */
+async function profilePictureForm(request: Request, form: URLSearchParams): Promise<Response> {
+  const use = form.get("use");
+  if (use !== "shuffle" && use !== "gravatar")
+    return Response.json({ ok: false, code: "validation_failed", status: 400 }, { status: 400 });
+  const result = await formPost<Profile>(request, "/api/v1/profile/picture", {
+    use,
+  } satisfies ProfilePictureRequest);
+  return Response.json(result, {
+    status: result.ok ? 200 : result.status || 503,
+    headers: { "Cache-Control": "private, no-store" },
+  });
+}
+
 async function profileSaveForm(request: Request, form: URLSearchParams): Promise<Response> {
   const json = request.headers.get("accept")?.includes("application/json");
   const settingsPath = "/settings/account";
@@ -1049,6 +1064,7 @@ const formHandlers: Record<string, FormHandler> = {
   "device-preferences": devicePreferencesForm,
   theme: themeForm,
   "profile-save": profileSaveForm,
+  "profile-picture": profilePictureForm,
   "invitation-open": invitationOpenForm,
   "sign-out": signOutForm,
   "manage-search": manageSearchForm,

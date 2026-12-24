@@ -105,6 +105,7 @@ export async function acceptTeamInvitation(prisma: PrismaService, userId: string
           category: "operation",
           actorKind: "user",
           actorUserId: userId,
+          actorTeamRole: row.role,
           invitationId: row.id,
           targetUserId: userId,
           action: "invitation.accepted",

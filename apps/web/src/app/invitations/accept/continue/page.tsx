@@ -42,13 +42,23 @@ export default async function Page({
   ]);
   const home = session ? "/home" : "/";
   const preview = waiting?.preview;
+  if (!waiting && queryValue(query.used))
+    return (
+      <AuthCard kind="signin" back={home}>
+        <h1 id="au-h">This invitation has been accepted</h1>
+        <p className="au-lead">It works once. Sign in with the invited email.</p>
+        <a className="btn primary au-wide" href={session ? "/home" : "/sign-in"}>
+          {session ? "Go to your home" : "Sign in"}
+        </a>
+      </AuthCard>
+    );
   if (!waiting)
     return (
       <AuthCard kind="signin" back={home}>
         <h1 id="au-h">This invitation no longer works</h1>
         <p className="au-lead">
-          It expired, or was withdrawn, replaced by a newer one or already accepted. Ask the person
-          who invited you for another.
+          It expired, or was withdrawn or replaced by a newer one. Ask the person who invited you
+          for another.
         </p>
         <a className="btn au-wide" href={home}>
           {session ? "Go to your home" : "Go to Ntumie"}

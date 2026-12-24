@@ -6746,6 +6746,33 @@ it("shows a hub's page to the people in it with the way back, and to visitors wi
   }
 }, 60000);
 
+it("shuffles a person's portrait from Account, and goes back to their Gravatar", async () => {
+  await prisma.requestBudget.deleteMany();
+  const signed = await signInHubOwner(app.getHttpServer(), {
+    email: `person-shuffle-${crypto.randomUUID()}@example.com`,
+    name: "Baraka Mollel",
+  });
+  const { page, close } = await signedPage(true, signed);
+  try {
+    await ready(page, "/settings/account");
+    const picture = page.locator(".set-pic img");
+    await browserExpect(picture).toHaveAttribute("src", /\/avatar$/);
+    await browserExpect(page.getByRole("button", { name: "Use my Gravatar" })).toHaveCount(0);
+    // Each Shuffle is a new address, drawn at once.
+    await page.getByRole("button", { name: "Shuffle", exact: true }).click();
+    await browserExpect(picture).toHaveAttribute("src", /\/avatar\?v=1$/);
+    await browserExpect(page.locator(".set-card > [role=status]")).toHaveText("New portrait");
+    await page.getByRole("button", { name: "Shuffle", exact: true }).click();
+    await browserExpect(picture).toHaveAttribute("src", /\/avatar\?v=2$/);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: signed.id } })).pictureSeed).toBe(2);
+    await browserExpect
+      .poll(() => picture.evaluate((image) => (image as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0);
+  } finally {
+    await close();
+  }
+}, 60000);
+
 // Manage's hub pages: Profile, Collections and Overview.
 it("edits the hub's profile: Shuffle, the Upload door, name, description and handle", async () => {
   await prisma.requestBudget.deleteMany();
@@ -8128,7 +8155,11 @@ it("records authenticated copy links and successful opens across all share targe
       await request(app.getHttpServer())
         .post("/api/v1/share")
         .set(withSession(signed.token))
-        .send({ kind: "collection", id: privateCollection.id })
+        .send({
+          kind: "collection",
+          id: privateCollection.id,
+          context: { destination: "email" },
+        })
         .expect(201)
     ).body.data;
     await recipient.page.goto(`${privateEntry.resource.url}&utm_source=email`);
@@ -9452,9 +9483,9 @@ it("lets a new address invited to a hub give its names, confirm a code, choose a
     await browserExpect(
       page.getByRole("navigation", { name: "Account navigation" }).locator(".acct-hub"),
     ).toContainText(`${hub.name}Editor`);
-    // Used once: the same link now says it no longer works.
+    // Used once: the same link now says it was accepted.
     await page.goto(origin + link);
-    await browserExpect(page.locator("h1")).toHaveText("This invitation no longer works");
+    await browserExpect(page.locator("h1")).toHaveText("This invitation has been accepted");
   } finally {
     await close();
   }

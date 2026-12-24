@@ -117,6 +117,36 @@ describe("Reports (HTTP)", () => {
     expect(await prisma.report.count({ where: { reporterUserId: owner.id } })).toBe(0);
   });
 
+  it("tells a reader what they already reported, while it waits, and no one else", async () => {
+    const c = await collection(owner);
+    const said = await prisma.collectionComment.create({
+      data: { collectionId: c.id, authorUserId: owner.id, body: "Buy my seeds" },
+    });
+    const sent = (await report(reader, "collection", c.id).expect(201)).body.data.reportedAt;
+    await report(reader, "hub", c.hubId).expect(201);
+    await report(reader, "comment", said.id).expect(201);
+    const read = async (actor: Actor) => ({
+      collection: (await as("get", `/api/v1/collections/${c.id}`, actor).expect(200)).body.data,
+      hub: (await as("get", `/api/v1/hubs/${c.hubId}`, actor).expect(200)).body.data,
+      comments: (await as("get", `/api/v1/collections/${c.id}/comments`, actor).expect(200)).body
+        .data.comments as { id: string; reportedAt: string | null }[],
+    });
+    const mine = await read(reader);
+    expect(mine.collection.reportedAt).toBe(sent);
+    expect(mine.hub.reportedAt).toEqual(expect.any(String));
+    expect(mine.comments.find((x) => x.id === said.id)?.reportedAt).toEqual(expect.any(String));
+    const theirs = await read(other);
+    expect(theirs.collection.reportedAt).toBeNull();
+    expect(theirs.hub.reportedAt).toBeNull();
+    expect(theirs.comments.find((x) => x.id === said.id)?.reportedAt).toBeNull();
+    // Once the team closes the report, Report asks again.
+    await prisma.report.updateMany({
+      where: { reporterUserId: reader.id, collectionId: c.id, kind: "collection" },
+      data: { closedAt: new Date(), status: "dismissed" },
+    });
+    expect((await read(reader)).collection.reportedAt).toBeNull();
+  });
+
   it("groups a collection's reports, and holding it closes them all", async () => {
     const c = await collection(owner);
     await report(reader, "collection", c.id).expect(201);

@@ -214,9 +214,12 @@ function ReaderItem({
         )}
         {target && (
           <span className="res-meta">
-            <span className="res-site">Collection</span>
+            <span className="res-site">Collection · {plural(target.linkCount, "link")}</span>
             {tags}
           </span>
+        )}
+        {target?.description && !view.compact && (
+          <span className="res-desc">{target.description}</span>
         )}
         {item.note && <p className="res-note">{item.note}</p>}
       </li>

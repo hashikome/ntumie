@@ -33,6 +33,8 @@ export interface HubPage {
   state: HubState | null;
   /** The viewer may report the hub: they're not in it, and it isn't the product's own. */
   reportable: boolean;
+  /** When the viewer reported the hub, while their report is open (Report then says so). */
+  reportedAt: IsoTimestamp | null;
   /** Whether the signed-in viewer subscribes (null signed out, and for the hub's own people). */
   subscribed: boolean | null;
 }

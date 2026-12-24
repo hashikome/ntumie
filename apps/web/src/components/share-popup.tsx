@@ -1,5 +1,5 @@
 "use client";
-import type { CreatedShareEntry, ShareRequest, ShareTarget } from "@ntumie/types";
+import type { CreatedShareEntry, ShareDestination, ShareRequest, ShareTarget } from "@ntumie/types";
 import { type MouseEvent, useEffect, useId, useRef, useState } from "react";
 import { submitForm } from "../lib/http";
 import { refreshInApp } from "../lib/navigation";
@@ -12,8 +12,9 @@ const phone = () => matchMedia("(max-width: 47.99rem)").matches;
 
 // Share as one popup (prototype appsAndLink, shareTo): the apps first, each its own mark in the ink's
 // colour, then the link with the blue Copy, the main action. On a phone, the phone's own share sheet
-// opens instead. Signed in, Copy hands out a tracked link (`via`), so opens are counted. A popover and
-// plain links: it opens and the apps work without a script; Copy needs one (the link can be selected).
+// opens instead. Signed in, every share is recorded with where it went (Analytics' By where), and
+// Copy hands out a tracked link (`via`), so opens are counted. A popover and plain links: it opens and
+// the apps work without a script; Copy needs one (the link can be selected).
 export function SharePopup({
   title,
   url,
@@ -64,10 +65,24 @@ export function SharePopup({
     // closing it), the popup opens instead.
     event.preventDefault();
     const button = event.currentTarget;
-    navigator.share({ title, text, url }).catch((error: unknown) => {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      button.ownerDocument.getElementById(popover)?.showPopover();
-    });
+    navigator.share({ title, text, url }).then(
+      () => void record("native"),
+      (error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        button.ownerDocument.getElementById(popover)?.showPopover();
+      },
+    );
+  };
+  /** A share entry, signed in, saying where it went; Copy keeps one operation across its retries. */
+  const record = async (destination: ShareDestination, operation = crypto.randomUUID()) => {
+    if (!target) return null;
+    const body = new URLSearchParams({
+      ...target,
+      operationId: operation,
+      destination,
+    } satisfies ShareRequest & { destination: ShareDestination });
+    if (token) body.set("token", token);
+    return submitForm<CreatedShareEntry>("/forms/share-create", body);
   };
   const copy = async () => {
     setBusy(true);
@@ -75,13 +90,8 @@ export function SharePopup({
       let shared = link;
       if (target && link === url) {
         operationId.current ??= crypto.randomUUID();
-        const body = new URLSearchParams({
-          ...target,
-          operationId: operationId.current,
-        } satisfies ShareRequest);
-        if (token) body.set("token", token);
-        const result = await submitForm<CreatedShareEntry>("/forms/share-create", body);
-        if (result.ok) {
+        const result = await record("copy_link", operationId.current);
+        if (result?.ok) {
           shared = result.data.resource.url;
           setLink(shared);
         }
@@ -103,25 +113,34 @@ export function SharePopup({
   const apps = [
     {
       name: "WhatsApp",
+      destination: "whatsapp",
       href: `https://wa.me/?${new URLSearchParams({ text: `${text} ${url}` })}`,
       mark: <BrandMark name="whatsapp" />,
     },
     {
       name: "X",
+      destination: "x",
       href: `https://x.com/intent/post?${new URLSearchParams({ text, url })}`,
       mark: <BrandMark name="x" />,
     },
     {
       name: "LinkedIn",
+      destination: "linkedin",
       href: `https://www.linkedin.com/sharing/share-offsite/?${new URLSearchParams({ url })}`,
       mark: <BrandMark name="linkedin" />,
     },
     {
       name: "Email",
+      destination: "email",
       href: `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(`${text}\n${url}`)}`,
       mark: <Icon name="email" />,
     },
-  ];
+  ] satisfies {
+    name: string;
+    destination: ShareDestination;
+    href: string;
+    mark: React.ReactNode;
+  }[];
   return (
     <>
       <button className={className} type="button" popoverTarget={popover} onClick={open}>
@@ -157,6 +176,7 @@ export function SharePopup({
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={`Share on ${app.name}`}
+                onClick={() => void record(app.destination)}
               >
                 <span className="app-ico">{app.mark}</span>
                 <span>{app.name}</span>

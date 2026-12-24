@@ -7,5 +7,6 @@ import { UserAvatarService } from "./user-avatar.service";
 @Module({
   controllers: [AvatarsController, HubAvatarController, UserAvatarController],
   providers: [AvatarsService, GravatarService, UserAvatarService],
+  exports: [GravatarService],
 })
 export class AvatarsModule {}

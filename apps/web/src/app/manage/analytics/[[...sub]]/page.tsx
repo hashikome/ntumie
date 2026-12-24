@@ -6,6 +6,7 @@ import {
   analyticsPeriods,
   type HubAnalytics,
   type ShareAnalytics,
+  type ShareDestination,
   type ShareKind,
   type ViewSource,
 } from "@ntumie/types";
@@ -45,6 +46,14 @@ const sourceLabel: Record<ViewSource, string> = {
   other: "Other sites",
 };
 const kindLabel: Record<ShareKind, string> = { collection: "Collection", hub: "Hub", site: "Site" };
+const destinationLabel: Record<ShareDestination, string> = {
+  copy_link: "Copied link",
+  whatsapp: "WhatsApp",
+  x: "X",
+  linkedin: "LinkedIn",
+  email: "Email",
+  native: "The phone's share menu",
+};
 
 // Manage › Analytics (prototype analytics.js): how the hub is doing for those who run it, as a
 // channel's studio shows it, counts only and never who; `/manage/analytics/<collection>` is filtered
@@ -396,12 +405,8 @@ function ServiceView({ data, here }: { data: ShareAnalytics; here: string }) {
           "By where",
           "Where",
           data.byDestination.map((row) => [
-            JSON.stringify(row.destination),
-            row.destination === null
-              ? "Not said"
-              : row.destination === "copy_link"
-                ? "Copied link"
-                : row.destination,
+            row.destination,
+            destinationLabel[row.destination],
             row.count,
           ]),
         )}

@@ -92,6 +92,8 @@ export const apiErrors = {
   unauthorized: { status: 401, message: "Authentication required" },
   forbidden: { status: 403, message: "Forbidden" },
   not_found: { status: 404, message: "Not found" },
+  /** An invitation's link that was used: it works once. */
+  invitation_accepted: { status: 410, message: "This invitation has been accepted" },
   method_not_allowed: { status: 405, message: "Method not allowed" },
   request_timeout: { status: 408, message: "Request timed out" },
   conflict: { status: 409, message: "Request conflicts with current state" },

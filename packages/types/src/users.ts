@@ -10,6 +10,10 @@ export interface Profile {
   timeZone: string | null;
   email: string;
   image: string | null;
+  /** 0 shows their Gravatar if they have one; Shuffle counts up through Ntumie's drawn portraits. */
+  pictureSeed: number;
+  /** After a Shuffle: they have a Gravatar for their verified email, which Account offers back. */
+  gravatar: boolean;
   /**
    * The hubs this person owns that have managers or editors: each is handed over or deleted before
    * the account is deactivated or deleted (ADR-0079).
@@ -17,6 +21,11 @@ export interface Profile {
   handOver: { id: string; name: string; handle: string }[];
   createdAt: IsoTimestamp;
   updatedAt: IsoTimestamp;
+}
+
+/** Account's picture: the next drawn portrait, or back to their Gravatar. */
+export interface ProfilePictureRequest {
+  use: "shuffle" | "gravatar";
 }
 
 export interface UpdateProfileRequest {

@@ -36,6 +36,8 @@ model User {
   passwordChangedAt       DateTime? @map("password_changed_at") @db.Timestamptz(6)
   emailVerified           Boolean   @default(false) @map("email_verified")
   image                   String?
+  // Turns the drawn portrait (Shuffle); a verified Gravatar still shows in its place.
+  pictureSeed             Int       @default(0) @map("picture_seed")
   // Notification center: the badge counts items newer than seenAt; items at or
   // before clearedAt are hidden from the list.
   notificationsSeenAt     DateTime? @map("notifications_seen_at") @db.Timestamptz(6)
@@ -69,6 +71,7 @@ model User {
   hubInvitationsSent        HubInvitation[]        @relation("HubInvitationsSent")
   hubTransfersSent          HubTransfer[]          @relation("HubTransfersSent")
   hubTransfersReceived      HubTransfer[]          @relation("HubTransfersReceived")
+  invitationsAccepted       AcceptedInvitation[]   @relation("InvitationsAccepted")
   hubsHidden                Hub[]                  @relation("HubHiddenBy")
   hubsDeleted               Hub[]                  @relation("HubDeletedBy")
   shareEntries              ShareEntry[]
@@ -126,6 +129,7 @@ model Hub {
   collections              Collection[]
   members                  HubMember[]
   invitations              HubInvitation[]
+  acceptedInvitations      AcceptedInvitation[]
   transfer                 HubTransfer?
   hold                     HubHold?
   reports                  Report[]
@@ -210,6 +214,22 @@ model HubTransfer {
 
 // A hub's managers and editors (its owner is hubs.owner_user_id, never a member). `since` restarts
 // when the role changes. Roles are checked in SQL.
+// A hub invitation or handover link that was accepted: its hash, who and when, no address, so the
+// link can say it was used rather than withdrawn. Kinds are checked in SQL.
+model AcceptedInvitation {
+  tokenHash    String   @id @map("token_hash") @db.VarChar(64)
+  kind         String   @db.VarChar(16)
+  hubId        String   @map("hub_id") @db.Uuid
+  acceptedById String?  @map("accepted_by_id") @db.Uuid
+  acceptedAt   DateTime @default(now()) @map("accepted_at") @db.Timestamptz(6)
+
+  hub        Hub   @relation(fields: [hubId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  acceptedBy User? @relation("InvitationsAccepted", fields: [acceptedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([hubId])
+  @@map("accepted_invitations")
+}
+
 model HubMember {
   hubId     String   @map("hub_id") @db.Uuid
   userId    String   @map("user_id") @db.Uuid
@@ -659,6 +679,9 @@ model AuditLog {
   invitationId  String?  @map("invitation_id") @db.Uuid
   action        String   @db.VarChar(48)
   role          String?  @db.VarChar(16)
+  /// The actor's Ntumie team role when a team event was written (admin, manager, moderator;
+  /// checked in SQL, team events only).
+  actorTeamRole String?  @map("actor_team_role") @db.VarChar(16)
   /// A team action's free-text reason; never written to the application's logs.
   reason        String?  @db.VarChar(500)
   outcome       String?  @db.VarChar(16)

@@ -7,6 +7,7 @@ import { readAuditPage } from "../lib/browser-api";
 import type { Failure } from "../lib/http";
 import { hubRoleLabel } from "../lib/hub-roles";
 import { refreshInApp } from "../lib/navigation";
+import { teamRoleLabel } from "../lib/team-roles";
 import { calendarDate } from "../lib/time";
 import { Retry } from "./feedback";
 import { Icon, type IconName } from "./icon";
@@ -281,7 +282,10 @@ export function AuditEvents({
                 ? [row("By", "The Ntumie team"), row("Why you see this", why(event))]
                 : [
                     row("Person", actor(event)),
-                    event.actorRole && row("Role", hubRoleLabel[event.actorRole]),
+                    // The team's own events name the role on the team then; a hub's, the hub role now.
+                    event.actorTeamRole
+                      ? row("Role", teamRoleLabel[event.actorTeamRole])
+                      : event.actorRole && row("Role", hubRoleLabel[event.actorRole]),
                   ],
             )}
             {section("When", [

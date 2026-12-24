@@ -7,6 +7,7 @@ import {
 } from "@ntumie/types";
 import { useSearchParams } from "next/navigation";
 import { ConfirmPopup } from "./confirm-popup";
+import { flashToast } from "./flash-toast";
 import { Icon } from "./icon";
 import { Toast } from "./toast";
 
@@ -28,6 +29,7 @@ export function ReportPopup({
   signedIn,
   openerClass,
   opener,
+  reportedAt = null,
 }: {
   kind: ReportKind;
   targetId: string;
@@ -36,6 +38,8 @@ export function ReportPopup({
   openerClass: string;
   /** A labelled opener (a comment menu's item); without one, the flag icon. */
   opener?: React.ReactNode;
+  /** Their open report on it: Report says so in place of the form (prototype V.report). */
+  reportedAt?: string | null;
 }) {
   const label = kind === "collection" ? "Report" : `Report ${what[kind]}`;
   const icon = { "aria-label": label, title: "Report" };
@@ -48,6 +52,17 @@ export function ReportPopup({
       >
         {opener ?? <Icon name="flag" />}
       </a>
+    );
+  if (reportedAt)
+    return (
+      <button
+        className={openerClass}
+        type="button"
+        {...(opener ? {} : icon)}
+        onClick={() => flashToast(alreadyReported(reportedAt))}
+      >
+        {opener ?? <Icon name="flag" />}
+      </button>
     );
   return (
     <ConfirmPopup
@@ -80,6 +95,16 @@ export function ReportPopup({
       </label>
     </ConfirmPopup>
   );
+}
+
+/** "You reported this today", or on its day, in the reader's own time. */
+function alreadyReported(at: string) {
+  const day = new Date(at);
+  const when =
+    day.toDateString() === new Date().toDateString()
+      ? "today"
+      : `on ${day.toLocaleDateString("en-GB", { day: "numeric", month: "long" })}`;
+  return `You reported this ${when}. The team will look at it and tell you what happened.`;
 }
 
 const notices: Record<string, { message: string; tone?: "info" }> = {

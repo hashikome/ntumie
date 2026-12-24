@@ -14,6 +14,11 @@ export const metadata: Metadata = { title: "Notifications" };
 export const dynamic = "force-dynamic";
 
 const team = <b>The Ntumie team</b>;
+const replyTarget = {
+  your_question: "your question",
+  your_comment: "your comment",
+  a_discussion: "a discussion you're in",
+} as const satisfies Record<NonNullable<NotificationView["repliedTo"]>, string>;
 const reportEnds = {
   dismissed: "they found no rule broken",
   hidden: "the comment is hidden",
@@ -40,11 +45,17 @@ function line(n: NotificationView): [ReactNode, string | null] {
         </>,
         thread,
       ];
+    case "comment":
+      return [
+        <>
+          {who} commented on {title}
+        </>,
+        thread,
+      ];
     case "reply":
       return [
         <>
-          {who} replied to{" "}
-          {n.repliedTo === "your_question" ? "your question" : "a discussion you're in"} on {title}
+          {who} replied to {replyTarget[n.repliedTo ?? "a_discussion"]} on {title}
         </>,
         thread,
       ];

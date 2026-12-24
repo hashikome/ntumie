@@ -5,7 +5,6 @@ import { useId, useState } from "react";
 import { submitForm } from "../lib/http";
 import { AppForm } from "./app-form";
 import { Avatar } from "./avatar";
-import { FakeDoor } from "./fake-door";
 import { TimeZoneFinder, zoneCity, zoneOffset } from "./time-zone-finder";
 
 type Field = "displayName" | "username" | "timeZone";
@@ -56,6 +55,16 @@ export function AccountProfile({ profile, since }: { profile: Profile; since: st
     setSaved(result.data);
     setState({ saved: key });
     setSaid("Saved");
+  }
+  /** Shuffle, or back to their Gravatar; said to screen readers, the picture shows the change. */
+  async function picture(use: "shuffle" | "gravatar", done: string) {
+    const result = await submitForm<Profile>(
+      "/forms/profile-picture",
+      new URLSearchParams({ use }),
+    );
+    if (!result.ok) return setSaid("Your picture didn't change. Try again.");
+    setSaved(result.data);
+    setSaid(done);
   }
   function fail(key: Field, text: string) {
     setState({ error: [key, text] });
@@ -114,7 +123,7 @@ export function AccountProfile({ profile, since }: { profile: Profile; since: st
         {said}
       </p>
       <div className="set-pic">
-        <Avatar userId={saved.id} large />
+        <Avatar userId={saved.id} large version={saved.pictureSeed} />
         <div>
           <b>Your picture</b>
           <p className="set-hint">
@@ -122,9 +131,22 @@ export function AccountProfile({ profile, since }: { profile: Profile; since: st
             you.
           </p>
           <div className="set-pic-acts">
-            <FakeDoor feature="person_picture" returnTo="/settings/account" className="btn">
+            <button
+              className="btn"
+              type="button"
+              onClick={() => void picture("shuffle", "New portrait")}
+            >
               Shuffle
-            </FakeDoor>
+            </button>
+            {saved.gravatar && (
+              <button
+                className="linkish"
+                type="button"
+                onClick={() => void picture("gravatar", "Your Gravatar")}
+              >
+                Use my Gravatar
+              </button>
+            )}
             <a className="linkish" href="/help/profile-picture">
               How to change your picture
             </a>

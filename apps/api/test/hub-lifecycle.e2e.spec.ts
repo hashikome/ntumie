@@ -398,6 +398,8 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
     // Only the manager it names accepts it.
     await as(newer).post("/api/v1/hubs/transfers/accept", { token }).expect(404);
     await as(juma).post("/api/v1/hubs/transfers/accept", { token }).expect(201);
+    // Its link then says it was accepted.
+    await request(server()).post("/api/v1/invitations/preview").send({ token }).expect(410);
     const after = await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } });
     expect(after.ownerUserId).toBe(juma.id);
     expect(

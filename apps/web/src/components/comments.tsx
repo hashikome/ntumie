@@ -90,7 +90,8 @@ function CommentMenu({
   if (!pin && !comment.canEdit && !moderate && !report) return null;
   const menu = `comment-menu-${comment.id}`;
   const confirm = `comment-delete-${comment.id}`;
-  const name = comment.author?.username ?? "this person";
+  // The prototype names the author by their first name here.
+  const name = comment.author?.name.split(" ")[0] || comment.author?.username || "this person";
   return (
     <>
       <button
@@ -150,6 +151,7 @@ function CommentMenu({
             returnTo={`${ctx.returnTo}#comment-${comment.id}`}
             signedIn={ctx.signedIn}
             openerClass="menu-item"
+            reportedAt={comment.reportedAt}
             opener={
               <>
                 <Icon name="flag" />
@@ -212,11 +214,11 @@ function Message({
       {author && <Avatar userId={author.userId} />}
       {author ? (
         author.hubId ? (
-          <a className="who-name" href={`/h/${author.hubId}`}>
+          <a className="who-name" href={`/h/${author.hubId}`} title={author.name}>
             {author.username}
           </a>
         ) : (
-          <b>{author.username}</b>
+          <b title={author.name}>{author.username}</b>
         )
       ) : (
         <b>Former member</b>

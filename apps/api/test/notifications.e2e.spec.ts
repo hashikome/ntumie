@@ -32,6 +32,8 @@ describe("Notifications (HTTP)", () => {
   const unread = async (actor: Actor) =>
     (await as("get", "/api/v1/session", actor).expect(200)).body.data.unreadNotifications as number;
   const kinds = async (actor: Actor) => (await list(actor)).map((n) => n.kind);
+  const whatsNew = async (actor: Actor) =>
+    (await as("get", "/api/v1/me/whats-new", actor).expect(200)).body.data as WhatsNewItem[];
   async function collection(actor: Actor, visibility = "public", title = "Seed swaps") {
     const made = await as("post", "/api/v1/collections", actor)
       .send({ title, visibility })
@@ -127,6 +129,21 @@ describe("Notifications (HTTP)", () => {
     expect((await list(reader))[0]).toMatchObject({ kind: "reply", repliedTo: "your_question" });
     expect((await list(owner))[0]).toMatchObject({ kind: "reply", repliedTo: "a_discussion" });
     expect(await kinds(other)).not.toContain("reply");
+  });
+
+  it("tells keepers of a plain comment as a comment, and its author of a reply as their comment", async () => {
+    const keeper = await login("comment-keeper");
+    const c = await collection(keeper, "public", "Garden notes");
+    const said = await as("post", `/api/v1/collections/${c.id}/comments`, reader)
+      .send({ body: "Lovely list." })
+      .expect(201);
+    expect((await list(keeper))[0]).toMatchObject({ kind: "comment", threadId: said.body.data.id });
+    await as("post", `/api/v1/collections/${c.id}/comments`, keeper)
+      .send({ body: "Thank you.", parentId: said.body.data.id })
+      .expect(201);
+    expect((await list(reader))[0]).toMatchObject({ kind: "reply", repliedTo: "your_comment" });
+    // A comment doesn't wait for an answer: What's new lists only questions.
+    expect((await whatsNew(keeper)).map((item) => item.kind)).not.toContain("question");
   });
 
   it("tells someone a collection was shared with them, until they can't read it", async () => {
@@ -239,8 +256,6 @@ describe("Notifications (HTTP)", () => {
     const keeper = await login("news-keeper");
     const fan = await login("news-fan");
     const c = await collection(keeper, "public", "Seed library");
-    const whatsNew = async (actor: Actor) =>
-      (await as("get", "/api/v1/me/whats-new", actor).expect(200)).body.data as WhatsNewItem[];
     expect(await whatsNew(keeper)).toEqual([]);
     const asked = await as("post", `/api/v1/collections/${c.id}/comments`, fan)
       .send({ body: "Do you swap by post?" })

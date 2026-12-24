@@ -62,6 +62,9 @@ export async function openInvitation(request: Request, token: string) {
     token,
   });
   if (found.ok) return redirectResponse(invitationCard, [keep({ token, preview: found.data })]);
+  // A used link says so: it works once.
+  if (found.code === "invitation_accepted")
+    return redirectResponse(`${invitationCard}?used=1`, [drop()]);
   return inviteOutcome(found) === "refused"
     ? redirectResponse(invitationCard, [drop()])
     : redirectResponse(`${invitationCard}?notice=invite-retry`, [keep({ token })]);

@@ -152,15 +152,19 @@ describe("canonical sharing descriptors (HTTP)", () => {
 
   it("creates a complete entry immediately, supports custom text and destination, and scopes history", async () => {
     const message = "  A useful guide for our team.\n<script>plain text</script>  ";
+    // Every share says where it went; a test's own context replaces this one.
     const post = (body: object) =>
-      api().post("/api/v1/share").set(withSession(owner.token)).send(body);
+      api()
+        .post("/api/v1/share")
+        .set(withSession(owner.token))
+        .send({ context: { destination: "email" }, ...body });
     await api().post("/api/v1/share").send({ kind: "site" }).expect(401);
     const response = await post({
       kind: "collection",
       id: publicId,
       message,
       context: {
-        destination: "  WhatsApp  ",
+        destination: "whatsapp",
         campaign: "reading-week",
         extra: { tags: ["guide"] },
       },
@@ -170,7 +174,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
     expect(data.resourceId).toBe(publicId);
     expect(data.message).toBe(message.trim());
     expect(data.context).toEqual({
-      destination: "WhatsApp",
+      destination: "whatsapp",
       campaign: "reading-week",
       extra: { tags: ["guide"] },
     });
@@ -191,18 +195,21 @@ describe("canonical sharing descriptors (HTTP)", () => {
         kind: "hub",
         id: hubId,
         message: "   ",
-        context: { destination: "   " },
+        context: { destination: "email" },
       }).expect(201)
     ).body.data;
     expect(blank.message).toBe("Share hub");
-    expect(blank.context).toEqual({});
+    expect(blank.context).toEqual({ destination: "email" });
     expect(
       (await post({ kind: "site", message: "a".repeat(1000) }).expect(201)).body.data.message,
     ).toHaveLength(1000);
     for (const message of ["a".repeat(1001), ["a", "b"], 42, {}])
       await post({ kind: "site", message }).expect(400);
-    for (const destination of ["a".repeat(101), ["a"], 42, {}])
+    // Only Share's own destinations, and never none.
+    for (const destination of ["a".repeat(101), ["a"], 42, {}, "WhatsApp", "   ", null])
       await post({ kind: "site", context: { destination } }).expect(400);
+    await post({ kind: "site", context: {} }).expect(400);
+    await post({ kind: "site", context: null }).expect(400);
     for (const body of [
       { kind: "unknown" },
       { kind: "profile" },
@@ -223,7 +230,12 @@ describe("canonical sharing descriptors (HTTP)", () => {
     expect(result.headers["cache-control"]).toBe("private, no-store");
     expect(await db.collection.findUniqueOrThrow({ where: { id: privateId } })).toEqual(before);
     expect(await db.auditLog.count()).toBe(audits);
-    const body = { kind: "collection", id: privateId, message: "From a browser" };
+    const body = {
+      kind: "collection",
+      id: privateId,
+      message: "From a browser",
+      context: { destination: "email" },
+    };
     await api().post("/api/v1/share").set("Cookie", owner.cookie).send(body).expect(403);
     await api()
       .post("/api/v1/share")
@@ -259,7 +271,10 @@ describe("canonical sharing descriptors (HTTP)", () => {
       await api()
         .post("/api/v1/share")
         .set(withSession(owner.token))
-        .send({ kind: "site", context: { campaign: "test", nested: { tags: ["one"] } } })
+        .send({
+          kind: "site",
+          context: { destination: "email", campaign: "test", nested: { tags: ["one"] } },
+        })
         .expect(201)
     ).body.data;
     const path = `/api/v1/share/${entry.id}/opens`;
@@ -368,13 +383,18 @@ describe("canonical sharing descriptors (HTTP)", () => {
     const body = {
       kind: "site",
       message: "100% useful_under\\score",
-      context: { a: 1, b: { c: 2 } },
+      context: { destination: "email", a: 1, b: { c: 2 } },
       operationId: randomUUID(),
     };
     const post = (input: object) =>
-      api().post("/api/v1/share").set(withSession(owner.token)).send(input);
+      api()
+        .post("/api/v1/share")
+        .set(withSession(owner.token))
+        .send({ context: { destination: "email" }, ...input });
     const a = (await post(body).expect(201)).body.data;
-    const b = (await post({ ...body, context: { b: { c: 2 }, a: 1 } }).expect(201)).body.data;
+    const b = (
+      await post({ ...body, context: { b: { c: 2 }, a: 1, destination: "email" } }).expect(201)
+    ).body.data;
     expect(a).toEqual(b);
     await post({ ...body, message: "Different" }).expect(409);
     for (const q of ["%", "_", "\\"]) {
@@ -526,7 +546,7 @@ describe("canonical sharing descriptors (HTTP)", () => {
         .post("/api/v1/share")
         .set(withSession(reader.token))
         .set("x-link-key", token)
-        .send({ kind: "collection", id: privateId })
+        .send({ kind: "collection", id: privateId, context: { destination: "email" } })
         .expect(201)
     ).body.data;
     const stored = await db.shareEntry.findUniqueOrThrow({ where: { id: entry.id } });

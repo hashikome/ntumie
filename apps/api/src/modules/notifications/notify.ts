@@ -1,5 +1,6 @@
 import type { NotificationKind } from "@ntumie/types";
 import type { Prisma } from "../../generated/prisma/client";
+import { isQuestion } from "../comments/question";
 import { openHubJoin } from "../hubs/availability";
 import { hubRunners } from "../hubs/hub-people";
 
@@ -54,19 +55,22 @@ export async function notify(tx: Tx, recipients: Iterable<string>, facts: Notice
 }
 
 /**
- * A new comment, in one statement. A thread is a question to whoever keeps the collection (its hub's
- * owner and managers, and its contributors); a reply tells everyone who wrote in the thread before
- * it, the thread's author as "your question".
+ * A new comment, in one statement. A thread tells whoever keeps the collection (its hub's owner and
+ * managers, and its contributors), as a question when it asks one and a comment otherwise; a reply
+ * tells everyone who wrote in the thread before it, the thread's author as "your question" or "your
+ * comment".
  */
 export async function notifyComment(
   tx: Tx,
-  comment: { id: string; parentId: string | null; authorUserId: string },
+  comment: { id: string; parentId: string | null; authorUserId: string; body: string },
   collection: { id: string; hubId: string },
+  parent?: { body: string },
 ) {
   if (!comment.parentId) {
+    const kind: NotificationKind = isQuestion(comment.body) ? "question" : "comment";
     await tx.$executeRaw`
       INSERT INTO notifications (recipient_user_id, kind, actor_user_id, hub_id, collection_id, comment_id)
-      SELECT DISTINCT keeper, 'question', ${comment.authorUserId}::uuid, ${collection.hubId}::uuid,
+      SELECT DISTINCT keeper, ${kind}, ${comment.authorUserId}::uuid, ${collection.hubId}::uuid,
         ${collection.id}::uuid, ${comment.id}::uuid
       FROM (
         SELECT owner_user_id AS keeper FROM hubs WHERE id = ${collection.hubId}::uuid
@@ -77,12 +81,13 @@ export async function notifyComment(
       WHERE keeper <> ${comment.authorUserId}::uuid`;
     return;
   }
+  const theirs = parent && isQuestion(parent.body) ? "your_question" : "your_comment";
   await tx.$executeRaw`
     INSERT INTO notifications (recipient_user_id, kind, actor_user_id, hub_id, collection_id, comment_id, detail)
     SELECT author_user_id, 'reply', ${comment.authorUserId}::uuid, ${collection.hubId}::uuid,
       ${collection.id}::uuid, ${comment.parentId}::uuid,
       jsonb_build_object('to', CASE WHEN bool_or(id = ${comment.parentId}::uuid)
-        THEN 'your_question' ELSE 'a_discussion' END)
+        THEN ${theirs} ELSE 'a_discussion' END)
     FROM collection_comments
     WHERE (id = ${comment.parentId}::uuid OR parent_id = ${comment.parentId}::uuid)
       AND state <> 'deleted' AND author_user_id IS NOT NULL

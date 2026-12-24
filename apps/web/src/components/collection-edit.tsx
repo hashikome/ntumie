@@ -656,9 +656,10 @@ export function CollectionEdit({
             <span>{target.title}</span>
           </a>
           <span className="res-meta">
-            <span className="res-site">Collection</span>
+            <span className="res-site">Collection · {plural(target.linkCount, "link")}</span>
             {tagList}
           </span>
+          {target.description && <span className="res-desc">{target.description}</span>}
         </>
       ) : (
         <span className="res-unavail">

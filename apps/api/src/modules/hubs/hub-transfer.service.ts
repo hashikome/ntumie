@@ -164,6 +164,10 @@ export class HubTransferService {
       )
         throw appError("not_found");
       await tx.hubTransfer.delete({ where: { hubId } });
+      // Its link is kept as accepted (it works once).
+      await tx.acceptedInvitation.create({
+        data: { tokenHash: transfer.tokenHash, kind: "hub_transfer", hubId, acceptedById: userId },
+      });
       await tx.hubMember.delete({ where: { hubId_userId: { hubId, userId } } });
       await tx.hub.update({ where: { id: hubId }, data: { ownerUserId: userId } });
       await tx.hubMember.create({

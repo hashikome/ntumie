@@ -5,6 +5,7 @@ import type { ReportKind } from "./reports.js";
 /** Every kind of notice; Settings › Notifications groups them (`notificationGroups`). */
 export const notificationKinds = [
   "question",
+  "comment",
   "reply",
   "share",
   "publish",
@@ -31,6 +32,7 @@ export type NotificationKind = (typeof notificationKinds)[number];
  */
 export const notificationGroupOf = {
   question: "comments",
+  comment: "comments",
   reply: "comments",
   share: "sharing",
   publish: "subscriptions",
@@ -67,8 +69,8 @@ export interface NotificationView {
   collection: { id: string; title: string } | null;
   /** The thread a question or reply is in. */
   threadId: string | null;
-  /** A reply: whose thread it is, from the recipient's side. */
-  repliedTo: "your_question" | "a_discussion" | null;
+  /** A reply: whose thread it is, from the recipient's side (theirs is a question or a comment). */
+  repliedTo: "your_question" | "your_comment" | "a_discussion" | null;
   /** A share: the role given. */
   role: ShareRole | null;
   /** The team's reason, read from its audit event. */

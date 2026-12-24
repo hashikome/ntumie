@@ -201,6 +201,36 @@ describe("Independent collection resources (e2e)", () => {
     expect(JSON.stringify(ownView.body)).not.toContain("Q3 private plan");
   });
 
+  it("describes a readable reference: its description and how many links it holds", async () => {
+    const owner = await signUp("ref-card");
+    const source = await createCollection(owner, `card-source-${sfx}`);
+    const target = await createCollection(owner, `card-target-${sfx}`);
+    const prisma = app.get(PrismaService);
+    await prisma.collection.update({
+      where: { id: target },
+      data: { description: "Beds, soil and first seeds" },
+    });
+    for (const [position, path] of ["one", "two"].entries())
+      await request(app.getHttpServer())
+        .post(`/api/v1/collections/${target}/resources/external`)
+        .set(withSession(owner))
+        .send({ url: `https://fixture-links.dev/${path}`, position })
+        .expect(201);
+    await link(owner, target, source, 2).expect(201);
+    await link(owner, source, target).expect(201);
+    const rows = await request(app.getHttpServer())
+      .get(`/api/v1/collections/${source}/resources`)
+      .set(withSession(owner))
+      .expect(200);
+    // Links only: the reference back to the source isn't counted.
+    expect(rows.body.data[0].linkedCollection).toEqual({
+      id: target,
+      title: `card-target-${sfx}`,
+      description: "Beds, soil and first seeds",
+      linkCount: 2,
+    });
+  });
+
   it("stores headings as ordered editable resources without creating collections", async () => {
     const token = await signUp("heading-owner");
     const id = await createCollection(token, "heading-guide");

@@ -192,9 +192,25 @@ to end").
       passkey" needs the sign-in service to accept a passkey in place of the current code; the
       prototype underlines links in running text, the app underlines none; the sign-in card sits
       60px lower than the prototype's (carried from M2).
-- [ ] M8. The API additions the decisions need, and a plain comment's notice ("commented on",
+- [x] M8. The API additions the decisions need, and a plain comment's notice ("commented on",
       a "comment" kind, which needs a migration of the notices' kinds) with "your comment" for replies
       to one; the share destination recorded, so Analytics' "Not said" goes.
+      Done (24 December 2026), one migration (`m8_api_additions`): a plain comment's notice and
+      "replied to your question / your comment / a discussion you're in"; comment authors' full
+      names; "You reported this…" for a collection, hub or comment the reader has an open report
+      on; a referenced collection's description and link count; each share's destination
+      (required, one of Copy, WhatsApp, X, LinkedIn, Email, the phone's share menu); a team
+      member's role on their audit events; a used invitation or handover link answers "This
+      invitation has been accepted" (a token-hash record, no email kept); Shuffle for a person's
+      portrait (`POST /profile/picture`, the person_picture fake door removed); a hub search
+      result's site and why it matched (a tag, its note, its description).
+      Owner's changes on 24 December 2026, made in the app and the prototype alike: first and last
+      name one under the other at full width (every product; handed to the workspace session), and
+      the sign-in, sign-up, reset and invitation cards 30rem wide (Start's stay 34rem; UI patterns).
+- [ ] M8b. Invitations through auth: hub, team and collection invitations to an address with no
+      account are sent by auth's `invitations`, accepted through `invitations/accept` (the link proves
+      the address), then set up with the person's names; the sign-up code step leaves the invitation
+      path. An address with an account keeps Ntumie's own email and signs in.
 - [ ] M9. No-JavaScript fallbacks removed.
 - [ ] M10. The prototype updated with the additions and decisions; finish-work; merge.
 
@@ -263,6 +279,22 @@ The owner accepted every recommendation on 23 December 2026:
 - Decision: no-JavaScript fallbacks are removed (ADR-0064 stands): Find's submit buttons, the
   composer's reference `<select>`, Manage access's `<noscript>` role and Save, the home library's Find
   button. Reading stays server-rendered.
+
+The owner decided on 24 December 2026, for M8:
+
+- Decision: a verified Gravatar is the picture until the person shuffles; Shuffle steps through the
+  drawn portraits for everyone, and "Use my Gravatar" goes back to it. Rationale: the owner, 24
+  December 2026: Gravatar wins at first sign-in, and its owner can still shuffle to the drawn ones.
+- Decision: an accepted hub invitation or handover leaves a record of its link (the token's hash,
+  the hub, who accepted and when, no email), so a used link reads "This invitation has been
+  accepted". Rationale: tells a used link from a withdrawn one without keeping the invited email; a
+  record of its own keeps the invitation tables to what is still pending.
+
+- Decision: invitations to an address with no account are sent through auth (its `invitations`
+  endpoint, with Ntumie's inviter, hub and role words), so opening the link proves the address and
+  there is no "Check your email" code (the shared identity rule). Rationale: the owner, 24 December
+  2026: "invites are sent via auth, that was the whole point of using auth". The prototype's
+  invitation code step is removed in M10.
 
 ## Outcomes & Retrospective
 

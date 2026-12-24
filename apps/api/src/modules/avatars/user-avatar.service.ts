@@ -17,8 +17,11 @@ export class UserAvatarService {
     // Missing and unavailable accounts share the same generated fallback.
     const user = await this.prisma.user.findUnique({
       where: { id },
-      select: { email: true, emailVerified: true, accountState: true },
+      select: { email: true, emailVerified: true, accountState: true, pictureSeed: true },
     });
+    // A shuffled portrait shows in place of their Gravatar until they go back to it.
+    if (user?.pictureSeed && user.accountState === "active")
+      return { location: `/api/v1/avatars/${id}-${user.pictureSeed}.svg` };
     if (!user?.emailVerified || user.accountState !== "active") return fallback;
     const image = await this.gravatar.resolve(user.email);
     if (!image) return fallback;

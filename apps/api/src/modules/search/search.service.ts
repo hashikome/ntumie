@@ -31,11 +31,21 @@ const linksOf = (where: Prisma.Sql) => Prisma.sql`FROM resources r
 const marked = (text: string | null) => (text?.includes(searchMarkStart) ? text : null);
 // Each group of a hub's results stops here; a hub search is a jump, not a list.
 const hubGroupLimit = 10;
-const toEntry = ({ id, collectionId, collectionTitle, title }: HubSearchEntry) => ({
-  id,
-  collectionId,
-  collectionTitle,
-  title,
+type EntryRow = Omit<HubSearchEntry, "why"> & {
+  kind: string;
+  whyKind: "title" | "tag" | "note" | "description";
+  tag: string | null;
+};
+const toEntry = (row: EntryRow): HubSearchEntry => ({
+  id: row.id,
+  collectionId: row.collectionId,
+  collectionTitle: row.collectionTitle,
+  title: row.title,
+  site: row.site,
+  why:
+    row.whyKind === "tag" && row.tag
+      ? { kind: "tag", tag: row.tag }
+      : { kind: row.whyKind === "tag" ? "description" : row.whyKind },
 });
 
 // Search over what the public can read: public collections and public hubs
@@ -141,12 +151,17 @@ export class SearchService {
   private async hubEntries(search: ParsedSearch, ids: string[]) {
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SET LOCAL pg_trgm.word_similarity_threshold = 0.5`;
-      return tx.$queryRaw<Array<HubSearchEntry & { kind: string }>>`
+      return tx.$queryRaw<EntryRow[]>`
         WITH q AS (SELECT to_tsquery('simple', ${search.tsquery}) AS tsq, ${search.text}::text AS text),
         entries AS (
           SELECT r.id, r.kind, r.collection_id, c.title AS collection_title, c.updated_at,
                  coalesce(nullif(btrim(r.title_override), ''), nullif(btrim(m.title), ''), r.url, '') AS title,
                  concat_ws(' ', r.section_description, r.note, m.description, m.site_name) AS body,
+                 CASE WHEN r.kind = ${ResourceKind.EXTERNAL_LINK} THEN coalesce(
+                   nullif(btrim(m.site_name), ''),
+                   regexp_replace(substring(r.url from '^[a-zA-Z]+://([^/?#:]+)'), '^www[.]', ''))
+                 END AS site,
+                 r.note,
                  (SELECT string_agg(t.name, ' ') FROM item_tags it JOIN tags t ON t.id = it.tag_id
                   WHERE it.item_id = r.id) AS tags
           FROM resources r
@@ -172,8 +187,22 @@ export class SearchService {
           WHERE vector @@ q.tsq OR q.text <% lower(title)
         )
         SELECT ranked.id, kind, collection_id AS "collectionId", collection_title AS "collectionTitle",
-               ts_headline('simple', title, q.tsq, ${marks}) AS title
+               ts_headline('simple', title, q.tsq, ${marks}) AS title,
+               CASE WHEN site IS NULL THEN NULL ELSE ts_headline('simple', site, q.tsq, ${marks}) END
+                 AS site,
+               CASE WHEN to_tsvector('simple', concat_ws(' ', title, site)) @@ q.tsq
+                         OR q.text <% lower(title) THEN 'title'
+                    WHEN hit.tag IS NOT NULL THEN 'tag'
+                    WHEN to_tsvector('simple', coalesce(note, '')) @@ q.tsq THEN 'note'
+                    ELSE 'description' END AS "whyKind",
+               CASE WHEN hit.tag IS NULL THEN NULL ELSE ts_headline('simple', hit.tag, q.tsq, ${marks}) END
+                 AS tag
         FROM ranked CROSS JOIN q
+        LEFT JOIN LATERAL (
+          SELECT t.name AS tag FROM item_tags it JOIN tags t ON t.id = it.tag_id
+          WHERE it.item_id = ranked.id AND to_tsvector('simple', t.name) @@ q.tsq
+          ORDER BY t.name LIMIT 1
+        ) hit ON TRUE
         WHERE place <= ${hubGroupLimit}
         ORDER BY kind, place
       `;

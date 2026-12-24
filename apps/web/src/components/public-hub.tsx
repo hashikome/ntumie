@@ -151,6 +151,7 @@ export async function PublicHub({
                   returnTo={path}
                   signedIn={Boolean(session)}
                   openerClass="btn pill quiet icon"
+                  reportedAt={data.reportedAt}
                 />
               )}
             </>

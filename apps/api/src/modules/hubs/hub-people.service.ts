@@ -290,7 +290,16 @@ export class HubPeopleService {
         await tx.hubMember.create({ data: { hubId, userId, role } });
         await audit(tx, hubId, userId, "hub.member_joined", { role });
       }
+      // The invitation goes, address and all; its link is kept as accepted (it works once).
       await tx.hubInvitation.delete({ where: { id: invitation.id } });
+      await tx.acceptedInvitation.create({
+        data: {
+          tokenHash: invitation.tokenHash,
+          kind: "hub_invitation",
+          hubId,
+          acceptedById: userId,
+        },
+      });
       await tx.user.update({ where: { id: userId }, data: { currentHubId: hubId } });
       return { hubId };
     });

@@ -161,6 +161,14 @@ export class OperationsService {
       "form",
     );
     const country = throughWeb ? req.headers["x-visitor-country"] : undefined;
+    // Who on the team acted, as their role was then (an entry's Who); none for someone off the team.
+    const team =
+      category === "operation"
+        ? await this.prisma.teamMember.findUnique({
+            where: { userId: req.user.userId },
+            select: { role: true },
+          })
+        : null;
     return this.prisma.auditLog.create({
       data: {
         ...data,
@@ -168,6 +176,7 @@ export class OperationsService {
         hubId,
         actorKind: "user",
         actorUserId: req.user.userId,
+        actorTeamRole: team?.role ?? null,
         requestId: (req as RequestWithId).requestId,
         ...(category === "operation" && typeof country === "string" && /^[A-Z]{2}$/.test(country)
           ? { country }
@@ -1068,6 +1077,7 @@ export class OperationsService {
                 authority: null,
                 byTeam: true,
                 country: null,
+                actorTeamRole: null,
               }
             : {
                 actorUserId: r.actorUserId,
@@ -1075,6 +1085,7 @@ export class OperationsService {
                 authority: r.authority,
                 byTeam: false,
                 country: r.country,
+                actorTeamRole: r.actorTeamRole as TeamRole | null,
               }),
           hubId: r.hubId,
           targetUserId: r.targetUserId,

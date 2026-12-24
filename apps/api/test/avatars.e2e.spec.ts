@@ -138,6 +138,37 @@ describe("public account avatar HTTP resolution", () => {
     );
   });
 
+  it("shuffles a person's portrait in place of their Gravatar, and goes back to it", async () => {
+    const email = `avatar-hit-${crypto.randomUUID()}@example.com`;
+    const login = await signIn(app.getHttpServer(), { email });
+    const path = `/api/v1/users/${login.id}/avatar`;
+    const picture = (use: string) =>
+      request(app.getHttpServer())
+        .post("/api/v1/profile/picture")
+        .set(withSession(login.token))
+        .set("Origin", process.env.API_PUBLIC_ORIGIN ?? "http://localhost:4004")
+        .send({ use });
+    // Their Gravatar first; no Gravatar offer until they shuffle.
+    expect((await request(app.getHttpServer()).get(path).expect(200)).body).toEqual(png);
+    const first = (await picture("shuffle").expect(200)).body.data;
+    expect(first).toMatchObject({ pictureSeed: 1, gravatar: true });
+    expect((await request(app.getHttpServer()).get(path).expect(302)).headers.location).toBe(
+      `/api/v1/avatars/${login.id}-1.svg`,
+    );
+    expect((await picture("shuffle").expect(200)).body.data.pictureSeed).toBe(2);
+    expect((await request(app.getHttpServer()).get(path).expect(302)).headers.location).toBe(
+      `/api/v1/avatars/${login.id}-2.svg`,
+    );
+    const back = (await picture("gravatar").expect(200)).body.data;
+    expect(back).toMatchObject({ pictureSeed: 0, gravatar: false });
+    expect((await request(app.getHttpServer()).get(path).expect(200)).body).toEqual(png);
+    await picture("upload").expect(400);
+    await request(app.getHttpServer())
+      .post("/api/v1/profile/picture")
+      .send({ use: "shuffle" })
+      .expect(401);
+  });
+
   it("withholds photos and provider lookups for unverified, inactive, suspended and deleted accounts", async () => {
     const email = `avatar-hit-${crypto.randomUUID()}@example.com`;
     const login = await signIn(app.getHttpServer(), { email });

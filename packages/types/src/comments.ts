@@ -3,6 +3,8 @@ import type { IsoTimestamp, PersonRef } from "./envelope.js";
 // Who wrote a comment: the person reference, their role in the collection's hub or as its contributor,
 // and the oldest hub they own (their name links to it; someone who owns none shows as plain text).
 export interface CommentAuthor extends PersonRef {
+  /** How Ntumie shows the person (their display name), beside the username. */
+  name: string;
   role: import("./operations.js").HubRole | "contributor" | null;
   hubId: string | null;
   /** They left Ntumie or were deactivated: their name stays, marked, until their data is deleted. */
@@ -38,6 +40,8 @@ export interface CommentView {
   editedAt: IsoTimestamp | null;
   canEdit: boolean;
   canModerate: boolean;
+  /** When the viewer reported it, while their report is open (Report then says so). */
+  reportedAt: IsoTimestamp | null;
   /** On a question: the viewer may mark one of its replies as the answer. */
   canMarkAnswer: boolean;
   replies: CommentView[];

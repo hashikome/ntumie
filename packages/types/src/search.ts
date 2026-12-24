@@ -44,6 +44,17 @@ export interface HubSearchEntry {
   collectionTitle: string;
   /** The title with matched words marked. */
   title: string;
+  /** A link's site (its page's site name, or its address's host), matched words marked. */
+  site: string | null;
+  /**
+   * Why it matched, first of: its title or site; a tag (named, marked); a link's note; its
+   * description. The result says so when the words aren't in what it shows.
+   */
+  why:
+    | { kind: "title" }
+    | { kind: "tag"; tag: string }
+    | { kind: "note" }
+    | { kind: "description" };
 }
 
 /** A collection found inside a hub, with its matched words marked. */

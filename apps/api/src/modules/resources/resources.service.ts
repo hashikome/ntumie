@@ -554,8 +554,17 @@ export class ResourcesService {
       }),
       this.policy.readableReferences(items, viewer),
     ]);
+    const targets = [...new Set([...references.values()].map((target) => target.id))];
+    const counted = targets.length
+      ? await this.prisma.resource.groupBy({
+          by: ["collectionId"],
+          where: { collectionId: { in: targets }, kind: ResourceKind.EXTERNAL_LINK },
+          _count: { _all: true },
+        })
+      : [];
     return {
       references,
+      linkCounts: new Map(counted.map((row) => [row.collectionId, row._count._all])),
       metadata,
       people,
       tags: new Map(taggedItems.map((item) => [item.id, item.tags.map(({ tag }) => tag.name)])),
@@ -573,7 +582,12 @@ export class ResourcesService {
     return {
       ...base,
       title: target.title,
-      linkedCollection: { id: target.id, title: target.title },
+      linkedCollection: {
+        id: target.id,
+        title: target.title,
+        description: target.description,
+        linkCount: context.linkCounts.get(target.id) ?? 0,
+      },
     };
   }
 
@@ -615,6 +629,8 @@ export class ResourcesService {
 
 interface ItemContext {
   references: Map<string, Collection>;
+  /** Each readable reference target's links. */
+  linkCounts: Map<string, number>;
   tags: Map<string, string[]>;
   metadata: Map<string, LinkMeta>;
   people: Map<string, PersonRef>;

@@ -18,6 +18,7 @@ import { rolesInHub, runsHub } from "../hubs/current-hub";
 import { blockedIn } from "../hubs/hub-blocks.service";
 import { ownedHubLinks } from "../hubs/hub-people";
 import { notifyComment } from "../notifications/notify";
+import { reportedAt } from "../reports/reported";
 import type { CreateCommentDto, UpdateCommentDto } from "./dto/comment.dto";
 
 const REPLY_LIMIT = 100;
@@ -158,18 +159,22 @@ export class CommentsService {
       ...[...replyPages.values()].flatMap((p) => p.rows),
     ]);
     const scopes = await this.scopes(page);
+    const reported = await reportedAt(this.prisma, viewer?.userId, "comment", [
+      ...page.map((row) => row.id),
+      ...[...replyPages.values()].flatMap((p) => p.rows.map((row) => row.id)),
+    ]);
     const shown = (row: CollectionComment) =>
       row.state === "visible" || (row.state === "hidden" && moderator);
     const comments = page.flatMap((question) => {
       const replyPage = replyPages.get(question.id) ?? { rows: [], nextCursor: null };
       const answers = replyPage.rows.map((reply) =>
-        this.view(reply, [], authors, viewer, moderator, scopes),
+        this.view(reply, [], authors, viewer, moderator, scopes, reported),
       );
       // A removed question stays only as a placeholder for its replies.
       if (!shown(question) && !answers.length) return [];
       return [
         {
-          ...this.view(question, answers, authors, viewer, moderator, scopes),
+          ...this.view(question, answers, authors, viewer, moderator, scopes, reported),
           repliesNextCursor: replyPage.nextCursor,
         },
       ];
@@ -254,6 +259,7 @@ export class CommentsService {
     viewer: AuthUser | null,
     moderator: boolean,
     scopes: Map<string, CommentScopeRef> = new Map(),
+    reported: Map<string, string> = new Map(),
   ): CommentView {
     const readable = row.state === "visible" || (row.state === "hidden" && moderator);
     return {
@@ -273,6 +279,7 @@ export class CommentsService {
       editedAt: row.editedAt?.toISOString() ?? null,
       canEdit: row.state === "visible" && Boolean(viewer) && row.authorUserId === viewer?.userId,
       canModerate: moderator,
+      reportedAt: reported.get(row.id) ?? null,
       // A question's author marks its answer, as do those who keep the collection.
       canMarkAnswer:
         !row.parentId &&
@@ -329,7 +336,7 @@ export class CommentsService {
       this.prisma.user.findMany({
         // A suspended author is hidden; one who left or was deactivated keeps their name, marked.
         where: { id: { in: ids }, accountState: { in: ["active", "inactive"] } },
-        select: { id: true, username: true, accountState: true },
+        select: { id: true, username: true, name: true, accountState: true },
       }),
       rolesInHub(this.prisma, collection.hubId, ids),
       this.prisma.collectionShare.findMany({
@@ -349,6 +356,7 @@ export class CommentsService {
         {
           userId: person.id,
           username: person.username,
+          name: person.name,
           hubId: person.accountState === "active" ? (links.get(person.id) ?? null) : null,
           deactivated: person.accountState === "inactive",
           role: roles.get(person.id) ?? (contributorIds.has(person.id) ? "contributor" : null),
@@ -403,17 +411,19 @@ export class CommentsService {
       if (dto.itemId && (!kind(dto.itemId) || kind(dto.itemId) === ResourceKind.HEADING))
         throw appError("bad_request");
     }
+    let parent: { body: string } | undefined;
     if (dto.parentId) {
-      const parent = await this.prisma.collectionComment.findUnique({
+      const found = await this.prisma.collectionComment.findUnique({
         where: { id: dto.parentId },
       });
       if (
-        !parent ||
-        parent.collectionId !== collection.id ||
-        parent.parentId ||
-        parent.state === "deleted"
+        !found ||
+        found.collectionId !== collection.id ||
+        found.parentId ||
+        found.state === "deleted"
       )
         throw appError("bad_request");
+      parent = found;
     }
     const created = await this.prisma.$transaction(async (tx) => {
       const row = await tx.collectionComment.create({
@@ -426,7 +436,7 @@ export class CommentsService {
           body,
         },
       });
-      await notifyComment(tx, row as typeof row & { authorUserId: string }, collection);
+      await notifyComment(tx, row as typeof row & { authorUserId: string }, collection, parent);
       return row;
     });
     return this.single(created, collection, user, moderator);

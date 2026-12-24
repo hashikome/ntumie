@@ -89,6 +89,7 @@ const collectionShape = {
       typeof (v as { saved?: unknown }).saved === "boolean" &&
       typeof (v as { yours?: unknown }).yours === "boolean"),
   reportable: (v: unknown) => v === undefined || typeof v === "boolean",
+  reportedAt: (v: unknown) => v === undefined || v === null || iso(v),
 } satisfies Shape<Collection>;
 const profileShape = {
   id: uuid,
@@ -98,6 +99,8 @@ const profileShape = {
   email: string,
   image: nullableString,
   handOver: (v) => Array.isArray(v),
+  pictureSeed: number,
+  gravatar: bool,
   createdAt: iso,
   updatedAt: iso,
 } satisfies Shape<Profile>;
@@ -203,6 +206,7 @@ const auditShape = {
   collectionTitle: nullableString,
   hubName: nullableString,
   actorRole: nullableString,
+  actorTeamRole: nullableString,
 } satisfies Shape<AuditLogEntry>;
 
 function shape(
@@ -226,6 +230,7 @@ function shape(
     "saveCount",
     "viewer",
     "reportable",
+    "reportedAt",
   ],
 ) {
   expect(Object.keys(actual).sort()).toEqual(
@@ -323,6 +328,7 @@ describe("W3 serialized contracts and safe HTTP errors", () => {
         "collections",
         "hub",
         "reportable",
+        "reportedAt",
         "state",
         "subscribed",
       ]);

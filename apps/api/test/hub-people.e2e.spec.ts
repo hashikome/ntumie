@@ -151,8 +151,15 @@ describe("Hub people and roles (e2e)", () => {
     await request(server()).post("/api/v1/hubs/invitations/accept").send({ token }).expect(401);
     const accepted = await accept(wanjiru, token).expect(201);
     expect(accepted.body.data).toEqual({ hubId: hub.id });
-    // Used once.
+    // Used once: the card says it was accepted, and keeps no address.
     await accept(wanjiru, token).expect(404);
+    expect(
+      (await request(server()).post("/api/v1/invitations/preview").send({ token }).expect(410)).body
+        .error.code,
+    ).toBe("invitation_accepted");
+    expect(
+      JSON.stringify(await prisma.acceptedInvitation.findMany({ where: { hubId: hub.id } })),
+    ).not.toContain(wanjiru.email);
     const view = await session(wanjiru);
     expect(view.currentHubId).toBe(hub.id);
     expect(view.hubs.map((h) => [h.id, h.role])).toEqual([[hub.id, "manager"]]);

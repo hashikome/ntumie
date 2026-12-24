@@ -48,6 +48,7 @@ import { activeHubPeople, hubPeopleOf, ownedHubLinks } from "../hubs/hub-people"
 import { HubsService } from "../hubs/hubs.service";
 import { hubOwnerPlan, requireHubPlan, requireUnlocked } from "../hubs/plan";
 import { notify, publishOnce } from "../notifications/notify";
+import { reportedAt } from "../reports/reported";
 import { applyCollectionImpact, collectionImpact } from "./collection-impact";
 import { CollectionImpactDto } from "./dto/collection-impact.dto";
 import { CreateCollectionDto } from "./dto/create-collection.dto";
@@ -818,6 +819,8 @@ export class CollectionsService {
       state: role ? await hubState(this.prisma, hub) : null,
       // Anyone outside a hub may report it, except the product's own.
       reportable: !role && hub.id !== officialIds.hub,
+      reportedAt:
+        (await reportedAt(this.prisma, viewer?.userId, "hub", [hub.id])).get(hub.id) ?? null,
       subscribed: viewer && !role ? Boolean(subscription) : null,
       meta: collections.meta,
     };
@@ -939,12 +942,13 @@ export class CollectionsService {
           select: { id: true, username: true },
         })
       : null;
-    const [keepers, links, shown] = await Promise.all([
+    const [keepers, links, shown, reported] = await Promise.all([
       this.keepers(collection),
       this.prisma.resource.count({
         where: { collectionId: collection.id, kind: ResourceKind.EXTERNAL_LINK },
       }),
       this.sectionsShown([collection.id]),
+      reportedAt(this.prisma, viewer?.userId, "collection", [collection.id]),
     ]);
     return {
       collection: {
@@ -958,6 +962,7 @@ export class CollectionsService {
           !access.keeps &&
           collection.visibility !== "private" &&
           collection.hubId !== officialIds.hub,
+        reportedAt: reported.get(collection.id) ?? null,
         capabilities: {
           canManage: access.canManage,
           canDelete: access.canDelete,

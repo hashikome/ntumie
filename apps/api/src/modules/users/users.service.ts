@@ -1,10 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import type { Profile, UsernameAvailability } from "@ntumie/types";
+import type { Profile, ProfilePictureRequest, UsernameAvailability } from "@ntumie/types";
 import { AuthUser } from "src/common/interfaces/auth-user.interface";
 import { ianaZone } from "src/common/utils/time-zone";
 import { PrismaService } from "src/database/prisma.service";
 import { User } from "src/generated/prisma/client";
 import { appError } from "../../common/errors/app-exception";
+import { GravatarService } from "../avatars/gravatar.service";
 import { hubsToHandOver } from "../hubs/hubs.service";
 import { UpdateUserDto } from "./dto/update-user.dto";
 import {
@@ -17,7 +18,10 @@ import {
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly gravatar: GravatarService,
+  ) {}
 
   async getMe(actor: AuthUser) {
     const user = await this.prisma.user.findUnique({ where: { id: actor.userId } });
@@ -76,6 +80,15 @@ export class UsersService {
     return this.toProfile(saved);
   }
 
+  /** Shuffle draws the next portrait; "gravatar" goes back to the person's Gravatar (seed 0). */
+  async picture(actor: AuthUser, use: ProfilePictureRequest["use"]) {
+    const saved = await this.prisma.user.update({
+      where: { id: actor.userId },
+      data: { pictureSeed: use === "shuffle" ? { increment: 1 } : 0 },
+    });
+    return this.toProfile(saved);
+  }
+
   private async toProfile(user: User): Promise<Profile> {
     return {
       id: user.id,
@@ -84,6 +97,13 @@ export class UsersService {
       timeZone: user.timeZone,
       email: user.email,
       image: user.image,
+      pictureSeed: user.pictureSeed,
+      // Asked only once they've shuffled: it decides whether Account offers their Gravatar back.
+      gravatar:
+        user.pictureSeed > 0 &&
+        user.emailVerified &&
+        user.accountState === "active" &&
+        Boolean(await this.gravatar.resolve(user.email)),
       handOver: await hubsToHandOver(this.prisma, user.id),
       createdAt: user.createdAt.toISOString(),
       updatedAt: user.updatedAt.toISOString(),

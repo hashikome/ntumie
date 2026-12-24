@@ -25,7 +25,17 @@ const PAGE = 50;
 const BADGE_LIMIT = 100;
 
 /** Notices about something the recipient reads: dropped once they no longer can. */
-const aboutReading = new Set<NotificationKind>(["question", "reply", "share", "publish"]);
+const aboutReading = new Set<NotificationKind>([
+  "question",
+  "comment",
+  "reply",
+  "share",
+  "publish",
+]);
+const replyTargets = ["your_question", "your_comment", "a_discussion"] as const;
+/** Whose thread a reply is in; an unknown value reads as a discussion they're in. */
+const repliedTo = (to: string | null) =>
+  replyTargets.find((target) => target === to) ?? "a_discussion";
 
 /** Notices to a hub's own people about what happened to it. */
 const aboutTheirHub = new Set<NotificationKind>([
@@ -252,12 +262,7 @@ export class NotificationsService {
         hub: h ? { id: h.id, name: h.name, pictureSeed: h.pictureSeed } : null,
         collection: row.collectionId && title ? { id: row.collectionId, title } : null,
         threadId: row.commentId,
-        repliedTo:
-          row.kind === "reply"
-            ? text(detail, "to") === "your_question"
-              ? "your_question"
-              : "a_discussion"
-            : null,
+        repliedTo: row.kind === "reply" ? repliedTo(text(detail, "to")) : null,
         role:
           text(detail, "role") === "contributor"
             ? "contributor"

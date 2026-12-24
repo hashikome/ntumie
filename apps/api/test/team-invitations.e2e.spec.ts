@@ -117,8 +117,8 @@ describe("team invitations", () => {
       }),
     ).toBe(1);
 
-    // Spent: neither the card nor a second accept knows it.
-    await preview(token).expect(404);
+    // Spent: the card says it was accepted, and a second accept doesn't know it.
+    expect((await preview(token).expect(410)).body.error.code).toBe("invitation_accepted");
     await accept(grace.token, token).expect(404);
   });
 
@@ -205,8 +205,14 @@ describe("team invitations", () => {
     const person = await signIn(server(), { email, name: "Ntumie Admin" });
     expect((await accept(person.token, token).expect(200)).body.data).toEqual({ role: "admin" });
     expect(await prisma.teamMember.count({ where: { userId: person.id, role: "admin" } })).toBe(1);
-    // Spent: its link no longer opens anything; with an admin, the command refuses.
-    await preview(token).expect(404);
+    // Joining, the team role is recorded with who acted.
+    expect(
+      await prisma.auditLog.count({
+        where: { action: "invitation.accepted", actorUserId: person.id, actorTeamRole: "admin" },
+      }),
+    ).toBe(1);
+    // Spent: its link says it was accepted; with an admin, the command refuses.
+    await preview(token).expect(410);
     await expect(prepareAdminInvitation(prisma, address("later"), "ops@server")).rejects.toThrow();
   });
 

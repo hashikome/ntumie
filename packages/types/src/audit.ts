@@ -146,6 +146,8 @@ export interface AuditLogEntry {
   hubName: string | null;
   /** The actor's role in the current hub now, for the hub's own events. */
   actorRole: import("./operations.js").HubRole | null;
+  /** The actor's Ntumie team role when they acted, for the team's own events (never when masked). */
+  actorTeamRole: import("./operations.js").TeamRole | null;
 }
 
 /**

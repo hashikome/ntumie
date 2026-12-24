@@ -275,6 +275,7 @@ export async function CollectionReader({
             saved={outline.saved}
             savable={outlineResult.ok}
             reportable={Boolean(collection.reportable)}
+            reportedAt={collection.reportedAt ?? null}
             signedIn={Boolean(signedIn)}
           />
         </div>

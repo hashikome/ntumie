@@ -5967,7 +5967,8 @@ main.shell:has(> .au) {
   z-index: 1;
   display: grid;
   gap: 0.75rem;
-  width: min(100%, 26rem);
+  /* Sign-in, sign-up, reset and invitation cards: 30rem; Start's cards are 34rem (UI patterns). */
+  width: min(100%, 30rem);
   margin: 0 auto;
   padding: 2rem 2rem 1.25rem;
   border: 1px solid var(--color-divider);
@@ -6193,9 +6194,9 @@ main .au-code-in {
 .au-col > .au-wide + .au-wide {
   margin-top: 0.25rem;
 }
+/* First and last name, one under the other, each the card's full width (the rule for every product). */
 .au .acct-pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
   gap: 0.75rem;
 }
 .au .acct-pair > div {
@@ -6209,9 +6210,6 @@ main .au-code-in {
   }
 }
 @media (max-width: 47.99rem) {
-  .au .acct-pair {
-    grid-template-columns: 1fr;
-  }
   .au {
     padding-bottom: 6rem;
   }
@@ -9296,9 +9294,9 @@ dialog.sec-flow > .card {
 .act-alts {
   font-size: var(--text-meta);
 }
+/* First and last name, one under the other, each the card's full width (the rule for every product). */
 .sec-flow .acct-pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
   gap: 0.75rem;
 }
 .sec-flow .acct-scan {
@@ -9363,9 +9361,6 @@ dialog.sec-flow > .card {
     margin: 0.5rem auto 0;
     border-radius: 1rem;
     background: var(--color-border);
-  }
-  .sec-flow .acct-pair {
-    grid-template-columns: 1fr;
   }
 }
 /* A Settings page with no side list (after leaving) takes the measure whole. */

@@ -33,6 +33,8 @@ export interface Collection {
   restriction?: { reason: string; supportUrl: string };
   /** Single-collection reads: the viewer may report it (it's readable by anyone, and not theirs). */
   reportable?: boolean;
+  /** Single-collection reads: when the viewer reported it, while their report is open. */
+  reportedAt?: IsoTimestamp | null;
   /** Listings (Discover, hub pages): how many sections and resources it holds. */
   sectionCount?: number;
   resourceCount?: number;
@@ -188,12 +190,7 @@ export interface CollectionImpact {
  * Designed features that are not built yet. Using one records interest
  * (POST /api/v1/interest) and the client says it is on the way.
  */
-export const interestFeatures = [
-  "communities",
-  "private_collections",
-  "hub_picture",
-  "person_picture",
-] as const;
+export const interestFeatures = ["communities", "private_collections", "hub_picture"] as const;
 export type InterestFeature = (typeof interestFeatures)[number];
 
 /** A tag on public collections, with how many use it. */

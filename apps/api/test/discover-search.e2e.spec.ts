@@ -215,10 +215,26 @@ describe("Discover search (e2e)", () => {
           collectionId: shelf,
           collectionTitle: `Shelf of ${term}`,
           title: `All about ${searchMarkStart}${term}${searchMarkEnd}`,
+          site: null,
+          why: { kind: "title" },
         },
       ]);
-      // The title outranks the note.
+      // The title outranks the note; each link shows its site, and says when it matched elsewhere.
       expect(links(found)).toEqual([titled.id, noted.id]);
+      expect(
+        found.data.links.map((link: { site: string; why: object }) => [link.site, link.why]),
+      ).toEqual([
+        ["example.com", { kind: "title" }],
+        ["example.com", { kind: "note" }],
+      ]);
+      // A tag is named when it's why a link matched.
+      const tagged = word("tagterm");
+      const tag = await prisma.tag.create({ data: { name: tagged } });
+      await prisma.itemTag.create({ data: { itemId: noted.id, tagId: tag.id, position: 0 } });
+      expect((await inHub(hubId, tagged).expect(200)).body.data.links[0].why).toEqual({
+        kind: "tag",
+        tag: `${searchMarkStart}${tagged}${searchMarkEnd}`,
+      });
       const other = await owner();
       await other.create(`Elsewhere ${term}`);
       expect((await inHub(hubId, term).expect(200)).body.data.collections).toHaveLength(1);

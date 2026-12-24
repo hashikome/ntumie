@@ -688,6 +688,10 @@ describe("service operator authority (HTTP)", () => {
     const first = await as("get", `/api/v1/manage/audit?${filter}`).expect(200);
     expect(first.body.data[0].hubId).toBe(hub.id);
     expect(first.body.data[0].actorUsername).toBe(actor.username);
+    // The team's event names the actor's role on the team as it was then.
+    const role = (await prisma.teamMember.findUniqueOrThrow({ where: { userId: operator.id } }))
+      .role;
+    expect(first.body.data[0].actorTeamRole).toBe(role);
     expect(first.body.meta.auditFilters).toMatchObject({
       actor: operator.id,
       hub: hub.id,
@@ -733,7 +737,9 @@ describe("service operator authority (HTTP)", () => {
     expect(own?.actorUsername).toBeString();
     const team = ownerEvents.filter((e) => e.byTeam);
     expect(team.length).toBeGreaterThan(0);
-    expect(team.every((e) => e.actorUserId === null && e.actorUsername === null)).toBe(true);
+    expect(
+      team.every((e) => e.actorUserId === null && e.actorUsername === null && !e.actorTeamRole),
+    ).toBe(true);
     expect(JSON.stringify(ownerEvents)).not.toContain(operator.id);
     const foreign = await as("get", `/api/v1/manage/audit?targetId=${c.id}`, reader).expect(200);
     expect(foreign.body.data).toEqual([]);

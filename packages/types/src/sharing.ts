@@ -1,7 +1,21 @@
 /** Share resolution never creates a grant or changes resource visibility. */
 export type ShareKind = "site" | "hub" | "collection";
 export type ShareTarget = { kind: "site" } | { kind: Exclude<ShareKind, "site">; id: string };
-/** POST /api/v1/share; custom text travels in JSON, never in the copied URL. */
+/** Where a share went, from Share: Copy, an app's button, or the phone's own share menu. */
+export const shareDestinations = [
+  "copy_link",
+  "whatsapp",
+  "x",
+  "linkedin",
+  "email",
+  "native",
+] as const;
+export type ShareDestination = (typeof shareDestinations)[number];
+
+/**
+ * POST /api/v1/share; custom text travels in JSON, never in the copied URL. `context.destination`
+ * is one of `shareDestinations`.
+ */
 export type ShareRequest = ShareTarget & {
   message?: string;
   context?: ShareContext;
@@ -52,7 +66,7 @@ export interface ShareAnalytics {
   opens: number;
   /** Requests outside the top 100 destination groups. */
   otherDestinationCount: number;
-  byDestination: { destination: string | null; count: number; opens: number }[];
+  byDestination: { destination: ShareDestination; count: number; opens: number }[];
   byKind: { kind: ShareKind; count: number; opens: number }[];
 }
 

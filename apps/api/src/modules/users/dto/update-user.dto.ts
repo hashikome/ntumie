@@ -1,6 +1,14 @@
-import type { UpdateProfileRequest } from "@ntumie/types";
+import type { ProfilePictureRequest, UpdateProfileRequest } from "@ntumie/types";
 import { Transform } from "class-transformer";
-import { IsOptional, IsString, Matches, MaxLength, MinLength, ValidateIf } from "class-validator";
+import {
+  IsIn,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
+  ValidateIf,
+} from "class-validator";
 import { normalizeUsername, USERNAME_MAX, USERNAME_MIN } from "../username";
 
 // Identity fields (user UUID and email) are deliberately absent. The global
@@ -24,4 +32,9 @@ export class UpdateUserDto implements UpdateProfileRequest {
   @IsString()
   @MaxLength(255)
   displayName?: string;
+}
+
+export class ProfilePictureDto implements ProfilePictureRequest {
+  @IsIn(["shuffle", "gravatar"])
+  use!: ProfilePictureRequest["use"];
 }

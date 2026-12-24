@@ -23,6 +23,7 @@ export function ReaderToolbar({
   saved,
   savable,
   reportable,
+  reportedAt,
   signedIn,
 }: {
   id: string;
@@ -42,6 +43,8 @@ export function ReaderToolbar({
   savable: boolean;
   /** Anyone can read it and the reader doesn't keep it: Report, after Save. */
   reportable: boolean;
+  /** Their open report on it, if any. */
+  reportedAt: string | null;
   signedIn: boolean;
 }) {
   const here = readerHref(id, view);
@@ -147,6 +150,7 @@ export function ReaderToolbar({
             returnTo={here}
             signedIn={signedIn}
             openerClass="btn quiet icon"
+            reportedAt={reportedAt}
           />
         )}
         {exportAction}

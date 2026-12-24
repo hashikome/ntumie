@@ -4,6 +4,7 @@ import type { AuthUser } from "../../common/interfaces/auth-user.interface";
 import { PrismaService } from "../../database/prisma.service";
 import type { Prisma } from "../../generated/prisma/client";
 import { readerSaves } from "../analytics/reading-counts";
+import { questionBody } from "../comments/question";
 import { hubCollectionsFor, openCollections } from "../hubs/availability";
 import { CollectionPolicyService } from "../hubs/collection-policy.service";
 import { currentHub, hubRole, runsHub } from "../hubs/current-hub";
@@ -126,6 +127,7 @@ export class WhatsNewService {
       where: {
         parentId: null,
         state: "visible",
+        body: questionBody,
         replies: { none: { accepted: true, state: "visible" } },
         authorUserId: { not: user.userId },
         collection: {

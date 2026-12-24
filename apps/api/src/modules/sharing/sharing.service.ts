@@ -8,9 +8,11 @@ import type {
   ShareAnalytics,
   ShareContext,
   ShareDescriptor,
+  ShareDestination,
   ShareEntry,
   ShareKind,
 } from "@ntumie/types";
+import { shareDestinations } from "@ntumie/types";
 import { isUUID } from "class-validator";
 import { appError } from "../../common/errors/app-exception";
 import type { AuthUser } from "../../common/interfaces/auth-user.interface";
@@ -54,14 +56,9 @@ export class SharingService {
     const warnings: ApiWarning[] = [];
     const context = readContext(body.context, warnings);
     if (warnings.length) throw new BadRequestException();
-    if (context && "destination" in context) {
-      const destination = context.destination;
-      if (destination !== null && (typeof destination !== "string" || destination.length > 100))
-        throw new BadRequestException();
-      if (typeof destination === "string" && destination.trim())
-        context.destination = destination.trim();
-      else delete context.destination;
-    }
+    // Every share says where it went (Analytics' By where).
+    if (!shareDestinations.includes(context?.destination as ShareDestination))
+      throw new BadRequestException();
     const payloadHash = hashPayload([
       descriptor.kind,
       descriptor.id,
@@ -256,10 +253,10 @@ export class SharingService {
       const [destinations, kinds] = await this.prisma.$transaction(
         [
           this.prisma.$queryRaw<
-            { destination: string | null; count: bigint; opens: bigint }[]
+            { destination: ShareDestination; count: bigint; opens: bigint }[]
           >(Prisma.sql`
-            SELECT CASE WHEN jsonb_typeof(context->'destination') = 'string'
-              THEN context->>'destination' ELSE NULL END AS destination,
+            -- Before a destination was required, Copy was the only way a share was recorded.
+            SELECT coalesce(context->>'destination', 'copy_link') AS destination,
               count(*) AS count, coalesce(sum(open_count), 0)::bigint AS opens
             FROM share_entries WHERE ${Prisma.join(clauses, " AND ")}
             GROUP BY 1 ORDER BY count(*) DESC, destination ASC LIMIT 100

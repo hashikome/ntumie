@@ -1,7 +1,15 @@
 "use client";
 import { type HubSearchResult, maxSearchLength } from "@ntumie/types";
 import { useRouter } from "next/navigation";
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  Fragment,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { browserRead } from "../lib/browser-api";
 import { plural } from "../lib/words";
 import { Marked } from "./collection-card";
@@ -9,6 +17,13 @@ import { Icon } from "./icon";
 import { isSlash } from "./slash-key";
 
 type Option = { href: string; title: ReactNode; sub: ReactNode };
+
+/** A result's line: its parts, " · " between those present. */
+const dotted = (parts: ReactNode[]) =>
+  parts
+    .filter(Boolean)
+    // biome-ignore lint/suspicious/noArrayIndexKey: A fixed list of parts, in order.
+    .map((part, i) => <Fragment key={i}>{i ? <> · {part}</> : part}</Fragment>);
 
 /**
  * Search this hub, in the collection's side list (prototype searchField): results as you type in a
@@ -72,7 +87,7 @@ export function HubSearch({ hubId, hubName }: { hubId: string; hubName: string }
           found.sections.map((section) => ({
             href: `/c/${section.collectionId}#section-${section.id}`,
             title: <Marked text={section.title || "Untitled section"} />,
-            sub: `In ${section.collectionTitle}`,
+            sub: `${section.why.kind === "title" ? "" : "In its description · "}In ${section.collectionTitle}`,
           })),
         ],
         [
@@ -80,7 +95,18 @@ export function HubSearch({ hubId, hubName }: { hubId: string; hubName: string }
           found.links.map((link) => ({
             href: `/c/${link.collectionId}#item-${link.id}`,
             title: <Marked text={link.title} />,
-            sub: `In ${link.collectionTitle}`,
+            // Why it matched when the words aren't in its title or site (prototype).
+            sub: dotted([
+              link.site && <Marked text={link.site} />,
+              link.why.kind === "tag" && (
+                <>
+                  Tagged <Marked text={link.why.tag} />
+                </>
+              ),
+              link.why.kind === "note" && "In its note",
+              link.why.kind === "description" && "In its description",
+              `In ${link.collectionTitle}`,
+            ]),
           })),
         ],
       ]

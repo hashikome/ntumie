@@ -8,7 +8,13 @@ export interface Resource {
   url?: string;
   linkedCollectionId: string | null;
   /** Viewer-authorized destination metadata; null means unavailable. */
-  linkedCollection?: { id: string; title: string } | null;
+  linkedCollection?: {
+    id: string;
+    title: string;
+    description: string | null;
+    /** Its links (sections and references aren't counted): "Collection · 4 links". */
+    linkCount: number;
+  } | null;
   /** Recognized application collection URL; no ownership or availability implied. */
   collectionHint?: boolean;
   /**

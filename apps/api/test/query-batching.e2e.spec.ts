@@ -136,7 +136,8 @@ it("bounds reference reads independently of page size", async () => {
     true,
   );
   expect(many.count).toBe(one.count);
-  expect(many.count).toBeLessThanOrEqual(15);
+  // 16: one statement counts the links of every referenced collection, for the reference card.
+  expect(many.count).toBeLessThanOrEqual(16);
   console.log("SQL reference page", one.count, many.count);
 });
 
@@ -170,9 +171,10 @@ it("bounds discussion reads independently of question count", async () => {
   expect(many.value.data.comments).toHaveLength(20);
   expect(many.value.data.comments.every((row) => row.replies[0]?.accepted)).toBe(true);
   expect(many.count).toBe(one.count);
-  // 14: one statement counts the whole discussion (All / Answered filter); the authors' hub roles
-  // and the hubs their names link to are a statement each, as are the collections held from a later member.
-  expect(many.count).toBeLessThanOrEqual(14);
+  // 15: one statement counts the whole discussion (All / Answered filter); the authors' hub roles,
+  // the hubs their names link to and the reader's open reports on them are a statement each, as are
+  // the collections held from a later member.
+  expect(many.count).toBeLessThanOrEqual(15);
   console.log("SQL discussion", one.count, many.count);
 });
 
