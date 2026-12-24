@@ -237,7 +237,13 @@ to end").
         needs a script now (Create a passkey, or "Use a password instead" as a button).
       Kept: Editing's "Editing needs JavaScript" note, the dates' UTC reading without a script, and
       the Holds Find button (the prototype has it).
-- [ ] M10. The prototype updated with the additions and decisions; finish-work; merge.
+- [x] (2026-12-25) M10. The prototype carries the additions and decisions (the 404, error and
+      expired-draft pages, Audit log paging, Premium on the audience step, "Use my Gravatar", the
+      admin can't leave, one section and one link per comment, the app's Help and privacy text, the
+      export-ready, data-download and support emails). Finish-work: no code or security defects; the
+      review's cleanups applied (dead notice codes, unread `returnTo` fields, one home for the
+      scripted step helper and the Secure-cookie rule); the hub handle's button waits for the script.
+      Docs follow M9. The owner's answers below are in the app and the prototype.
 
 ## Surprises & Discoveries
 
@@ -325,9 +331,30 @@ The owner decided on 24 December 2026, for M8:
   that every Ntumie invitation is Ntumie's own. The owner first chose auth on 24 December 2026,
   then chose this the same day, before any of it was committed.
 
+The owner decided on 25 December 2026, at M10:
+
+- Decision: where the app differs on purpose, the app stands and the prototype is updated: the Audit
+  log's retention line (what the service does), "Skip to content" on every page, collections oldest
+  first in the side list, `text-wrap: pretty`, Help's full-width phone strip, the grab handle 0.5rem
+  down, and the sign-in card's position.
+- Decision: Confirm it's you stays on actions that take something away; Report, a hub role change and
+  a new account's first 10 minutes don't ask.
+- Decision: every reader's email ends "Need help? Contact support.", linking Help's contact form (the
+  workspace's email standard).
+- Decision: links in running text are underlined, as the prototype draws them.
+
 ## Outcomes & Retrospective
 
-(At completion.)
+Every screen in the prototype's `nav` was compared with the app at 1440, 768 and 390 in both themes:
+on 25 December 2026, 74 screens at 1440 light, the differences left are the data's (dates, counts,
+seed rows) or recorded additions, with none new since M8's run. `bun run verify` passes; the browser
+suite passes (142 of 143 at the first run; the one failure, Manage access's Upgrade losing its return
+address in the review's cleanup, was fixed and rerun). The owner's walkthrough in the local app is
+pending.
+
+What it taught: a built screen has to be measured against the prototype as it is built, not after;
+the comparison tool (`bun run compare:prototype`) is how. Removing a path needs a search for every
+caller, including names built from a prefix and native forms posting to the handler.
 
 ## Context And Orientation
 

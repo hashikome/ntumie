@@ -141,6 +141,7 @@ One cobalt with tinted neutrals; every text role meets 4.5:1 and every field edg
 - **Primary** (light #1e3fbf, dark #3459e6): filled buttons, the selected tab, toggles on. Hover and
   pressed are a step darker. In dark it is a fill only.
 - **Link** (#1e3fbf / #9fb3ff): links, the current item's words in a side list, the On this page marker.
+  A link in running text (a paragraph) is underlined; navigation, rows and sign-in's links are not.
 - **Focus** (as link): the 2px focus ring, 3px from the control (1px on fields).
 - **Ink, `on-surface`** (#0f1633 / #f5f7fc): all text that isn't muted or a link.
 - **Muted, `on-surface-variant`** (#4a5272 / #c4cad8): secondary text, hints, meta lines, placeholders.
