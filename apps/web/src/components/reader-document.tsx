@@ -119,9 +119,6 @@ export function ReaderDocument({
                 autoComplete="off"
               />
             </div>
-            <button className="btn" type="submit">
-              Find
-            </button>
           </form>
         </search>
       )}

@@ -207,11 +207,36 @@ to end").
       Owner's changes on 24 December 2026, made in the app and the prototype alike: first and last
       name one under the other at full width (every product; handed to the workspace session), and
       the sign-in, sign-up, reset and invitation cards 30rem wide (Start's stay 34rem; UI patterns).
-- [ ] M8b. Invitations through auth: hub, team and collection invitations to an address with no
-      account are sent by auth's `invitations`, accepted through `invitations/accept` (the link proves
-      the address), then set up with the person's names; the sign-up code step leaves the invitation
-      path. An address with an account keeps Ntumie's own email and signs in.
-- [ ] M9. No-JavaScript fallbacks removed.
+- [x] (2026-12-24) M9. No-JavaScript fallbacks removed. The owner: "if most of feature won't work without it,
+      then no need to assume operations without it". An action that runs through the page's script
+      loses its second, no-script branch. Reading stays server-rendered: pages, links, paging, the
+      Find fields and the native forms a script only enhances (sign-in, Save a link, a comment,
+      Help's contact), whose one path serves both. Removed:
+      - Settings: Account's `<noscript>` Save; Notifications' two `<noscript>` Saves; the
+        redirect-with-notice branches of `profile-save`, `notification-settings`,
+        `device-preferences` and `theme`, with the notices only they used (`profile-invalid`,
+        `settings-saved`, `device-saved`, `appearance-saved`, and the rest left unused).
+      - Settings › Change your name: the `error=names` redirect and its reading on the invitation
+        card.
+      - Sign-up: "Use a password instead" back to the prototype's button.
+      - Manage: Audit log's `<noscript>` Apply; Hub access's `<noscript>` Show and Save; the
+        redirect-with-notice branches of `hub-profile`, `hub-people`, `hub-state`, `team`,
+        `operation` and `identity`, with their notices; hub-forms' private-on-free branch "chosen
+        without a script".
+      - Manage access: the `<noscript>` role and Save on a person, the `<noscript>` role and message
+        when inviting, and the general access Save; access-forms' redirect-with-notice branches.
+      - The invitation pages: the `<noscript>` "paste the full link" forms (team and hub
+        invitations, collection invitations).
+      - The reader: Find's submit button (Enter submits); the composer's reference `<select>`.
+      - The `<noscript>` role Saves in Manage › Team and Manage › People, and Manage › Hub's
+        profile Save.
+      - A session that ends during a Manage action no longer re-posts the form natively (the
+        old route back through sign-in): it signs in again and returns to the page.
+      - The hub's own page: Show it again and Restore it send in place (they were plain forms).
+      - The browser tests' no-JavaScript runs of these actions; their JavaScript runs stay. Sign-up
+        needs a script now (Create a passkey, or "Use a password instead" as a button).
+      Kept: Editing's "Editing needs JavaScript" note, the dates' UTC reading without a script, and
+      the Holds Find button (the prototype has it).
 - [ ] M10. The prototype updated with the additions and decisions; finish-work; merge.
 
 ## Surprises & Discoveries
@@ -290,11 +315,15 @@ The owner decided on 24 December 2026, for M8:
   accepted". Rationale: tells a used link from a withdrawn one without keeping the invited email; a
   record of its own keeps the invitation tables to what is still pending.
 
-- Decision: invitations to an address with no account are sent through auth (its `invitations`
-  endpoint, with Ntumie's inviter, hub and role words), so opening the link proves the address and
-  there is no "Check your email" code (the shared identity rule). Rationale: the owner, 24 December
-  2026: "invites are sent via auth, that was the whole point of using auth". The prototype's
-  invitation code step is removed in M10.
+- Decision: every Ntumie invitation (hub, team, the first admin, collection) is Ntumie's own email.
+  A new address signs up from the invitation card: both names, auth's sign-up code, then set-up.
+  Anyone can be invited to the team before they have an account. Rationale: Ntumie's sign-up is
+  open, so an invitation is an offer rather than the only way in (as it is in Soko and HashiNet,
+  where auth's link must prove the address). Sending through auth would save that one code but
+  bring auth's per-visitor send limit, one open invitation per address (a newer link replaces the
+  older), two senders, and a release that waits on auth. It keeps the shared-identity plan's rule
+  that every Ntumie invitation is Ntumie's own. The owner first chose auth on 24 December 2026,
+  then chose this the same day, before any of it was committed.
 
 ## Outcomes & Retrospective
 

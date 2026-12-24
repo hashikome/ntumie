@@ -2085,7 +2085,7 @@ async function enterSignUpCode(page: Page, email: string) {
 /** Create your account with both names and a password, after the code. */
 async function createWithPassword(page: Page, givenName = "New", familyName = "Reader") {
   await browserExpect(page.locator("h1")).toHaveText("Create your account");
-  const usePassword = page.getByRole("link", { name: "Use a password instead", exact: true });
+  const usePassword = page.getByRole("button", { name: "Use a password instead", exact: true });
   if (await usePassword.count()) await usePassword.click();
   await page.getByLabel("First name", { exact: true }).fill(givenName);
   await page.getByLabel("Last name", { exact: true }).fill(familyName);
@@ -2134,14 +2134,9 @@ async function browserSignIn(
   return totpSecret;
 }
 /**
- * What a team or hub action says when it's done: with a script, said to screen readers naming who or
- * what (the page shows the change itself); without one, the plain form's notice.
+ * The screen-reader status a team or hub people's action is announced in when it's done, naming who
+ * or what (the page shows the change itself); never shown.
  */
-async function saysDone(page: Page, js: boolean, named: string, plain: string) {
-  if (js) await browserExpect(said(page)).toHaveText(named);
-  else await browserExpect(page.getByText(plain, { exact: true })).toBeVisible();
-}
-/** The screen-reader status a team or hub people's action is announced in, never shown. */
 const said = (page: Page) => page.locator("[data-flash-said]");
 // Share is one popup: its button, then the apps, the link and the blue Copy.
 async function openShare(page: Page, within: Locator, name: string | RegExp = /^Share/) {
@@ -2167,10 +2162,9 @@ async function openAccess(page: Page, js = true) {
   } else if (js) await page.waitForLoadState("networkidle");
   return popup;
 }
-/** Sets who can read it in Manage access; without JS its Save posts and the popup closes. */
-async function chooseReadSetting(popup: Locator, js: boolean, setting: Visibility) {
+/** Sets who can read it in Manage access, which saves at once. */
+async function chooseReadSetting(popup: Locator, setting: Visibility) {
   await popup.getByLabel("Who can read it", { exact: true }).selectOption(setting);
-  if (!js) await popup.locator(".share-general").getByRole("button", { name: "Save" }).click();
 }
 // The service's staff, without a hub of their own unless a test gives them one.
 async function operatorFixture(
@@ -2243,7 +2237,8 @@ it("appends filtered audit events, retains rows on retry and hides Load more at 
       await browserSignIn(page, op.email, "/manage/audit");
       await page.getByRole("searchbox", { name: "Search", exact: true }).fill(op.id);
       await page.getByLabel("Kind", { exact: true }).selectOption("account");
-      if (!js) await page.getByRole("button", { name: "Apply", exact: true }).click();
+      // Without a script, Enter in Search submits the filters.
+      if (!js) await page.getByRole("searchbox", { name: "Search", exact: true }).press("Enter");
       // Filters submit in the background; the unfiltered page already has 20 rows.
       await page.waitForURL((url) => url.searchParams.get("kind") === "account");
       const rows = page.locator(".au-row");
@@ -2307,138 +2302,123 @@ it("appends filtered audit events, retains rows on retry and hides Load more at 
 }, 30000);
 
 describe("management: production browser journey", () => {
-  it("signs in and completes account/moderation/audit/recovery with native forms", async () => {
-    for (const js of [true, false]) {
-      await prisma.requestBudget.deleteMany();
-      const op = await operatorFixture(`browser-operator-${js}`);
-      const targetEmail = `browser-target-${crypto.randomUUID()}@example.com`;
-      const target = await signInHubOwner(app.getHttpServer(), {
-        email: targetEmail,
-        name: "Browser target",
-      });
-      const collection = await request(app.getHttpServer())
-        .post("/api/v1/collections")
-        .set(withSession(target.token))
-        .send({
-          title: "Moderation browser fixture",
-          visibility: "public",
-        })
-        .expect(201);
-      const id = collection.body.data.id;
-      const { page, close } = await freshPage(js);
-      try {
-        // A team member with no hub lands on Hubs; Accounts is a link away.
-        await browserSignIn(page, op.email);
-        await browserExpect(page.locator("h1")).toHaveText("Hubs");
-        await ready(page, "/manage/accounts");
-        await browserExpect(page.locator("h1")).toHaveText("Accounts");
-        const tabs = page.getByRole("navigation", { name: "Manage" });
-        await browserExpect(tabs.getByRole("link", { name: "Accounts" })).toHaveAttribute(
-          "aria-current",
-          "page",
-        );
-        await page.getByLabel("Find an account", { exact: true }).fill(targetEmail);
-        await page.getByLabel("Find an account", { exact: true }).press("Enter");
-        // The searched email never appears in the address.
-        await browserExpect(page.locator(".op-list > li")).toHaveCount(1);
-        expect(page.url()).not.toContain(targetEmail);
-        const row = page.locator(".op-list > li");
-        await browserExpect(row).toContainText("Browser target");
-        // The row opens in place, at the account's own address.
-        await row.getByRole("link", { name: /^Browser target/ }).click();
-        await browserExpect(page).toHaveURL(new RegExp(`/manage/accounts/${target.id}`));
-        await browserExpect(row.locator(".au-exp")).toContainText("Hubs and activity");
-        await accountAction(page, "Suspend", "Spam: loan links in two days");
-        const named = (await prisma.user.findUniqueOrThrow({ where: { id: target.id } })).username;
-        await saysDone(
-          page,
-          js,
-          `${named} suspended. They're signed out and can't use Ntumie.`,
-          "Suspended. They're signed out and can't use Ntumie.",
-        );
-        await browserExpect(page.locator(".au-exp")).toContainText(
-          "Reason: Spam: loan links in two days",
-        );
+  it("signs in and completes account, moderation, audit and recovery steps", async () => {
+    await prisma.requestBudget.deleteMany();
+    const op = await operatorFixture("browser-operator");
+    const targetEmail = `browser-target-${crypto.randomUUID()}@example.com`;
+    const target = await signInHubOwner(app.getHttpServer(), {
+      email: targetEmail,
+      name: "Browser target",
+    });
+    const collection = await request(app.getHttpServer())
+      .post("/api/v1/collections")
+      .set(withSession(target.token))
+      .send({
+        title: "Moderation browser fixture",
+        visibility: "public",
+      })
+      .expect(201);
+    const id = collection.body.data.id;
+    const { page, close } = await freshPage();
+    try {
+      // A team member with no hub lands on Hubs; Accounts is a link away.
+      await browserSignIn(page, op.email);
+      await browserExpect(page.locator("h1")).toHaveText("Hubs");
+      await ready(page, "/manage/accounts");
+      await browserExpect(page.locator("h1")).toHaveText("Accounts");
+      const tabs = page.getByRole("navigation", { name: "Manage" });
+      await browserExpect(tabs.getByRole("link", { name: "Accounts" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      await page.getByLabel("Find an account", { exact: true }).fill(targetEmail);
+      await page.getByLabel("Find an account", { exact: true }).press("Enter");
+      // The searched email never appears in the address.
+      await browserExpect(page.locator(".op-list > li")).toHaveCount(1);
+      expect(page.url()).not.toContain(targetEmail);
+      const row = page.locator(".op-list > li");
+      await browserExpect(row).toContainText("Browser target");
+      // The row opens in place, at the account's own address.
+      await row.getByRole("link", { name: /^Browser target/ }).click();
+      await browserExpect(page).toHaveURL(new RegExp(`/manage/accounts/${target.id}`));
+      await browserExpect(row.locator(".au-exp")).toContainText("Hubs and activity");
+      await accountAction(page, "Suspend", "Spam: loan links in two days");
+      const named = (await prisma.user.findUniqueOrThrow({ where: { id: target.id } })).username;
+      await browserExpect(said(page)).toHaveText(
+        `${named} suspended. They're signed out and can't use Ntumie.`,
+      );
+      await browserExpect(page.locator(".au-exp")).toContainText(
+        "Reason: Spam: loan links in two days",
+      );
+      expect((await prisma.user.findUniqueOrThrow({ where: { id: target.id } })).accountState).toBe(
+        "suspended",
+      );
+      await accountAction(page, "Lift the suspension", "Reviewed: a mistake");
+      await browserExpect(
+        page.locator(".op-acts").getByRole("button", { name: "Suspend", exact: true }),
+      ).toBeVisible();
+      expect((await prisma.user.findUniqueOrThrow({ where: { id: target.id } })).accountState).toBe(
+        "active",
+      );
+      await signIn(app.getHttpServer(), { email: targetEmail });
+      await ready(page, `/manage/accounts/${target.id}`);
+      await accountAction(page, "Sign out", "They asked, from their address");
+      await browserExpect(said(page)).toHaveText(
+        `${named} signed out of Ntumie. They can sign in again at once.`,
+      );
+      await tabs.getByText("Service", { exact: true }).click();
+      await tabs.getByRole("link", { name: "Holds" }).click();
+      await page.getByLabel("Link or collection ID", { exact: true }).fill(`${origin}/c/${id}`);
+      await page.getByRole("button", { name: "Find", exact: true }).click();
+      const found = page.locator(".op-found");
+      await browserExpect(found).toContainText("Moderation browser fixture");
+      await teamAction(page, found, "Hold", "Harmful content");
+      await browserExpect(said(page)).toHaveText(
+        "“Moderation browser fixture” held. It's out of sight until released.",
+      );
+      await request(app.getHttpServer()).get(`/api/v1/collections/${id}`).expect(404);
+      // Held collections are listed, as the public saw them, and released from their row.
+      const held = page.locator(".mg-rows > li").filter({ hasText: id });
+      await browserExpect(held).toContainText("Moderation browser fixture");
+      await browserExpect(held).toContainText("Harmful content");
+      await teamAction(page, held, "Release", "Reviewed");
+      await browserExpect(said(page)).toHaveText(
+        "“Moderation browser fixture” released. It's public again.",
+      );
+      await ready(page, "/manage/audit");
+      await browserExpect(page.locator("h1")).toHaveText("Audit log");
+      await browserExpect(page.locator(".au-events")).toContainText(
+        "held a collection · Harmful content",
+      );
+      // The team's rows name the account they acted on, then the reason.
+      await browserExpect(page.locator(".au-events")).toContainText(
+        `suspended ${named} · Spam: loan links in two days`,
+      );
+      await browserExpect(page.locator(".au-events")).toContainText(
+        `signed ${named} out of Ntumie · They asked, from their address`,
+      );
+      await browserExpect(page.locator(".au-events")).toContainText("released a hold");
+      await page.getByLabel("Kind", { exact: true }).selectOption("hold");
+      await browserExpect(page).toHaveURL(/kind=hold/);
+      await browserExpect(page.locator(".au-row").first()).toContainText("released a hold");
+      for (const width of [320, 390, 768, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
         expect(
-          (await prisma.user.findUniqueOrThrow({ where: { id: target.id } })).accountState,
-        ).toBe("suspended");
-        await accountAction(page, "Lift the suspension", "Reviewed: a mistake");
-        await browserExpect(
-          page.locator(".op-acts").getByRole("button", { name: "Suspend", exact: true }),
-        ).toBeVisible();
-        expect(
-          (await prisma.user.findUniqueOrThrow({ where: { id: target.id } })).accountState,
-        ).toBe("active");
-        await signIn(app.getHttpServer(), { email: targetEmail });
-        await ready(page, `/manage/accounts/${target.id}`);
-        await accountAction(page, "Sign out", "They asked, from their address");
-        await saysDone(
-          page,
-          js,
-          `${named} signed out of Ntumie. They can sign in again at once.`,
-          "Signed out of Ntumie. They can sign in again at once.",
-        );
-        await tabs.getByText("Service", { exact: true }).click();
-        await tabs.getByRole("link", { name: "Holds" }).click();
-        await page.getByLabel("Link or collection ID", { exact: true }).fill(`${origin}/c/${id}`);
-        await page.getByRole("button", { name: "Find", exact: true }).click();
-        const found = page.locator(".op-found");
-        await browserExpect(found).toContainText("Moderation browser fixture");
-        await teamAction(page, found, "Hold", "Harmful content");
-        await saysDone(
-          page,
-          js,
-          "“Moderation browser fixture” held. It's out of sight until released.",
-          "Held. It's out of sight until released.",
-        );
-        await request(app.getHttpServer()).get(`/api/v1/collections/${id}`).expect(404);
-        // Held collections are listed, as the public saw them, and released from their row.
-        const held = page.locator(".mg-rows > li").filter({ hasText: id });
-        await browserExpect(held).toContainText("Moderation browser fixture");
-        await browserExpect(held).toContainText("Harmful content");
-        await teamAction(page, held, "Release", "Reviewed");
-        await saysDone(
-          page,
-          js,
-          "“Moderation browser fixture” released. It's public again.",
-          "Released. It's public again.",
-        );
-        await ready(page, "/manage/audit");
-        await browserExpect(page.locator("h1")).toHaveText("Audit log");
-        await browserExpect(page.locator(".au-events")).toContainText(
-          "held a collection · Harmful content",
-        );
-        // The team's rows name the account they acted on, then the reason.
-        await browserExpect(page.locator(".au-events")).toContainText(
-          `suspended ${named} · Spam: loan links in two days`,
-        );
-        await browserExpect(page.locator(".au-events")).toContainText(
-          `signed ${named} out of Ntumie · They asked, from their address`,
-        );
-        await browserExpect(page.locator(".au-events")).toContainText("released a hold");
-        await page.getByLabel("Kind", { exact: true }).selectOption("hold");
-        if (!js) await page.getByRole("button", { name: "Apply", exact: true }).click();
-        await browserExpect(page).toHaveURL(/kind=hold/);
-        await browserExpect(page.locator(".au-row").first()).toContainText("released a hold");
-        for (const width of [320, 390, 768, 1280]) {
-          await page.setViewportSize({ width, height: 900 });
-          expect(
-            await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-          ).toBe(true);
-        }
-        await page.screenshot({ path: `/tmp/w3-operations-audit-${js}.png`, fullPage: true });
-        await page.getByRole("button", { name: /^Your account/ }).click();
-        await page.getByRole("button", { name: "Sign out", exact: true }).click();
-        await browserExpect(
-          page
-            .getByRole("navigation", { name: "Main navigation" })
-            .getByRole("link", { name: "Sign in", exact: true }),
-        ).toBeVisible();
-        await ready(page, "/manage");
-        await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
-      } finally {
-        await close();
+          await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        ).toBe(true);
       }
+      await page.screenshot({ path: `/tmp/w3-operations-audit.png`, fullPage: true });
+      await page.getByRole("button", { name: /^Your account/ }).click();
+      await page.getByRole("button", { name: "Sign out", exact: true }).click();
+      await browserExpect(
+        page
+          .getByRole("navigation", { name: "Main navigation" })
+          .getByRole("link", { name: "Sign in", exact: true }),
+      ).toBeVisible();
+      await ready(page, "/manage");
+      await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
+    } finally {
+      await close();
     }
   }, 60000);
 
@@ -2540,33 +2520,31 @@ it("verifies someone's identity in Accounts, telling only how many matched", asy
   });
   const joined = (await prisma.user.findUniqueOrThrow({ where: { id: person.id } })).createdAt;
   const month = `${joined.toLocaleString("en", { month: "long", timeZone: "UTC" })} ${joined.getUTCFullYear()}`;
-  for (const js of [true, false]) {
-    const { page, close } = await freshPage(js);
-    try {
-      await browserSignIn(page, op.email, `/manage/accounts/${person.id}`);
-      await page
-        .locator(".op-acts")
-        .getByRole("button", { name: "Verify identity", exact: true })
-        .click();
-      const dialog = page.getByRole("dialog");
-      await browserExpect(dialog).toContainText("Is this");
-      await dialog.getByLabel(/When they joined/).fill(month);
-      await dialog.getByLabel(/last shared with/).fill("someone else");
-      await dialog.getByLabel(/Reason/).fill("Lost their authenticator; wrote from their address");
-      await dialog.getByRole("button", { name: "Check the answers", exact: true }).click();
-      await browserExpect(
-        page.getByText("1 of 3 matched: not enough.", { exact: true }),
-      ).toBeVisible();
-      if (js) await review(page, "manage-accounts-identity");
-    } finally {
-      await close();
-    }
+  const { page, close } = await freshPage();
+  try {
+    await browserSignIn(page, op.email, `/manage/accounts/${person.id}`);
+    await page
+      .locator(".op-acts")
+      .getByRole("button", { name: "Verify identity", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog");
+    await browserExpect(dialog).toContainText("Is this");
+    await dialog.getByLabel(/When they joined/).fill(month);
+    await dialog.getByLabel(/last shared with/).fill("someone else");
+    await dialog.getByLabel(/Reason/).fill("Lost their authenticator; wrote from their address");
+    await dialog.getByRole("button", { name: "Check the answers", exact: true }).click();
+    await browserExpect(
+      page.getByText("1 of 3 matched: not enough.", { exact: true }),
+    ).toBeVisible();
+    await review(page, "manage-accounts-identity");
+  } finally {
+    await close();
   }
-  // Two checks were made; the answers themselves were never kept.
+  // The check was made; the answers themselves were never kept.
   const audited = await prisma.auditLog.findMany({
     where: { action: "account.verify_identity", targetUserId: person.id },
   });
-  expect(audited.map((a) => a.afterState)).toEqual(["1", "1"]);
+  expect(audited.map((a) => a.afterState)).toEqual(["1"]);
   expect(JSON.stringify(audited)).not.toContain("someone else");
   await prisma.teamMember.deleteMany({ where: { userId: op.id } });
 }, 60000);
@@ -2596,7 +2574,7 @@ it("keeps native form budgets source-bound and rejects forged form origins", asy
         `
       const {request}=require('node:http');
       const {url,source,origin,body,cookie}=JSON.parse(process.argv[1]);
-      const req=request(url,{method:'POST',localAddress:source,headers:{'Origin':origin,'Content-Type':'application/x-www-form-urlencoded','Content-Length':Buffer.byteLength(body),'x-forwarded-for':'127.0.0.99','x-web-form-source':'forged',...(cookie ? {Cookie:cookie} : {})}},res=>{
+      const req=request(url,{method:'POST',localAddress:source,headers:{'Origin':origin,'Content-Type':'application/x-www-form-urlencoded','Content-Length':Buffer.byteLength(body),'x-forwarded-for':'127.0.0.99','x-web-form-source':'forged',...(cookie ? {Cookie:cookie,Accept:'application/json'} : {})}},res=>{
         res.resume();res.on('end',()=>process.stdout.write(JSON.stringify({status:res.statusCode,location:res.headers.location})));
       });req.on('error',()=>process.exit(1));req.end(body);
     `,
@@ -2646,8 +2624,9 @@ it("keeps native form budgets source-bound and rejects forged form origins", asy
       expiresAt: new Date(Date.now() + 60000),
     },
   });
-  expect((await send("127.0.0.2", origin, profile)).location).toContain("notice=limited");
-  expect((await send("127.0.0.3", origin, profile)).location).toContain("notice=profile-saved");
+  // Account's Save answers its script in JSON: the spent budget is its source's alone.
+  expect((await send("127.0.0.2", origin, profile)).status).toBe(429);
+  expect((await send("127.0.0.3", origin, profile)).status).toBe(200);
   expect((await prisma.user.findUniqueOrThrow({ where: { id: signed.id } })).name).toBe("After");
   expect((await send("127.0.0.3", "https://untrusted.example", profile)).status).toBe(403);
 }, 15000);
@@ -3106,51 +3085,44 @@ describe("account shell and appearance", () => {
     }
   }, 60000);
 
-  it("keeps the owner's name off the hub's public page, with and without JavaScript", async () => {
-    for (const js of [true, false]) {
-      await prisma.requestBudget.deleteMany();
-      const email = `attribution-browser-${crypto.randomUUID()}@example.com`;
-      const { page, close } = await freshPage(js);
-      try {
-        await browserOwnerSettings(page, email);
-        const user = await prisma.user.findUniqueOrThrow({
-          where: { email },
-          include: { currentHub: true },
-        });
-        if (!user.currentHub) throw new Error("Expected hub");
-        const hub = user.currentHub;
-        await prisma.collection.create({
-          data: { hubId: hub.id, title: "A published shelf", visibility: "public" },
-        });
-        await page.getByLabel("Display name", { exact: true }).fill("Named Owner");
-        if (!js) await page.getByRole("button", { name: "Save", exact: true }).click();
-        else {
-          await page.getByLabel("Display name", { exact: true }).blur();
-          await browserExpect(page.locator(".set-saved")).toBeVisible();
-        }
-        // The hub's name is its own, in Manage › Hub › Profile.
-        await ready(page, "/manage/hub");
-        await page.getByLabel("Name", { exact: true }).fill("Independent Hub");
-        if (js) {
-          await page.getByLabel("Name", { exact: true }).blur();
-          await browserExpect(page.locator(".set-saved")).toBeVisible();
-        } else await page.getByRole("button", { name: "Save", exact: true }).click();
-        await browserExpect(page.getByRole("switch", { name: "Show owner" })).toHaveCount(0);
-        for (const path of [`/h/${hub.id}`, `/@${hub.handle}`]) {
-          await ready(page, path);
-          await browserExpect(page.locator("h1")).toHaveText("Independent Hub");
-          await browserExpect(page.locator("main")).not.toContainText("Named Owner");
-        }
-        // There are no person profile pages.
-        const profile = await page.goto(`${origin}/${user.username}`);
-        expect(profile?.status()).toBe(404);
-        // Visitors see the hub by its handle only (prototype).
-        await ready(page, `/h/${hub.id}`);
-        await browserExpect(page.locator(".banner-by")).toHaveText(`@${hub.handle}`);
+  it("keeps the owner's name off the hub's public page", async () => {
+    await prisma.requestBudget.deleteMany();
+    const email = `attribution-browser-${crypto.randomUUID()}@example.com`;
+    const { page, close } = await freshPage();
+    try {
+      await browserOwnerSettings(page, email);
+      const user = await prisma.user.findUniqueOrThrow({
+        where: { email },
+        include: { currentHub: true },
+      });
+      if (!user.currentHub) throw new Error("Expected hub");
+      const hub = user.currentHub;
+      await prisma.collection.create({
+        data: { hubId: hub.id, title: "A published shelf", visibility: "public" },
+      });
+      await page.getByLabel("Display name", { exact: true }).fill("Named Owner");
+      await page.getByLabel("Display name", { exact: true }).blur();
+      await browserExpect(page.locator(".set-saved")).toBeVisible();
+      // The hub's name is its own, in Manage › Hub › Profile.
+      await ready(page, "/manage/hub");
+      await page.getByLabel("Name", { exact: true }).fill("Independent Hub");
+      await page.getByLabel("Name", { exact: true }).blur();
+      await browserExpect(page.locator(".set-saved")).toBeVisible();
+      await browserExpect(page.getByRole("switch", { name: "Show owner" })).toHaveCount(0);
+      for (const path of [`/h/${hub.id}`, `/@${hub.handle}`]) {
+        await ready(page, path);
+        await browserExpect(page.locator("h1")).toHaveText("Independent Hub");
         await browserExpect(page.locator("main")).not.toContainText("Named Owner");
-      } finally {
-        await close();
       }
+      // There are no person profile pages.
+      const profile = await page.goto(`${origin}/${user.username}`);
+      expect(profile?.status()).toBe(404);
+      // Visitors see the hub by its handle only (prototype).
+      await ready(page, `/h/${hub.id}`);
+      await browserExpect(page.locator(".banner-by")).toHaveText(`@${hub.handle}`);
+      await browserExpect(page.locator("main")).not.toContainText("Named Owner");
+    } finally {
+      await close();
     }
   }, 60000);
 
@@ -3646,13 +3618,12 @@ describe("account shell and appearance", () => {
         await ready(page, "/sign-in");
         await browserExpect(page.locator("html")).toHaveAttribute("data-theme", "dark");
         await browserExpect(page.locator(".theme-picker")).toHaveCount(0);
+        // Signed out, changing it is refused, and the browser's choice stays.
         const anonymous = await page.request.post(`${origin}/forms/theme`, {
-          headers: { Origin: origin },
+          headers: { Origin: origin, Accept: "application/json" },
           form: { theme: "light" },
-          maxRedirects: 0,
         });
-        expect(anonymous.status()).toBe(303);
-        expect(anonymous.headers().location).toContain("/sign-in");
+        expect(anonymous.status()).toBe(401);
         expect(anonymous.headers()["set-cookie"]).toBeUndefined();
         expect(
           (await page.context().cookies()).find((cookie) => cookie.name === "appearance")?.value,
@@ -3720,191 +3691,174 @@ it("keeps Start's card through a refused email step, and a refused resend's wait
   }
 }, 60000);
 
-it("[critical] saves a first link-only link through email, preserves retries, then adds another without requiring JavaScript", async () => {
-  for (const js of [true, false]) {
-    await prisma.requestBudget.deleteMany();
-    const email = `first-link-${crypto.randomUUID()}@example.com`,
-      url = `https://fixture-links.dev/first-${crypto.randomUUID()}`;
-    const { page, close } = await freshPage(js);
-    try {
-      await ready(page, "/");
-      await page
-        .getByRole("main")
-        .getByRole("link", { name: "Start a collection", exact: true })
-        .click();
-      await browserExpect(page).toHaveURL(`${origin}/start`);
-      await browserExpect(page.locator(".au-stepof")).toHaveText("Step 1 of 3");
-      await page.getByLabel("First link", { exact: true }).fill(url);
-      if (js) {
-        await page.locator("#st-aud").click();
-        await page.getByLabel(readChoice("link")).check();
-        await page.getByRole("button", { name: "Done", exact: true }).click();
-      } else {
-        await browserExpect(page.getByLabel(readChoice("public"))).toBeChecked();
-        await page.getByLabel(readChoice("link")).check();
-      }
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
-      await browserExpect(page.locator("h1")).toHaveText("Your email");
-      await browserExpect(page.locator(".au-stepof")).toHaveText("Step 2 of 3");
-      await browserExpect(page.locator(".au-draft")).toContainText("1 link · Anyone with the link");
-      expect(page.url()).not.toContain("fixture-links.dev");
-      // The waiting collection stays editable from its summary.
-      await page.locator(".au-draft a").click();
-      await browserExpect(page.getByLabel("First link", { exact: true })).toHaveValue(url);
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
-      await page.getByLabel("Email", { exact: true }).fill(email);
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
-      await browserExpect(page.locator("h1")).toHaveText("Check your email");
-      await browserExpect(page.locator(".au-stepof")).toHaveText("Step 3 of 3");
-      await browserExpect(page.locator(".au-draft")).toBeVisible();
-      expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
-      await page.getByLabel("Code from the email", { exact: true }).fill("000000");
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
-      await browserExpect(page.locator("#au-code-err")).toContainText("That code does not match");
-      await browserExpect(page.locator(".au-draft")).toBeVisible();
-      await enterSignUpCode(page, email);
-      await browserExpect(page.locator(".au-draft")).toBeVisible();
-      failCapture = js;
-      await createWithPassword(page, "First", "Saver");
-      if (js) {
-        await browserExpect(page.locator(".form-notice")).toContainText(
-          "couldn't confirm the save",
-        );
-        await browserExpect(page.getByLabel("First link", { exact: true })).toHaveValue(url);
-        const verified = await prisma.user.findUniqueOrThrow({
-          where: { email },
-          include: { ownedHubs: true },
-        });
-        expect(verified.ownedHubs).toHaveLength(0);
-        failCapture = false;
-        await page.getByRole("button", { name: "Continue", exact: true }).click();
-      }
-      await browserExpect(page.locator("h1")).toHaveText(/^Saved links, \d{1,2} [A-Z][a-z]{2,3}$/);
-      await browserExpect(page.locator(".toast")).toContainText("Collection started");
-      await browserExpect(page.locator(".doc-reader .byline")).toContainText("1 link");
-      await browserExpect(page.locator(".doc-reader .res a").first()).toHaveAttribute("href", url);
-      const account = await prisma.user.findUniqueOrThrow({
-        where: { email },
-        include: { currentHub: true },
-      });
-      if (!account.currentHub) throw new Error("Missing fixture hub");
-      const collections = await prisma.collection.findMany({
-        where: { hubId: account.currentHub.id },
-      });
-      expect(collections).toHaveLength(1);
-      expect(collections[0].visibility).toBe("link");
-      const id = collections[0].id;
-      // The hub's page is the same for its owner as for visitors: a link-only collection isn't on it.
-      await page.locator(".doc-reader .byline .hub-link").click();
-      await browserExpect(page).toHaveURL(`${origin}/h/${account.currentHub.id}`);
-      await browserExpect(page.getByRole("link", { name: "Back to your hub" })).toBeVisible();
-      await browserExpect(page.getByRole("link", { name: /^Saved links, / })).toHaveCount(0);
-      await ready(page, `/@${account.currentHub.handle}`);
-      await browserExpect(page.getByRole("link", { name: "Back to your hub" })).toBeVisible();
-      await browserExpect(page.getByRole("link", { name: /^Saved links, / })).toHaveCount(0);
-      await ready(page, `/c/${id}`);
-      await request(app.getHttpServer()).get(`/api/v1/collections/${id}`).expect(404);
-      await browserExpect(page.locator(".doc-reader .byline .hub-link")).toHaveAttribute(
-        "href",
-        `/h/${account.currentHub.id}`,
+it("[critical] saves a first link-only link through email, preserves retries, then adds another", async () => {
+  await prisma.requestBudget.deleteMany();
+  const email = `first-link-${crypto.randomUUID()}@example.com`,
+    url = `https://fixture-links.dev/first-${crypto.randomUUID()}`;
+  const { page, close } = await freshPage();
+  try {
+    await ready(page, "/");
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: "Start a collection", exact: true })
+      .click();
+    await browserExpect(page).toHaveURL(`${origin}/start`);
+    await browserExpect(page.locator(".au-stepof")).toHaveText("Step 1 of 3");
+    await page.getByLabel("First link", { exact: true }).fill(url);
+    await page.locator("#st-aud").click();
+    await page.getByLabel(readChoice("link")).check();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await browserExpect(page.locator("h1")).toHaveText("Your email");
+    await browserExpect(page.locator(".au-stepof")).toHaveText("Step 2 of 3");
+    await browserExpect(page.locator(".au-draft")).toContainText("1 link · Anyone with the link");
+    expect(page.url()).not.toContain("fixture-links.dev");
+    // The waiting collection stays editable from its summary.
+    await page.locator(".au-draft a").click();
+    await browserExpect(page.getByLabel("First link", { exact: true })).toHaveValue(url);
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByLabel("Email", { exact: true }).fill(email);
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await browserExpect(page.locator("h1")).toHaveText("Check your email");
+    await browserExpect(page.locator(".au-stepof")).toHaveText("Step 3 of 3");
+    await browserExpect(page.locator(".au-draft")).toBeVisible();
+    expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
+    await page.getByLabel("Code from the email", { exact: true }).fill("000000");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await browserExpect(page.locator("#au-code-err")).toContainText("That code does not match");
+    await browserExpect(page.locator(".au-draft")).toBeVisible();
+    await enterSignUpCode(page, email);
+    await browserExpect(page.locator(".au-draft")).toBeVisible();
+    failCapture = true;
+    await createWithPassword(page, "First", "Saver");
+    await browserExpect(page.locator(".form-notice")).toContainText("couldn't confirm the save");
+    await browserExpect(page.getByLabel("First link", { exact: true })).toHaveValue(url);
+    const verified = await prisma.user.findUniqueOrThrow({
+      where: { email },
+      include: { ownedHubs: true },
+    });
+    expect(verified.ownedHubs).toHaveLength(0);
+    failCapture = false;
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await browserExpect(page.locator("h1")).toHaveText(/^Saved links, \d{1,2} [A-Z][a-z]{2,3}$/);
+    await browserExpect(page.locator(".toast")).toContainText("Collection started");
+    await browserExpect(page.locator(".doc-reader .byline")).toContainText("1 link");
+    await browserExpect(page.locator(".doc-reader .res a").first()).toHaveAttribute("href", url);
+    const account = await prisma.user.findUniqueOrThrow({
+      where: { email },
+      include: { currentHub: true },
+    });
+    if (!account.currentHub) throw new Error("Missing fixture hub");
+    const collections = await prisma.collection.findMany({
+      where: { hubId: account.currentHub.id },
+    });
+    expect(collections).toHaveLength(1);
+    expect(collections[0].visibility).toBe("link");
+    const id = collections[0].id;
+    // The hub's page is the same for its owner as for visitors: a link-only collection isn't on it.
+    await page.locator(".doc-reader .byline .hub-link").click();
+    await browserExpect(page).toHaveURL(`${origin}/h/${account.currentHub.id}`);
+    await browserExpect(page.getByRole("link", { name: "Back to your hub" })).toBeVisible();
+    await browserExpect(page.getByRole("link", { name: /^Saved links, / })).toHaveCount(0);
+    await ready(page, `/@${account.currentHub.handle}`);
+    await browserExpect(page.getByRole("link", { name: "Back to your hub" })).toBeVisible();
+    await browserExpect(page.getByRole("link", { name: /^Saved links, / })).toHaveCount(0);
+    await ready(page, `/c/${id}`);
+    await request(app.getHttpServer()).get(`/api/v1/collections/${id}`).expect(404);
+    await browserExpect(page.locator(".doc-reader .byline .hub-link")).toHaveAttribute(
+      "href",
+      `/h/${account.currentHub.id}`,
+    );
+    // Renaming happens in the reader's Editing mode (its own journey); here it is set directly.
+    await prisma.collection.update({
+      where: { id },
+      data: {
+        title: "A useful little library",
+        description: "Useful references for everyday projects.",
+        version: { increment: 1 },
+      },
+    });
+    await ready(page, `/c/${id}`);
+    await browserExpect(page.locator("h1")).toHaveText("A useful little library");
+    await browserExpect(page.locator(".doc-reader .lead")).toHaveText(
+      "Useful references for everyday projects.",
+    );
+    await browserExpect(page.locator(".doc-reader .meta-row")).toHaveCount(0);
+    await ready(page, `/capture?collection=${id}`);
+    await page.getByLabel("Link", { exact: true }).fill("https://fixture-links.dev/second");
+    await page.waitForTimeout(2100);
+    await prisma.userSession.updateMany({
+      where: { userId: account.id },
+      data: { expiresAt: new Date(0) },
+    });
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    // The session ended: sign in again and the waiting link is saved.
+    await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
+    await browserExpect(page.locator(".au-lead")).toHaveText("Sign in to save your link.");
+    await page.getByLabel("Email", { exact: true }).fill(email);
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await signInWithPassword(page);
+    await browserExpect(page.locator(".doc-reader .res")).toHaveCount(2);
+    for (const width of [320, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
       );
-      // Renaming happens in the reader's Editing mode (its own journey); here it is set directly.
-      await prisma.collection.update({
-        where: { id },
-        data: {
-          title: "A useful little library",
-          description: "Useful references for everyday projects.",
-          version: { increment: 1 },
-        },
-      });
-      await ready(page, `/c/${id}`);
-      await browserExpect(page.locator("h1")).toHaveText("A useful little library");
-      await browserExpect(page.locator(".doc-reader .lead")).toHaveText(
-        "Useful references for everyday projects.",
-      );
-      await browserExpect(page.locator(".doc-reader .meta-row")).toHaveCount(0);
-      await ready(page, `/capture?collection=${id}`);
-      await page.getByLabel("Link", { exact: true }).fill("https://fixture-links.dev/second");
-      if (js) {
-        await page.waitForTimeout(2100);
-        await prisma.userSession.updateMany({
-          where: { userId: account.id },
-          data: { expiresAt: new Date(0) },
-        });
-      }
-      await page.getByRole("button", { name: "Save", exact: true }).click();
-      if (js) {
-        // The session ended: sign in again and the waiting link is saved.
-        await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
-        await browserExpect(page.locator(".au-lead")).toHaveText("Sign in to save your link.");
-        await page.getByLabel("Email", { exact: true }).fill(email);
-        await page.getByRole("button", { name: "Continue", exact: true }).click();
-        await signInWithPassword(page);
-      }
-      await browserExpect(page.locator(".doc-reader .res")).toHaveCount(2);
-      for (const width of [320, 390, 768, 1280]) {
-        await page.setViewportSize({ width, height: 900 });
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-          true,
-        );
-      }
-      await page.screenshot({ path: `/tmp/first-link-saved-${js}.png`, fullPage: true });
-      // Your home's Recent picks it up.
-      await page.locator(".bar .mark").click();
-      await browserExpect(page).toHaveURL(`${origin}/home`);
-      await page
-        .getByRole("navigation", { name: "Home" })
-        .getByRole("link", { name: "Recent" })
-        .click();
-      await browserExpect(page.locator(".pick")).toContainText("A useful little library");
-      await browserExpect(page.locator(".pick-m")).toContainText("Yours · Updated");
-      if (js) {
-        await ready(page, "/capture");
-        const draftId = await page.locator('input[name="draftId"]').inputValue();
-        const data = {
-          draftId,
-          url: "https://fixture-links.dev/double-submit",
-          destination: "new",
-        };
-        const sessionCookies = (await page.context().cookies())
-          .map(({ name, value }) => `${name}=${value}`)
-          .join("; ");
-        const responses = await Promise.all(
-          [1, 2].map(() =>
-            fetch(`${origin}/forms/capture-save`, {
-              method: "POST",
-              body: new URLSearchParams(data),
-              headers: { Origin: origin, Cookie: sessionCookies },
-              redirect: "manual",
-            }),
-          ),
-        );
-        expect(responses[0].status).toBe(303);
-        expect(responses[1].status).toBe(303);
-        expect(responses[0].headers.get("location")).toBe(responses[1].headers.get("location"));
-        expect(await prisma.collection.count({ where: { hubId: account.currentHub.id } })).toBe(2);
-        await page.getByRole("button", { name: /^Your account/ }).click();
-        await page.getByRole("button", { name: "Sign out", exact: true }).click();
-        await browserExpect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
-        // Returning signed out, Start creates another collection once confirmed.
-        await startDraft(page, "https://fixture-links.dev/returning", { title: "Returning reads" });
-        await page.getByLabel("Email", { exact: true }).fill(email);
-        await page.getByRole("button", { name: "Continue", exact: true }).click();
-        // Every address proves itself first; one with an account then signs in.
-        await enterSignUpCode(page, email);
-        await browserExpect(page).toHaveURL(/\/sign-in\/how\?notice=known/);
-        await browserExpect(page.locator(".au-sent")).toHaveText(
-          "You already have an account. Sign in to continue.",
-        );
-        await signInWithPassword(page);
-        await browserExpect(page.locator("h1")).toHaveText("Returning reads");
-        await browserExpect(page.locator(".toast")).toContainText("Collection started");
-        expect(await prisma.collection.count({ where: { hubId: account.currentHub.id } })).toBe(3);
-      }
-    } finally {
-      failCapture = false;
-      await close();
     }
+    await page.screenshot({ path: `/tmp/first-link-saved.png`, fullPage: true });
+    // Your home's Recent picks it up.
+    await page.locator(".bar .mark").click();
+    await browserExpect(page).toHaveURL(`${origin}/home`);
+    await page
+      .getByRole("navigation", { name: "Home" })
+      .getByRole("link", { name: "Recent" })
+      .click();
+    await browserExpect(page.locator(".pick")).toContainText("A useful little library");
+    await browserExpect(page.locator(".pick-m")).toContainText("Yours · Updated");
+    await ready(page, "/capture");
+    const draftId = await page.locator('input[name="draftId"]').inputValue();
+    const data = {
+      draftId,
+      url: "https://fixture-links.dev/double-submit",
+      destination: "new",
+    };
+    const sessionCookies = (await page.context().cookies())
+      .map(({ name, value }) => `${name}=${value}`)
+      .join("; ");
+    const responses = await Promise.all(
+      [1, 2].map(() =>
+        fetch(`${origin}/forms/capture-save`, {
+          method: "POST",
+          body: new URLSearchParams(data),
+          headers: { Origin: origin, Cookie: sessionCookies },
+          redirect: "manual",
+        }),
+      ),
+    );
+    expect(responses[0].status).toBe(303);
+    expect(responses[1].status).toBe(303);
+    expect(responses[0].headers.get("location")).toBe(responses[1].headers.get("location"));
+    expect(await prisma.collection.count({ where: { hubId: account.currentHub.id } })).toBe(2);
+    await page.getByRole("button", { name: /^Your account/ }).click();
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await browserExpect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+    // Returning signed out, Start creates another collection once confirmed.
+    await startDraft(page, "https://fixture-links.dev/returning", { title: "Returning reads" });
+    await page.getByLabel("Email", { exact: true }).fill(email);
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    // Every address proves itself first; one with an account then signs in.
+    await enterSignUpCode(page, email);
+    await browserExpect(page).toHaveURL(/\/sign-in\/how\?notice=known/);
+    await browserExpect(page.locator(".au-sent")).toHaveText(
+      "You already have an account. Sign in to continue.",
+    );
+    await signInWithPassword(page);
+    await browserExpect(page.locator("h1")).toHaveText("Returning reads");
+    await browserExpect(page.locator(".toast")).toContainText("Collection started");
+    expect(await prisma.collection.count({ where: { hubId: account.currentHub.id } })).toBe(3);
+  } finally {
+    failCapture = false;
+    await close();
   }
 }, 60000);
 
@@ -5893,89 +5847,76 @@ it("points a question to a section and a link, filters Answered and searches the
       firstItemVersion: Number(link.version),
     })
     .expect(201);
-  for (const js of [true, false]) {
-    const { page, close } = await freshPage(js);
-    try {
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await browserSignIn(page, email);
-      // "#" points a question to a section and a link (one of each); without a script, a select
-      // offers the same choice.
-      await ready(page, `/c/${id}`);
-      const composer = page.getByLabel("Comment", { exact: true });
-      await browserExpect(composer).toBeVisible();
-      if (js) {
-        await composer.pressSequentially("#Gett");
-        await page.getByRole("option", { name: /Getting started/ }).click();
-        await composer.pressSequentially("#fixture");
-        await page.keyboard.press("Enter");
-        await browserExpect(page.locator("#comment-composer .refs .ref")).toHaveCount(2);
-        await composer.pressSequentially(`Which part first? (${js})`);
-      } else {
-        await page
-          .locator('#comment-composer select[name="ref"]')
-          .selectOption(`section:${heading.body.data.id}`);
-        await composer.fill(`Which part first? (${js})`);
-      }
-      await page.getByRole("button", { name: "Post", exact: true }).click();
-      await browserExpect(page.locator(".toast")).toContainText("Comment posted");
-      const posted = await prisma.collectionComment.findFirstOrThrow({
-        where: { body: `Which part first? (${js})` },
-      });
-      expect(posted).toMatchObject({
-        sectionId: heading.body.data.id,
-        itemId: js ? link.id : null,
-      });
-      // Each one is an anchor to its place in the document.
-      const comment = page.locator(`#comment-${posted.id}`);
-      const section = comment.getByRole("link", { name: "Getting started" });
-      await browserExpect(section).toHaveAttribute("href", `#section-${heading.body.data.id}`);
-      if (js)
-        await browserExpect(comment.locator(`.refs a[href="#item-${link.id}"]`)).toBeVisible();
-      // Answered shows only questions with an answer.
-      const filter = page.getByRole("navigation", { name: "Show", exact: true });
-      await filter.getByRole("link", { name: /^Answered/ }).click();
-      await browserExpect(page.locator(".comments-empty")).toHaveText("Nothing has an answer yet.");
-      await browserExpect(filter.getByRole("link", { name: /^Answered/ })).toHaveAttribute(
-        "aria-current",
-        "true",
-      );
-      // Searching the hub, in place: the side list's field lists what matches as you type.
-      if (js) {
-        const hubSearch = page.getByRole("combobox", { name: /^Search / });
-        await page.keyboard.press("/");
-        await browserExpect(hubSearch).toBeFocused();
-        await hubSearch.fill("getting");
-        const results = page.getByRole("listbox");
-        const found = results.getByRole("option", { name: /Getting started/ });
-        await browserExpect(found).toBeVisible();
-        await browserExpect(found.locator("mark")).toHaveText("Getting");
-        await browserExpect(results.locator(".r-count")).toContainText(/^\d+ results? in /);
-        // The arrow keys walk the results; nothing looks chosen until they do.
-        await browserExpect(results.getByRole("option", { selected: true })).toHaveCount(0);
-        await page.keyboard.press("ArrowDown");
-        await browserExpect(results.getByRole("option").first()).toHaveAttribute(
-          "aria-selected",
-          "true",
-        );
-        await page.screenshot({ path: "/tmp/reader-hub-search.png" });
-        // Nothing found names the hub and offers the same words on Discover.
-        await hubSearch.fill("zzqxw");
-        await browserExpect(results.locator(".empty")).toContainText(
-          /^Nothing in .+ matches “zzqxw”\./,
-        );
-        await browserExpect(results.getByRole("link", { name: "Search Discover" })).toHaveAttribute(
-          "href",
-          "/discover?q=zzqxw",
-        );
-        // Escape closes the list and keeps the words.
-        await page.keyboard.press("Escape");
-        await browserExpect(results).toBeHidden();
-        await browserExpect(hubSearch).toHaveValue("zzqxw");
-      }
-      if (js) await page.screenshot({ path: "/tmp/reader-discuss-item.png" });
-    } finally {
-      await close();
-    }
+  const { page, close } = await freshPage();
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await browserSignIn(page, email);
+    // "#" points a question to a section and a link (one of each).
+    await ready(page, `/c/${id}`);
+    const composer = page.getByLabel("Comment", { exact: true });
+    await browserExpect(composer).toBeVisible();
+    await composer.pressSequentially("#Gett");
+    await page.getByRole("option", { name: /Getting started/ }).click();
+    await composer.pressSequentially("#fixture");
+    await page.keyboard.press("Enter");
+    await browserExpect(page.locator("#comment-composer .refs .ref")).toHaveCount(2);
+    await composer.pressSequentially("Which part first?");
+    await page.getByRole("button", { name: "Post", exact: true }).click();
+    await browserExpect(page.locator(".toast")).toContainText("Comment posted");
+    const posted = await prisma.collectionComment.findFirstOrThrow({
+      where: { body: "Which part first?" },
+    });
+    expect(posted).toMatchObject({
+      sectionId: heading.body.data.id,
+      itemId: link.id,
+    });
+    // Each one is an anchor to its place in the document.
+    const comment = page.locator(`#comment-${posted.id}`);
+    const section = comment.getByRole("link", { name: "Getting started" });
+    await browserExpect(section).toHaveAttribute("href", `#section-${heading.body.data.id}`);
+    await browserExpect(comment.locator(`.refs a[href="#item-${link.id}"]`)).toBeVisible();
+    // Answered shows only questions with an answer.
+    const filter = page.getByRole("navigation", { name: "Show", exact: true });
+    await filter.getByRole("link", { name: /^Answered/ }).click();
+    await browserExpect(page.locator(".comments-empty")).toHaveText("Nothing has an answer yet.");
+    await browserExpect(filter.getByRole("link", { name: /^Answered/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    // Searching the hub, in place: the side list's field lists what matches as you type.
+    const hubSearch = page.getByRole("combobox", { name: /^Search / });
+    await page.keyboard.press("/");
+    await browserExpect(hubSearch).toBeFocused();
+    await hubSearch.fill("getting");
+    const results = page.getByRole("listbox");
+    const found = results.getByRole("option", { name: /Getting started/ });
+    await browserExpect(found).toBeVisible();
+    await browserExpect(found.locator("mark")).toHaveText("Getting");
+    await browserExpect(results.locator(".r-count")).toContainText(/^\d+ results? in /);
+    // The arrow keys walk the results; nothing looks chosen until they do.
+    await browserExpect(results.getByRole("option", { selected: true })).toHaveCount(0);
+    await page.keyboard.press("ArrowDown");
+    await browserExpect(results.getByRole("option").first()).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await page.screenshot({ path: "/tmp/reader-hub-search.png" });
+    // Nothing found names the hub and offers the same words on Discover.
+    await hubSearch.fill("zzqxw");
+    await browserExpect(results.locator(".empty")).toContainText(
+      /^Nothing in .+ matches “zzqxw”\./,
+    );
+    await browserExpect(results.getByRole("link", { name: "Search Discover" })).toHaveAttribute(
+      "href",
+      "/discover?q=zzqxw",
+    );
+    // Escape closes the list and keeps the words.
+    await page.keyboard.press("Escape");
+    await browserExpect(results).toBeHidden();
+    await browserExpect(hubSearch).toHaveValue("zzqxw");
+    await page.screenshot({ path: "/tmp/reader-discuss-item.png" });
+  } finally {
+    await close();
   }
 }, 60000);
 
@@ -6776,134 +6717,122 @@ it("shuffles a person's portrait from Account, and goes back to their Gravatar",
 // Manage's hub pages: Profile, Collections and Overview.
 it("edits the hub's profile: Shuffle, the Upload door, name, description and handle", async () => {
   await prisma.requestBudget.deleteMany();
-  for (const js of [true, false]) {
-    const signed = await signInHubOwner(app.getHttpServer(), {
-      email: `hub-profile-${js}-${crypto.randomUUID()}@example.com`,
-      name: "Amina Hassan",
+  const signed = await signInHubOwner(app.getHttpServer(), {
+    email: `hub-profile-${crypto.randomUUID()}@example.com`,
+    name: "Amina Hassan",
+  });
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.id } });
+  const { page, close } = await signedPage(true, signed);
+  try {
+    await ready(page, "/manage/hub");
+    await browserExpect(page.locator("h1")).toHaveText("Profile");
+    const nav = page.getByRole("navigation", { name: "Manage", exact: true });
+    await browserExpect(nav.locator(".nav-sect summary.here")).toHaveText("Hub");
+    await browserExpect(nav.getByRole("link", { name: "Profile" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    const picture = page.locator(".set-hubpic img");
+    await browserExpect(picture).toHaveAttribute("src", /\/avatar\?size=128&v=0$/);
+    await browserExpect(page.locator(".set-pic")).toContainText(
+      "Generated for your hub. Shuffle draws another.",
+    );
+    await review(page, "manage-profile");
+    await noOverflow(page);
+
+    // Shuffle draws the next generated picture.
+    await page.getByRole("button", { name: "Shuffle", exact: true }).click();
+    await browserExpect(picture).toHaveAttribute("src", /&v=1$/);
+    expect((await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).pictureSeed).toBe(1);
+    await browserExpect(page.getByRole("button", { name: "Shuffle" })).toBeFocused();
+    await browserExpect
+      .poll(() => picture.evaluate((image) => (image as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0);
+
+    // Upload is on the way: it records the interest and says so.
+    const before = await prisma.featureInterest.count({ where: { feature: "hub_picture" } });
+    await page.getByRole("button", { name: "Upload", exact: true }).click();
+    await browserExpect(page.locator(".toast")).toContainText(
+      "Uploading a picture is coming. We noted that you asked.",
+    );
+    expect(await prisma.featureInterest.count({ where: { feature: "hub_picture" } })).toBe(
+      before + 1,
+    );
+
+    // The name and description save as each is left.
+    const name = page.getByLabel("Name", { exact: true });
+    const description = page.getByLabel(/^Description/);
+    await browserExpect(name).toHaveAttribute("maxlength", "60");
+    await browserExpect(description).toHaveAttribute("maxlength", "500");
+    await name.fill("");
+    await name.blur();
+    await browserExpect(page.locator('[data-field="name"] .set-err')).toHaveText(
+      "Enter a name for your hub.",
+    );
+    await browserExpect(name).toHaveAttribute("aria-invalid", "true");
+    await name.fill("Kitchen garden notes");
+    await description.fill("A first-season gardener's shelf.");
+    await name.blur();
+    await browserExpect(page.locator('[data-field="name"] .set-saved')).toBeVisible();
+    await description.blur();
+    await browserExpect(page.locator('[data-field="description"] .set-saved')).toBeVisible();
+    await browserExpect
+      .poll(async () => {
+        const row = await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } });
+        return [row.name, row.description];
+      })
+      .toEqual(["Kitchen garden notes", "A first-season gardener's shelf."]);
+
+    // The handle: checked as it is typed, changed with its button, then fixed for 30 days.
+    const handle = page.getByLabel("Handle", { exact: true });
+    await browserExpect(handle).toHaveValue(hub.handle);
+    // An answer to an older spelling never overrides the newer one's.
+    const stale = `stale-${crypto.randomUUID().slice(0, 8)}`;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
     });
-    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: signed.id } });
-    const { page, close } = await signedPage(js, signed);
-    try {
-      await ready(page, "/manage/hub");
-      await browserExpect(page.locator("h1")).toHaveText("Profile");
-      const nav = page.getByRole("navigation", { name: "Manage", exact: true });
-      await browserExpect(nav.locator(".nav-sect summary.here")).toHaveText("Hub");
-      await browserExpect(nav.getByRole("link", { name: "Profile" })).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
-      const picture = page.locator(".set-hubpic img");
-      await browserExpect(picture).toHaveAttribute("src", /\/avatar\?size=128&v=0$/);
-      await browserExpect(page.locator(".set-pic")).toContainText(
-        "Generated for your hub. Shuffle draws another.",
-      );
-      if (js) await review(page, "manage-profile");
-      await noOverflow(page);
-
-      // Shuffle draws the next generated picture.
-      await page.getByRole("button", { name: "Shuffle", exact: true }).click();
-      await browserExpect(picture).toHaveAttribute("src", /&v=1$/);
-      expect((await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).pictureSeed).toBe(1);
-      if (js) await browserExpect(page.getByRole("button", { name: "Shuffle" })).toBeFocused();
-      await browserExpect
-        .poll(() => picture.evaluate((image) => (image as HTMLImageElement).naturalWidth))
-        .toBeGreaterThan(0);
-
-      // Upload is on the way: it records the interest and says so.
-      const before = await prisma.featureInterest.count({ where: { feature: "hub_picture" } });
-      await page.getByRole("button", { name: "Upload", exact: true }).click();
-      await browserExpect(page.locator(".toast")).toContainText(
-        "Uploading a picture is coming. We noted that you asked.",
-      );
-      expect(await prisma.featureInterest.count({ where: { feature: "hub_picture" } })).toBe(
-        before + 1,
-      );
-
-      // The name and description save as each is left; without a script, with Save.
-      const name = page.getByLabel("Name", { exact: true });
-      const description = page.getByLabel(/^Description/);
-      await browserExpect(name).toHaveAttribute("maxlength", "60");
-      await browserExpect(description).toHaveAttribute("maxlength", "500");
-      if (js) {
-        await name.fill("");
-        await name.blur();
-        await browserExpect(page.locator('[data-field="name"] .set-err')).toHaveText(
-          "Enter a name for your hub.",
-        );
-        await browserExpect(name).toHaveAttribute("aria-invalid", "true");
-      }
-      await name.fill("Kitchen garden notes");
-      await description.fill("A first-season gardener's shelf.");
-      if (js) {
-        await name.blur();
-        await browserExpect(page.locator('[data-field="name"] .set-saved')).toBeVisible();
-        await description.blur();
-        await browserExpect(page.locator('[data-field="description"] .set-saved')).toBeVisible();
-      } else {
-        await page.getByRole("button", { name: "Save", exact: true }).click();
-        await browserExpect(page.locator(".toast")).toContainText("Saved.");
-      }
-      await browserExpect
-        .poll(async () => {
-          const row = await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } });
-          return [row.name, row.description];
-        })
-        .toEqual(["Kitchen garden notes", "A first-season gardener's shelf."]);
-
-      // The handle: checked as it is typed, changed with its button, then fixed for 30 days.
-      const handle = page.getByLabel("Handle", { exact: true });
-      await browserExpect(handle).toHaveValue(hub.handle);
-      if (js) {
-        // An answer to an older spelling never overrides the newer one's.
-        const stale = `stale-${crypto.randomUUID().slice(0, 8)}`;
-        let release = () => {};
-        const held = new Promise<void>((resolve) => {
-          release = resolve;
-        });
-        await page.route(`**/handle-availability?handle=${stale}`, async (route) => {
-          await held;
-          await route.fulfill({
-            headers: apiResponseHeaders(),
-            json: { data: { handle: stale, status: "available" } },
-          });
-        });
-        await handle.fill(stale);
-        await handle.fill("api");
-        await browserExpect(page.locator('[data-field="handle"] .set-err')).toHaveText(
-          "That handle is reserved.",
-        );
-        release();
-        await browserExpect(page.locator('[data-field="handle"] .set-err')).toHaveText(
-          "That handle is reserved.",
-        );
-        await browserExpect(page.getByRole("button", { name: "Change handle" })).toBeDisabled();
-        await handle.fill("ab");
-        await browserExpect(page.locator('[data-field="handle"] .set-err')).toContainText(
-          "Use 3 to 60 lowercase letters",
-        );
-      }
-      const next = `garden-${crypto.randomUUID().slice(0, 8)}`;
-      await handle.fill(next);
-      if (js)
-        await browserExpect(page.locator('[data-field="handle"] .set-hint')).toHaveText(
-          "Available. After you change it, the next change waits 30 days.",
-        );
-      await page.getByRole("button", { name: "Change handle", exact: true }).click();
-      await browserExpect(handle).toHaveAttribute("readonly", "");
-      await browserExpect(handle).toHaveValue(next);
-      await browserExpect(page.locator('[data-field="handle"] .set-hint')).toContainText(
-        "You can change it again on",
-      );
-      expect((await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).handle).toBe(next);
-      if (js) await review(page, "manage-profile-saved");
-      // Settings has no hub section any more.
-      await ready(page, "/settings");
-      await browserExpect(
-        page.getByRole("navigation", { name: "Settings" }).getByRole("link"),
-      ).toHaveText(["Account", "Sign-in and security", "Notifications", "On this device"]);
-    } finally {
-      await close();
-    }
+    await page.route(`**/handle-availability?handle=${stale}`, async (route) => {
+      await held;
+      await route.fulfill({
+        headers: apiResponseHeaders(),
+        json: { data: { handle: stale, status: "available" } },
+      });
+    });
+    await handle.fill(stale);
+    await handle.fill("api");
+    await browserExpect(page.locator('[data-field="handle"] .set-err')).toHaveText(
+      "That handle is reserved.",
+    );
+    release();
+    await browserExpect(page.locator('[data-field="handle"] .set-err')).toHaveText(
+      "That handle is reserved.",
+    );
+    await browserExpect(page.getByRole("button", { name: "Change handle" })).toBeDisabled();
+    await handle.fill("ab");
+    await browserExpect(page.locator('[data-field="handle"] .set-err')).toContainText(
+      "Use 3 to 60 lowercase letters",
+    );
+    const next = `garden-${crypto.randomUUID().slice(0, 8)}`;
+    await handle.fill(next);
+    await browserExpect(page.locator('[data-field="handle"] .set-hint')).toHaveText(
+      "Available. After you change it, the next change waits 30 days.",
+    );
+    await page.getByRole("button", { name: "Change handle", exact: true }).click();
+    await browserExpect(handle).toHaveAttribute("readonly", "");
+    await browserExpect(handle).toHaveValue(next);
+    await browserExpect(page.locator('[data-field="handle"] .set-hint')).toContainText(
+      "You can change it again on",
+    );
+    expect((await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).handle).toBe(next);
+    await review(page, "manage-profile-saved");
+    // Settings has no hub section any more.
+    await ready(page, "/settings");
+    await browserExpect(
+      page.getByRole("navigation", { name: "Settings" }).getByRole("link"),
+    ).toHaveText(["Account", "Sign-in and security", "Notifications", "On this device"]);
+  } finally {
+    await close();
   }
 }, 90000);
 
@@ -7800,7 +7729,7 @@ it("normalizes hub and service audit identities with full ID copying and stable 
   }
 }, 30000);
 
-it("filters audit calendar days in the saved timezone with native and enhanced forms", async () => {
+it("shows audit calendar days in the saved timezone, with and without JavaScript, and filters them", async () => {
   const op = await operatorFixture("timezone-audit");
   await request(app.getHttpServer())
     .patch("/api/v1/profile")
@@ -7816,16 +7745,21 @@ it("filters audit calendar days in the saved timezone with native and enhanced f
         "/manage/audit?from=2026-03-07T05%3A00%3A00.000Z&to=2026-03-08T04%3A59%3A59.999Z",
       );
       await browserExpect(page.getByLabel("From", { exact: true })).toHaveValue("2026-03-07");
-      await page.getByLabel("From", { exact: true }).fill("2026-03-08");
-      await page.getByLabel("To", { exact: true }).fill("2026-03-08");
-      if (!js) await page.getByRole("button", { name: "Apply", exact: true }).click();
-      // The fields already show the typed days; wait for the submitted result.
-      await page.waitForURL((url) => url.searchParams.get("to")?.startsWith("2026-03-09") ?? false);
-      await browserExpect(page.getByLabel("From", { exact: true })).toHaveValue("2026-03-08");
-      const query = new URL(page.url()).searchParams;
-      expect(query.get("from")).toBe("2026-03-08T05:00:00.000Z");
-      expect(query.get("to")).toBe("2026-03-09T03:59:59.999Z");
       await browserExpect(page.getByText("Times shown in UTC.")).toBeHidden();
+      // Changing the days applies them at once, which takes a script.
+      if (js) {
+        await page.getByLabel("From", { exact: true }).fill("2026-03-08");
+        await page.getByLabel("To", { exact: true }).fill("2026-03-08");
+        // The fields already show the typed days; wait for the submitted result.
+        await page.waitForURL(
+          (url) => url.searchParams.get("to")?.startsWith("2026-03-09") ?? false,
+        );
+        await browserExpect(page.getByLabel("From", { exact: true })).toHaveValue("2026-03-08");
+        const query = new URL(page.url()).searchParams;
+        expect(query.get("from")).toBe("2026-03-08T05:00:00.000Z");
+        expect(query.get("to")).toBe("2026-03-09T03:59:59.999Z");
+        await browserExpect(page.getByText("Times shown in UTC.")).toBeHidden();
+      }
     } finally {
       await close();
     }
@@ -7906,20 +7840,20 @@ it("shows recorded audit effects, honest legacy gaps, international dates and no
       await browserExpect(created.locator(".au-exp")).toContainText(
         "No more details were recorded for this event.",
       );
-      // Custom days, in the reader's zone.
-      const day = (js ? expectedLocal : expectedUtc).slice(0, 10);
-      await page.getByLabel("When", { exact: true }).selectOption("custom");
-      if (!js) await page.getByRole("button", { name: "Apply", exact: true }).click();
-      await page.getByLabel("From", { exact: true }).fill(day);
-      await page.getByLabel("To", { exact: true }).fill(day);
-      if (!js) await page.getByRole("button", { name: "Apply", exact: true }).click();
-      await page.waitForURL((url) => url.searchParams.has("from") && url.searchParams.has("to"));
-      await browserExpect(page.getByLabel("From", { exact: true })).toHaveValue(day);
-      const start = new Date(`${day}T00:00:00.000Z`).getTime() - (js ? 3 * 3600000 : 0);
-      const query = new URL(page.url()).searchParams;
-      expect(query.get("from")).toBe(new Date(start).toISOString());
-      expect(query.get("to")).toBe(new Date(start + 86400000 - 1).toISOString());
-      expect(query.get("range")).toBe("custom");
+      // Custom days, in the reader's zone; choosing them applies at once, which takes a script.
+      if (js) {
+        const day = expectedLocal.slice(0, 10);
+        await page.getByLabel("When", { exact: true }).selectOption("custom");
+        await page.getByLabel("From", { exact: true }).fill(day);
+        await page.getByLabel("To", { exact: true }).fill(day);
+        await page.waitForURL((url) => url.searchParams.has("from") && url.searchParams.has("to"));
+        await browserExpect(page.getByLabel("From", { exact: true })).toHaveValue(day);
+        const start = new Date(`${day}T00:00:00.000Z`).getTime() - 3 * 3600000;
+        const query = new URL(page.url()).searchParams;
+        expect(query.get("from")).toBe(new Date(start).toISOString());
+        expect(query.get("to")).toBe(new Date(start + 86400000 - 1).toISOString());
+        expect(query.get("range")).toBe("custom");
+      }
 
       await page
         .getByRole("searchbox", { name: "Search", exact: true })
@@ -8554,10 +8488,9 @@ describe("reading by link", () => {
         expect(new URL(page.url()).searchParams.get("k")).toBe(token);
         // Find narrows by words, and keeps the key and the tag.
         await page.getByRole("link", { name: "Find in this collection" }).click();
-        await page
-          .getByRole("searchbox", { name: "Find in this collection" })
-          .fill("nothing like it");
-        await page.getByRole("button", { name: "Find", exact: true }).click();
+        const find = page.getByRole("searchbox", { name: "Find in this collection" });
+        await find.fill("nothing like it");
+        await find.press("Enter");
         await browserExpect(
           page.getByRole("status").filter({ hasText: "No links match." }),
         ).toBeVisible();
@@ -8636,133 +8569,126 @@ it("lets a signed-in link reader read and save a link-only collection, but not c
   }
 }, 45000);
 
-it("preserves private sharing destinations, returns Manage access to its collection after session expiry, with and without JavaScript", async () => {
-  for (const js of [true, false]) {
+it("preserves private sharing destinations and returns Manage access to its collection after session expiry", async () => {
+  await prisma.requestBudget.deleteMany();
+  const email = `resume-owner-${crypto.randomUUID()}@example.com`;
+  const signed = await signInHubOwner(
+    app.getHttpServer(),
+    { email, name: "Resume owner" },
+    { plan: "premium" },
+  );
+  const receiverEmail = `resume-receiver-${crypto.randomUUID()}@example.com`;
+  const receiver = await signIn(app.getHttpServer(), { email: receiverEmail });
+  const id = (
+    await request(app.getHttpServer())
+      .post("/api/v1/collections")
+      .set(withSession(signed.token))
+      .send({ visibility: "private", title: "Resume sharing" })
+      .expect(201)
+  ).body.data.id as string;
+  const path = `/c/${id}`;
+  const { page, close } = await freshPage();
+  const verify = async () => {
+    await page.getByLabel("Email", { exact: true }).fill(email);
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await signInWithPassword(page);
+  };
+  const expire = async () => {
     await prisma.requestBudget.deleteMany();
-    const email = `resume-owner-${crypto.randomUUID()}@example.com`;
-    const signed = await signInHubOwner(
-      app.getHttpServer(),
-      { email, name: "Resume owner" },
-      { plan: "premium" },
+    await prisma.userSession.updateMany({
+      where: { user: { email } },
+      data: { expiresAt: new Date(0) },
+    });
+  };
+  const visibility = async () =>
+    (await prisma.collection.findUniqueOrThrow({ where: { id } })).visibility;
+  // The link's key as Share shows it.
+  const sharedKey = async () => {
+    await ready(page, path);
+    const popup = await openShare(page, page.locator(".bar-page"));
+    const field = popup.getByRole("textbox");
+    await browserExpect(field).toHaveValue(new RegExp(`^${origin}/c/${id}\\?k=`));
+    const key = new URL(await field.inputValue()).searchParams.get("k");
+    await page.keyboard.press("Escape");
+    return key;
+  };
+  try {
+    await ready(page, path);
+    const signIn = page.locator('main a[href^="/sign-in?"]');
+    const destination = new URL((await signIn.getAttribute("href")) ?? "", origin).searchParams.get(
+      "returnTo",
     );
-    const receiverEmail = `resume-receiver-${crypto.randomUUID()}@example.com`;
-    const receiver = await signIn(app.getHttpServer(), { email: receiverEmail });
-    const id = (
-      await request(app.getHttpServer())
-        .post("/api/v1/collections")
-        .set(withSession(signed.token))
-        .send({ visibility: "private", title: "Resume sharing" })
-        .expect(201)
-    ).body.data.id as string;
-    const path = `/c/${id}`;
-    const { page, close } = await freshPage(js);
-    const verify = async () => {
-      await page.getByLabel("Email", { exact: true }).fill(email);
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
-      await signInWithPassword(page);
-    };
-    const expire = async () => {
-      await prisma.requestBudget.deleteMany();
-      await prisma.userSession.updateMany({
-        where: { user: { email } },
-        data: { expiresAt: new Date(0) },
-      });
-    };
-    const visibility = async () =>
-      (await prisma.collection.findUniqueOrThrow({ where: { id } })).visibility;
-    // The link's key as Share shows it.
-    const sharedKey = async () => {
-      await ready(page, path);
-      const popup = await openShare(page, page.locator(".bar-page"));
-      const field = popup.getByRole("textbox");
-      await browserExpect(field).toHaveValue(new RegExp(`^${origin}/c/${id}\\?k=`));
-      const key = new URL(await field.inputValue()).searchParams.get("k");
-      await page.keyboard.press("Escape");
-      return key;
-    };
-    try {
-      await ready(page, path);
-      const signIn = page.locator('main a[href^="/sign-in?"]');
-      const destination = new URL(
-        (await signIn.getAttribute("href")) ?? "",
-        origin,
-      ).searchParams.get("returnTo");
-      expect(destination).toBe(path);
-      await signIn.click();
-      await verify();
-      await browserExpect(page.locator("h1")).toHaveText("Resume sharing");
-      await browserExpect(page).toHaveURL(`${origin}${path}`);
+    expect(destination).toBe(path);
+    await signIn.click();
+    await verify();
+    await browserExpect(page.locator("h1")).toHaveText("Resume sharing");
+    await browserExpect(page).toHaveURL(`${origin}${path}`);
 
-      // The receiver has an account, so adding them as a contributor shares it at once.
-      let access = await openAccess(page, js);
-      await access.getByLabel("Add people", { exact: true }).fill(receiverEmail);
-      if (js) await access.locator(".suggest").click();
-      await access.getByLabel("Access", { exact: true }).selectOption("contributor");
-      await access.getByRole("button", { name: "Send invitation", exact: true }).click();
-      await browserExpect
-        .poll(async () =>
-          prisma.collectionShare.findFirst({
-            where: { collectionId: id, userId: receiver.id },
-          }),
-        )
-        .toMatchObject({ role: "contributor" });
-      expect(await prisma.collectionInvitation.count({ where: { collectionId: id } })).toBe(0);
+    // The receiver has an account, so adding them as a contributor shares it at once.
+    let access = await openAccess(page);
+    await access.getByLabel("Add people", { exact: true }).fill(receiverEmail);
+    await access.locator(".suggest").click();
+    await access.getByLabel("Access", { exact: true }).selectOption("contributor");
+    await access.getByRole("button", { name: "Send invitation", exact: true }).click();
+    await browserExpect
+      .poll(async () =>
+        prisma.collectionShare.findFirst({
+          where: { collectionId: id, userId: receiver.id },
+        }),
+      )
+      .toMatchObject({ role: "contributor" });
+    expect(await prisma.collectionInvitation.count({ where: { collectionId: id } })).toBe(0);
 
-      // Link-only, then Reset link, then back to only people with access.
-      await ready(page, path);
-      await chooseReadSetting(await openAccess(page, js), js, "link");
-      await browserExpect.poll(visibility).toBe("link");
-      const first = await sharedKey();
-      expect(first).toBeTruthy();
-      await request(app.getHttpServer())
-        .get(`/api/v1/collections/${id}`)
-        .set("x-link-key", first ?? "")
-        .expect(200);
-      await ready(page, path);
-      const shared = await openShare(page, page.locator(".bar-page"));
-      await shared.getByRole("button", { name: "Reset link", exact: true }).click();
-      if (js)
-        await browserExpect(shared.getByRole("textbox")).not.toHaveValue(
-          `${origin}${path}?k=${first}`,
-        );
-      else await browserExpect(page).toHaveURL(`${origin}${path}?notice=link-reset`);
-      const reset = await sharedKey();
-      expect(reset).toBeTruthy();
-      expect(reset).not.toBe(first);
-      await request(app.getHttpServer())
-        .get(`/api/v1/collections/${id}`)
-        .set("x-link-key", reset ?? "")
-        .expect(200);
-      await request(app.getHttpServer())
-        .get(`/api/v1/collections/${id}`)
-        .set("x-link-key", first ?? "")
-        .expect(404);
-      await ready(page, path);
-      await chooseReadSetting(await openAccess(page, js), js, "private");
-      await browserExpect.poll(visibility).toBe("private");
-      await request(app.getHttpServer())
-        .get(`/api/v1/collections/${id}`)
-        .set("x-link-key", reset ?? "")
-        .expect(404);
+    // Link-only, then Reset link, then back to only people with access.
+    await ready(page, path);
+    await chooseReadSetting(await openAccess(page), "link");
+    await browserExpect.poll(visibility).toBe("link");
+    const first = await sharedKey();
+    expect(first).toBeTruthy();
+    await request(app.getHttpServer())
+      .get(`/api/v1/collections/${id}`)
+      .set("x-link-key", first ?? "")
+      .expect(200);
+    await ready(page, path);
+    const shared = await openShare(page, page.locator(".bar-page"));
+    await shared.getByRole("button", { name: "Reset link", exact: true }).click();
+    await browserExpect(shared.getByRole("textbox")).not.toHaveValue(`${origin}${path}?k=${first}`);
+    const reset = await sharedKey();
+    expect(reset).toBeTruthy();
+    expect(reset).not.toBe(first);
+    await request(app.getHttpServer())
+      .get(`/api/v1/collections/${id}`)
+      .set("x-link-key", reset ?? "")
+      .expect(200);
+    await request(app.getHttpServer())
+      .get(`/api/v1/collections/${id}`)
+      .set("x-link-key", first ?? "")
+      .expect(404);
+    await ready(page, path);
+    await chooseReadSetting(await openAccess(page), "private");
+    await browserExpect.poll(visibility).toBe("private");
+    await request(app.getHttpServer())
+      .get(`/api/v1/collections/${id}`)
+      .set("x-link-key", reset ?? "")
+      .expect(404);
 
-      // After the session expires, an action leads to sign-in and back to the collection. It is
-      // not resumed: the owner chooses again.
-      await ready(page, path);
-      access = await openAccess(page, js);
-      await expire();
-      await chooseReadSetting(access, js, "public");
-      await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
-      expect(new URL(page.url()).searchParams.get("returnTo")).toBe(path);
-      await verify();
-      await browserExpect(page).toHaveURL(`${origin}${path}`);
-      await browserExpect(page.locator("h1")).toHaveText("Resume sharing");
-      expect(await visibility()).toBe("private");
-      expect(
-        (await page.context().cookies()).some((cookie) => cookie.name === "pending_action"),
-      ).toBe(false);
-    } finally {
-      await close();
-    }
+    // After the session expires, an action leads to sign-in and back to the collection. It is
+    // not resumed: the owner chooses again.
+    await ready(page, path);
+    access = await openAccess(page);
+    await expire();
+    await chooseReadSetting(access, "public");
+    await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
+    expect(new URL(page.url()).searchParams.get("returnTo")).toBe(path);
+    await verify();
+    await browserExpect(page).toHaveURL(`${origin}${path}`);
+    await browserExpect(page.locator("h1")).toHaveText("Resume sharing");
+    expect(await visibility()).toBe("private");
+    expect(
+      (await page.context().cookies()).some((cookie) => cookie.name === "pending_action"),
+    ).toBe(false);
+  } finally {
+    await close();
   }
 }, 120000);
 
@@ -8793,7 +8719,7 @@ it("tracks copies and opens of a new link-only collection link and its reset lin
       // First the collection turns link-only in Manage access; then Share's Reset link issues a
       // new link twice.
       if (i === 0) {
-        await chooseReadSetting(await openAccess(page), true, "link");
+        await chooseReadSetting(await openAccess(page), "link");
         await browserExpect
           .poll(
             async () => (await prisma.collection.findUniqueOrThrow({ where: { id } })).visibility,
@@ -8848,189 +8774,151 @@ it("tracks copies and opens of a new link-only collection link and its reset lin
   }
 }, 60000);
 
-it("invites, changes and removes people and sets general access in Manage access, with and without JavaScript", async () => {
+it("invites, changes and removes people and sets general access in Manage access", async () => {
   const recipient = (address: string) =>
     emailKey(emailConfig().suppressionSecret, "recipient", address);
-  for (const js of [true, false]) {
-    await prisma.requestBudget.deleteMany();
-    const email = `access-owner-${crypto.randomUUID()}@example.com`;
-    // Premium: its private collection takes any number of people.
-    const signed = await signInHubOwner(
-      app.getHttpServer(),
-      { email, name: "Access owner" },
-      { plan: "premium" },
+  await prisma.requestBudget.deleteMany();
+  const email = `access-owner-${crypto.randomUUID()}@example.com`;
+  // Premium: its private collection takes any number of people.
+  const signed = await signInHubOwner(
+    app.getHttpServer(),
+    { email, name: "Access owner" },
+    { plan: "premium" },
+  );
+  const token = signed.token as string;
+  const title = "Access popup";
+  const id = (
+    await request(app.getHttpServer())
+      .post("/api/v1/collections")
+      .set(withSession(token))
+      .send({ visibility: "private", title })
+      .expect(201)
+  ).body.data.id as string;
+  const path = `/c/${id}`;
+  const invitee = `access-invitee-${crypto.randomUUID()}@example.com`;
+  const invitation = () =>
+    prisma.collectionInvitation.findFirst({ where: { collectionId: id, email: invitee } });
+  const { page, close } = await freshPage();
+  try {
+    await browserSignIn(page, email, path);
+    await browserExpect(page.locator("h1")).toHaveText(title);
+    let access = await openAccess(page);
+    await browserExpect(access.locator(".share-row").first()).toContainText("Access owner (you)");
+    await browserExpect(access.locator(".share-row").first()).toContainText("Owner");
+
+    // A no-account address gets an invitation, as a reader, with a message.
+    await access.getByLabel("Add people", { exact: true }).fill(invitee);
+    await access.locator(".suggest").click();
+    await browserExpect(access.locator(".chip")).toHaveText(invitee);
+    await browserExpect(access.getByLabel("Access", { exact: true })).toHaveValue("viewer");
+    await access.getByLabel("Message", { exact: true }).fill("A few links for the trip.");
+    await access.getByRole("button", { name: "Send invitation", exact: true }).click();
+    await browserExpect(access.locator(".toast")).toContainText(`Invited ${invitee} as a reader`);
+    await browserExpect.poll(invitation).toMatchObject({
+      email: invitee,
+      role: "viewer",
+      message: "A few links for the trip.",
+    });
+    expect(await prisma.collectionShare.count({ where: { collectionId: id } })).toBe(0);
+    expect(await prisma.emailOutbox.count({ where: { recipientKey: recipient(invitee) } })).toBe(1);
+    const row = access.locator(".share-row").filter({ hasText: invitee });
+    await browserExpect(row).toContainText("Invitation sent");
+
+    // Its role changes in place.
+    await access.getByLabel(`Access for ${invitee}`, { exact: true }).selectOption("contributor");
+    await browserExpect.poll(async () => (await invitation())?.role).toBe("contributor");
+    await browserExpect(access.locator(".toast")).toContainText(`${invitee}: Contributor`);
+    // The select shows the saved role in place.
+    await browserExpect(access.getByLabel(`Access for ${invitee}`, { exact: true })).toHaveValue(
+      "contributor",
     );
-    const token = signed.token as string;
-    const title = `Access popup ${js}`;
-    const id = (
-      await request(app.getHttpServer())
-        .post("/api/v1/collections")
-        .set(withSession(token))
-        .send({ visibility: "private", title })
-        .expect(201)
-    ).body.data.id as string;
-    const path = `/c/${id}`;
-    const invitee = `access-invitee-${crypto.randomUUID()}@example.com`;
-    const invitation = () =>
-      prisma.collectionInvitation.findFirst({ where: { collectionId: id, email: invitee } });
-    const { page, close } = await freshPage(js);
-    try {
-      await browserSignIn(page, email, path);
-      await browserExpect(page.locator("h1")).toHaveText(title);
-      let access = await openAccess(page, js);
-      await browserExpect(access.locator(".share-row").first()).toContainText("Access owner (you)");
-      await browserExpect(access.locator(".share-row").first()).toContainText("Owner");
 
-      // A no-account address gets an invitation, as a reader, with a message.
-      await access.getByLabel("Add people", { exact: true }).fill(invitee);
-      if (js) {
-        await access.locator(".suggest").click();
-        await browserExpect(access.locator(".chip")).toHaveText(invitee);
-      }
-      await browserExpect(access.getByLabel("Access", { exact: true })).toHaveValue("viewer");
-      await access.getByLabel("Message", { exact: true }).fill("A few links for the trip.");
-      await access.getByRole("button", { name: "Send invitation", exact: true }).click();
-      if (js)
-        await browserExpect(access.locator(".toast")).toContainText(
-          `Invited ${invitee} as a reader`,
-        );
-      else {
-        await browserExpect(page).toHaveURL(`${origin}${path}?notice=access-invited`);
-        await browserExpect(page.locator(".form-notice")).toHaveText("Invitation sent.");
-        access = await openAccess(page, js);
-      }
-      await browserExpect.poll(invitation).toMatchObject({
-        email: invitee,
+    // Remove asks first, in the same card.
+    await access.getByLabel(`Access for ${invitee}`, { exact: true }).selectOption("remove");
+    await browserExpect(
+      access.getByRole("heading", { name: "Remove access", exact: true }),
+    ).toBeVisible();
+    await browserExpect(access.getByRole("heading", { name: `Remove ${invitee}?` })).toBeVisible();
+    await access.getByRole("button", { name: "Cancel", exact: true }).click();
+    await browserExpect(row).toBeVisible();
+    expect(await invitation()).not.toBeNull();
+    await access.getByLabel(`Access for ${invitee}`, { exact: true }).selectOption("remove");
+    await access.getByRole("button", { name: "Remove", exact: true }).click();
+    // Signed in with a password alone: Confirm it's you in the same card, the password and
+    // then the code auth emails, and the removal goes once.
+    await browserExpect(access.getByRole("heading", { name: "Confirm it's you" })).toBeVisible();
+    await access.getByLabel("Password", { exact: true }).fill("not the password at all");
+    await access.getByRole("button", { name: "Continue", exact: true }).click();
+    await browserExpect(access.getByRole("alert")).toHaveText(
+      "That password doesn't match. Try again.",
+    );
+    expect(await invitation()).not.toBeNull();
+    await access.getByLabel("Password", { exact: true }).fill(fixturePassword);
+    await access.getByRole("button", { name: "Continue", exact: true }).click();
+    await browserExpect(access).toContainText(`Enter the code we've just emailed to ${email}.`);
+    await access.getByLabel("Code", { exact: true }).fill(await authMail(email));
+    await access.getByRole("button", { name: "Confirm", exact: true }).click();
+    await browserExpect(access.locator(".toast")).toContainText(`${invitee} removed`);
+    await browserExpect.poll(invitation).toBeNull();
+    await browserExpect(access.locator(".share-row").filter({ hasText: invitee })).toHaveCount(0);
+
+    // A premium private collection has no people limit: with two people added, more can come.
+    const friendEmail = `access-friend-${crypto.randomUUID()}@example.com`;
+    await signIn(app.getHttpServer(), { email: friendEmail, name: "Friend reader" });
+    await request(app.getHttpServer())
+      .post(`/api/v1/collections/${id}/shares`)
+      .set(withSession(token))
+      .send({
+        emails: [friendEmail, `access-second-${crypto.randomUUID()}@example.com`],
         role: "viewer",
-        message: "A few links for the trip.",
-      });
-      expect(await prisma.collectionShare.count({ where: { collectionId: id } })).toBe(0);
-      expect(await prisma.emailOutbox.count({ where: { recipientKey: recipient(invitee) } })).toBe(
-        1,
-      );
-      const row = access.locator(".share-row").filter({ hasText: invitee });
-      await browserExpect(row).toContainText("Invitation sent");
+      })
+      .expect((response) => expect(response.status).toBeLessThan(300));
+    await ready(page, path);
+    access = await openAccess(page);
+    await browserExpect(access.locator(".share-row")).toHaveCount(3);
+    await browserExpect(access.getByLabel("Add people", { exact: true })).toBeVisible();
+    await browserExpect(access.getByRole("button", { name: "Upgrade", exact: true })).toHaveCount(
+      0,
+    );
 
-      // Its role changes in place.
-      await access.getByLabel(`Access for ${invitee}`, { exact: true }).selectOption("contributor");
-      if (!js) await row.getByRole("button", { name: "Save", exact: true }).click();
-      await browserExpect.poll(async () => (await invitation())?.role).toBe("contributor");
-      if (js)
-        await browserExpect(access.locator(".toast")).toContainText(`${invitee}: Contributor`);
-      else {
-        await browserExpect(page).toHaveURL(`${origin}${path}?notice=access-changed`);
-        access = await openAccess(page, js);
-      }
-      // The select shows the saved role in place, with or without a script.
-      await browserExpect(access.getByLabel(`Access for ${invitee}`, { exact: true })).toHaveValue(
-        "contributor",
-      );
-
-      // Remove asks first, in the same card (with a script; without one, Save removes).
-      await access.getByLabel(`Access for ${invitee}`, { exact: true }).selectOption("remove");
-      if (js) {
-        await browserExpect(
-          access.getByRole("heading", { name: "Remove access", exact: true }),
-        ).toBeVisible();
-        await browserExpect(
-          access.getByRole("heading", { name: `Remove ${invitee}?` }),
-        ).toBeVisible();
-        await access.getByRole("button", { name: "Cancel", exact: true }).click();
-        await browserExpect(row).toBeVisible();
-        expect(await invitation()).not.toBeNull();
-        await access.getByLabel(`Access for ${invitee}`, { exact: true }).selectOption("remove");
-        await access.getByRole("button", { name: "Remove", exact: true }).click();
-        // Signed in with a password alone: Confirm it's you in the same card, the password and
-        // then the code auth emails, and the removal goes once.
-        await browserExpect(
-          access.getByRole("heading", { name: "Confirm it's you" }),
-        ).toBeVisible();
-        await access.getByLabel("Password", { exact: true }).fill("not the password at all");
-        await access.getByRole("button", { name: "Continue", exact: true }).click();
-        await browserExpect(access.getByRole("alert")).toHaveText(
-          "That password doesn't match. Try again.",
-        );
-        expect(await invitation()).not.toBeNull();
-        await access.getByLabel("Password", { exact: true }).fill(fixturePassword);
-        await access.getByRole("button", { name: "Continue", exact: true }).click();
-        await browserExpect(access).toContainText(`Enter the code we've just emailed to ${email}.`);
-        await access.getByLabel("Code", { exact: true }).fill(await authMail(email));
-        await access.getByRole("button", { name: "Confirm", exact: true }).click();
-        await browserExpect(access.locator(".toast")).toContainText(`${invitee} removed`);
-      } else {
-        // Without a script nothing asks, so the session has just confirmed it's them.
-        await provedAt(signed.id);
-        await row.getByRole("button", { name: "Save", exact: true }).click();
-        await browserExpect(page).toHaveURL(`${origin}${path}?notice=access-removed`);
-        access = await openAccess(page, js);
-      }
-      await browserExpect.poll(invitation).toBeNull();
-      await browserExpect(access.locator(".share-row").filter({ hasText: invitee })).toHaveCount(0);
-
-      // A premium private collection has no people limit: with two people added, more can come.
-      const friendEmail = `access-friend-${crypto.randomUUID()}@example.com`;
-      await signIn(app.getHttpServer(), { email: friendEmail, name: "Friend reader" });
-      await request(app.getHttpServer())
-        .post(`/api/v1/collections/${id}/shares`)
-        .set(withSession(token))
-        .send({
-          emails: [friendEmail, `access-second-${crypto.randomUUID()}@example.com`],
-          role: "viewer",
-        })
-        .expect((response) => expect(response.status).toBeLessThan(300));
-      await ready(page, path);
-      access = await openAccess(page, js);
-      await browserExpect(access.locator(".share-row")).toHaveCount(3);
-      await browserExpect(access.getByLabel("Add people", { exact: true })).toBeVisible();
-      await browserExpect(access.getByRole("button", { name: "Upgrade", exact: true })).toHaveCount(
-        0,
-      );
-
-      if (js) {
-        // Signed in, the appearance cookie picks the theme (light-first).
-        for (const scheme of ["light", "dark"] as const)
-          for (const width of [1280, 390]) {
-            await page.context().addCookies([{ name: "appearance", value: scheme, url: origin }]);
-            await page.setViewportSize({ width, height: 900 });
-            await ready(page, path);
-            await browserExpect(page.locator("html")).toHaveAttribute("data-theme", scheme);
-            access = await openAccess(page, js);
-            expect(
-              await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-            ).toBe(true);
-            expect(await access.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-            await page.screenshot({
-              path: `/tmp/manage-access-${width}-${scheme}.png`,
-              animations: "disabled",
-            });
-          }
-        await page.context().addCookies([{ name: "appearance", value: "light", url: origin }]);
-        await page.setViewportSize({ width: 1280, height: 900 });
+    // Signed in, the appearance cookie picks the theme (light-first).
+    for (const scheme of ["light", "dark"] as const)
+      for (const width of [1280, 390]) {
+        await page.context().addCookies([{ name: "appearance", value: scheme, url: origin }]);
+        await page.setViewportSize({ width, height: 900 });
         await ready(page, path);
-        access = await openAccess(page, js);
-
-        // General access saves at once; Undo puts it back.
-        const setting = access.getByLabel("Who can read it", { exact: true });
-        await setting.selectOption("link");
-        await browserExpect(access.locator(".toast")).toContainText(
-          "Anyone with the link can now read it.",
+        await browserExpect(page.locator("html")).toHaveAttribute("data-theme", scheme);
+        access = await openAccess(page);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true,
         );
-        await browserExpect(setting).toHaveValue("link");
-        expect((await prisma.collection.findUniqueOrThrow({ where: { id } })).visibility).toBe(
-          "link",
-        );
-        await access.locator(".toast").getByRole("button", { name: "Undo", exact: true }).click();
-        await browserExpect(access.locator(".toast")).toContainText("Undone");
-        await browserExpect
-          .poll(
-            async () => (await prisma.collection.findUniqueOrThrow({ where: { id } })).visibility,
-          )
-          .toBe("private");
-        await browserExpect(setting).toHaveValue("private");
+        expect(await access.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await page.screenshot({
+          path: `/tmp/manage-access-${width}-${scheme}.png`,
+          animations: "disabled",
+        });
       }
-    } finally {
-      await close();
-    }
+    await page.context().addCookies([{ name: "appearance", value: "light", url: origin }]);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await ready(page, path);
+    access = await openAccess(page);
+
+    // General access saves at once; Undo puts it back.
+    const setting = access.getByLabel("Who can read it", { exact: true });
+    await setting.selectOption("link");
+    await browserExpect(access.locator(".toast")).toContainText(
+      "Anyone with the link can now read it.",
+    );
+    await browserExpect(setting).toHaveValue("link");
+    expect((await prisma.collection.findUniqueOrThrow({ where: { id } })).visibility).toBe("link");
+    await access.locator(".toast").getByRole("button", { name: "Undo", exact: true }).click();
+    await browserExpect(access.locator(".toast")).toContainText("Undone");
+    await browserExpect
+      .poll(async () => (await prisma.collection.findUniqueOrThrow({ where: { id } })).visibility)
+      .toBe("private");
+    await browserExpect(setting).toHaveValue("private");
+  } finally {
+    await close();
   }
 }, 90000);
 
@@ -9068,24 +8956,21 @@ it("meets a free account choosing private with the Upgrade fake door, and keeps 
       await browserSignIn(page, email, `/c/${open}`);
       await browserExpect(page.locator("h1")).toHaveText(`Open garden ${js}`);
 
-      // Manage access: Only people with access is marked premium; choosing it is the fake door.
+      // Manage access: Only people with access is marked premium; choosing it (which takes a
+      // script) is the fake door.
       let access = await openAccess(page, js);
       const setting = access.getByLabel("Who can read it", { exact: true });
       await browserExpect(setting.locator('option[value="private"]')).toHaveText(
         "Only people with access (Premium)",
       );
-      const before = await interest();
-      await setting.selectOption("private");
       if (js) {
+        const before = await interest();
+        await setting.selectOption("private");
         await browserExpect(access.locator(".toast")).toContainText(plansLine);
         await browserExpect(setting).toHaveValue("public");
-      } else {
-        await access.locator(".share-general").getByRole("button", { name: "Save" }).click();
-        await browserExpect(page).toHaveURL(`${origin}/c/${open}?notice=soon-private_collections`);
-        await browserExpect(page.locator(".toast")).toContainText(plansLine);
+        await browserExpect.poll(interest).toBe(before + 1);
+        expect(await visibility(open)).toBe("public");
       }
-      await browserExpect.poll(interest).toBe(before + 1);
-      expect(await visibility(open)).toBe("public");
 
       // The read-only collection: a note with Upgrade, no Editing, and no one new in Manage access.
       await ready(page, `/c/${locked}`);
@@ -9140,12 +9025,13 @@ it("meets a free account choosing private with the Upgrade fake door, and keeps 
         await browserExpect(page.getByLabel(readChoice("public"))).toBeChecked();
       }
       // Its owner opens it to the link: it unlocks, and the note goes.
-      await ready(page, `/c/${locked}`);
-      access = await openAccess(page, js);
-      await chooseReadSetting(access, js, "link");
-      await browserExpect.poll(() => visibility(locked)).toBe("link");
-      await ready(page, `/c/${locked}`);
-      await browserExpect(page.locator(".read-only-note")).toHaveCount(0);
+      if (js) {
+        await ready(page, `/c/${locked}`);
+        await chooseReadSetting(await openAccess(page), "link");
+        await browserExpect.poll(() => visibility(locked)).toBe("link");
+        await ready(page, `/c/${locked}`);
+        await browserExpect(page.locator(".read-only-note")).toHaveCount(0);
+      }
     } finally {
       await close();
     }
@@ -9261,165 +9147,139 @@ const joinHub = async (
 };
 
 it("runs Manage › People by role: the owner invites, re-roles and removes; a manager invites editors; an editor reads and leaves", async () => {
-  for (const js of [true, false]) {
-    await prisma.requestBudget.deleteMany();
-    const owner = await hubPerson("Amina Hassan", true);
-    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
-    const manager = await hubPerson("Wanjiru Kamau");
-    const editor = await hubPerson("Peter Otieno");
-    await joinHub(owner, hub.id, manager, "manager");
-    await joinHub(owner, hub.id, editor, "editor");
+  await prisma.requestBudget.deleteMany();
+  const owner = await hubPerson("Amina Hassan", true);
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
+  const manager = await hubPerson("Wanjiru Kamau");
+  const editor = await hubPerson("Peter Otieno");
+  await joinHub(owner, hub.id, manager, "manager");
+  await joinHub(owner, hub.id, editor, "editor");
 
-    // The owner: everyone, with role menus and Remove; Invite people offers both roles.
-    let { page, close } = await signedPage(js, owner);
-    try {
-      await ready(page, "/manage/people");
-      await browserExpect(page.locator("h1")).toHaveText("People");
-      await browserExpect(page.locator(".set-hint").first()).toContainText(
-        `3 people work on ${hub.name}.`,
-      );
-      const rows = page.locator("section[aria-labelledby=hp-h] .mg-row");
-      await browserExpect(rows).toHaveCount(3);
-      await browserExpect(rows.nth(0)).toContainText("Amina Hassan (you)");
-      await browserExpect(rows.nth(0)).toContainText("· Owner");
-      await browserExpect(rows.nth(1)).toContainText("Manager since");
-      await browserExpect(rows.nth(2)).toContainText("Editor since");
-      // The Hub item holds People, open on its page.
-      const nav = page.getByRole("navigation", { name: "Manage" });
-      await browserExpect(nav.getByRole("link", { name: "People" })).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
-      if (js) await review(page, "manage-people-owner");
-      await page.getByRole("button", { name: "Invite people" }).click();
-      const invite = page.locator("#hp-invite");
-      await browserExpect(invite.getByRole("heading", { name: "Invite people" })).toBeVisible();
-      await browserExpect(invite.getByRole("radio", { name: /Editor/ })).toBeChecked();
-      if (js) {
-        // A refusal shows in place.
-        await invite.getByLabel("Email").fill(editor.email);
-        await invite.getByRole("button", { name: "Send invitation" }).click();
-        await browserExpect(invite.getByRole("alert")).toHaveText("They're already in this hub.");
-      }
-      const invitee = `invitee-${crypto.randomUUID()}@example.com`;
-      await invite.getByLabel("Email").fill(invitee);
-      await invite.getByRole("radio", { name: /Manager/ }).check();
-      await invite.getByRole("button", { name: "Send invitation" }).click();
-      await saysDone(page, js, `Invitation sent to ${invitee}`, "Invitation sent.");
-      const pending = page.locator("section[aria-labelledby=hi-h] .mg-row");
-      await browserExpect(pending).toHaveCount(1);
-      await browserExpect(pending).toContainText(invitee);
-      await browserExpect(pending).toContainText("Manager · sent");
-      if (js) await review(page, "manage-people-invited");
-      // Resend asks first.
-      await pending.getByRole("button", { name: "Resend" }).click();
-      await browserExpect(
-        page.getByRole("heading", { name: `Send ${invitee} a new invitation?` }),
-      ).toBeVisible();
-      await page
-        .locator(".access-pop:popover-open")
-        .getByRole("button", { name: "Resend" })
-        .click();
-      await saysDone(
-        page,
-        js,
-        `Sent again to ${invitee}. The invitation lasts 7 days from now.`,
-        "Sent again. The invitation lasts 7 days from now.",
-      );
-      await pending.getByRole("button", { name: "Revoke" }).click();
-      await page
-        .locator(".access-pop:popover-open")
-        .getByRole("button", { name: "Revoke" })
-        .click();
-      await browserExpect(pending).toHaveCount(0);
-      // The role menu changes a role at once.
-      const editorRow = rows.filter({ hasText: "Peter Otieno" });
-      await editorRow.getByLabel("Role for Peter Otieno").selectOption("manager");
-      if (!js) await editorRow.getByRole("button", { name: "Save" }).click();
-      await saysDone(page, js, "Peter Otieno is now a manager", "Role changed.");
-      await browserExpect(rows.filter({ hasText: "Peter Otieno" })).toContainText("Manager since");
-      await rows
-        .filter({ hasText: "Peter Otieno" })
-        .getByLabel("Role for Peter Otieno")
-        .selectOption("editor");
-      if (!js)
-        await rows
-          .filter({ hasText: "Peter Otieno" })
-          .getByRole("button", { name: "Save" })
-          .click();
-      await browserExpect(rows.filter({ hasText: "Peter Otieno" })).toContainText("Editor since");
-      await noOverflow(page);
-    } finally {
-      await close();
-    }
+  // The owner: everyone, with role menus and Remove; Invite people offers both roles.
+  let { page, close } = await signedPage(true, owner);
+  try {
+    await ready(page, "/manage/people");
+    await browserExpect(page.locator("h1")).toHaveText("People");
+    await browserExpect(page.locator(".set-hint").first()).toContainText(
+      `3 people work on ${hub.name}.`,
+    );
+    const rows = page.locator("section[aria-labelledby=hp-h] .mg-row");
+    await browserExpect(rows).toHaveCount(3);
+    await browserExpect(rows.nth(0)).toContainText("Amina Hassan (you)");
+    await browserExpect(rows.nth(0)).toContainText("· Owner");
+    await browserExpect(rows.nth(1)).toContainText("Manager since");
+    await browserExpect(rows.nth(2)).toContainText("Editor since");
+    // The Hub item holds People, open on its page.
+    const nav = page.getByRole("navigation", { name: "Manage" });
+    await browserExpect(nav.getByRole("link", { name: "People" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await review(page, "manage-people-owner");
+    await page.getByRole("button", { name: "Invite people" }).click();
+    const invite = page.locator("#hp-invite");
+    await browserExpect(invite.getByRole("heading", { name: "Invite people" })).toBeVisible();
+    await browserExpect(invite.getByRole("radio", { name: /Editor/ })).toBeChecked();
+    // A refusal shows in place.
+    await invite.getByLabel("Email").fill(editor.email);
+    await invite.getByRole("button", { name: "Send invitation" }).click();
+    await browserExpect(invite.getByRole("alert")).toHaveText("They're already in this hub.");
+    const invitee = `invitee-${crypto.randomUUID()}@example.com`;
+    await invite.getByLabel("Email").fill(invitee);
+    await invite.getByRole("radio", { name: /Manager/ }).check();
+    await invite.getByRole("button", { name: "Send invitation" }).click();
+    await browserExpect(said(page)).toHaveText(`Invitation sent to ${invitee}`);
+    const pending = page.locator("section[aria-labelledby=hi-h] .mg-row");
+    await browserExpect(pending).toHaveCount(1);
+    await browserExpect(pending).toContainText(invitee);
+    await browserExpect(pending).toContainText("Manager · sent");
+    await review(page, "manage-people-invited");
+    // Resend asks first.
+    await pending.getByRole("button", { name: "Resend" }).click();
+    await browserExpect(
+      page.getByRole("heading", { name: `Send ${invitee} a new invitation?` }),
+    ).toBeVisible();
+    await page.locator(".access-pop:popover-open").getByRole("button", { name: "Resend" }).click();
+    await browserExpect(said(page)).toHaveText(
+      `Sent again to ${invitee}. The invitation lasts 7 days from now.`,
+    );
+    await pending.getByRole("button", { name: "Revoke" }).click();
+    await page.locator(".access-pop:popover-open").getByRole("button", { name: "Revoke" }).click();
+    await browserExpect(pending).toHaveCount(0);
+    // The role menu changes a role at once.
+    const editorRow = rows.filter({ hasText: "Peter Otieno" });
+    await editorRow.getByLabel("Role for Peter Otieno").selectOption("manager");
+    await browserExpect(said(page)).toHaveText("Peter Otieno is now a manager");
+    await browserExpect(rows.filter({ hasText: "Peter Otieno" })).toContainText("Manager since");
+    await rows
+      .filter({ hasText: "Peter Otieno" })
+      .getByLabel("Role for Peter Otieno")
+      .selectOption("editor");
+    await browserExpect(rows.filter({ hasText: "Peter Otieno" })).toContainText("Editor since");
+    await noOverflow(page);
+  } finally {
+    await close();
+  }
 
-    // A manager: invites editors only, removes editors, and leaves on their own row.
-    ({ page, close } = await signedPage(js, manager));
-    try {
-      await ready(page, "/manage/people");
-      const rows = page.locator("section[aria-labelledby=hp-h] .mg-row");
-      await browserExpect(
-        rows
-          .filter({ hasText: "Wanjiru Kamau (you)" })
-          .getByRole("button", { name: "Leave this hub" }),
-      ).toBeVisible();
-      await browserExpect(page.getByLabel("Role for Peter Otieno")).toHaveCount(0);
-      await browserExpect(
-        page.getByText(`Amina Hassan owns this hub. Only they can add managers or transfer it.`),
-      ).toBeVisible();
-      await page.getByRole("button", { name: "Invite people" }).click();
-      const invite = page.locator("#hp-invite");
-      await browserExpect(invite.getByRole("radio")).toHaveCount(0);
-      await browserExpect(invite).toContainText("Only the owner adds managers.");
-      await invite.getByRole("button", { name: "Close" }).click();
-      if (js) await review(page, "manage-people-manager");
-      await rows
-        .filter({ hasText: "Peter Otieno" })
-        .getByRole("button", { name: "Remove" })
-        .click();
-      const confirm = page.locator(".access-pop:popover-open");
-      await browserExpect(
-        confirm.getByRole("heading", { name: "Remove Peter Otieno?" }),
-      ).toBeVisible();
-      await browserExpect(confirm).toContainText(
-        "They stop editing this hub's collections at once. What they made stays.",
-      );
-      await confirm.getByRole("button", { name: "Remove" }).click();
-      await browserExpect(rows).toHaveCount(2);
-    } finally {
-      await close();
-    }
-    await joinHub(owner, hub.id, editor, "editor");
+  // A manager: invites editors only, removes editors, and leaves on their own row.
+  ({ page, close } = await signedPage(true, manager));
+  try {
+    await ready(page, "/manage/people");
+    const rows = page.locator("section[aria-labelledby=hp-h] .mg-row");
+    await browserExpect(
+      rows
+        .filter({ hasText: "Wanjiru Kamau (you)" })
+        .getByRole("button", { name: "Leave this hub" }),
+    ).toBeVisible();
+    await browserExpect(page.getByLabel("Role for Peter Otieno")).toHaveCount(0);
+    await browserExpect(
+      page.getByText(`Amina Hassan owns this hub. Only they can add managers or transfer it.`),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Invite people" }).click();
+    const invite = page.locator("#hp-invite");
+    await browserExpect(invite.getByRole("radio")).toHaveCount(0);
+    await browserExpect(invite).toContainText("Only the owner adds managers.");
+    await invite.getByRole("button", { name: "Close" }).click();
+    await review(page, "manage-people-manager");
+    await rows.filter({ hasText: "Peter Otieno" }).getByRole("button", { name: "Remove" }).click();
+    const confirm = page.locator(".access-pop:popover-open");
+    await browserExpect(
+      confirm.getByRole("heading", { name: "Remove Peter Otieno?" }),
+    ).toBeVisible();
+    await browserExpect(confirm).toContainText(
+      "They stop editing this hub's collections at once. What they made stays.",
+    );
+    await confirm.getByRole("button", { name: "Remove" }).click();
+    await browserExpect(rows).toHaveCount(2);
+  } finally {
+    await close();
+  }
+  await joinHub(owner, hub.id, editor, "editor");
 
-    // An editor: Collections, People and the Audit log; People is read only, with Leave.
-    ({ page, close } = await signedPage(js, editor));
-    try {
-      await ready(page, "/manage");
-      await browserExpect(page).toHaveURL(`${origin}/manage/content`);
-      const nav = page.getByRole("navigation", { name: "Manage" });
-      await browserExpect(nav.getByRole("link")).toHaveText(["Collections", "People", "Audit log"]);
-      await nav.getByRole("link", { name: "People" }).click();
-      await browserExpect(page.locator("h1")).toHaveText("People");
-      await browserExpect(page.getByRole("button", { name: "Invite people" })).toHaveCount(0);
-      await browserExpect(page.getByRole("button", { name: "Remove" })).toHaveCount(0);
-      if (js) await review(page, "manage-people-editor");
-      await page.getByRole("button", { name: "Leave this hub" }).click();
-      const confirm = page.locator(".access-pop:popover-open");
-      await browserExpect(
-        confirm.getByRole("heading", { name: `Leave ${hub.name}?` }),
-      ).toBeVisible();
-      await browserExpect(confirm).toContainText(
-        "You can't undo this yourself: you'd have to be invited again.",
-      );
-      await confirm.getByRole("button", { name: "Leave" }).click();
-      if (js) {
-        await page.waitForURL(`${origin}/home`);
-        await browserExpect(said(page)).toHaveText(`You left ${hub.name}`);
-      } else await page.waitForURL(`${origin}/home?notice=hub-left`);
-      expect(await prisma.hubMember.count({ where: { hubId: hub.id, userId: editor.id } })).toBe(0);
-    } finally {
-      await close();
-    }
+  // An editor: Collections, People and the Audit log; People is read only, with Leave.
+  ({ page, close } = await signedPage(true, editor));
+  try {
+    await ready(page, "/manage");
+    await browserExpect(page).toHaveURL(`${origin}/manage/content`);
+    const nav = page.getByRole("navigation", { name: "Manage" });
+    await browserExpect(nav.getByRole("link")).toHaveText(["Collections", "People", "Audit log"]);
+    await nav.getByRole("link", { name: "People" }).click();
+    await browserExpect(page.locator("h1")).toHaveText("People");
+    await browserExpect(page.getByRole("button", { name: "Invite people" })).toHaveCount(0);
+    await browserExpect(page.getByRole("button", { name: "Remove" })).toHaveCount(0);
+    await review(page, "manage-people-editor");
+    await page.getByRole("button", { name: "Leave this hub" }).click();
+    const confirm = page.locator(".access-pop:popover-open");
+    await browserExpect(confirm.getByRole("heading", { name: `Leave ${hub.name}?` })).toBeVisible();
+    await browserExpect(confirm).toContainText(
+      "You can't undo this yourself: you'd have to be invited again.",
+    );
+    await confirm.getByRole("button", { name: "Leave" }).click();
+    await page.waitForURL(`${origin}/home`);
+    await browserExpect(said(page)).toHaveText(`You left ${hub.name}`);
+    expect(await prisma.hubMember.count({ where: { hubId: hub.id, userId: editor.id } })).toBe(0);
+  } finally {
+    await close();
   }
 }, 120000);
 
@@ -9464,7 +9324,7 @@ it("lets a new address invited to a hub give its names, confirm a code, choose a
     await browserExpect(page.locator("h1")).toHaveText("Choose how you'll sign in");
     await browserExpect(page.locator(".au-lead")).toHaveText(`For ${invitee}.`);
     await browserExpect(page.getByLabel("First name", { exact: true })).toHaveCount(0);
-    await page.getByRole("link", { name: "Use a password instead", exact: true }).click();
+    await page.getByRole("button", { name: "Use a password instead", exact: true }).click();
     await page.getByLabel("Choose a password", { exact: true }).fill(fixturePassword);
     await page.getByRole("button", { name: "Create account", exact: true }).click();
     await page.waitForURL(`${origin}/home?notice=hub-joined-editor`);
@@ -9713,63 +9573,51 @@ it("runs Hubs: find a hub, hold it with its reason shown to its people, release 
   });
   const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
   const reason = "Impersonating a seed company";
-  for (const js of [true, false]) {
-    const { page, close } = await freshPage(js);
+  const { page, close } = await freshPage();
+  try {
+    // The admin, with no hub of their own, opens Manage on Hubs.
+    await browserSignIn(page, admin.email, "/manage");
+    await browserExpect(page).toHaveURL(`${origin}/manage/hubs`);
+    await page.getByLabel("Find a hub", { exact: true }).fill(hub.handle);
+    await page.getByLabel("Find a hub", { exact: true }).press("Enter");
+    await browserExpect(page).toHaveURL(/q=/);
+    const row = page.locator(".op-list > li").filter({ hasText: `@${hub.handle}` });
+    await row.locator(".au-line").click();
+    await browserExpect(page).toHaveURL(new RegExp(`/manage/hubs/${hub.id}`));
+    const panel = page.locator(`#hb-exp-${hub.id}`);
+    await browserExpect(panel).toContainText("Neema Seeds");
+    await teamAction(page, panel, "Hold hub", reason);
+    await browserExpect(said(page)).toHaveText(
+      `${hub.name} held. The hub is out of sight until released.`,
+    );
+    await browserExpect(panel).toContainText(reason);
+    await review(page, "manage-hubs-held");
+    await request(app.getHttpServer()).get(`/api/v1/hubs/${hub.id}`).expect(404);
+    // Its people see why, on the hub's page.
+    const mine = await signedPage(true, owner);
     try {
-      // The admin, with no hub of their own, opens Manage on Hubs.
-      await browserSignIn(page, admin.email, "/manage");
-      await browserExpect(page).toHaveURL(`${origin}/manage/hubs`);
-      await page.getByLabel("Find a hub", { exact: true }).fill(hub.handle);
-      await page.getByLabel("Find a hub", { exact: true }).press("Enter");
-      await browserExpect(page).toHaveURL(/q=/);
-      const row = page.locator(".op-list > li").filter({ hasText: `@${hub.handle}` });
-      await row.locator(".au-line").click();
-      await browserExpect(page).toHaveURL(new RegExp(`/manage/hubs/${hub.id}`));
-      const panel = page.locator(`#hb-exp-${hub.id}`);
-      await browserExpect(panel).toContainText("Neema Seeds");
-      await teamAction(page, panel, "Hold hub", reason);
-      await saysDone(
-        page,
-        js,
-        `${hub.name} held. The hub is out of sight until released.`,
-        "Held. The hub is out of sight until released.",
+      await ready(mine.page, `/h/${hub.id}`);
+      await browserExpect(mine.page.locator(".held-note").first()).toContainText(
+        `Held by the Ntumie team. ${reason}`,
       );
-      await browserExpect(panel).toContainText(reason);
-      if (js) await review(page, "manage-hubs-held");
-      await request(app.getHttpServer()).get(`/api/v1/hubs/${hub.id}`).expect(404);
-      if (js) {
-        // Its people see why, on the hub's page.
-        const mine = await signedPage(true, owner);
-        try {
-          await ready(mine.page, `/h/${hub.id}`);
-          await browserExpect(mine.page.locator(".held-note").first()).toContainText(
-            `Held by the Ntumie team. ${reason}`,
-          );
-          // And in their Audit log, the hold is the Ntumie team's, never who on it held it.
-          await ready(mine.page, "/manage/audit");
-          const held = mine.page.locator(".au-row").filter({ hasText: "The Ntumie team" });
-          await browserExpect(held).toHaveCount(1);
-          await held.locator("summary .au-ic").click();
-          await browserExpect(held.locator(".au-exp")).toContainText("It was your hub");
-          await browserExpect(held.locator(".au-exp")).toContainText(reason);
-          const { username } = await prisma.user.findUniqueOrThrow({ where: { id: admin.id } });
-          await browserExpect(held.locator(".au-exp")).not.toContainText(username);
-          await review(mine.page, "manage-audit-by-team");
-        } finally {
-          await mine.close();
-        }
-      }
-      await teamAction(page, page.locator(`#hb-exp-${hub.id}`), "Release hub", "Reviewed");
-      await saysDone(
-        page,
-        js,
-        `${hub.name} released. The hub is back as it was.`,
-        "Released. The hub is back as it was.",
-      );
-      await request(app.getHttpServer()).get(`/api/v1/hubs/${hub.id}`).expect(200);
+      // And in their Audit log, the hold is the Ntumie team's, never who on it held it.
+      await ready(mine.page, "/manage/audit");
+      const held = mine.page.locator(".au-row").filter({ hasText: "The Ntumie team" });
+      await browserExpect(held).toHaveCount(1);
+      await held.locator("summary .au-ic").click();
+      await browserExpect(held.locator(".au-exp")).toContainText("It was your hub");
+      await browserExpect(held.locator(".au-exp")).toContainText(reason);
+      const { username } = await prisma.user.findUniqueOrThrow({ where: { id: admin.id } });
+      await browserExpect(held.locator(".au-exp")).not.toContainText(username);
+      await review(mine.page, "manage-audit-by-team");
     } finally {
-      await close();
+      await mine.close();
     }
+    await teamAction(page, page.locator(`#hb-exp-${hub.id}`), "Release hub", "Reviewed");
+    await browserExpect(said(page)).toHaveText(`${hub.name} released. The hub is back as it was.`);
+    await request(app.getHttpServer()).get(`/api/v1/hubs/${hub.id}`).expect(200);
+  } finally {
+    await close();
   }
   await prisma.teamMember.deleteMany({ where: { userId: admin.id } });
 }, 90000);
@@ -9786,13 +9634,13 @@ it("hands a held hub to its editor, then closes and reopens it, in Hubs", async 
   await prisma.hubHold.create({
     data: { hubId: hub.id, reason: "Owner gone", actorUserId: admin.id, version: 1 },
   });
-  const open = async (js: boolean) => {
-    const opened = await freshPage(js);
+  const open = async () => {
+    const opened = await freshPage();
     await browserSignIn(opened.page, admin.email, `/manage/hubs/${hub.id}`);
     return { ...opened, panel: opened.page.locator(`#hb-exp-${hub.id}`) };
   };
-  // With a script: Hand over, choosing the new owner in the popup.
-  const first = await open(true);
+  // Hand over, choosing the new owner in the popup.
+  const first = await open();
   try {
     await first.panel.getByRole("button", { name: "Hand over", exact: true }).click();
     const dialog = first.page.getByRole("dialog");
@@ -9808,15 +9656,13 @@ it("hands a held hub to its editor, then closes and reopens it, in Hubs", async 
   expect((await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).ownerUserId).toBe(
     editor.id,
   );
-  // Without one: Close hub, then Reopen hub.
-  const second = await open(false);
+  // Then Close hub, and Reopen hub.
+  const second = await open();
   try {
     await teamAction(second.page, second.panel, "Close hub", "Spam hub");
-    await browserExpect(
-      second.page.getByText("Closed. The hub is deleted in 30 days unless it's reopened.", {
-        exact: true,
-      }),
-    ).toBeVisible();
+    await browserExpect(said(second.page)).toHaveText(
+      `${hub.name} closed. It's deleted in 30 days unless it's reopened.`,
+    );
     const closed = second.page.locator(`#hb-exp-${hub.id}`);
     await browserExpect(closed).toContainText("Spam hub");
     await review(second.page, "manage-hubs-closed");
@@ -9825,9 +9671,9 @@ it("hands a held hub to its editor, then closes and reopens it, in Hubs", async 
       .set(withSession(editor.token))
       .expect(404);
     await teamAction(second.page, closed, "Reopen hub", "Appeal upheld");
-    await browserExpect(
-      second.page.getByText("Reopened. The hub stays held until it's released.", { exact: true }),
-    ).toBeVisible();
+    await browserExpect(said(second.page)).toHaveText(
+      `${hub.name} reopened. It stays held until it's released.`,
+    );
     await request(app.getHttpServer())
       .get(`/api/v1/hubs/${hub.id}`)
       .set(withSession(editor.token))
@@ -9992,283 +9838,261 @@ it("shows hub roles in Manage access, the discussion, the people menu and the sw
   }
 }, 90000);
 
-it("runs Manage › Access, Comments and the Audit log across the hub, with and without JavaScript", async () => {
-  for (const js of [true, false]) {
-    await prisma.requestBudget.deleteMany();
-    const owner = await hubPerson("Neema Juma", true);
-    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
-    const manager = await hubPerson("Juma Otieno");
-    const editor = await hubPerson("Achieng Odhiambo");
-    const reader = await hubPerson("Peter Mwangi");
-    await joinHub(owner, hub.id, manager, "manager");
-    await joinHub(owner, hub.id, editor, "editor");
-    const token = (who: typeof owner) => who.token as string;
-    const username = async (who: typeof owner) =>
-      (await prisma.user.findUniqueOrThrow({ where: { id: who.id } })).username;
-    const create = async (title: string, visibility: string) =>
-      (
-        await request(app.getHttpServer())
-          .post("/api/v1/collections")
-          .set(withSession(token(owner)))
-          .send({ title, visibility })
-          .expect(201)
-      ).body.data.id as string;
-    const seeds = await create("Seed library", "private");
-    const compost = await create("Compost notes", "link");
-    await request(app.getHttpServer())
-      .post(`/api/v1/collections/${seeds}/shares`)
-      .set(withSession(token(owner)))
-      .send({ emails: [reader.email], role: "viewer" })
-      .expect(201);
-    await request(app.getHttpServer())
-      .post(`/api/v1/collections/${seeds}/comments`)
-      .set(withSession(token(reader)))
-      .send({ body: "Which beans first?" })
-      .expect(201);
-    // Without a "?", a comment: it never waits for an answer.
-    await request(app.getHttpServer())
-      .post(`/api/v1/collections/${seeds}/comments`)
-      .set(withSession(token(reader)))
-      .send({ body: "Lovely list." })
-      .expect(201);
-    // The editor's change shows in the log of those who run the hub.
-    await request(app.getHttpServer())
-      .patch(`/api/v1/collections/${seeds}`)
-      .set(withSession(token(editor)))
-      .send({ description: "What to sow first", version: 1 })
-      .expect(200);
+it("runs Manage › Access, Comments and the Audit log across the hub", async () => {
+  await prisma.requestBudget.deleteMany();
+  const owner = await hubPerson("Neema Juma", true);
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
+  const manager = await hubPerson("Juma Otieno");
+  const editor = await hubPerson("Achieng Odhiambo");
+  const reader = await hubPerson("Peter Mwangi");
+  await joinHub(owner, hub.id, manager, "manager");
+  await joinHub(owner, hub.id, editor, "editor");
+  const token = (who: typeof owner) => who.token as string;
+  const username = async (who: typeof owner) =>
+    (await prisma.user.findUniqueOrThrow({ where: { id: who.id } })).username;
+  const create = async (title: string, visibility: string) =>
+    (
+      await request(app.getHttpServer())
+        .post("/api/v1/collections")
+        .set(withSession(token(owner)))
+        .send({ title, visibility })
+        .expect(201)
+    ).body.data.id as string;
+  const seeds = await create("Seed library", "private");
+  const compost = await create("Compost notes", "link");
+  await request(app.getHttpServer())
+    .post(`/api/v1/collections/${seeds}/shares`)
+    .set(withSession(token(owner)))
+    .send({ emails: [reader.email], role: "viewer" })
+    .expect(201);
+  await request(app.getHttpServer())
+    .post(`/api/v1/collections/${seeds}/comments`)
+    .set(withSession(token(reader)))
+    .send({ body: "Which beans first?" })
+    .expect(201);
+  // Without a "?", a comment: it never waits for an answer.
+  await request(app.getHttpServer())
+    .post(`/api/v1/collections/${seeds}/comments`)
+    .set(withSession(token(reader)))
+    .send({ body: "Lovely list." })
+    .expect(201);
+  // The editor's change shows in the log of those who run the hub.
+  await request(app.getHttpServer())
+    .patch(`/api/v1/collections/${seeds}`)
+    .set(withSession(token(editor)))
+    .send({ description: "What to sow first", version: 1 })
+    .expect(200);
 
-    let { page, close } = await signedPage(js, manager);
-    try {
-      // Overview's waiting question opens Comments, as All comments does.
-      await ready(page, "/manage");
-      await browserExpect(page.getByRole("link", { name: "All comments" })).toHaveAttribute(
-        "href",
-        "/manage/comments",
-      );
-      await page.getByRole("link", { name: "1 question is waiting for an answer" }).click();
-      await browserExpect(page).toHaveURL(`${origin}/manage/comments`);
-      await browserExpect(page.locator("h1")).toHaveText("Comments");
-      const segments = page.getByRole("navigation", { name: "Show" }).getByRole("link");
-      await browserExpect(segments).toHaveText(["All 2", "Waiting 1", "Answered 0", "Hidden 0"]);
-      await browserExpect(segments.first()).toHaveAttribute("aria-current", "page");
-      const rows = page.locator("section[aria-label=Discussions] .mg-row");
-      await browserExpect(rows).toHaveCount(2);
-      await browserExpect(rows.first()).toContainText("Lovely list.");
-      await browserExpect(rows.first().locator(".mg-pill")).toHaveText("Comment");
-      const row = rows.filter({ hasText: "Which beans first?" });
-      await browserExpect(row).toContainText("Which beans first?");
-      await browserExpect(row).toContainText("Seed library");
-      await browserExpect(row.locator(".mg-pill")).toHaveText("Waiting");
-      await browserExpect(row.locator("a.mg-cm-t")).toHaveAttribute(
-        "href",
-        new RegExp(`^/c/${seeds}#comment-`),
-      );
-      if (js) await review(page, "manage-comments");
-      await row.getByRole("button", { name: "Hide" }).click();
-      await browserExpect(page.getByText("Hidden from readers")).toBeVisible();
-      await browserExpect(segments).toHaveText(["All 2", "Waiting 0", "Answered 0", "Hidden 1"]);
-      await segments.nth(3).click();
-      await browserExpect(row.locator(".mg-pill")).toHaveText("Hidden");
-      await row.getByRole("button", { name: "Show" }).click();
-      await browserExpect(page.getByText("Shown to readers")).toBeVisible();
-      await browserExpect(segments).toHaveText(["All 2", "Waiting 1", "Answered 0", "Hidden 0"]);
-      await page.getByLabel("Collection", { exact: true }).selectOption(compost);
-      if (!js) await page.getByRole("button", { name: "Show", exact: true }).click();
-      await browserExpect(page).toHaveURL(new RegExp(`collection=${compost}`));
-      await browserExpect(page.getByText("Nothing matches.")).toBeVisible();
+  let { page, close } = await signedPage(true, manager);
+  try {
+    // Overview's waiting question opens Comments, as All comments does.
+    await ready(page, "/manage");
+    await browserExpect(page.getByRole("link", { name: "All comments" })).toHaveAttribute(
+      "href",
+      "/manage/comments",
+    );
+    await page.getByRole("link", { name: "1 question is waiting for an answer" }).click();
+    await browserExpect(page).toHaveURL(`${origin}/manage/comments`);
+    await browserExpect(page.locator("h1")).toHaveText("Comments");
+    const segments = page.getByRole("navigation", { name: "Show" }).getByRole("link");
+    await browserExpect(segments).toHaveText(["All 2", "Waiting 1", "Answered 0", "Hidden 0"]);
+    await browserExpect(segments.first()).toHaveAttribute("aria-current", "page");
+    const rows = page.locator("section[aria-label=Discussions] .mg-row");
+    await browserExpect(rows).toHaveCount(2);
+    await browserExpect(rows.first()).toContainText("Lovely list.");
+    await browserExpect(rows.first().locator(".mg-pill")).toHaveText("Comment");
+    const row = rows.filter({ hasText: "Which beans first?" });
+    await browserExpect(row).toContainText("Which beans first?");
+    await browserExpect(row).toContainText("Seed library");
+    await browserExpect(row.locator(".mg-pill")).toHaveText("Waiting");
+    await browserExpect(row.locator("a.mg-cm-t")).toHaveAttribute(
+      "href",
+      new RegExp(`^/c/${seeds}#comment-`),
+    );
+    await review(page, "manage-comments");
+    await row.getByRole("button", { name: "Hide" }).click();
+    await browserExpect(page.getByText("Hidden from readers")).toBeVisible();
+    await browserExpect(segments).toHaveText(["All 2", "Waiting 0", "Answered 0", "Hidden 1"]);
+    await segments.nth(3).click();
+    await browserExpect(row.locator(".mg-pill")).toHaveText("Hidden");
+    await row.getByRole("button", { name: "Show" }).click();
+    await browserExpect(page.getByText("Shown to readers")).toBeVisible();
+    await browserExpect(segments).toHaveText(["All 2", "Waiting 1", "Answered 0", "Hidden 0"]);
+    await page.getByLabel("Collection", { exact: true }).selectOption(compost);
+    await browserExpect(page).toHaveURL(new RegExp(`collection=${compost}`));
+    await browserExpect(page.getByText("Nothing matches.")).toBeVisible();
 
-      // Manage › Collections' Access opens Access filtered to the collection.
-      await ready(page, "/manage/content");
+    // Manage › Collections' Access opens Access filtered to the collection.
+    await ready(page, "/manage/content");
+    await page
+      .locator(".mg-row")
+      .filter({ hasText: "Seed library" })
+      .getByRole("link", { name: "Access" })
+      .click();
+    await browserExpect(page).toHaveURL(`${origin}/manage/access/${seeds}`);
+    await browserExpect(page.locator("h1")).toHaveText("Access: Seed library");
+    const people = page.locator("section[aria-labelledby=pp-h] .mg-person");
+    await browserExpect(people).toHaveCount(3);
+    await browserExpect(people.nth(0)).toContainText("Peter Mwangi");
+    await browserExpect(people.nth(1)).toContainText("Manager of this hub");
+    await browserExpect(people.nth(1).locator(".share-role")).toHaveText("Manager");
+    await browserExpect(people.nth(2).locator(".share-role")).toHaveText("Editor");
+    await browserExpect(people.filter({ hasText: "Neema Juma" })).toHaveCount(0);
+    await browserExpect(page.getByText("This collection isn't shared by link.")).toBeVisible();
+    const grant = people.nth(0).getByLabel("Access to Seed library for Peter Mwangi");
+    await grant.selectOption("contributor");
+    await browserExpect(page.getByText("Contributor on Seed library")).toBeVisible();
+    await browserExpect(grant).toHaveValue("contributor");
+    // Remove asks first.
+    await grant.selectOption("remove");
+    const confirm = page.locator(".access-pop:popover-open");
+    await browserExpect(
+      confirm.getByRole("heading", { name: "Remove Peter Mwangi from “Seed library”?" }),
+    ).toBeVisible();
+    await confirm.getByRole("button", { name: "Cancel" }).click();
+    await browserExpect(grant).toHaveValue("contributor");
+    // Signed in more than 10 minutes ago: Remove asks Confirm it's you in the same popup, which
+    // stays open; closed there, Peter keeps his access.
+    await provedAt(manager.id, lapsed());
+    await grant.selectOption("remove");
+    await confirm.getByRole("button", { name: "Remove", exact: true }).click();
+    await browserExpect(confirm.getByRole("heading", { name: "Confirm it's you" })).toBeVisible();
+    await browserExpect(confirm.getByLabel("Password", { exact: true })).toBeFocused();
+    await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+    await browserExpect(confirm).toHaveCount(0);
+    await browserExpect(grant).toHaveValue("contributor");
+    expect(await prisma.collectionShare.count({ where: { userId: reader.id } })).toBe(1);
+    await provedAt(manager.id);
+    // Everyone across the hub: both collections, Shared by link with Compost notes.
+    await page.getByRole("link", { name: "Everyone with access across your hub" }).click();
+    await browserExpect(page).toHaveURL(`${origin}/manage/access`);
+    await browserExpect(page.locator("h1")).toHaveText("Access");
+    await browserExpect(people.nth(1).locator(".mg-grants li")).toHaveCount(2);
+    const links = page.locator("section[aria-labelledby=ln-h] .mg-row");
+    await browserExpect(links).toHaveCount(1);
+    await browserExpect(links).toContainText("Compost notes");
+    await browserExpect(links).toContainText(`/c/${compost}?k=`);
+    await page.getByLabel("Find a person").fill("achieng");
+    await browserExpect(people).toHaveCount(1);
+    await browserExpect(people).toContainText("Achieng Odhiambo");
+    await review(page, "manage-access", async () => {
+      await page.getByLabel("Find a person").fill("");
+    });
+    await page.getByLabel("Find a person").fill("");
+    // Subscribers and Blocked: Block acts at once and moves the person to Blocked.
+    const fan = await hubPerson("Sam Subscriber");
+    await prisma.hubSubscription.create({ data: { hubId: hub.id, userId: fan.id } });
+    await ready(page, "/manage/access");
+    const fans = page.locator("section[aria-labelledby=sb-h] .mg-row");
+    await browserExpect(fans).toHaveCount(1);
+    await browserExpect(fans).toContainText("Sam Subscriber");
+    // Find a person narrows Subscribers too.
+    await page.getByLabel("Find a person").fill("nobody by that name");
+    await browserExpect(fans).toHaveCount(0);
+    await page.getByLabel("Find a person").fill("sam");
+    await browserExpect(fans).toHaveCount(1);
+    await page.getByLabel("Find a person").fill("");
+    await browserExpect(page.locator("section[aria-labelledby=bl-h]")).toContainText("No one.");
+    await fans.getByRole("button", { name: "Block" }).click();
+    const blockedRows = page.locator("section[aria-labelledby=bl-h] .mg-row");
+    await browserExpect(blockedRows).toContainText("Sam Subscriber");
+    await browserExpect(fans).toHaveCount(0);
+    await review(page, "manage-access-blocked");
+    await blockedRows.getByRole("button", { name: "Unblock" }).click();
+    await browserExpect(page.locator("section[aria-labelledby=bl-h]")).toContainText("No one.");
+    expect(await prisma.hubSubscription.count({ where: { hubId: hub.id, userId: fan.id } })).toBe(
+      0,
+    );
+    const before = await links.locator("small").textContent();
+    await links.getByRole("button", { name: "Reset link" }).click();
+    await browserExpect(
+      page.getByText("New link made. The old link no longer works."),
+    ).toBeVisible();
+    await browserExpect(links.locator("small")).not.toHaveText(before ?? "");
+    // The collection select moves between the whole hub and one collection.
+    await page.getByLabel("Collection", { exact: true }).selectOption(compost);
+    await browserExpect(page).toHaveURL(`${origin}/manage/access/${compost}`);
+    await browserExpect(page.locator("h1")).toHaveText("Access: Compost notes");
+    await links.getByRole("button", { name: "Turn off" }).click();
+    await browserExpect(page.getByText("This collection isn't shared by link.")).toBeVisible();
+    expect((await prisma.collection.findUniqueOrThrow({ where: { id: compost } })).visibility).toBe(
+      "private",
+    );
+    await noOverflow(page);
+
+    // Manage access's popup links to the collection's Access.
+    await ready(page, `/c/${seeds}`);
+    const popup = await openAccess(page);
+    await browserExpect(
+      popup.getByRole("link", { name: "Everyone with access across your hub" }),
+    ).toHaveAttribute("href", `/manage/access/${seeds}`);
+    await page.keyboard.press("Escape");
+
+    // The Audit log: the editor's change, opened in place.
+    await ready(page, "/manage/audit");
+    await browserExpect(page.locator("h1")).toHaveText("Audit log");
+    const event = page
+      .locator(".au-row")
+      .filter({ hasText: "changed a collection's details" })
+      .first();
+    await browserExpect(event).toContainText(await username(editor));
+    await browserExpect(event.getByRole("link", { name: "Seed library" })).toBeVisible();
+    await event.locator("summary .au-ic").click();
+    await browserExpect(event.locator(".au-exp")).toContainText("collection.updated");
+    await browserExpect(event.locator(".au-exp")).toContainText("Editor");
+    // An event recorded without an outcome is one that happened.
+    await browserExpect(event.locator(".au-outcome")).toHaveText("Succeeded");
+    // Its own address opens it in place; Escape closes it, and the address follows.
+    const eventId = (await event.locator(".au-exp code").last().textContent()) ?? "";
+    await browserExpect(page).toHaveURL(`${origin}/manage/audit/${eventId}`);
+    await page.keyboard.press("Escape");
+    await browserExpect(event.locator(".au-exp")).toBeHidden();
+    await browserExpect(page).toHaveURL(`${origin}/manage/audit`);
+    await ready(page, `/manage/audit/${eventId}`);
+    await browserExpect(page.locator(`#au-row-${eventId}`)).toHaveAttribute("open", "");
+    // One the reader can't see (or that never was) is not found.
+    const unseen = await page.goto(`${origin}/manage/audit/${crypto.randomUUID()}`);
+    expect(unseen?.status()).toBe(404);
+    await browserExpect(page.locator("h1")).toHaveText("This page isn't available.");
+    await ready(page, "/manage/audit");
+    await review(page, "manage-audit", async () => {
       await page
-        .locator(".mg-row")
-        .filter({ hasText: "Seed library" })
-        .getByRole("link", { name: "Access" })
-        .click();
-      await browserExpect(page).toHaveURL(`${origin}/manage/access/${seeds}`);
-      await browserExpect(page.locator("h1")).toHaveText("Access: Seed library");
-      const people = page.locator("section[aria-labelledby=pp-h] .mg-person");
-      await browserExpect(people).toHaveCount(3);
-      await browserExpect(people.nth(0)).toContainText("Peter Mwangi");
-      await browserExpect(people.nth(1)).toContainText("Manager of this hub");
-      await browserExpect(people.nth(1).locator(".share-role")).toHaveText("Manager");
-      await browserExpect(people.nth(2).locator(".share-role")).toHaveText("Editor");
-      await browserExpect(people.filter({ hasText: "Neema Juma" })).toHaveCount(0);
-      await browserExpect(page.getByText("This collection isn't shared by link.")).toBeVisible();
-      const grant = people.nth(0).getByLabel("Access to Seed library for Peter Mwangi");
-      await grant.selectOption("contributor");
-      if (!js) await people.nth(0).getByRole("button", { name: "Save" }).click();
-      await browserExpect(
-        page.getByText(js ? "Contributor on Seed library" : "Access changed."),
-      ).toBeVisible();
-      await browserExpect(grant).toHaveValue("contributor");
-      if (js) {
-        // Remove asks first.
-        await grant.selectOption("remove");
-        const confirm = page.locator(".access-pop:popover-open");
-        await browserExpect(
-          confirm.getByRole("heading", { name: "Remove Peter Mwangi from “Seed library”?" }),
-        ).toBeVisible();
-        await confirm.getByRole("button", { name: "Cancel" }).click();
-        await browserExpect(grant).toHaveValue("contributor");
-        // Signed in more than 10 minutes ago: Remove asks Confirm it's you in the same popup, which
-        // stays open; closed there, Peter keeps his access.
-        await provedAt(manager.id, lapsed());
-        await grant.selectOption("remove");
-        await confirm.getByRole("button", { name: "Remove", exact: true }).click();
-        await browserExpect(
-          confirm.getByRole("heading", { name: "Confirm it's you" }),
-        ).toBeVisible();
-        await browserExpect(confirm.getByLabel("Password", { exact: true })).toBeFocused();
-        await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
-        await browserExpect(confirm).toHaveCount(0);
-        await browserExpect(grant).toHaveValue("contributor");
-        expect(await prisma.collectionShare.count({ where: { userId: reader.id } })).toBe(1);
-        await provedAt(manager.id);
-      }
-      // Everyone across the hub: both collections, Shared by link with Compost notes.
-      await page.getByRole("link", { name: "Everyone with access across your hub" }).click();
-      await browserExpect(page).toHaveURL(`${origin}/manage/access`);
-      await browserExpect(page.locator("h1")).toHaveText("Access");
-      await browserExpect(people.nth(1).locator(".mg-grants li")).toHaveCount(2);
-      const links = page.locator("section[aria-labelledby=ln-h] .mg-row");
-      await browserExpect(links).toHaveCount(1);
-      await browserExpect(links).toContainText("Compost notes");
-      await browserExpect(links).toContainText(`/c/${compost}?k=`);
-      if (js) {
-        await page.getByLabel("Find a person").fill("achieng");
-        await browserExpect(people).toHaveCount(1);
-        await browserExpect(people).toContainText("Achieng Odhiambo");
-        await review(page, "manage-access", async () => {
-          await page.getByLabel("Find a person").fill("");
-        });
-        await page.getByLabel("Find a person").fill("");
-      } else await browserExpect(page.getByLabel("Find a person")).toHaveCount(0);
-      // Subscribers and Blocked: Block acts at once and moves the person to Blocked.
-      const fan = await hubPerson("Sam Subscriber");
-      await prisma.hubSubscription.create({ data: { hubId: hub.id, userId: fan.id } });
-      await ready(page, "/manage/access");
-      const fans = page.locator("section[aria-labelledby=sb-h] .mg-row");
-      await browserExpect(fans).toHaveCount(1);
-      await browserExpect(fans).toContainText("Sam Subscriber");
-      if (js) {
-        // Find a person narrows Subscribers too.
-        await page.getByLabel("Find a person").fill("nobody by that name");
-        await browserExpect(fans).toHaveCount(0);
-        await page.getByLabel("Find a person").fill("sam");
-        await browserExpect(fans).toHaveCount(1);
-        await page.getByLabel("Find a person").fill("");
-      }
-      await browserExpect(page.locator("section[aria-labelledby=bl-h]")).toContainText("No one.");
-      await fans.getByRole("button", { name: "Block" }).click();
-      const blockedRows = page.locator("section[aria-labelledby=bl-h] .mg-row");
-      await browserExpect(blockedRows).toContainText("Sam Subscriber");
-      await browserExpect(fans).toHaveCount(0);
-      if (js) await review(page, "manage-access-blocked");
-      await blockedRows.getByRole("button", { name: "Unblock" }).click();
-      await browserExpect(page.locator("section[aria-labelledby=bl-h]")).toContainText("No one.");
-      expect(await prisma.hubSubscription.count({ where: { hubId: hub.id, userId: fan.id } })).toBe(
-        0,
-      );
-      const before = await links.locator("small").textContent();
-      await links.getByRole("button", { name: "Reset link" }).click();
-      await browserExpect(
-        page.getByText("New link made. The old link no longer works."),
-      ).toBeVisible();
-      await browserExpect(links.locator("small")).not.toHaveText(before ?? "");
-      // The collection select moves between the whole hub and one collection.
-      await page.getByLabel("Collection", { exact: true }).selectOption(compost);
-      if (!js) await page.getByRole("button", { name: "Show", exact: true }).click();
-      await browserExpect(page).toHaveURL(`${origin}/manage/access/${compost}`);
-      await browserExpect(page.locator("h1")).toHaveText("Access: Compost notes");
-      await links.getByRole("button", { name: "Turn off" }).click();
-      await browserExpect(page.getByText("This collection isn't shared by link.")).toBeVisible();
-      expect(
-        (await prisma.collection.findUniqueOrThrow({ where: { id: compost } })).visibility,
-      ).toBe("private");
-      await noOverflow(page);
-
-      // Manage access's popup links to the collection's Access.
-      await ready(page, `/c/${seeds}`);
-      const popup = await openAccess(page, js);
-      await browserExpect(
-        popup.getByRole("link", { name: "Everyone with access across your hub" }),
-      ).toHaveAttribute("href", `/manage/access/${seeds}`);
-      await page.keyboard.press("Escape");
-
-      // The Audit log: the editor's change, opened in place.
-      await ready(page, "/manage/audit");
-      await browserExpect(page.locator("h1")).toHaveText("Audit log");
-      const event = page
         .locator(".au-row")
         .filter({ hasText: "changed a collection's details" })
-        .first();
-      await browserExpect(event).toContainText(await username(editor));
-      await browserExpect(event.getByRole("link", { name: "Seed library" })).toBeVisible();
-      await event.locator("summary .au-ic").click();
-      await browserExpect(event.locator(".au-exp")).toContainText("collection.updated");
-      await browserExpect(event.locator(".au-exp")).toContainText("Editor");
-      // An event recorded without an outcome is one that happened.
-      await browserExpect(event.locator(".au-outcome")).toHaveText("Succeeded");
-      // Its own address opens it in place; Escape closes it, and the address follows.
-      const eventId = (await event.locator(".au-exp code").last().textContent()) ?? "";
-      if (js) {
-        await browserExpect(page).toHaveURL(`${origin}/manage/audit/${eventId}`);
-        await page.keyboard.press("Escape");
-        await browserExpect(event.locator(".au-exp")).toBeHidden();
-        await browserExpect(page).toHaveURL(`${origin}/manage/audit`);
-      }
-      await ready(page, `/manage/audit/${eventId}`);
-      await browserExpect(page.locator(`#au-row-${eventId}`)).toHaveAttribute("open", "");
-      // One the reader can't see (or that never was) is not found.
-      const unseen = await page.goto(`${origin}/manage/audit/${crypto.randomUUID()}`);
-      expect(unseen?.status()).toBe(404);
-      if (js) await browserExpect(page.locator("h1")).toHaveText("This page isn't available.");
-      await ready(page, "/manage/audit");
-      if (js)
-        await review(page, "manage-audit", async () => {
-          await page
-            .locator(".au-row")
-            .filter({ hasText: "changed a collection's details" })
-            .first()
-            .locator("summary .au-ic")
-            .click();
-        });
-      await page.getByLabel("Kind", { exact: true }).selectOption("access");
-      if (!js) await page.getByRole("button", { name: "Apply", exact: true }).click();
-      await browserExpect(page).toHaveURL(/kind=access/);
-      await browserExpect(page.locator(".au-row").first()).toContainText("access");
-      await browserExpect(
-        page.locator(".au-row").filter({ hasText: "changed a collection's details" }),
-      ).toHaveCount(0);
-      await page.getByLabel("When", { exact: true }).selectOption("7");
-      if (!js) await page.getByRole("button", { name: "Apply", exact: true }).click();
-      await browserExpect(page).toHaveURL(/range=7/);
-      await browserExpect(page.locator(".au-day h2").first()).toHaveText("Today");
-      await noOverflow(page);
-    } finally {
-      await close();
-    }
+        .first()
+        .locator("summary .au-ic")
+        .click();
+    });
+    await page.getByLabel("Kind", { exact: true }).selectOption("access");
+    await browserExpect(page).toHaveURL(/kind=access/);
+    await browserExpect(page.locator(".au-row").first()).toContainText("access");
+    await browserExpect(
+      page.locator(".au-row").filter({ hasText: "changed a collection's details" }),
+    ).toHaveCount(0);
+    await page.getByLabel("When", { exact: true }).selectOption("7");
+    await browserExpect(page).toHaveURL(/range=7/);
+    await browserExpect(page.locator(".au-day h2").first()).toHaveText("Today");
+    await noOverflow(page);
+  } finally {
+    await close();
+  }
 
-    // An editor: neither Comments nor Access, and only their own events in the log.
-    ({ page, close } = await signedPage(js, editor));
-    try {
-      for (const path of ["/manage/comments", "/manage/access", `/manage/access/${seeds}`]) {
-        await ready(page, path);
-        await browserExpect(
-          page.getByText("This page isn't part of your role here."),
-        ).toBeVisible();
-      }
-      await ready(page, "/manage/audit");
-      await browserExpect(
-        page.locator(".au-row").filter({ hasText: "changed a collection's details" }),
-      ).toHaveCount(1);
-      await browserExpect(
-        page.locator(".au-row b").filter({ hasText: await username(owner) }),
-      ).toHaveCount(0);
-    } finally {
-      await close();
+  // An editor: neither Comments nor Access, and only their own events in the log.
+  ({ page, close } = await signedPage(true, editor));
+  try {
+    for (const path of ["/manage/comments", "/manage/access", `/manage/access/${seeds}`]) {
+      await ready(page, path);
+      await browserExpect(page.getByText("This page isn't part of your role here.")).toBeVisible();
     }
+    await ready(page, "/manage/audit");
+    await browserExpect(
+      page.locator(".au-row").filter({ hasText: "changed a collection's details" }),
+    ).toHaveCount(1);
+    await browserExpect(
+      page.locator(".au-row b").filter({ hasText: await username(owner) }),
+    ).toHaveCount(0);
+  } finally {
+    await close();
   }
 }, 120000);
 
@@ -10291,7 +10115,8 @@ it("marks someone inactive in People for those who run the hub, and says why a r
     data: { accountState: "suspended" },
   });
   const rows = (page: Page) => page.locator("section[aria-labelledby=hp-h] .mg-row");
-  for (const js of [true, false]) {
+  // Without a script first: the scripted pass ends by removing the inactive manager.
+  for (const js of [false, true]) {
     const { page, close } = await signedPage(js, owner);
     try {
       await ready(page, "/manage/people");
@@ -10312,6 +10137,7 @@ it("marks someone inactive in People for those who run the hub, and says why a r
       await browserExpect(popup.getByRole("radio")).toHaveCount(1);
       await browserExpect(popup).toContainText("Wanjiru Kamau");
       await popup.getByRole("button", { name: "Cancel" }).click();
+      // The role menus and Remove act in place, which takes a script.
       if (js) {
         // Removed in another tab meanwhile: the menu says so and goes back.
         const gone = await prisma.hubMember.delete({
@@ -10325,18 +10151,13 @@ it("marks someone inactive in People for those who run the hub, and says why a r
         await browserExpect(peter.getByRole("combobox")).toHaveValue("editor");
         await noOverflow(page);
         await prisma.hubMember.create({ data: gone });
-      } else {
+        // The inactive manager can still be removed.
         await row.getByRole("button", { name: "Remove" }).click();
         await page
           .locator(".access-pop:popover-open")
           .getByRole("button", { name: "Remove" })
           .click();
-        await saysDone(
-          page,
-          js,
-          "Manager removed. What they added stays.",
-          "Removed. What they added stays.",
-        );
+        await browserExpect(said(page)).toHaveText("Manager removed. What they added stays.");
         await browserExpect(rows(page).filter({ hasText: "Juma Mwangi" })).toHaveCount(0);
       }
     } finally {
@@ -10360,191 +10181,183 @@ const newCollection = async (
       .expect(201)
   ).body.data.id as string;
 
-it("hides and shows a hub, deletes it and restores it, from Profile and its page, with and without JavaScript", async () => {
-  for (const js of [true, false]) {
-    await prisma.requestBudget.deleteMany();
-    const owner = await hubPerson("Amina Hassan", true);
-    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
-    await newCollection(owner, "Seed saving");
-    await newCollection(owner, "Compost", "private");
-    const manager = await hubPerson("Wanjiru Kamau");
-    await joinHub(owner, hub.id, manager, "manager");
-    const visitor = await freshPage(js);
-    let { page, close } = await signedPage(js, owner);
-    try {
-      await ready(page, "/manage/hub");
-      const hide = page.locator(".set-card").filter({ hasText: "Hide hub" });
-      await browserExpect(hide).toContainText(
-        `Takes ${hub.name} and its collections out of sight for everyone but its owner, managers and editors`,
-      );
-      if (js) await review(page, "hub-profile-owner");
-      await hide.getByRole("button", { name: "Hide hub" }).click();
-      const popup = page.locator(".access-pop:popover-open");
-      await browserExpect(popup.getByRole("heading", { name: `Hide ${hub.name}?` })).toBeVisible();
-      await browserExpect(popup).toContainText("keep working on it, and they're told.");
-      if (js) await browserExpect(popup.getByRole("button", { name: "Hide hub" })).toBeFocused();
-      if (js) await review(page, "hub-hide-popup", () => hide.getByRole("button").click());
-      await page
-        .locator(".access-pop:popover-open")
-        .getByRole("button", { name: "Hide hub" })
-        .click();
-      await browserExpect(page.getByText("Hidden. Only its people can open it")).toBeVisible();
-      const hidden = page.locator(".set-card").filter({ hasText: "Show hub" });
-      await browserExpect(hidden).toContainText(
-        `Only its people can open ${hub.name} and its collections. Show it again whenever you like.`,
-      );
-      // Visitors find it Not available; its people see it with its state.
-      await ready(visitor.page, `/h/${hub.id}`);
-      await browserExpect(visitor.page.locator("h1")).toHaveText("Not available");
-      await browserExpect(
-        visitor.page.locator(".refused").getByRole("link", { name: "Sign in" }),
-      ).toBeVisible();
-      await ready(page, `/h/${hub.id}`);
-      const note = page.locator(".held-note");
-      await browserExpect(note).toContainText(
-        "Hidden. Only its people can open it and its collections.",
-      );
-      if (js) await review(page, "hub-page-hidden");
-      await note.getByRole("button", { name: "Show it again" }).click();
-      await browserExpect(page.getByText("Visible again.")).toBeVisible();
-      await browserExpect(page.locator(".held-note")).toHaveCount(0);
-      await ready(visitor.page, `/h/${hub.id}`);
-      await browserExpect(visitor.page.locator("h1")).toHaveText(hub.name);
+it("hides and shows a hub, deletes it and restores it, from Profile and its page", async () => {
+  await prisma.requestBudget.deleteMany();
+  const owner = await hubPerson("Amina Hassan", true);
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
+  await newCollection(owner, "Seed saving");
+  await newCollection(owner, "Compost", "private");
+  const manager = await hubPerson("Wanjiru Kamau");
+  await joinHub(owner, hub.id, manager, "manager");
+  const visitor = await freshPage();
+  let { page, close } = await signedPage(true, owner);
+  try {
+    await ready(page, "/manage/hub");
+    const hide = page.locator(".set-card").filter({ hasText: "Hide hub" });
+    await browserExpect(hide).toContainText(
+      `Takes ${hub.name} and its collections out of sight for everyone but its owner, managers and editors`,
+    );
+    await review(page, "hub-profile-owner");
+    await hide.getByRole("button", { name: "Hide hub" }).click();
+    const popup = page.locator(".access-pop:popover-open");
+    await browserExpect(popup.getByRole("heading", { name: `Hide ${hub.name}?` })).toBeVisible();
+    await browserExpect(popup).toContainText("keep working on it, and they're told.");
+    await browserExpect(popup.getByRole("button", { name: "Hide hub" })).toBeFocused();
+    await review(page, "hub-hide-popup", () => hide.getByRole("button").click());
+    await page
+      .locator(".access-pop:popover-open")
+      .getByRole("button", { name: "Hide hub" })
+      .click();
+    await browserExpect(page.getByText("Hidden. Only its people can open it")).toBeVisible();
+    const hidden = page.locator(".set-card").filter({ hasText: "Show hub" });
+    await browserExpect(hidden).toContainText(
+      `Only its people can open ${hub.name} and its collections. Show it again whenever you like.`,
+    );
+    // Visitors find it Not available; its people see it with its state.
+    await ready(visitor.page, `/h/${hub.id}`);
+    await browserExpect(visitor.page.locator("h1")).toHaveText("Not available");
+    await browserExpect(
+      visitor.page.locator(".refused").getByRole("link", { name: "Sign in" }),
+    ).toBeVisible();
+    await ready(page, `/h/${hub.id}`);
+    const note = page.locator(".held-note");
+    await browserExpect(note).toContainText(
+      "Hidden. Only its people can open it and its collections.",
+    );
+    await review(page, "hub-page-hidden");
+    await note.getByRole("button", { name: "Show it again" }).click();
+    await browserExpect(page.getByText("Visible again.")).toBeVisible();
+    await browserExpect(page.locator(".held-note")).toHaveCount(0);
+    await ready(visitor.page, `/h/${hub.id}`);
+    await browserExpect(visitor.page.locator("h1")).toHaveText(hub.name);
 
-      // Delete hub: the handle typed exactly.
-      await ready(page, "/manage/hub");
-      const remove = page.locator(".set-card").filter({ hasText: "Delete hub" });
-      await browserExpect(remove).toContainText(
-        `Deletes ${hub.name} with its 2 collections, after 30 days; you can restore it until then.`,
-      );
-      await remove.getByRole("button", { name: "Delete hub" }).click();
-      const confirm = page.locator(".access-pop:popover-open");
-      await browserExpect(
-        confirm.getByRole("heading", { name: `Delete ${hub.name}?` }),
-      ).toBeVisible();
-      const handle = confirm.getByLabel(`Type its handle, @${hub.handle}, to confirm`);
-      if (js) await browserExpect(handle).toBeFocused();
-      await handle.fill(`${hub.handle}-not`);
-      await confirm.getByRole("button", { name: "Delete hub" }).click();
-      const reopen = () =>
-        page
-          .locator(".set-card")
-          .filter({ hasText: "Delete hub" })
-          .getByRole("button", { name: "Delete hub" })
-          .click();
-      if (js) {
-        await browserExpect(confirm.getByRole("alert")).toHaveText(`Type @${hub.handle} exactly.`);
-        await review(page, "hub-delete-popup", reopen);
-        await page.reload();
-      } else {
-        await browserExpect(page.getByText("Type the hub's handle exactly")).toBeVisible();
-      }
-      await reopen();
-      await page
-        .locator(".access-pop:popover-open")
-        .getByLabel(/Type its handle/)
-        .fill(`@${hub.handle}`);
-      await page
-        .locator(".access-pop:popover-open")
-        .getByRole("button", { name: "Delete hub" })
-        .click();
-      // It answers on the hub's own page; Profile says the same.
-      await page.waitForURL(`${origin}/h/${hub.id}?notice=hub-deleted`);
-      await browserExpect(page.getByText("Deleted. It goes after 30 days")).toBeVisible();
-      await browserExpect(page.locator(".held-note")).toContainText("Deleted on");
-      await ready(page, "/manage/hub");
-      const restore = page.locator(".set-card").filter({ hasText: "Restore hub" });
-      await browserExpect(restore).toContainText("Deleted on");
-      await browserExpect(restore).toContainText(
-        `${hub.name} and its 2 collections are out of sight for everyone else until then.`,
-      );
-      if (js) await review(page, "hub-profile-deleted");
-      expect(
-        (await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).deletedAt,
-      ).not.toBeNull();
-      await noOverflow(page);
-      // On its page, only the owner sees it, with Restore it.
-      await ready(page, `/h/${hub.id}`);
-      await browserExpect(page.locator(".held-note")).toContainText(
-        "Nobody else can open it or its collections.",
-      );
-      if (js) await review(page, "hub-page-deleted");
-      await page.locator(".held-note").getByRole("button", { name: "Restore it" }).click();
-      await browserExpect(page.getByText("Restored. It's back as it was.")).toBeVisible();
-      expect((await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).deletedAt).toBeNull();
-    } finally {
-      await close();
-      await visitor.close();
-    }
-    // A manager sees no Hide or Delete, and the handle read-only: the owner changes it.
-    ({ page, close } = await signedPage(js, manager));
-    try {
-      await ready(page, "/manage/hub");
-      await browserExpect(page.getByRole("button", { name: "Hide hub" })).toHaveCount(0);
-      await browserExpect(page.getByRole("button", { name: "Delete hub" })).toHaveCount(0);
-      await browserExpect(page.getByLabel("Handle")).toHaveValue(hub.handle);
-      await browserExpect(page.getByLabel("Handle")).not.toBeEditable();
-      await browserExpect(
-        page.getByText("Only the owner, Amina Hassan, changes the handle."),
-      ).toBeVisible();
-      await browserExpect(page.getByRole("button", { name: "Change handle" })).toHaveCount(0);
-    } finally {
-      await close();
-    }
-  }
-}, 120000);
-
-it("moves on to another live hub once the current one is deleted, and comes back to restore it", async () => {
-  for (const js of [true, false]) {
-    await prisma.requestBudget.deleteMany();
-    const owner = await hubPerson("Amina Hassan", true);
-    const gone = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
-    await newCollection(owner, "Seed saving");
-    const live = await prisma.hub.create({
-      data: {
-        ownerUserId: owner.id,
-        handle: `live-${crypto.randomUUID().slice(0, 8)}`,
-        name: "Garden club",
-      },
-    });
-    const { page, close } = await signedPage(js, owner);
-    try {
-      await ready(page, "/manage/hub");
-      await page
+    // Delete hub: the handle typed exactly.
+    await ready(page, "/manage/hub");
+    const remove = page.locator(".set-card").filter({ hasText: "Delete hub" });
+    await browserExpect(remove).toContainText(
+      `Deletes ${hub.name} with its 2 collections, after 30 days; you can restore it until then.`,
+    );
+    await remove.getByRole("button", { name: "Delete hub" }).click();
+    const confirm = page.locator(".access-pop:popover-open");
+    await browserExpect(
+      confirm.getByRole("heading", { name: `Delete ${hub.name}?` }),
+    ).toBeVisible();
+    const handle = confirm.getByLabel(`Type its handle, @${hub.handle}, to confirm`);
+    await browserExpect(handle).toBeFocused();
+    await handle.fill(`${hub.handle}-not`);
+    await confirm.getByRole("button", { name: "Delete hub" }).click();
+    const reopen = () =>
+      page
         .locator(".set-card")
         .filter({ hasText: "Delete hub" })
         .getByRole("button", { name: "Delete hub" })
         .click();
-      const confirm = page.locator(".access-pop:popover-open");
-      await confirm.getByLabel(/Type its handle/).fill(`@${gone.handle}`);
-      await confirm.getByRole("button", { name: "Delete hub" }).click();
-      await page.waitForURL(`${origin}/h/${gone.id}?notice=hub-deleted`);
-      await browserExpect(
-        page.locator(".held-note").getByRole("button", { name: "Restore it" }),
-      ).toBeVisible();
-      // Your home is the live hub's, and a new collection goes there.
-      await ready(page, "/home");
-      await browserExpect(page.locator(".banner h1")).toHaveText("Garden club");
-      const made = await newCollection(owner, "Made after");
-      expect((await prisma.collection.findUniqueOrThrow({ where: { id: made } })).hubId).toBe(
-        live.id,
-      );
-      // The switcher still lists the deleted one, which opens to be restored.
-      await page.getByRole("button", { name: /^Your account/ }).click();
-      await page
-        .getByRole("navigation", { name: "Account navigation" })
-        .locator(".acct-hub")
-        .filter({ hasText: gone.name })
-        .click();
-      await page.waitForURL(`${origin}/home`);
-      await browserExpect(page.locator(".held-note")).toContainText("Deleted on");
-      await ready(page, "/manage/hub");
-      await page.getByRole("button", { name: "Restore hub" }).click();
-      await browserExpect(page.getByText("Restored. It's back as it was.")).toBeVisible();
-      expect((await prisma.hub.findUniqueOrThrow({ where: { id: gone.id } })).deletedAt).toBeNull();
-    } finally {
-      await close();
-    }
+    await browserExpect(confirm.getByRole("alert")).toHaveText(`Type @${hub.handle} exactly.`);
+    await review(page, "hub-delete-popup", reopen);
+    await page.reload();
+    await reopen();
+    await page
+      .locator(".access-pop:popover-open")
+      .getByLabel(/Type its handle/)
+      .fill(`@${hub.handle}`);
+    await page
+      .locator(".access-pop:popover-open")
+      .getByRole("button", { name: "Delete hub" })
+      .click();
+    // It answers on the hub's own page; Profile says the same.
+    await page.waitForURL(`${origin}/h/${hub.id}?notice=hub-deleted`);
+    await browserExpect(page.getByText("Deleted. It goes after 30 days")).toBeVisible();
+    await browserExpect(page.locator(".held-note")).toContainText("Deleted on");
+    await ready(page, "/manage/hub");
+    const restore = page.locator(".set-card").filter({ hasText: "Restore hub" });
+    await browserExpect(restore).toContainText("Deleted on");
+    await browserExpect(restore).toContainText(
+      `${hub.name} and its 2 collections are out of sight for everyone else until then.`,
+    );
+    await review(page, "hub-profile-deleted");
+    expect(
+      (await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).deletedAt,
+    ).not.toBeNull();
+    await noOverflow(page);
+    // On its page, only the owner sees it, with Restore it.
+    await ready(page, `/h/${hub.id}`);
+    await browserExpect(page.locator(".held-note")).toContainText(
+      "Nobody else can open it or its collections.",
+    );
+    await review(page, "hub-page-deleted");
+    await page.locator(".held-note").getByRole("button", { name: "Restore it" }).click();
+    await browserExpect(page.getByText("Restored. It's back as it was.")).toBeVisible();
+    expect((await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).deletedAt).toBeNull();
+  } finally {
+    await close();
+    await visitor.close();
+  }
+  // A manager sees no Hide or Delete, and the handle read-only: the owner changes it.
+  ({ page, close } = await signedPage(true, manager));
+  try {
+    await ready(page, "/manage/hub");
+    await browserExpect(page.getByRole("button", { name: "Hide hub" })).toHaveCount(0);
+    await browserExpect(page.getByRole("button", { name: "Delete hub" })).toHaveCount(0);
+    await browserExpect(page.getByLabel("Handle")).toHaveValue(hub.handle);
+    await browserExpect(page.getByLabel("Handle")).not.toBeEditable();
+    await browserExpect(
+      page.getByText("Only the owner, Amina Hassan, changes the handle."),
+    ).toBeVisible();
+    await browserExpect(page.getByRole("button", { name: "Change handle" })).toHaveCount(0);
+  } finally {
+    await close();
+  }
+}, 120000);
+
+it("moves on to another live hub once the current one is deleted, and comes back to restore it", async () => {
+  await prisma.requestBudget.deleteMany();
+  const owner = await hubPerson("Amina Hassan", true);
+  const gone = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
+  await newCollection(owner, "Seed saving");
+  const live = await prisma.hub.create({
+    data: {
+      ownerUserId: owner.id,
+      handle: `live-${crypto.randomUUID().slice(0, 8)}`,
+      name: "Garden club",
+    },
+  });
+  const { page, close } = await signedPage(true, owner);
+  try {
+    await ready(page, "/manage/hub");
+    await page
+      .locator(".set-card")
+      .filter({ hasText: "Delete hub" })
+      .getByRole("button", { name: "Delete hub" })
+      .click();
+    const confirm = page.locator(".access-pop:popover-open");
+    await confirm.getByLabel(/Type its handle/).fill(`@${gone.handle}`);
+    await confirm.getByRole("button", { name: "Delete hub" }).click();
+    await page.waitForURL(`${origin}/h/${gone.id}?notice=hub-deleted`);
+    await browserExpect(
+      page.locator(".held-note").getByRole("button", { name: "Restore it" }),
+    ).toBeVisible();
+    // Your home is the live hub's, and a new collection goes there.
+    await ready(page, "/home");
+    await browserExpect(page.locator(".banner h1")).toHaveText("Garden club");
+    const made = await newCollection(owner, "Made after");
+    expect((await prisma.collection.findUniqueOrThrow({ where: { id: made } })).hubId).toBe(
+      live.id,
+    );
+    // The switcher still lists the deleted one, which opens to be restored.
+    await page.getByRole("button", { name: /^Your account/ }).click();
+    await page
+      .getByRole("navigation", { name: "Account navigation" })
+      .locator(".acct-hub")
+      .filter({ hasText: gone.name })
+      .click();
+    await page.waitForURL(`${origin}/home`);
+    await browserExpect(page.locator(".held-note")).toContainText("Deleted on");
+    await ready(page, "/manage/hub");
+    await page.getByRole("button", { name: "Restore hub" }).click();
+    await browserExpect(page.getByText("Restored. It's back as it was.")).toBeVisible();
+    expect((await prisma.hub.findUniqueOrThrow({ where: { id: gone.id } })).deletedAt).toBeNull();
+  } finally {
+    await close();
   }
 }, 120000);
 
@@ -10644,190 +10457,161 @@ it("deletes a hub's last collection only with the hub, by its owner (Delete both
   }
 }, 60000);
 
-it("transfers a hub to a manager of 7 days, who accepts from the email, with and without JavaScript", async () => {
-  for (const js of [true, false]) {
-    await prisma.requestBudget.deleteMany();
-    const owner = await hubPerson("Amina Hassan", true);
-    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
-    await newCollection(owner, "Private notes", "private");
-    const juma = await hubPerson("Juma Mwangi", false, "free");
-    const newer = await hubPerson("Neema Otieno");
-    await joinHub(owner, hub.id, juma, "manager");
-    await joinHub(owner, hub.id, newer, "manager");
-    await prisma.hubMember.update({
-      where: { hubId_userId: { hubId: hub.id, userId: juma.id } },
-      data: { since: new Date(Date.now() - 8 * 86_400_000) },
-    });
-    let { page, close } = await signedPage(js, owner);
-    try {
-      await ready(page, "/manage/people");
-      const ownership = page.locator("section[aria-labelledby=ho-h]");
-      await browserExpect(ownership).toContainText("Transfer this hub");
-      await ownership.getByRole("button", { name: "Transfer" }).click();
-      const popup = page.locator(".access-pop:popover-open");
-      await browserExpect(
-        popup.getByRole("heading", { name: `Who should own ${hub.name}?` }),
-      ).toBeVisible();
-      await browserExpect(popup).toContainText(
-        "if the new owner is on the free plan, this hub's private collections become read-only",
-      );
-      // Only managers of at least 7 days can be chosen.
-      await browserExpect(popup.getByRole("radio")).toHaveCount(1);
-      if (js) {
-        await popup.getByRole("button", { name: "Send transfer" }).click();
-        await browserExpect(popup.getByRole("alert")).toHaveText("Choose who should own it.");
-        await review(page, "hub-transfer-popup", () =>
-          ownership.getByRole("button", { name: "Transfer" }).click(),
-        );
-      }
-      await popup.getByRole("radio", { name: /Juma Mwangi/ }).check();
-      await popup.getByRole("button", { name: "Send transfer" }).click();
-      await saysDone(
-        page,
-        js,
-        "Waiting for Juma Mwangi to accept",
-        "Transfer sent. They become the owner when they accept.",
-      );
-      await browserExpect(ownership).toContainText("Waiting for Juma Mwangi to accept");
-      if (js) await review(page, "hub-transfer-waiting");
-      await ready(page, "/manage");
-      await browserExpect(
-        page.getByRole("link", {
-          name: "Your transfer to Juma Mwangi is waiting for them to accept",
-        }),
-      ).toBeVisible();
-    } finally {
-      await close();
-    }
-    // The manager accepts from the email's link, signed out at first.
-    const mail = await prisma.emailOutbox.findFirstOrThrow({
-      where: {
-        challengeKey: emailKey(emailConfig().secret, "challenge", `hub-transfer:${hub.id}`),
-        state: "pending",
-      },
-    });
-    const link = unseal(mail.payload ?? "", emailConfig().secret).text.match(
-      /\/invitations\/accept#token=[A-Za-z0-9_-]{43}/,
-    )?.[0];
-    if (!link) throw new Error("Missing transfer link");
-    // With a script, signed out: the card's Accept signs the invited address in, then accepts.
-    // Without one, signed in: the link is pasted on the opening page, and the card accepts.
-    ({ page, close } = js ? await freshPage(true) : await signedPage(false, juma));
-    try {
-      if (js) {
-        await page.goto(origin + link);
-        await page.waitForURL(`${origin}/invitations/accept/continue`);
-        await browserExpect(page.locator("h1")).toHaveText(`Own ${hub.name}`);
-        // Juma is on the free plan and the hub has a private collection.
-        await browserExpect(
-          page.getByText("On the free plan, its private collections become read-only."),
-        ).toBeVisible();
-        await browserExpect(page.getByText("Then sign in as usual.")).toHaveCount(0);
-        await page.getByRole("button", { name: "Accept ownership", exact: true }).click();
-        await signInWithPassword(page);
-      } else {
-        await ready(page, "/invitations/accept");
-        await page.getByLabel("Invitation link").fill(origin + link);
-        await page.getByRole("button", { name: "Open invitation" }).click();
-        await browserExpect(page.locator("h1")).toHaveText(`Own ${hub.name}`);
-        await page.getByRole("button", { name: "Accept ownership", exact: true }).click();
-      }
-      await page.waitForURL(`${origin}/manage/people?notice=transfer-accepted`);
-      await browserExpect(page.getByText("You own this hub now.")).toBeVisible();
-      const rows = page.locator("section[aria-labelledby=hp-h] .mg-row");
-      await browserExpect(rows.nth(0)).toContainText("Juma Mwangi (you)");
-      await browserExpect(rows.filter({ hasText: "Amina Hassan" })).toContainText("Manager since");
-    } finally {
-      await close();
-    }
-    expect((await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).ownerUserId).toBe(
-      juma.id,
+it("transfers a hub to a manager of 7 days, who accepts from the email", async () => {
+  await prisma.requestBudget.deleteMany();
+  const owner = await hubPerson("Amina Hassan", true);
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
+  await newCollection(owner, "Private notes", "private");
+  const juma = await hubPerson("Juma Mwangi", false, "free");
+  const newer = await hubPerson("Neema Otieno");
+  await joinHub(owner, hub.id, juma, "manager");
+  await joinHub(owner, hub.id, newer, "manager");
+  await prisma.hubMember.update({
+    where: { hubId_userId: { hubId: hub.id, userId: juma.id } },
+    data: { since: new Date(Date.now() - 8 * 86_400_000) },
+  });
+  let { page, close } = await signedPage(true, owner);
+  try {
+    await ready(page, "/manage/people");
+    const ownership = page.locator("section[aria-labelledby=ho-h]");
+    await browserExpect(ownership).toContainText("Transfer this hub");
+    await ownership.getByRole("button", { name: "Transfer" }).click();
+    const popup = page.locator(".access-pop:popover-open");
+    await browserExpect(
+      popup.getByRole("heading", { name: `Who should own ${hub.name}?` }),
+    ).toBeVisible();
+    await browserExpect(popup).toContainText(
+      "if the new owner is on the free plan, this hub's private collections become read-only",
     );
+    // Only managers of at least 7 days can be chosen.
+    await browserExpect(popup.getByRole("radio")).toHaveCount(1);
+    await popup.getByRole("button", { name: "Send transfer" }).click();
+    await browserExpect(popup.getByRole("alert")).toHaveText("Choose who should own it.");
+    await review(page, "hub-transfer-popup", () =>
+      ownership.getByRole("button", { name: "Transfer" }).click(),
+    );
+    await popup.getByRole("radio", { name: /Juma Mwangi/ }).check();
+    await popup.getByRole("button", { name: "Send transfer" }).click();
+    await browserExpect(said(page)).toHaveText("Waiting for Juma Mwangi to accept");
+    await browserExpect(ownership).toContainText("Waiting for Juma Mwangi to accept");
+    await review(page, "hub-transfer-waiting");
+    await ready(page, "/manage");
+    await browserExpect(
+      page.getByRole("link", {
+        name: "Your transfer to Juma Mwangi is waiting for them to accept",
+      }),
+    ).toBeVisible();
+  } finally {
+    await close();
   }
+  // The manager accepts from the email's link, signed out at first.
+  const mail = await prisma.emailOutbox.findFirstOrThrow({
+    where: {
+      challengeKey: emailKey(emailConfig().secret, "challenge", `hub-transfer:${hub.id}`),
+      state: "pending",
+    },
+  });
+  const link = unseal(mail.payload ?? "", emailConfig().secret).text.match(
+    /\/invitations\/accept#token=[A-Za-z0-9_-]{43}/,
+  )?.[0];
+  if (!link) throw new Error("Missing transfer link");
+  // Signed out: the card's Accept signs the invited address in, then accepts.
+  ({ page, close } = await freshPage());
+  try {
+    await page.goto(origin + link);
+    await page.waitForURL(`${origin}/invitations/accept/continue`);
+    await browserExpect(page.locator("h1")).toHaveText(`Own ${hub.name}`);
+    // Juma is on the free plan and the hub has a private collection.
+    await browserExpect(
+      page.getByText("On the free plan, its private collections become read-only."),
+    ).toBeVisible();
+    await browserExpect(page.getByText("Then sign in as usual.")).toHaveCount(0);
+    await page.getByRole("button", { name: "Accept ownership", exact: true }).click();
+    await signInWithPassword(page);
+    await page.waitForURL(`${origin}/manage/people?notice=transfer-accepted`);
+    await browserExpect(page.getByText("You own this hub now.")).toBeVisible();
+    const rows = page.locator("section[aria-labelledby=hp-h] .mg-row");
+    await browserExpect(rows.nth(0)).toContainText("Juma Mwangi (you)");
+    await browserExpect(rows.filter({ hasText: "Amina Hassan" })).toContainText("Manager since");
+  } finally {
+    await close();
+  }
+  expect((await prisma.hub.findUniqueOrThrow({ where: { id: hub.id } })).ownerUserId).toBe(juma.id);
 }, 120000);
 
-it("shows handle cooldown and retirement rules through native forms", async () => {
-  for (const js of [true, false]) {
-    await prisma.requestBudget.deleteMany();
-    const email = `self-service-browser-${crypto.randomUUID()}@example.com`;
-    const { page, close } = await freshPage(js);
-    try {
-      await browserOwnerSettings(page, email);
-      const first = await prisma.hub.findFirstOrThrow({ where: { owner: { email } } });
-      // The handle is the hub's, in Manage › Hub › Profile.
-      await ready(page, "/manage/hub");
-      const chosen = `evolving-${crypto.randomUUID().slice(0, 8)}`;
-      const handleField = page.getByLabel("Handle", { exact: true });
-      const handleHint = page.locator('[data-field="handle"] .set-hint');
-      await handleField.fill(chosen);
-      if (js)
-        await browserExpect(handleHint).toHaveText(
-          "Available. After you change it, the next change waits 30 days.",
-        );
-      if (js)
-        for (const width of [390, 768, 1280, 1440]) {
-          await page.setViewportSize({ width, height: 900 });
-          await page.screenshot({ path: `/tmp/handle-edit-${width}.png`, fullPage: true });
-        }
-      await page.getByRole("button", { name: "Change handle", exact: true }).click();
-      await browserExpect(handleField).toHaveAttribute("readonly", "");
-      await browserExpect(handleField).toHaveValue(chosen);
-      await browserExpect(
-        page.getByRole("button", { name: "Change handle", exact: true }),
-      ).toHaveCount(0);
-      await browserExpect(handleHint).toContainText("You can change it again on");
-      await prisma.hub.update({
-        where: { id: first.id },
-        data: { handleChangedAt: new Date(Date.now() - 31 * 86400000) },
-      });
-      await ready(page, "/manage/hub");
-      await browserExpect(handleField).not.toHaveAttribute("readonly", "");
-      // A handle the hub had before is retired, never reused.
-      if (js) {
-        await handleField.fill(first.handle);
-        await browserExpect(page.locator('[data-field="handle"] .set-err')).toHaveText(
-          "That handle was used before. Old handles are retired, never reused.",
-        );
-        await browserExpect(
-          page.getByRole("button", { name: "Change handle", exact: true }),
-        ).toBeDisabled();
-      }
-      const next = `${chosen}-new`;
-      await handleField.fill(next);
-      if (js) await browserExpect(handleHint).toContainText("Available.");
-      await page.getByRole("button", { name: "Change handle", exact: true }).click();
-      await browserExpect(handleField).toHaveAttribute("readonly", "");
-      await ready(page, "/manage/hub");
-      await browserExpect(handleField).toHaveValue(next);
-      await browserExpect(handleField).toHaveAttribute("readonly", "");
-      expect((await prisma.hub.findUniqueOrThrow({ where: { id: first.id } })).handle).toBe(next);
-      const hubName = page.getByLabel("Name", { exact: true });
-      await hubName.fill("A new purpose for this hub");
-      if (js) {
-        await hubName.blur();
-        await browserExpect(page.locator(".set-saved")).toBeVisible();
-      } else await page.getByRole("button", { name: "Save", exact: true }).click();
-      await ready(page, "/manage/hub");
-      await browserExpect(hubName).toHaveValue("A new purpose for this hub");
-      await browserExpect(handleField).toHaveValue(next);
-      if (js)
-        for (const width of [390, 768, 1280, 1440]) {
-          await page.setViewportSize({ width, height: 900 });
-          for (const colorScheme of ["light", "dark"] as const) {
-            await page.emulateMedia({ colorScheme });
-            expect(
-              await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-            ).toBe(true);
-            await page.screenshot({
-              path: `/tmp/handle-edited-${width}-${colorScheme}.png`,
-              fullPage: true,
-              animations: "disabled",
-            });
-          }
-        }
-    } finally {
-      await close();
+it("shows handle cooldown and retirement rules", async () => {
+  await prisma.requestBudget.deleteMany();
+  const email = `self-service-browser-${crypto.randomUUID()}@example.com`;
+  const { page, close } = await freshPage();
+  try {
+    await browserOwnerSettings(page, email);
+    const first = await prisma.hub.findFirstOrThrow({ where: { owner: { email } } });
+    // The handle is the hub's, in Manage › Hub › Profile.
+    await ready(page, "/manage/hub");
+    const chosen = `evolving-${crypto.randomUUID().slice(0, 8)}`;
+    const handleField = page.getByLabel("Handle", { exact: true });
+    const handleHint = page.locator('[data-field="handle"] .set-hint');
+    await handleField.fill(chosen);
+    await browserExpect(handleHint).toHaveText(
+      "Available. After you change it, the next change waits 30 days.",
+    );
+    for (const width of [390, 768, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.screenshot({ path: `/tmp/handle-edit-${width}.png`, fullPage: true });
     }
+    await page.getByRole("button", { name: "Change handle", exact: true }).click();
+    await browserExpect(handleField).toHaveAttribute("readonly", "");
+    await browserExpect(handleField).toHaveValue(chosen);
+    await browserExpect(
+      page.getByRole("button", { name: "Change handle", exact: true }),
+    ).toHaveCount(0);
+    await browserExpect(handleHint).toContainText("You can change it again on");
+    await prisma.hub.update({
+      where: { id: first.id },
+      data: { handleChangedAt: new Date(Date.now() - 31 * 86400000) },
+    });
+    await ready(page, "/manage/hub");
+    await browserExpect(handleField).not.toHaveAttribute("readonly", "");
+    // A handle the hub had before is retired, never reused.
+    await handleField.fill(first.handle);
+    await browserExpect(page.locator('[data-field="handle"] .set-err')).toHaveText(
+      "That handle was used before. Old handles are retired, never reused.",
+    );
+    await browserExpect(
+      page.getByRole("button", { name: "Change handle", exact: true }),
+    ).toBeDisabled();
+    const next = `${chosen}-new`;
+    await handleField.fill(next);
+    await browserExpect(handleHint).toContainText("Available.");
+    await page.getByRole("button", { name: "Change handle", exact: true }).click();
+    await browserExpect(handleField).toHaveAttribute("readonly", "");
+    await ready(page, "/manage/hub");
+    await browserExpect(handleField).toHaveValue(next);
+    await browserExpect(handleField).toHaveAttribute("readonly", "");
+    expect((await prisma.hub.findUniqueOrThrow({ where: { id: first.id } })).handle).toBe(next);
+    const hubName = page.getByLabel("Name", { exact: true });
+    await hubName.fill("A new purpose for this hub");
+    await hubName.blur();
+    await browserExpect(page.locator(".set-saved")).toBeVisible();
+    await ready(page, "/manage/hub");
+    await browserExpect(hubName).toHaveValue("A new purpose for this hub");
+    await browserExpect(handleField).toHaveValue(next);
+    for (const width of [390, 768, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true,
+        );
+        await page.screenshot({
+          path: `/tmp/handle-edited-${width}-${colorScheme}.png`,
+          fullPage: true,
+          animations: "disabled",
+        });
+      }
+    }
+  } finally {
+    await close();
   }
 }, 60000);
 
@@ -11014,50 +10798,46 @@ describe("signing in and creating an account", () => {
   }, 60000);
 
   it("creates an account with the emailed code, both names and a password", async () => {
-    for (const js of [true, false]) {
-      await prisma.requestBudget.deleteMany();
-      const email = `create-${crypto.randomUUID()}@example.com`;
-      const { page, close } = await freshPage(js);
-      try {
-        await ready(page, "/sign-up");
-        await browserExpect(page.locator("h1")).toHaveText("Create your Ntumie account");
-        await fitsCard(page);
-        await page.getByLabel("Email", { exact: true }).fill(email);
-        await page.getByRole("button", { name: "Continue", exact: true }).click();
-        await browserExpect(page.locator("h1")).toHaveText("Check your email");
-        await browserExpect(page.locator(".au-lead")).toContainText(`We sent a code to ${email}.`);
-        await fitsCard(page);
-        await page.getByLabel("Code from the email", { exact: true }).fill("000000");
-        await page.getByRole("button", { name: "Continue", exact: true }).click();
-        await browserExpect(page.locator("#au-code-err")).toContainText("That code does not match");
-        expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
-        await enterSignUpCode(page, email);
-        await browserExpect(page.locator("h1")).toHaveText("Create your account");
-        await browserExpect(page.locator(".au-lead")).toContainText(
-          `Creating an account as ${email}.`,
-        );
-        await fitsCard(page);
-        await page.getByRole("link", { name: "Use a password instead", exact: true }).click();
-        // A short password is refused, and the names have to be given again.
-        await page.getByLabel("First name", { exact: true }).fill("Amina");
-        await page.getByLabel("Last name", { exact: true }).fill("Hassan");
-        await page.getByLabel("Choose a password", { exact: true }).fill("short");
-        await page.getByRole("button", { name: "Create account", exact: true }).click();
-        await browserExpect(page.locator("#au-newpw-hint")).toHaveText(
-          "Use at least 12 characters.",
-        );
-        await createWithPassword(page, "Amina", "Hassan");
-        await browserExpect(page).toHaveURL(`${origin}/home`);
-        const person = await prisma.user.findUniqueOrThrow({ where: { email } });
-        expect(person.name).toBe("Amina Hassan");
-        await expectSignIns(prisma, person.id, ["up"]);
-        // The name shows where the app shows the person: their account menu.
-        await browserExpect(
-          page.getByRole("button", { name: /^Your account: Amina Hassan/ }),
-        ).toBeVisible();
-      } finally {
-        await close();
-      }
+    await prisma.requestBudget.deleteMany();
+    const email = `create-${crypto.randomUUID()}@example.com`;
+    const { page, close } = await freshPage();
+    try {
+      await ready(page, "/sign-up");
+      await browserExpect(page.locator("h1")).toHaveText("Create your Ntumie account");
+      await fitsCard(page);
+      await page.getByLabel("Email", { exact: true }).fill(email);
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await browserExpect(page.locator("h1")).toHaveText("Check your email");
+      await browserExpect(page.locator(".au-lead")).toContainText(`We sent a code to ${email}.`);
+      await fitsCard(page);
+      await page.getByLabel("Code from the email", { exact: true }).fill("000000");
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await browserExpect(page.locator("#au-code-err")).toContainText("That code does not match");
+      expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
+      await enterSignUpCode(page, email);
+      await browserExpect(page.locator("h1")).toHaveText("Create your account");
+      await browserExpect(page.locator(".au-lead")).toContainText(
+        `Creating an account as ${email}.`,
+      );
+      await fitsCard(page);
+      await page.getByRole("button", { name: "Use a password instead", exact: true }).click();
+      // A short password is refused, and the names have to be given again.
+      await page.getByLabel("First name", { exact: true }).fill("Amina");
+      await page.getByLabel("Last name", { exact: true }).fill("Hassan");
+      await page.getByLabel("Choose a password", { exact: true }).fill("short");
+      await page.getByRole("button", { name: "Create account", exact: true }).click();
+      await browserExpect(page.locator("#au-newpw-hint")).toHaveText("Use at least 12 characters.");
+      await createWithPassword(page, "Amina", "Hassan");
+      await browserExpect(page).toHaveURL(`${origin}/home`);
+      const person = await prisma.user.findUniqueOrThrow({ where: { email } });
+      expect(person.name).toBe("Amina Hassan");
+      await expectSignIns(prisma, person.id, ["up"]);
+      // The name shows where the app shows the person: their account menu.
+      await browserExpect(
+        page.getByRole("button", { name: /^Your account: Amina Hassan/ }),
+      ).toBeVisible();
+    } finally {
+      await close();
     }
   }, 60000);
 

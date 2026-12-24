@@ -28,7 +28,7 @@ const hubKinds: [NotificationSwitch, string, string][] = [
 ];
 
 // Settings › Notifications: what reaches Notifications and the badge. Each switch saves as it
-// changes; without a script, each card's Save posts it.
+// changes.
 export function SettingsNotifications({ settings }: { settings: NotificationSettings }) {
   const [off, setOff] = useState(new Set(settings.off));
   const [status, setStatus] = useState("");
@@ -114,11 +114,6 @@ export function SettingsNotifications({ settings }: { settings: NotificationSett
               <span className="set-hint">Always on</span>
             </div>
           </div>
-          <noscript>
-            <button className="btn" type="submit">
-              Save
-            </button>
-          </noscript>
         </AppForm>
       </section>
       <section className="card set-card" aria-labelledby="nh-h">
@@ -162,14 +157,6 @@ export function SettingsNotifications({ settings }: { settings: NotificationSett
                 </div>
               ))}
             </div>
-            {/* Disabled switches post nothing, so Save would turn every hub off. */}
-            {!subscriptionsOff && (
-              <noscript>
-                <button className="btn" type="submit">
-                  Save
-                </button>
-              </noscript>
-            )}
           </AppForm>
         ) : (
           <p className="set-hint">

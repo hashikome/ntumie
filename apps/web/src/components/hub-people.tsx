@@ -134,11 +134,6 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
         <option value="manager">Manager</option>
         <option value="editor">Editor</option>
       </select>
-      <noscript>
-        <button className="btn sm quiet" type="submit">
-          Save
-        </button>
-      </noscript>
     </form>
   );
   const remove = (p: HubPersonView) => {

@@ -7,6 +7,7 @@ import { longDate } from "../lib/time";
 import { FormNotice } from "./form-notice";
 import { HubFind } from "./hub-find";
 import { HubMark } from "./hub-mark";
+import { HubStateButton } from "./hub-state-button";
 import { Icon } from "./icon";
 import { PaginatedList } from "./paginated-list";
 import { ReportPopup } from "./report-popup";
@@ -47,14 +48,12 @@ export async function PublicHub({
   const owner = session?.hubs.some((row) => row.id === hub.id && row.role === "owner") ?? false;
   // The owner's Restore and Show, from the hub's page: plain forms back to this page.
   const stateForm = (op: "restore" | "show", label: string) => (
-    <form action="/forms/hub-state" method="post" className="inline-form">
-      <input type="hidden" name="hubId" value={hub.id} />
-      <input type="hidden" name="op" value={op} />
-      <input type="hidden" name="returnTo" value={view === "home" ? "home" : "hub"} />
-      <button className="linkish" type="submit">
-        {label}
-      </button>
-    </form>
+    <HubStateButton
+      hubId={hub.id}
+      op={op}
+      label={label}
+      page={view === "home" ? "/home" : `/h/${hub.id}`}
+    />
   );
   const share = (
     <SharePopup

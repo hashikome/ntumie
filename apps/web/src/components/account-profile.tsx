@@ -25,7 +25,7 @@ const zoneName = (zone: string) => `${zoneCity(zone)} (${zoneOffset(zone)})`;
 /**
  * Settings › Account's profile card (prototype settings.js account()), as Manage › Profile's: the
  * picture, then the display name and username, each saved as it is left, the time zone (set from the
- * device, or a city found by typing) and when the account began. Without a script, Save sends all.
+ * device, or a city found by typing) and when the account began.
  */
 export function AccountProfile({ profile, since }: { profile: Profile; since: string }) {
   const [saved, setSaved] = useState(profile);
@@ -207,11 +207,6 @@ export function AccountProfile({ profile, since }: { profile: Profile; since: st
             </>
           )}
         </div>
-        <noscript>
-          <button className="btn" type="submit">
-            Save
-          </button>
-        </noscript>
       </AppForm>
       <p className="set-hint">Member since {since}</p>
     </section>

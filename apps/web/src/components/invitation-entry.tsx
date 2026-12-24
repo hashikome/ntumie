@@ -22,27 +22,6 @@ export function InvitationEntry() {
       <AppForm ref={form} action="/forms/invitation-open" method="post" hidden>
         <input ref={token} type="hidden" name="token" />
       </AppForm>
-      <noscript>
-        <p className="au-lead">
-          JavaScript is off. Paste the full link from your invitation email to open it here.
-        </p>
-        <AppForm action="/forms/invitation-open" method="post" className="au-form">
-          <label className="au-lbl" htmlFor="email-invitation">
-            Invitation link
-          </label>
-          <input
-            className="au-in"
-            id="email-invitation"
-            name="token"
-            required
-            autoComplete="off"
-            maxLength={2048}
-          />
-          <button type="submit" className="btn primary au-wide">
-            Open invitation
-          </button>
-        </AppForm>
-      </noscript>
     </>
   );
 }

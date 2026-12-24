@@ -81,18 +81,17 @@ export function CreateAccountForm({
             label="Create a passkey"
             namesForm={named ? undefined : "au-create"}
           />
-          {/* Switched in place, so the names typed stay; the address is the plain-form path's. */}
-          <a
+          {/* Switched in place, so the names typed stay. */}
+          <button
             className="btn au-wide"
-            href="/sign-up/create?password=1"
-            onClick={(event) => {
-              event.preventDefault();
+            type="button"
+            onClick={() => {
               setUsePassword(true);
               setTimeout(() => document.getElementById("au-newpw")?.focus());
             }}
           >
             Use a password instead
-          </a>
+          </button>
           {passwordError && (
             <p className="au-err" role="alert">
               {passwordError}

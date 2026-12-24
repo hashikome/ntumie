@@ -68,7 +68,7 @@ export async function hubStartForm(request: Request, form: URLSearchParams) {
     return redirectResponse(signInTo(`/hubs/new?${new URLSearchParams({ name })}`));
   if (result.code === "hub_name_taken")
     return redirectResponse(`/hubs/new?${new URLSearchParams({ name, notice: "hub-name-taken" })}`);
-  // Private on the free plan (chosen without a script): the Upgrade fake door, as Save a link's.
+  // Private on the free plan: the Upgrade fake door, as Save a link's.
   if (result.code === "premium_required") {
     await notePremiumInterest(request);
     return step(premiumNotice, "public");
@@ -84,63 +84,33 @@ export async function hubStartForm(request: Request, form: URLSearchParams) {
   );
 }
 
-// Manage › Hub › Profile: the hub's name and description, its handle, or Shuffle. The page's script
-// sends one field as it is left and reads the JSON answer; without a script, the name and
-// description come together, and each answer returns to the page with a notice. The hub is the one
-// the page was shown for; the API checks the person's role in it.
+// Manage › Hub › Profile: the hub's name and description, its handle, or Shuffle, one field as it
+// is left. The hub is the one the page was shown for; the API checks the person's role in it.
 export async function hubProfileForm(request: Request, form: URLSearchParams) {
-  const json = request.headers.get("accept")?.includes("application/json");
   const hubId = form.get("hubId");
   const body: UpdateHubRequest = {};
   if (form.has("name")) body.name = (form.get("name") ?? "").slice(0, 255);
   if (form.has("description")) body.description = (form.get("description") ?? "").slice(0, 5000);
   if (form.has("handle")) body.handle = (form.get("handle") ?? "").trim().toLowerCase();
   if (form.get("shuffle") === "1") body.shuffle = true;
-  const back = (notice: string) => redirectResponse(`/manage/hub?notice=${notice}`);
   if (!isUuid(hubId) || !Object.keys(body).length)
-    return json ? formReply({ ok: false, code: "bad_request", status: 400 }) : back("unavailable");
-  const result = await formPost<HubProfile>(request, `/api/v1/hubs/${hubId}`, body, false, "PATCH");
-  if (json) return formReply(result);
-  if (result.status === 401) return redirectResponse(signInTo("/manage/hub"));
-  if (result.ok)
-    return back(body.shuffle ? "picture-shuffled" : body.handle ? "handle-changed" : "hub-saved");
-  return back(
-    result.code === "handle_change_cooldown"
-      ? "handle-cooldown"
-      : result.code === "handle_unavailable"
-        ? "handle-unavailable"
-        : result.code === "handle_reserved" || result.code === "handle_invalid"
-          ? "handle-invalid"
-          : result.code === "bad_request"
-            ? "hub-invalid"
-            : result.status === 403
-              ? "forbidden"
-              : "unavailable",
+    return formReply({ ok: false, code: "bad_request", status: 400 });
+  return formReply(
+    await formPost<HubProfile>(request, `/api/v1/hubs/${hubId}`, body, false, "PATCH"),
   );
 }
 
 // Manage › Hub › People: invite, resend, revoke, change a role, remove, leave, and the owner's
-// transfer and its cancel. The page's scripts send these as JSON (submitForm) and show the answer in
-// place; without a script each answer returns to People with a notice (Leave goes to Your home). The
-// API checks the person's role in the hub.
-const peopleDone = {
-  invite: "hub-invited",
-  resend: "hub-resent",
-  revoke: "hub-revoked",
-  role: "hub-role-changed",
-  remove: "hub-removed",
-  leave: "hub-left",
-  transfer: "transfer-sent",
-  "transfer-cancel": "transfer-cancelled",
-};
-type PeopleOp = keyof typeof peopleDone;
-const peopleRefused: Partial<Record<string, string>> = {
-  already_in_hub: "already-in-hub",
-  already_invited: "already-invited",
-  invitation_limit: "invitation-limit",
-  person_blocked: "person-blocked",
-  transfer_unavailable: "transfer-unavailable",
-};
+// transfer and its cancel, each answered in place. The API checks the person's role in the hub.
+type PeopleOp =
+  | "invite"
+  | "resend"
+  | "revoke"
+  | "role"
+  | "remove"
+  | "leave"
+  | "transfer"
+  | "transfer-cancel";
 
 type HubRequest = [path: ApiPath, body: object, method: "POST" | "PATCH" | "DELETE"];
 
@@ -183,69 +153,40 @@ function peopleRequest(op: PeopleOp, hub: ApiPath, form: URLSearchParams): HubRe
 }
 
 export async function hubPeopleForm(request: Request, form: URLSearchParams) {
-  const json = request.headers.get("accept")?.includes("application/json");
-  const op = form.get("op") as PeopleOp;
   const hubId = form.get("hubId");
-  const back = (notice: string) => redirectResponse(`/manage/people?notice=${notice}`);
-  const target = isUuid(hubId) ? peopleRequest(op, `/api/v1/hubs/${hubId}`, form) : null;
-  if (!target)
-    return json ? formReply({ ok: false, code: "bad_request", status: 400 }) : back("unavailable");
+  const target = isUuid(hubId)
+    ? peopleRequest(form.get("op") as PeopleOp, `/api/v1/hubs/${hubId}`, form)
+    : null;
+  if (!target) return formReply({ ok: false, code: "bad_request", status: 400 });
   const [path, body, method] = target;
-  const result = await formPost(request, path, body, false, method);
-  if (json) return formReply(result);
-  if (result.status === 401) return redirectResponse(signInTo("/manage/people"));
-  if (result.ok)
-    return op === "leave" ? redirectResponse("/home?notice=hub-left") : back(peopleDone[op]);
-  return back(
-    peopleRefused[result.code ?? ""] ?? (result.status === 403 ? "forbidden" : "unavailable"),
-  );
+  return formReply(await formPost(request, path, body, false, method));
 }
 
 // The owner's Hide and Show, Delete hub (its handle typed) and Restore, from Manage › Hub › Profile,
-// the hub's own page or Your home. With a script the answer comes as JSON (submitForm); without one, it goes
-// back to the page it came from with a notice. The API checks the owner under the hub's lock.
+// the hub's own page or Your home, answered in place. The API checks the owner under the hub's lock.
 const stateOps = {
-  hide: ["hide", "POST", "hub-hidden"],
-  show: ["show", "POST", "hub-shown"],
-  restore: ["restore", "POST", "hub-restored"],
-  delete: ["", "DELETE", "hub-deleted"],
+  hide: ["hide", "POST"],
+  show: ["show", "POST"],
+  restore: ["restore", "POST"],
+  delete: ["", "DELETE"],
 } as const;
 export async function hubStateForm(request: Request, form: URLSearchParams) {
-  const json = request.headers.get("accept")?.includes("application/json");
   const hubId = form.get("hubId");
   const op = form.get("op") as keyof typeof stateOps;
-  const returnTo = form.get("returnTo");
-  const page =
-    returnTo === "hub" && isUuid(hubId)
-      ? `/h/${hubId}`
-      : returnTo === "home"
-        ? "/home"
-        : "/manage/hub";
-  const back = (notice: string) => redirectResponse(`${page}?notice=${notice}`);
   if (!isUuid(hubId) || !Object.hasOwn(stateOps, op))
-    return json ? formReply({ ok: false, code: "bad_request", status: 400 }) : back("unavailable");
-  const [path, method, done] = stateOps[op];
+    return formReply({ ok: false, code: "bad_request", status: 400 });
+  const [path, method] = stateOps[op];
   const body =
     op === "delete"
       ? ({ handle: (form.get("handle") ?? "").slice(0, 61) } satisfies DeleteHubRequest)
       : {};
-  const result = await formPost<HubState>(
-    request,
-    `/api/v1/hubs/${hubId}${path ? `/${path}` : ""}`,
-    body,
-    false,
-    method,
-  );
-  if (json) return formReply(result);
-  if (result.status === 401) return redirectResponse(signInTo(page));
-  // A deleted hub is no longer the one Manage or Your home is about: its own page restores it.
-  if (result.ok)
-    return op === "delete" ? redirectResponse(`/h/${hubId}?notice=${done}`) : back(done);
-  return back(
-    result.code === "hub_handle_mismatch"
-      ? "hub-handle-mismatch"
-      : result.status === 403
-        ? "forbidden"
-        : "unavailable",
+  return formReply(
+    await formPost<HubState>(
+      request,
+      `/api/v1/hubs/${hubId}${path ? `/${path}` : ""}`,
+      body,
+      false,
+      method,
+    ),
   );
 }

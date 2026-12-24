@@ -8,50 +8,13 @@ import type {
 import { maxShareEmails, maxShareMessageLength } from "@ntumie/types";
 import { serverCookie } from "./cookies";
 import { formPost, readSealed, redirectResponse, sealFlow } from "./form-server";
-import { formReply, safeReturn } from "./http";
+import { formReply } from "./http";
 import { inviteOutcome } from "./invite-outcome";
-import { notePremiumInterest, premiumNotice } from "./premium-door";
+import { notePremiumInterest } from "./premium-door";
 import { isUuid } from "./validation";
 
-// Manage access and the collection invitation's landing. Each answers JSON to the popup's script and,
-// without one, returns to where it came from with a notice. The API decides.
-
-const wantsJson = (request: Request) => request.headers.get("accept")?.includes("application/json");
-const back = (form: URLSearchParams, notice: string) => {
-  const url = new URL(safeReturn(form.get("returnTo")), "http://local.invalid");
-  url.searchParams.set("notice", notice);
-  return redirectResponse(url.pathname + url.search);
-};
-const answer = (
-  request: Request,
-  form: URLSearchParams,
-  result: { ok: boolean; status?: number; code?: string },
-  done: string,
-) => {
-  if (wantsJson(request)) return formReply(result);
-  if (!result.ok && result.status === 401)
-    return redirectResponse(
-      `/sign-in?returnTo=${encodeURIComponent(safeReturn(form.get("returnTo")))}`,
-    );
-  return back(
-    form,
-    result.ok
-      ? done
-      : result.code === "premium_required"
-        ? premiumNotice
-        : result.code === "collection_read_only"
-          ? "collection-read-only"
-          : result.code === "invitation_limit"
-            ? "invitation-limit"
-            : result.code === "person_blocked"
-              ? "person-blocked"
-              : result.code === "collection_held"
-                ? "collection-held"
-                : result.code === "version_conflict"
-                  ? "version-conflict"
-                  : "access-failed",
-  );
-};
+// Manage access and the collection invitation's landing. Manage access answers JSON to the popup's
+// script. The API decides.
 
 export async function accessAddForm(request: Request, form: URLSearchParams): Promise<Response> {
   const id = form.get("id");
@@ -62,13 +25,13 @@ export async function accessAddForm(request: Request, form: URLSearchParams): Pr
   const role = form.get("role") === "contributor" ? "contributor" : "viewer";
   const message = (form.get("message") ?? "").trim().slice(0, maxShareMessageLength);
   if (!isUuid(id) || !emails.length || emails.length > maxShareEmails)
-    return answer(request, form, { ok: false, status: 400, code: "validation_failed" }, "");
+    return formReply({ ok: false, status: 400, code: "validation_failed" });
   const result = await formPost<CreateShareResult>(request, `/api/v1/collections/${id}/shares`, {
     emails,
     role,
     ...(message ? { message } : {}),
   } satisfies CreateShareRequest);
-  return answer(request, form, result, "access-invited");
+  return formReply(result);
 }
 
 export async function accessRoleForm(request: Request, form: URLSearchParams): Promise<Response> {
@@ -82,13 +45,13 @@ export async function accessRoleForm(request: Request, form: URLSearchParams): P
       ? `invitations/${invitationId}`
       : null;
   if (!isUuid(id) || !target || !["viewer", "contributor", "remove"].includes(role ?? ""))
-    return answer(request, form, { ok: false, status: 400, code: "validation_failed" }, "");
+    return formReply({ ok: false, status: 400, code: "validation_failed" });
   const path = `/api/v1/collections/${id}/${target}` as const;
   const result =
     role === "remove"
       ? await formPost(request, path, {}, false, "DELETE")
       : await formPost(request, path, { role } as UpdateShareRequest, false, "PATCH");
-  return answer(request, form, result, role === "remove" ? "access-removed" : "access-changed");
+  return formReply(result);
 }
 
 export async function accessVisibilityForm(
@@ -104,7 +67,7 @@ export async function accessVisibilityForm(
     !Number.isInteger(version) ||
     version < 1
   )
-    return answer(request, form, { ok: false, status: 400, code: "validation_failed" }, "");
+    return formReply({ ok: false, status: 400, code: "validation_failed" });
   const result = await formPost(
     request,
     `/api/v1/collections/${id}`,
@@ -114,31 +77,21 @@ export async function accessVisibilityForm(
   );
   // Private on the free plan: the Upgrade fake door records the interest; the setting stays.
   if (!result.ok && result.code === "premium_required") await notePremiumInterest(request);
-  return answer(request, form, result, "access-changed");
+  return formReply(result);
 }
 
 export async function linkResetForm(request: Request, form: URLSearchParams): Promise<Response> {
   const id = form.get("id");
-  if (!isUuid(id))
-    return answer(request, form, { ok: false, status: 400, code: "validation_failed" }, "");
+  if (!isUuid(id)) return formReply({ ok: false, status: 400, code: "validation_failed" });
   const result = await formPost(request, `/api/v1/collections/${id}/link/reset`, {});
-  return answer(request, form, result, "link-reset");
+  return formReply(result);
 }
 
 // An invitation's link (a collection's `/c/invite#token=…`, a hub's `/invitations/accept#token=…`):
 // accepted at once by the invited address's session; signed out, the token waits in a sealed cookie
 // through sign-in or sign-up, then the person accepts with one button.
-export const inviteToken = (value: string | null) => {
-  let token = (value ?? "").trim();
-  if (token.includes("#token=")) {
-    try {
-      token = new URL(token).hash.slice(7);
-    } catch {
-      token = "";
-    }
-  }
-  return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
-};
+export const inviteToken = (value: string | null) =>
+  value && /^[A-Za-z0-9_-]{43}$/.test(value) ? value : null;
 // The invitation waits through sign-in or sign-up, an email check included: half an hour, the
 // cookie and the sealed flow alike.
 const inviteLife = 1800;

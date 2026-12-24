@@ -46,10 +46,9 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
 
   // A role chosen from its menu confirms it's you in a popup of its own.
   const roleConfirm = useConfirm();
-  // With a script: the answer here, or the page again with its notice. Every team action asks
-  // Confirm it's you first when the sign-in is older than 10 minutes, then goes once.
+  // The answer here. Every team action asks Confirm it's you first when the sign-in is older than
+  // 10 minutes, then goes once.
   const send = async (
-    form: HTMLFormElement,
     fields: Record<string, string>,
     /** Said to screen readers when it's done, naming who or what. */
     done: string,
@@ -58,15 +57,14 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
     const result = await confirmed(() =>
       submitForm<unknown>("/forms/team", new URLSearchParams(fields)),
     );
-    // Done: undefined. Closed, or signed out (the plain form goes, and the sign-in that follows
-    // finishes it): "", nothing to say.
+    // Done: undefined. Closed, or signed out (sign in again, back to the team): "", nothing to say.
     if (result.ok) {
       flashSay(done);
       navigateInApp("/manage/team", true);
       return undefined;
     }
     if (result.status === 401) {
-      form.submit();
+      navigateInApp(`/sign-in?returnTo=${encodeURIComponent("/manage/team")}`);
       return "";
     }
     return result.code === "confirm_cancelled" ? "" : failure(result.code);
@@ -81,7 +79,7 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
       const all = typeof reason === "string" ? { ...fields, reason } : fields;
       if (typeof reason === "string" && !reason.trim())
         return sayInPopup(form, "Write the reason: it's kept with the action in the Audit log.");
-      const error = await send(form, all, done, confirmed);
+      const error = await send(all, done, confirmed);
       if (error) sayInPopup(form, error);
     };
 
@@ -103,15 +101,8 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
           const select = event.target;
           const chosen = select.value;
           setRoleError(null);
-          const form = select.form;
-          if (!form) return;
           const fields = { op: "role", id: p.userId, version: String(p.version), role: chosen };
-          const error = await send(
-            form,
-            fields,
-            `${p.name} is a ${chosen} now`,
-            roleConfirm.confirmed,
-          );
+          const error = await send(fields, `${p.name} is a ${chosen} now`, roleConfirm.confirmed);
           if (error !== undefined) select.value = p.role;
           if (error) setRoleError({ userId: p.userId, text: error });
         }}
@@ -119,11 +110,6 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
         <option value="moderator">Moderator</option>
         <option value="manager">Manager</option>
       </select>
-      <noscript>
-        <button className="btn sm quiet" type="submit">
-          Save
-        </button>
-      </noscript>
     </form>
   );
   const remove = (p: TeamPersonView) => (
@@ -297,7 +283,8 @@ function Invite({ admin, enhanced }: { admin: boolean; enhanced: boolean }) {
       flashSay(`Invitation sent to ${email}. It lasts 7 days.`);
       return navigateInApp("/manage/team", true);
     }
-    if (result.status === 401) return form.submit();
+    if (result.status === 401)
+      return navigateInApp(`/sign-in?returnTo=${encodeURIComponent("/manage/team")}`);
     if (result.code !== "confirm_cancelled") setError(failure(result.code, email));
   };
   return (

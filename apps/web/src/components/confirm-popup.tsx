@@ -7,8 +7,7 @@ import { Icon } from "./icon";
 /**
  * A popup that asks first (prototype popup with a question): no title band, the question is its
  * heading, then what happens, any fields, Cancel and the verb (red when it takes something away).
- * A plain form to `action` without a script; with one, `onSubmit` answers in place, sending through
- * `confirmed`: an action that asks Confirm it's you first draws that step in the same popup, then
+ * `onSubmit` answers in place, sending through `confirmed`: an action that asks Confirm it's you first draws that step in the same popup, then
  * runs once.
  */
 export function ConfirmPopup({

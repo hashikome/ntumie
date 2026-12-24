@@ -228,11 +228,6 @@ export function HubProfileEditor({ hub, host }: { hub: HubProfile; host: string 
               />
             ),
           )}
-          <noscript>
-            <button className="btn" type="submit">
-              Save
-            </button>
-          </noscript>
         </AppForm>
         {saved.role !== "owner" && saved.ownerName && (
           <div className="set-field" data-field="handle">

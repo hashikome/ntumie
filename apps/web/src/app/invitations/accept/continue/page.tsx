@@ -105,8 +105,7 @@ export default async function Page({
   );
   const notice = <FormNotice code={queryValue(query.notice)} />;
   // Accepting signed out starts signing in; a refusal of that comes back here to be told.
-  const refusal =
-    queryValue(query.error) === "names" ? null : (signInError(query)?.message ?? null);
+  const refusal = signInError(query)?.message ?? null;
   const refused = <FieldError id="au-accept-err" message={refusal} />;
   if (preview.kind === "transfer")
     return (

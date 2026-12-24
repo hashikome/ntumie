@@ -172,36 +172,6 @@ export function DiscussionComposer({
           ))}
         </div>
       )}
-      {!enhanced && refs.length > 0 && (
-        <label className="composer-about">
-          <span className="sr-only">What this comment points to</span>
-          <select name="ref" defaultValue="">
-            <option value="">Not about a section or link</option>
-            {refs.some((ref) => kindOf(ref.value) === "section") && (
-              <optgroup label="Sections">
-                {refs
-                  .filter((ref) => kindOf(ref.value) === "section")
-                  .map((ref) => (
-                    <option key={ref.value} value={ref.value}>
-                      {ref.title}
-                    </option>
-                  ))}
-              </optgroup>
-            )}
-            {refs.some((ref) => kindOf(ref.value) === "item") && (
-              <optgroup label="Links">
-                {refs
-                  .filter((ref) => kindOf(ref.value) === "item")
-                  .map((ref) => (
-                    <option key={ref.value} value={ref.value}>
-                      {ref.title}
-                    </option>
-                  ))}
-              </optgroup>
-            )}
-          </select>
-        </label>
-      )}
       <CommentCounter fieldId={field} />
       <div className="acts">
         {busy && (

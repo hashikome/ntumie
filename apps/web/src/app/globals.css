@@ -3463,10 +3463,6 @@ main .composer textarea {
   gap: 0.5rem;
   margin-top: 0.5rem;
 }
-.composer-about select {
-  width: 100%;
-  margin-top: 0.5rem;
-}
 .composer .refs {
   margin: 0 0 0.5rem;
 }

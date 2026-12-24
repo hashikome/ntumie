@@ -24,22 +24,6 @@ export function CollectionInviteEntry() {
       <AppForm ref={form} action="/forms/collection-invite-open" method="post" hidden>
         <input ref={token} type="hidden" name="token" />
       </AppForm>
-      <noscript>
-        <p>JavaScript is off. Paste the full link from your invitation email to open it here.</p>
-        <AppForm action="/forms/collection-invite-open" method="post" className="action-form">
-          <label htmlFor="collection-invitation">Invitation link</label>
-          <input
-            id="collection-invitation"
-            name="token"
-            required
-            autoComplete="off"
-            maxLength={2048}
-          />
-          <button type="submit" className="button">
-            Open the collection
-          </button>
-        </AppForm>
-      </noscript>
     </>
   );
 }

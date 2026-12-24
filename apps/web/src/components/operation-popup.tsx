@@ -75,8 +75,11 @@ export function OperationPopup({
       flashSay(typeof done === "string" ? done : done(typeof to === "string" ? to : ""));
       return navigateInApp(href, true);
     }
-    // Signed out meanwhile: the plain form goes, and the sign-in that follows finishes it.
-    if (result.status === 401) return form.submit();
+    // Signed out meanwhile: sign in again, back to this page.
+    if (result.status === 401)
+      return navigateInApp(
+        `/sign-in?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`,
+      );
     if (result.code !== "confirm_cancelled") sayInPopup(form, failure(result.code));
   };
   return (

@@ -86,8 +86,11 @@ export function IdentityCheckPopup({
         `${href}${href.includes("?") ? "&" : "?"}notice=identity-${result.data.matched}`,
         true,
       );
-    // Signed out meanwhile: the plain form goes, and the sign-in that follows finishes it.
-    if (result.status === 401) return form.submit();
+    // Signed out meanwhile: sign in again, back to this page.
+    if (result.status === 401)
+      return navigateInApp(
+        `/sign-in?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`,
+      );
     if (result.code === "confirm_cancelled") return;
     sayInPopup(form, failures[result.code ?? ""] ?? "That didn't work. Try again in a moment.");
   };

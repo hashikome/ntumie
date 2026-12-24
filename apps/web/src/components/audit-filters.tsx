@@ -9,8 +9,7 @@ import { useTimeZone } from "./time-zone";
 /**
  * The Audit log's filters (prototype manage.js auditLog): Search, Kind (the kinds this reader's log
  * can hold) and When, with two dates for Custom. A choice applies at once; Search applies on Enter.
- * The form posts to /forms/manage-search, which resolves days in the reader's time zone, so it works
- * without a script (with Apply).
+ * The form posts to /forms/manage-search, which resolves days in the reader's time zone.
  */
 export function AuditFilters({
   q,
@@ -93,11 +92,6 @@ export function AuditFilters({
         {when === "custom" && (
           <AuditDates from={from} to={to} onChange={() => enhanced && setTimeout(apply)} />
         )}
-        <noscript>
-          <button type="submit" className="btn">
-            Apply
-          </button>
-        </noscript>
       </AppForm>
       {failed && (
         <p role="alert">

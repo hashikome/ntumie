@@ -1,6 +1,6 @@
 "use client";
 import { type HubProfile, hubDeletionDays } from "@ntumie/types";
-import { type FormEvent, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { submitForm } from "../lib/http";
 import { navigateInApp } from "../lib/navigation";
 import { longDate } from "../lib/time";
@@ -18,12 +18,10 @@ const failure = (code?: string) =>
 
 /**
  * The owner's part of Manage › Hub › Profile (prototype settings.js hubSection): Hide hub, or Hidden
- * with Show hub; Delete hub (its handle typed), or "Deleted on …" with Restore hub. Each is a plain
- * form to /forms/hub-state without a script; with one, it answers in place.
+ * with Show hub; Delete hub (its handle typed), or "Deleted on …" with Restore hub. Each sends
+ * /forms/hub-state and answers in place.
  */
 export function HubStanding({ hub }: { hub: HubProfile }) {
-  const [enhanced, setEnhanced] = useState(false);
-  useEffect(() => setEnhanced(true), []);
   const things = plural(hub.collectionCount, "collection");
   const its = hub.collectionCount === 1 ? "its collection" : `its ${things}`;
   const send = async (
@@ -47,7 +45,6 @@ export function HubStanding({ hub }: { hub: HubProfile }) {
   };
   const plain =
     (op: string, done: string) => (event: FormEvent<HTMLFormElement>, confirmed?: Confirmed) => {
-      if (!enhanced) return;
       event.preventDefault();
       void send({ op }, done, event.currentTarget, confirmed);
     };
@@ -138,7 +135,6 @@ export function HubStanding({ hub }: { hub: HubProfile }) {
             fields={{ hubId: hub.id, op: "delete" }}
             focus="input[name=handle]"
             onSubmit={(event, confirmed) => {
-              if (!enhanced) return;
               event.preventDefault();
               const form = event.currentTarget;
               const typed = String(new FormData(form).get("handle") ?? "").replace(/^@/, "");

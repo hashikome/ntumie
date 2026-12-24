@@ -259,11 +259,6 @@ export function ManageAccessPopup({
         <option value="contributor">Contributor</option>
         <option value="remove">Remove</option>
       </select>
-      <noscript>
-        <button className="btn quiet" type="submit">
-          Save
-        </button>
-      </noscript>
     </form>
   );
   const person = (initial: string, name: string, sub: string, end: ReactNode, key?: string) => (
@@ -468,23 +463,6 @@ export function ManageAccessPopup({
                 </span>
               </button>
             )}
-            <noscript>
-              <label htmlFor={`${popover}-role-plain`}>Access</label>
-              <select id={`${popover}-role-plain`} name="role" defaultValue="viewer">
-                <option value="viewer">Reader</option>
-                <option value="contributor">Contributor</option>
-              </select>
-              <label htmlFor={`${popover}-msg-plain`}>Message</label>
-              <textarea
-                id={`${popover}-msg-plain`}
-                name="message"
-                rows={3}
-                maxLength={maxShareMessageLength}
-              />
-              <button className="btn primary" type="submit">
-                Send invitation
-              </button>
-            </noscript>
           </form>
         )}
         {errorLine}
@@ -562,11 +540,6 @@ export function ManageAccessPopup({
             </select>
             <small>{read.line}</small>
           </span>
-          <noscript>
-            <button className="btn quiet" type="submit">
-              Save
-            </button>
-          </noscript>
         </form>
         <div className="share-foot">
           <button

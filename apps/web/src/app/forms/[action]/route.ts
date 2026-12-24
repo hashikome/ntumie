@@ -113,20 +113,6 @@ function noticeFor(result: { status?: number }, byStatus: Partial<Record<number,
   return own ?? (result.status === 429 ? "limited" : "unavailable");
 }
 
-// An operations page to come back to, keeping only its own query (filters,
-// search, page); anything else falls back to the action's own page.
-function opsReturn(value: string | null, fallback: string) {
-  const path = safeReturn(value);
-  const parsed = new URL(value ?? "", "http://local.invalid");
-  if (!path.startsWith("/manage") || parsed.pathname !== path) return fallback;
-  const query = new URLSearchParams();
-  for (const key of ["s", "cursor", "action", "from", "to"]) {
-    const v = parsed.searchParams.get(key);
-    if (v) query.set(key, v.slice(0, 254));
-  }
-  return `${path}${query.size ? `?${query}` : ""}`;
-}
-
 // A session that ended mid-action: sign in, then the action continues — but
 // only for the same person (see readLastAccount).
 async function resumeAfterSignIn(action: PendingAction) {
@@ -146,45 +132,6 @@ const commentLabels: Record<string, string> = {
   "comment-pin": "pin that comment",
   "comment-unpin": "unpin that comment",
 };
-const operationLabels: Record<OperationCommand["action"], string> = {
-  "sessions.revoke": "sign this account out of Ntumie",
-  "account.suspend": "suspend this account",
-  "account.unsuspend": "lift this account's suspension",
-  "account.deactivate": "deactivate this account",
-  "account.reactivate": "reactivate this account",
-  "collection.hold": "hold this collection",
-  "collection.release": "release this collection",
-  "hub.hold": "hold this hub",
-  "hub.release": "release this hub",
-  "hub.hand_over": "hand this hub over",
-  "hub.close": "close this hub",
-  "hub.reopen": "reopen this hub",
-  "report.dismiss": "dismiss these reports",
-  "report.pass_manager": "pass these reports to a manager",
-  "report.pass_admin": "pass these reports to an admin",
-  "comment.hide": "hide that comment",
-};
-
-// What each action says once done.
-const operationNotices: Record<OperationCommand["action"], string> = {
-  "sessions.revoke": "account-signed-out",
-  "account.suspend": "account-suspended",
-  "account.unsuspend": "account-unsuspended",
-  "account.deactivate": "account-deactivated",
-  "account.reactivate": "account-reactivated",
-  "collection.hold": "hold-placed",
-  "collection.release": "hold-released",
-  "hub.hold": "hub-held",
-  "hub.release": "hub-released",
-  "hub.hand_over": "hub-handed",
-  "hub.close": "hub-closed",
-  "hub.reopen": "hub-reopened",
-  "report.dismiss": "reports-dismissed",
-  "report.pass_manager": "reports-passed-manager",
-  "report.pass_admin": "reports-passed-admin",
-  "comment.hide": "comment-hidden-team",
-};
-
 // Malformed optional metadata still reaches the API sanitizer and warning response.
 function optionalJson(value: string | null): unknown {
   if (value === null) return undefined;
@@ -670,8 +617,7 @@ async function notificationsSeenForm(request: Request): Promise<Response> {
 }
 
 // Settings › Notifications: one form per card. The kinds card posts the groups left on; the hubs
-// card names every hub it lists and the ones left on. A switch saves as it changes (JSON); without
-// a script, Save posts the card and comes back.
+// card names every hub it lists and the ones left on. A switch saves as it changes.
 async function notificationSettingsForm(
   request: Request,
   form: URLSearchParams,
@@ -690,45 +636,41 @@ async function notificationSettingsForm(
           off: notificationSwitches.filter((group) => form.has(`shown-${group}`) && !on.has(group)),
         };
   const result = await formPost(request, "/api/v1/notifications/settings", body, false, "PATCH");
-  if (request.headers.get("accept")?.includes("application/json"))
-    return Response.json(result.ok ? { ok: true, data: result.data } : { ok: false }, {
-      status: result.ok ? 200 : result.status || 503,
-    });
-  if (!result.ok && result.status === 401)
-    return redirectResponse("/sign-in?returnTo=%2Fsettings%2Fnotifications");
-  return redirectResponse(
-    `/settings/notifications?notice=${result.ok ? "settings-saved" : "unavailable"}`,
-  );
+  return Response.json(result.ok ? { ok: true, data: result.data } : { ok: false }, {
+    status: result.ok ? 200 : result.status || 503,
+  });
 }
 
-async function devicePreferencesForm(request: Request, form: URLSearchParams): Promise<Response> {
+async function devicePreferencesForm(_request: Request, form: URLSearchParams): Promise<Response> {
   const values = form.getAll("resourceSameTab");
   if (values.length > 1 || (values.length === 1 && values[0] !== "on"))
     return new Response("Invalid resource preference", { status: 400 });
   const enabled = values[0] === "on";
-  const cookie = resourceSameTabCookie(enabled);
-  if (request.headers.get("accept")?.includes("application/json"))
-    return Response.json(
-      { ok: true, data: { resourceSameTab: enabled } },
-      { headers: { "Set-Cookie": cookie, "Cache-Control": "private, no-store, max-age=0" } },
-    );
-  return redirectResponse("/settings/device?notice=device-saved", [cookie]);
+  return Response.json(
+    { ok: true, data: { resourceSameTab: enabled } },
+    {
+      headers: {
+        "Set-Cookie": resourceSameTabCookie(enabled),
+        "Cache-Control": "private, no-store, max-age=0",
+      },
+    },
+  );
 }
 
-async function themeForm(request: Request, form: URLSearchParams): Promise<Response> {
-  if (!(await readSession())) return redirectResponse("/sign-in?returnTo=%2Fsettings%2Fdevice");
+async function themeForm(_request: Request, form: URLSearchParams): Promise<Response> {
+  if (!(await readSession())) return formReply({ ok: false, code: "unauthorized", status: 401 });
   const theme = form.get("theme");
   if (theme !== "light" && theme !== "dark" && theme !== "system")
     return new Response("Invalid appearance", { status: 400 });
-  const cookie = appearanceCookie(theme);
-  if (request.headers.get("accept")?.includes("application/json"))
-    return Response.json(
-      { ok: true, data: { theme } },
-      {
-        headers: { "Set-Cookie": cookie, "Cache-Control": "private, no-store, max-age=0" },
+  return Response.json(
+    { ok: true, data: { theme } },
+    {
+      headers: {
+        "Set-Cookie": appearanceCookie(theme),
+        "Cache-Control": "private, no-store, max-age=0",
       },
-    );
-  return redirectResponse("/settings/device?notice=appearance-saved", [cookie]);
+    },
+  );
 }
 
 /** Account › Your picture, from the page's script: Shuffle, or back to their Gravatar. */
@@ -746,8 +688,6 @@ async function profilePictureForm(request: Request, form: URLSearchParams): Prom
 }
 
 async function profileSaveForm(request: Request, form: URLSearchParams): Promise<Response> {
-  const json = request.headers.get("accept")?.includes("application/json");
-  const settingsPath = "/settings/account";
   const displayName = form.get("displayName")?.trim() ?? "",
     username = form.get("username")?.trim().toLowerCase() ?? "";
   const body = {
@@ -761,28 +701,12 @@ async function profileSaveForm(request: Request, form: URLSearchParams): Promise
     username.length < 3 ||
     username.length > 20
   )
-    return json
-      ? Response.json({ ok: false, code: "validation_failed", status: 400 }, { status: 400 })
-      : redirectResponse(`${settingsPath}?notice=profile-invalid`);
+    return Response.json({ ok: false, code: "validation_failed", status: 400 }, { status: 400 });
   const result = await formPost<Profile>(request, "/api/v1/profile", body, false, "PATCH");
-  if (json)
-    return Response.json(result, {
-      status: result.ok ? 200 : result.status || 503,
-      headers: { "Cache-Control": "private, no-store" },
-    });
-  if (!result.ok && result.status === 401)
-    return resumeAfterSignIn({
-      path: "/api/v1/profile",
-      method: "PATCH",
-      body,
-      target: settingsPath,
-      success: "profile-saved",
-      label: "save your profile",
-      issued: Date.now(),
-    });
-  return redirectResponse(
-    `${settingsPath}?notice=${result.ok ? "profile-saved" : result.code === "username_unavailable" ? "username-unavailable" : result.code === "username_reserved" || result.code === "username_invalid" ? "username-invalid" : noticeFor(result)}`,
-  );
+  return Response.json(result, {
+    status: result.ok ? 200 : result.status || 503,
+    headers: { "Cache-Control": "private, no-store" },
+  });
 }
 
 // `/invitations/accept`: the emailed token is read once, then the card shows what it is. Try again
@@ -855,13 +779,7 @@ async function manageSearchForm(_request: Request, form: URLSearchParams): Promi
 // Manage › Team: invite, resend, revoke, a role changed and Remove (TeamList). With a script the
 // answer comes as JSON; without one, back to Team with a notice. Every team write needs a recent
 // sign-in: without one, the person signs in again and the action continues (confirmFirst).
-const teamOps = {
-  invite: ["invite this person", "team-invited"],
-  resend: ["resend this invitation", "team-resent"],
-  revoke: ["revoke this invitation", "team-revoked"],
-  role: ["change this role", "team-role-changed"],
-  remove: ["remove them from the team", "team-removed"],
-} as const;
+const teamOps = { invite: true, resend: true, revoke: true, role: true, remove: true } as const;
 function teamRequest(
   op: keyof typeof teamOps,
   form: URLSearchParams,
@@ -896,38 +814,20 @@ function teamRequest(
     : null;
 }
 async function teamForm(request: Request, form: URLSearchParams): Promise<Response> {
-  const json = request.headers.get("accept")?.includes("application/json");
   const op = form.get("op") ?? "";
   const target = Object.hasOwn(teamOps, op) ? teamRequest(op as keyof typeof teamOps, form) : null;
-  if (!target)
-    return json
-      ? formReply({ ok: false, code: "bad_request", status: 400 })
-      : redirectResponse("/manage/team?notice=invalid");
-  const [label, done] = teamOps[op as keyof typeof teamOps];
-  const result = await formPost(request, target.path, target.body, false, target.method);
-  if (json) return formReply(result);
-  const pending = { ...target, target: "/manage/team", label, success: done, issued: Date.now() };
-  if (!result.ok && result.status === 401) return resumeAfterSignIn(pending);
-  return redirectResponse(
-    `/manage/team?notice=${result.ok ? done : noticeFor(result, { 409: "conflict", 403: "forbidden", 400: "invalid" })}`,
-  );
+  if (!target) return formReply({ ok: false, code: "bad_request", status: 400 });
+  return formReply(await formPost(request, target.path, target.body, false, target.method));
 }
 
-async function operationForm(
-  request: Request,
-  form: URLSearchParams,
-  _action: string,
-): Promise<Response> {
-  const json = request.headers.get("accept")?.includes("application/json");
+async function operationForm(request: Request, form: URLSearchParams): Promise<Response> {
   const selectedAction = operationActions.find((value) => value === form.get("action"));
   const reason = (form.get("reason") ?? "").trim().slice(0, maxReasonLength);
   const targetId = form.get("targetId") ?? "";
   const operationId = form.get("operationId") ?? crypto.randomUUID();
   const toUserId = form.get("toUserId");
   if (!selectedAction || !reason || !isUuid(targetId) || !isUuid(operationId))
-    return json
-      ? formReply({ ok: false, code: "bad_request", status: 400 })
-      : redirectResponse("/manage?notice=invalid");
+    return formReply({ ok: false, code: "bad_request", status: 400 });
   const command = {
     action: selectedAction,
     targetId,
@@ -936,38 +836,11 @@ async function operationForm(
     operationId,
     ...(toUserId && isUuid(toUserId) ? { toUserId } : {}),
   } satisfies OperationCommand;
-  const target = opsReturn(
-    form.get("returnTo"),
-    command.action.startsWith("collection.")
-      ? "/manage/holds"
-      : command.action.startsWith("report.") || command.action === "comment.hide"
-        ? "/manage/reports"
-        : `/manage/${command.action.startsWith("hub.") ? "hubs" : "accounts"}/${command.targetId}`,
-  );
-  const result = await formPost(request, "/api/v1/operations/commands", command);
-  if (json) return formReply(result);
-  const success = operationNotices[command.action];
-  const pending: PendingAction = {
-    path: "/api/v1/operations/commands",
-    body: command,
-    target,
-    label: operationLabels[command.action],
-    success,
-    issued: Date.now(),
-  };
-  if (!result.ok && result.status === 401) return resumeAfterSignIn(pending);
-  return redirectResponse(
-    withQuery(
-      target,
-      `notice=${result.ok ? success : noticeFor(result, { 409: "conflict", 403: "forbidden" })}`,
-    ),
-  );
+  return formReply(await formPost(request, "/api/v1/operations/commands", command));
 }
 
-// Verify identity, from Accounts: only how many of the three answers matched comes back, as the
-// notice. Like every team action, it asks Confirm it's you first (the popup's step).
+// Verify identity, from Accounts: only how many of the three answers matched comes back. Like every team action, it asks Confirm it's you first (the popup's step).
 async function identityForm(request: Request, form: URLSearchParams): Promise<Response> {
-  const json = request.headers.get("accept")?.includes("application/json");
   const targetId = form.get("targetId") ?? "";
   const answer = (name: string, max: number) => (form.get(name) ?? "").trim().slice(0, max);
   const body = {
@@ -977,32 +850,12 @@ async function identityForm(request: Request, form: URLSearchParams): Promise<Re
     reason: answer("reason", maxReasonLength),
   } satisfies IdentityCheckRequest;
   if (!isUuid(targetId) || !body.reason || !(body.joined || body.privateCollection || body.last))
-    return json
-      ? formReply({ ok: false, code: "bad_request", status: 400 })
-      : redirectResponse(
-          `/manage/accounts${isUuid(targetId) ? `/${targetId}` : ""}?notice=invalid`,
-        );
-  const path = `/api/v1/operations/accounts/${targetId}/identity` as const;
-  const target = opsReturn(form.get("returnTo"), `/manage/accounts/${targetId}`);
-  const result = await formPost<IdentityCheckResult>(request, path, body);
-  if (json) return formReply(result);
-  const pending: PendingAction = {
-    path,
-    body,
-    target,
-    label: "check these answers",
-    success: "identity-checked",
-    issued: Date.now(),
-  };
-  if (!result.ok && result.status === 401) return resumeAfterSignIn(pending);
-  return redirectResponse(
-    withQuery(
-      target,
-      `notice=${
-        result.ok
-          ? `identity-${result.data.matched}`
-          : noticeFor(result, { 403: "forbidden", 429: "identity-limit" })
-      }`,
+    return formReply({ ok: false, code: "bad_request", status: 400 });
+  return formReply(
+    await formPost<IdentityCheckResult>(
+      request,
+      `/api/v1/operations/accounts/${targetId}/identity`,
+      body,
     ),
   );
 }

@@ -21,8 +21,8 @@ const roleName = (role: ShareRole) => (role === "contributor" ? "Contributor" : 
  * editors with their fixed role), then the collections shared by link with Copy link, Reset link
  * and Turn off. Filtered to one collection from its Manage access or Manage › Collections. Find a
  * person narrows the list as you type (in the browser only: what is typed never reaches an
- * address). Every change is a plain form to the collection's own share and setting forms, so it
- * works without a script. The page adds Subscribers below for the whole hub.
+ * address). Every change goes through the collection's own share and setting forms. The page adds
+ * Subscribers below for the whole hub.
  */
 export function HubAccessView({
   access,
@@ -125,11 +125,6 @@ export function HubAccessView({
               </option>
             ))}
           </select>
-          <noscript>
-            <button className="btn" type="submit">
-              Show
-            </button>
-          </noscript>
         </form>
       </div>
       <section className="mg-card" aria-labelledby="pp-h">
@@ -377,11 +372,6 @@ function GrantMenu({
           <option value="contributor">Contributor</option>
           <option value="remove">Remove</option>
         </select>
-        <noscript>
-          <button className="btn sm quiet" type="submit">
-            Save
-          </button>
-        </noscript>
       </form>
       <div
         id={confirm}
