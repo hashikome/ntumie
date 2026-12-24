@@ -142,6 +142,8 @@ export interface AuditLogEntry {
    * the log's readers there may open it. Null otherwise, and never for the team's events.
    */
   collectionTitle: string | null;
+  /** The hub's name, for the team's own events about one. */
+  hubName: string | null;
   /** The actor's role in the current hub now, for the hub's own events. */
   actorRole: import("./operations.js").HubRole | null;
 }

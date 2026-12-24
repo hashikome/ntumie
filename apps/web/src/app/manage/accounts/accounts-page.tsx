@@ -97,7 +97,7 @@ export async function AccountsPage({
             <small>
               @{a.username}
               {firstHub && ` · ${firstHub.name}`} · joined{" "}
-              <LocalTime at={a.createdAt} variant="day" />
+              <LocalTime at={a.createdAt} variant="day-recent" />
             </small>
           </span>
           <span className="op-end">
@@ -247,7 +247,7 @@ function Panel({
                   ? a.hubs.map((h, i) => (
                       <span key={h.id}>
                         {i > 0 && <br />}
-                        <a href={`/h/${h.id}`}>{h.name}</a> · {hubRole[h.role]}
+                        <a href={`/manage/hubs/${h.id}`}>{h.name}</a> · {hubRole[h.role]}
                       </span>
                     ))
                   : "None",
@@ -295,11 +295,7 @@ function Waiting({ invitations }: { invitations: WaitingInvitation[] }) {
       ? `${invitedAs[v.role] ?? "Moderator"} on the team`
       : `${invitedAs[v.role] ?? v.role} of ${v.to?.name ?? ""}`;
   const open = (v: WaitingInvitation) =>
-    v.kind === "team"
-      ? "/manage/team"
-      : v.kind === "collection"
-        ? `/c/${v.to?.id}`
-        : `/h/${v.hubId}`;
+    v.kind === "team" ? "/manage/team" : `/manage/hubs/${v.hubId}`;
   return (
     <section className="card mg-card" aria-labelledby="ow-h">
       <h2 id="ow-h">Invitations waiting</h2>
@@ -312,7 +308,14 @@ function Waiting({ invitations }: { invitations: WaitingInvitation[] }) {
             <span className="mg-who">
               <b>{v.email}</b>
               <small>
-                {what(v)} · sent <LocalTime at={v.sentAt} variant="day" />
+                {what(v)} ·{" "}
+                {v.kind === "collection" ? (
+                  "waiting"
+                ) : (
+                  <>
+                    sent <LocalTime at={v.sentAt} variant="day" />
+                  </>
+                )}
                 {v.kind === "team" && v.expiresAt && (
                   <>
                     {" "}

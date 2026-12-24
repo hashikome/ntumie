@@ -254,6 +254,7 @@ export class HubPeopleService {
       invitedBy: invitation.invitedBy?.name || null,
       hub: invitation.hub.name,
       account: Boolean(account),
+      locksPrivate: false,
     };
   }
 

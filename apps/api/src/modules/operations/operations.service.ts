@@ -1047,6 +1047,16 @@ export class OperationsService {
               ),
             ])
           : [new Map<string, string>(), new Map<string, HubRole>()];
+        // The team's own events name the hub they acted on (never a collection's title, ADR-0024).
+        const ours = rows.filter((r) => r.category === "operation" && !masked.has(r.id) && r.hubId);
+        const ourHubs = ours.length
+          ? await this.prisma.hub
+              .findMany({
+                where: { id: { in: [...new Set(ours.map((r) => r.hubId as string))] } },
+                select: { id: true, name: true },
+              })
+              .then((found) => new Map(found.map((h) => [h.id, h.name])))
+          : new Map<string, string>();
         const items: AuditLogEntry[] = rows.map((r) => ({
           id: r.id,
           createdAt: r.createdAt.toISOString(),
@@ -1091,6 +1101,7 @@ export class OperationsService {
                   : null,
                 actorRole: null,
               }),
+          hubName: ourHubs.get(r.hubId ?? "") ?? null,
         }));
         const result = await auditResult(this.prisma, items, page, filters);
         return page.cursor

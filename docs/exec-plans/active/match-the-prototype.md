@@ -92,7 +92,53 @@ to end").
       (`sessions/proof.ts`, `RecentProofGuard`, 10 minutes for all; the owner chose one window on 24
       December 2026); a new account's set-up counts as a proof; the team's sign-in round trip and
       `recent_auth_required` are removed.
-- [ ] M6. The Ntumie team's Manage and the invitation pages.
+- [x] M6 (24 December 2026). The Ntumie team's Manage and the invitation pages. Fixed to match:
+      - a team invitation's card names its real role ("to be a manager"), the admin's kept;
+      - the transfer card says "On the free plan, its private collections become read-only." when
+        the new owner's plan would lock some (the preview carries it, from the plan rule);
+      - joining the team lands on Manage › Reports with "You're on the Ntumie team as a <role>.";
+        joining a hub says "You <edit|manage> <hub> now.", by either path (signed in, or after
+        sign-in or a new account);
+      - an invitation's sign-in shows the invited address with no Change, its way back to the card;
+      - an invitation's password step drops "You can add a passkey later in Settings." (an
+        ordinary sign-up keeps it, as the prototype does);
+      - Accounts: an open account's hubs, and its hub and collection invitations' Open, go to
+        Manage › Hubs; a collection invitation reads "waiting";
+      - the side list's Service and Platform icons are lock and layers;
+      - the Hubs row picture is 2.5rem with a 0.5rem radius; Subscribers sits under Hub, after
+        Hub ID;
+      - the Audit log's team rows name the account or hub they acted on ("suspended deals254",
+        "signed peter out of Ntumie", "held Small space growing") and end with the reason;
+      - "What the team did to this account" shows the username in the Audit log's search box;
+      - Team › Invite's refusals name the address;
+      - the team's and a hub's people's toasts name who or what first ("deals254 suspended",
+        "Peter Mwangi is a manager now", "Invitation sent to …"), and keep what happens after.
+      Removed:
+      - "Then sign in as usual." on the transfer card (the join card keeps it).
+      Kept, by the 23 December decisions: paging, account search on Enter, the invitation entry
+      page, no sessions in the Audit log, the team's own hubs and @ntumie without actions (their
+      panel has no Actions section). Kept on this plan's reading of those decisions (error pages,
+      empty-list and moderation wording), to confirm: the Manage error page (`operator-failure`),
+      "No accounts yet." and "No hubs yet.", Hide comment's ", and can't show it again". Kept
+      because removing it would make the panel untrue: the Hubs panel's "Deleted by its owner: …"
+      and "Hidden by its owner." (the team's list includes such hubs, and the panel's pill reads
+      Public for them).
+      Moved to M8 (each needs a migration): an "already accepted" card (hub invitations and
+      transfers are deleted once accepted, so a used link can't be told from a withdrawn one; the
+      card keeps "or already accepted" until then), and the actor's team role in an event's Who
+      (the audit role column allows hub and share roles only).
+      To raise: an open account or hub moves to the top of its list (the prototype opens it in
+      place); the bootstrap admin's invitation card, which the prototype doesn't draw; the team's
+      rows about a collection say "held a collection" where the prototype names it, because
+      ADR-0024 reads no event's title outside the current hub's own (naming it from the hold's
+      public snapshot would need that record widened); a team invitation's row names neither the
+      address nor the role, and a refused try reads "was refused a service action" (the row doesn't
+      record what was tried); toasts join the prototype's naming to the app's consequence ("deals254
+      suspended. They're signed out and can't use Ntumie."), and "You left <hub>" is the app's.
+      Found in the side-by-side comparison and fixed: a group's pages in Manage's side list are
+      words only; a row's buttons stretch to its role menu (40px); Manage's subtitles run the page's
+      width; an account row's date leaves out the current year. The plain-form path keeps its
+      generic notices until M9 removes it.
 - [ ] M7. Settings and emails.
 - [ ] M8. The API additions the decisions need, and a plain comment's notice ("commented on",
       a "comment" kind, which needs a migration of the notices' kinds) with "your comment" for replies

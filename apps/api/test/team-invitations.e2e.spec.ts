@@ -92,6 +92,7 @@ describe("team invitations", () => {
       invitedBy: "Neema",
       hub: null,
       account: false,
+      locksPrivate: false,
     });
     await preview("x".repeat(43)).expect(404);
 

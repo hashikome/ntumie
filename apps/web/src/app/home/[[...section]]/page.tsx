@@ -168,7 +168,7 @@ export default async function Page({
       <div className="home3 home2">
         {nav}
         <div className="home-main">
-          <FormNotice code={notice} />
+          <FormNotice code={notice} subject={hub.name} />
           <h1 id="home-h" className="home-list-h">
             {titles[section]}
           </h1>

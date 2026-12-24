@@ -2133,6 +2133,14 @@ async function browserSignIn(
   await browserExpect(page).not.toHaveURL(/\/sign-(in|up)(?:[/?]|$)/);
   return totpSecret;
 }
+/**
+ * What a team or hub action says when it's done: with a script, a toast naming who or what; without
+ * one, the plain form's notice.
+ */
+async function saysDone(page: Page, js: boolean, named: string, plain: string) {
+  if (js) await browserExpect(page.locator(".toast")).toHaveText(named);
+  else await browserExpect(page.getByText(plain, { exact: true })).toBeVisible();
+}
 // Share is one popup: its button, then the apps, the link and the blue Copy.
 async function openShare(page: Page, within: Locator, name: string | RegExp = /^Share/) {
   await within.getByRole("button", { name }).first().click();
@@ -2339,9 +2347,13 @@ describe("management: production browser journey", () => {
         await browserExpect(page).toHaveURL(new RegExp(`/manage/accounts/${target.id}`));
         await browserExpect(row.locator(".au-exp")).toContainText("Hubs and activity");
         await accountAction(page, "Suspend", "Spam: loan links in two days");
-        await browserExpect(
-          page.getByText("Suspended. They're signed out and can't use Ntumie.", { exact: true }),
-        ).toBeVisible();
+        const named = (await prisma.user.findUniqueOrThrow({ where: { id: target.id } })).username;
+        await saysDone(
+          page,
+          js,
+          `${named} suspended. They're signed out and can't use Ntumie.`,
+          "Suspended. They're signed out and can't use Ntumie.",
+        );
         await browserExpect(page.locator(".au-exp")).toContainText(
           "Reason: Spam: loan links in two days",
         );
@@ -2358,9 +2370,12 @@ describe("management: production browser journey", () => {
         await signIn(app.getHttpServer(), { email: targetEmail });
         await ready(page, `/manage/accounts/${target.id}`);
         await accountAction(page, "Sign out", "They asked, from their address");
-        await browserExpect(
-          page.getByText("Signed out of Ntumie. They can sign in again at once.", { exact: true }),
-        ).toBeVisible();
+        await saysDone(
+          page,
+          js,
+          `${named} signed out of Ntumie. They can sign in again at once.`,
+          "Signed out of Ntumie. They can sign in again at once.",
+        );
         await tabs.getByText("Service", { exact: true }).click();
         await tabs.getByRole("link", { name: "Holds" }).click();
         await page.getByLabel("Link or collection ID", { exact: true }).fill(`${origin}/c/${id}`);
@@ -2368,21 +2383,36 @@ describe("management: production browser journey", () => {
         const found = page.locator(".op-found");
         await browserExpect(found).toContainText("Moderation browser fixture");
         await teamAction(page, found, "Hold", "Harmful content");
-        await browserExpect(
-          page.getByText("Held. It's out of sight until released.", { exact: true }),
-        ).toBeVisible();
+        await saysDone(
+          page,
+          js,
+          "“Moderation browser fixture” held. It's out of sight until released.",
+          "Held. It's out of sight until released.",
+        );
         await request(app.getHttpServer()).get(`/api/v1/collections/${id}`).expect(404);
         // Held collections are listed, as the public saw them, and released from their row.
         const held = page.locator(".mg-rows > li").filter({ hasText: id });
         await browserExpect(held).toContainText("Moderation browser fixture");
         await browserExpect(held).toContainText("Harmful content");
         await teamAction(page, held, "Release", "Reviewed");
-        await browserExpect(
-          page.getByText("Released. It's public again.", { exact: true }),
-        ).toBeVisible();
+        await saysDone(
+          page,
+          js,
+          "“Moderation browser fixture” released. It's public again.",
+          "Released. It's public again.",
+        );
         await ready(page, "/manage/audit");
         await browserExpect(page.locator("h1")).toHaveText("Audit log");
-        await browserExpect(page.locator(".au-events")).toContainText("held a collection");
+        await browserExpect(page.locator(".au-events")).toContainText(
+          "held a collection · Harmful content",
+        );
+        // The team's rows name the account they acted on, then the reason.
+        await browserExpect(page.locator(".au-events")).toContainText(
+          `suspended ${named} · Spam: loan links in two days`,
+        );
+        await browserExpect(page.locator(".au-events")).toContainText(
+          `signed ${named} out of Ntumie · They asked, from their address`,
+        );
         await browserExpect(page.locator(".au-events")).toContainText("released a hold");
         await page.getByLabel("Kind", { exact: true }).selectOption("hold");
         if (!js) await page.getByRole("button", { name: "Apply", exact: true }).click();
@@ -2461,9 +2491,10 @@ describe("management: production browser journey", () => {
       await step.getByLabel("Code from your authenticator app").fill(totpCode(totpSecret ?? ""));
       await step.getByRole("button", { name: "Confirm", exact: true }).click();
       await browserExpect(page.locator("h1")).toHaveText("Accounts");
-      await browserExpect(
-        page.getByText("Signed out of Ntumie. They can sign in again at once.", { exact: true }),
-      ).toBeVisible();
+      const named = (await prisma.user.findUniqueOrThrow({ where: { id: member.id } })).username;
+      await browserExpect(page.locator(".toast")).toHaveText(
+        `${named} signed out of Ntumie. They can sign in again at once.`,
+      );
       expect(
         await prisma.userSession.count({
           where: { userId: member.id, expiresAt: { gt: new Date() } },
@@ -7647,9 +7678,7 @@ it("normalizes hub and service audit identities with full ID copying and stable 
       await link.locator("summary .au-ic").click();
       await browserExpect(link.locator(".au-exp")).toContainText("item.link_added");
       await browserExpect(link.locator(".au-exp")).toContainText("Owner");
-      const suspended = rows
-        .filter({ hasText: "suspended an account" })
-        .filter({ hasText: opName });
+      const suspended = rows.filter({ hasText: "suspended" }).filter({ hasText: opName });
       await suspended.locator("summary .au-ic").click();
       await browserExpect(suspended.locator(".au-exp")).toContainText("spam");
       await browserExpect(suspended.locator(".au-changes")).toContainText("Active");
@@ -7690,9 +7719,10 @@ it("normalizes hub and service audit identities with full ID copying and stable 
       await browserExpect(panel).toContainText("Last sign-in");
       // The username is plain text: there are no person profile pages.
       await browserExpect(panel.getByRole("link", { name: user.username })).toHaveCount(0);
+      // An account's hubs open in Manage › Hubs.
       await browserExpect(panel.getByRole("link", { name: hub.name, exact: true })).toHaveAttribute(
         "href",
-        `/h/${hub.id}`,
+        `/manage/hubs/${hub.id}`,
       );
       await browserExpect(
         panel.getByRole("link", { name: "What the team did to this account" }),
@@ -9208,7 +9238,7 @@ it("runs Manage › People by role: the owner invites, re-roles and removes; a m
       await invite.getByLabel("Email").fill(invitee);
       await invite.getByRole("radio", { name: /Manager/ }).check();
       await invite.getByRole("button", { name: "Send invitation" }).click();
-      await browserExpect(page.getByText("Invitation sent.")).toBeVisible();
+      await saysDone(page, js, `Invitation sent to ${invitee}`, "Invitation sent.");
       const pending = page.locator("section[aria-labelledby=hi-h] .mg-row");
       await browserExpect(pending).toHaveCount(1);
       await browserExpect(pending).toContainText(invitee);
@@ -9223,7 +9253,12 @@ it("runs Manage › People by role: the owner invites, re-roles and removes; a m
         .locator(".access-pop:popover-open")
         .getByRole("button", { name: "Resend" })
         .click();
-      await browserExpect(page.getByText("Sent again.")).toBeVisible();
+      await saysDone(
+        page,
+        js,
+        `Sent again to ${invitee}. The invitation lasts 7 days from now.`,
+        "Sent again. The invitation lasts 7 days from now.",
+      );
       await pending.getByRole("button", { name: "Revoke" }).click();
       await page
         .locator(".access-pop:popover-open")
@@ -9234,7 +9269,7 @@ it("runs Manage › People by role: the owner invites, re-roles and removes; a m
       const editorRow = rows.filter({ hasText: "Peter Otieno" });
       await editorRow.getByLabel("Role for Peter Otieno").selectOption("manager");
       if (!js) await editorRow.getByRole("button", { name: "Save" }).click();
-      await browserExpect(page.getByText("Role changed.")).toBeVisible();
+      await saysDone(page, js, "Peter Otieno is now a manager", "Role changed.");
       await browserExpect(rows.filter({ hasText: "Peter Otieno" })).toContainText("Manager since");
       await rows
         .filter({ hasText: "Peter Otieno" })
@@ -9310,7 +9345,10 @@ it("runs Manage › People by role: the owner invites, re-roles and removes; a m
         "You can't undo this yourself: you'd have to be invited again.",
       );
       await confirm.getByRole("button", { name: "Leave" }).click();
-      await page.waitForURL(`${origin}/home?notice=hub-left`);
+      if (js) {
+        await page.waitForURL(`${origin}/home`);
+        await browserExpect(page.locator(".toast")).toHaveText(`You left ${hub.name}`);
+      } else await page.waitForURL(`${origin}/home?notice=hub-left`);
       expect(await prisma.hubMember.count({ where: { hubId: hub.id, userId: editor.id } })).toBe(0);
     } finally {
       await close();
@@ -9362,8 +9400,9 @@ it("lets a new address invited to a hub give its names, confirm a code, choose a
     await page.getByRole("link", { name: "Use a password instead", exact: true }).click();
     await page.getByLabel("Choose a password", { exact: true }).fill(fixturePassword);
     await page.getByRole("button", { name: "Create account", exact: true }).click();
-    await page.waitForURL(`${origin}/home?notice=hub-joined`);
+    await page.waitForURL(`${origin}/home?notice=hub-joined-editor`);
     await browserExpect(page.locator(".banner h1")).toHaveText(hub.name);
+    await browserExpect(page.getByText(`You edit ${hub.name} now.`)).toBeVisible();
     const person = await prisma.user.findUniqueOrThrow({ where: { email: invitee } });
     expect(
       await prisma.hubMember.findUnique({
@@ -9431,8 +9470,17 @@ it("lets the address an admin invited join the team from the card, after signing
     );
     await browserExpect(page.getByText("Then sign in as usual.")).toBeVisible();
     await page.getByRole("button", { name: "Continue to Ntumie", exact: true }).click();
+    // The invited address is fixed: no Change, and Back returns to the card.
+    await browserExpect(page.locator("h1")).toHaveText("Choose how to sign in");
+    await browserExpect(page.locator(".au-lead")).toHaveText(`Signing in as ${moderator.email}.`);
+    await browserExpect(page.getByRole("link", { name: "Change" })).toHaveCount(0);
+    await browserExpect(page.locator(".au-back")).toHaveAttribute(
+      "href",
+      "/invitations/accept/continue",
+    );
     await signInWithPassword(page);
-    await page.waitForURL(`${origin}/manage?notice=team-joined`);
+    await page.waitForURL(`${origin}/manage/reports?notice=team-joined-moderator`);
+    await browserExpect(page.getByText("You're on the Ntumie team as a moderator.")).toBeVisible();
     expect(
       await prisma.teamMember.count({ where: { userId: moderator.id, role: "moderator" } }),
     ).toBe(1);
@@ -9466,7 +9514,9 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
     await dialog.getByLabel("Email", { exact: true }).fill(invited);
     await dialog.getByLabel(/Manager/).check();
     await dialog.getByRole("button", { name: "Send invitation", exact: true }).click();
-    await browserExpect(page.getByText("Invitation sent. It lasts 7 days.")).toBeVisible();
+    await browserExpect(page.locator(".toast")).toHaveText(
+      `Invitation sent to ${invited}. It lasts 7 days.`,
+    );
     // Other cases leave invitations of their own: this one is found by its address.
     const pending = page
       .getByRole("region", { name: "Pending invitations" })
@@ -9481,7 +9531,7 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
     await dialog.getByLabel("Email", { exact: true }).fill(invited);
     await dialog.getByRole("button", { name: "Send invitation", exact: true }).click();
     await browserExpect(dialog.getByRole("alert")).toHaveText(
-      "That address already has an invitation waiting.",
+      `${invited} already has an invitation waiting.`,
     );
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
 
@@ -9506,7 +9556,7 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
     await role.selectOption("manager");
     await proof.getByLabel("Code from your authenticator app").fill(totpCode(secret ?? ""));
     await proof.getByRole("button", { name: "Confirm", exact: true }).click();
-    await browserExpect(page.getByText("Role changed.")).toBeVisible();
+    await browserExpect(page.locator(".toast")).toHaveText("Juma Ali is a manager now");
     expect((await prisma.teamMember.findUniqueOrThrow({ where: { userId: juma.id } })).role).toBe(
       "manager",
     );
@@ -9519,9 +9569,9 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
     await browserExpect(confirm.getByRole("textbox")).toBeFocused();
     await confirm.getByLabel(/Reason/).fill("Left the moderation rota");
     await confirm.getByRole("button", { name: "Remove", exact: true }).click();
-    await browserExpect(
-      page.getByText("Removed from the team. They keep their account.", { exact: true }),
-    ).toBeVisible();
+    await browserExpect(page.locator(".toast")).toHaveText(
+      "Juma Ali is no longer on the team. They keep their account.",
+    );
     expect(await prisma.teamMember.count({ where: { userId: juma.id } })).toBe(0);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: juma.id } })).accountState).toBe(
       "active",
@@ -9539,9 +9589,9 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
       .getByRole("dialog", { name: `Revoke the invitation to ${invited}?` })
       .getByRole("button", { name: "Revoke", exact: true })
       .click();
-    await browserExpect(
-      page.getByText("Invitation revoked. The link in their email no longer works."),
-    ).toBeVisible();
+    await browserExpect(page.locator(".toast")).toHaveText(
+      `Invitation to ${invited} revoked. The link in their email no longer works.`,
+    );
     await browserExpect(page.getByText(invited)).toHaveCount(0);
   } finally {
     await close();
@@ -9610,9 +9660,12 @@ it("runs Hubs: find a hub, hold it with its reason shown to its people, release 
       const panel = page.locator(`#hb-exp-${hub.id}`);
       await browserExpect(panel).toContainText("Neema Seeds");
       await teamAction(page, panel, "Hold hub", reason);
-      await browserExpect(
-        page.getByText("Held. The hub is out of sight until released.", { exact: true }),
-      ).toBeVisible();
+      await saysDone(
+        page,
+        js,
+        `${hub.name} held. The hub is out of sight until released.`,
+        "Held. The hub is out of sight until released.",
+      );
       await browserExpect(panel).toContainText(reason);
       if (js) await review(page, "manage-hubs-held");
       await request(app.getHttpServer()).get(`/api/v1/hubs/${hub.id}`).expect(404);
@@ -9639,9 +9692,12 @@ it("runs Hubs: find a hub, hold it with its reason shown to its people, release 
         }
       }
       await teamAction(page, page.locator(`#hb-exp-${hub.id}`), "Release hub", "Reviewed");
-      await browserExpect(
-        page.getByText("Released. The hub is back as it was.", { exact: true }),
-      ).toBeVisible();
+      await saysDone(
+        page,
+        js,
+        `${hub.name} released. The hub is back as it was.`,
+        "Released. The hub is back as it was.",
+      );
       await request(app.getHttpServer()).get(`/api/v1/hubs/${hub.id}`).expect(200);
     } finally {
       await close();
@@ -9675,9 +9731,9 @@ it("hands a held hub to its editor, then closes and reopens it, in Hubs", async 
     await dialog.getByLabel(/Zawadi Ally/).check();
     await dialog.getByLabel(/Reason/).fill("Owner gone for a year");
     await dialog.getByRole("button", { name: "Hand over", exact: true }).click();
-    await browserExpect(
-      first.page.getByText("Handed over. The hub has its new owner.", { exact: true }),
-    ).toBeVisible();
+    await browserExpect(first.page.locator(".toast")).toHaveText(
+      `${hub.name} handed to Zawadi Ally`,
+    );
     await browserExpect(first.panel).toContainText("Zawadi Ally");
     await review(first.page, "manage-hubs-handed");
   } finally {
@@ -9776,10 +9832,14 @@ it("reports a collection and a comment, and the team holds and hides them in Rep
     await browserExpect(panel).toContainText("The seeds don't exist");
     await review(team.page, "manage-reports-open");
     await teamAction(team.page, panel, "Hold", "Selling seeds that don't exist");
-    await browserExpect(team.page.getByText(/^Held\./)).toBeVisible();
+    await browserExpect(team.page.locator(".toast")).toHaveText(
+      "“Miracle seeds” held. It's out of sight until released.",
+    );
     await team.page.getByRole("link", { name: /comment on Miracle seeds, 1 report/ }).click();
     await teamAction(team.page, team.page.locator(`#rp-exp-${comment}`), "Hide comment", "Spam");
-    await browserExpect(team.page.getByText(/^Hidden\. Readers no longer see/)).toBeVisible();
+    await browserExpect(team.page.locator(".toast")).toHaveText(
+      "Comment hidden. Readers no longer see it; its hub's people still do.",
+    );
     await browserExpect(team.page.getByRole("heading", { name: "Done" })).toBeVisible();
     await review(team.page, "manage-reports-done");
   } finally {
@@ -10205,7 +10265,12 @@ it("marks someone inactive in People for those who run the hub, and says why a r
           .locator(".access-pop:popover-open")
           .getByRole("button", { name: "Remove" })
           .click();
-        await browserExpect(page.getByText("Removed. What they added stays.")).toBeVisible();
+        await saysDone(
+          page,
+          js,
+          "Manager removed. What they added stays.",
+          "Removed. What they added stays.",
+        );
         await browserExpect(rows(page).filter({ hasText: "Juma Mwangi" })).toHaveCount(0);
       }
     } finally {
@@ -10551,7 +10616,12 @@ it("transfers a hub to a manager of 7 days, who accepts from the email, with and
       }
       await popup.getByRole("radio", { name: /Juma Mwangi/ }).check();
       await popup.getByRole("button", { name: "Send transfer" }).click();
-      await browserExpect(page.getByText("Transfer sent.")).toBeVisible();
+      await saysDone(
+        page,
+        js,
+        "Waiting for Juma Mwangi to accept",
+        "Transfer sent. They become the owner when they accept.",
+      );
       await browserExpect(ownership).toContainText("Waiting for Juma Mwangi to accept");
       if (js) await review(page, "hub-transfer-waiting");
       await ready(page, "/manage");
@@ -10582,6 +10652,11 @@ it("transfers a hub to a manager of 7 days, who accepts from the email, with and
         await page.goto(origin + link);
         await page.waitForURL(`${origin}/invitations/accept/continue`);
         await browserExpect(page.locator("h1")).toHaveText(`Own ${hub.name}`);
+        // Juma is on the free plan and the hub has a private collection.
+        await browserExpect(
+          page.getByText("On the free plan, its private collections become read-only."),
+        ).toBeVisible();
+        await browserExpect(page.getByText("Then sign in as usual.")).toHaveCount(0);
         await page.getByRole("button", { name: "Accept ownership", exact: true }).click();
         await signInWithPassword(page);
       } else {

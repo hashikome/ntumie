@@ -2,7 +2,7 @@
 import { internationalTime, relativeTime, shortTime } from "../lib/time";
 import { useTimeZone } from "./time-zone";
 
-type Variant = "datetime" | "date" | "day";
+type Variant = "datetime" | "date" | "day" | "day-recent";
 const formats: Record<Variant, Intl.DateTimeFormatOptions> = {
   datetime: {
     day: "numeric",
@@ -14,7 +14,11 @@ const formats: Record<Variant, Intl.DateTimeFormatOptions> = {
   date: { day: "numeric", month: "short", year: "numeric" },
   // "7 October 2026" (day first, in every locale): when an item was added.
   day: { day: "numeric", month: "long", year: "numeric" },
+  // "7 October" this year, "7 October 2025" before (a list row's date).
+  "day-recent": { day: "numeric", month: "long" },
 };
+const yearIn = (at: Date, zone: string | undefined) =>
+  at.toLocaleString("en-GB", { year: "numeric", timeZone: zone });
 
 // Explicit account choices render on the server. Automatic waits for the
 // browser's timezone; only native no-JS reading falls back to labelled UTC.
@@ -29,8 +33,11 @@ export function LocalTime({
   const format = (zone: string | undefined, language: string | undefined) =>
     variant === "international"
       ? internationalTime(at, zone)
-      : new Date(at).toLocaleString(variant === "day" ? "en-GB" : language, {
+      : new Date(at).toLocaleString(variant.startsWith("day") ? "en-GB" : language, {
           ...formats[variant],
+          ...(variant === "day-recent" && yearIn(new Date(at), zone) !== yearIn(new Date(), zone)
+            ? { year: "numeric" }
+            : {}),
           timeZone: zone,
         });
   return ready ? (

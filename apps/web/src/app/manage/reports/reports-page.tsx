@@ -175,7 +175,7 @@ function Panel({ g, href, hubs }: { g: OperatorReportGroup; href: string; hubs: 
             <OperationPopup
               {...op}
               action="comment.hide"
-              notice="comment-hidden-team"
+              done="Comment hidden. Readers no longer see it; its hub's people still do."
               opener="Hide comment"
               openerClass="btn sm mg-danger"
               question={`Hide ${g.title}?`}
@@ -189,7 +189,7 @@ function Panel({ g, href, hubs }: { g: OperatorReportGroup; href: string; hubs: 
               targetId={g.targetId}
               version={g.holdVersion}
               href={href}
-              notice="hold-placed"
+              done={`“${g.title}” held. It's out of sight until released.`}
               opener="Hold"
               openerClass="btn sm mg-danger"
               question={`Hold “${g.title}”?`}
@@ -203,7 +203,7 @@ function Panel({ g, href, hubs }: { g: OperatorReportGroup; href: string; hubs: 
               targetId={g.hubId}
               version={g.holdVersion}
               href={href}
-              notice="hub-held"
+              done={`${g.title} held. The hub is out of sight until released.`}
               opener="Hold hub"
               openerClass="btn sm mg-danger"
               question={`Hold ${g.title}?`}
@@ -215,7 +215,7 @@ function Panel({ g, href, hubs }: { g: OperatorReportGroup; href: string; hubs: 
             <OperationPopup
               {...op}
               action="report.dismiss"
-              notice="reports-dismissed"
+              done="Reports dismissed. Nothing changes for it."
               opener="Dismiss"
               openerClass="btn sm"
               question={`Dismiss the ${n} on ${g.title}?`}
@@ -226,7 +226,7 @@ function Panel({ g, href, hubs }: { g: OperatorReportGroup; href: string; hubs: 
             <OperationPopup
               {...op}
               action="report.pass_manager"
-              notice="reports-passed-manager"
+              done="Passed to a manager. It stays in Reports, marked With a manager."
               opener="Pass to a manager"
               openerClass="btn sm quiet"
               question={`Pass the ${n} on ${g.title} to a manager?`}
@@ -237,7 +237,7 @@ function Panel({ g, href, hubs }: { g: OperatorReportGroup; href: string; hubs: 
             <OperationPopup
               {...op}
               action="report.pass_admin"
-              notice="reports-passed-admin"
+              done="Passed to an admin. It stays in Reports, marked With an admin."
               opener="Pass to an admin"
               openerClass="btn sm quiet"
               question={`Pass the ${n} on ${g.title} to an admin?`}

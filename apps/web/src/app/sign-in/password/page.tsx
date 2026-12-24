@@ -31,7 +31,7 @@ export default async function Page({
       <h1 id="au-h">Enter your password</h1>
       <SigningInAs
         email={flow.email}
-        change={`/sign-in?returnTo=${encodeURIComponent(flow.returnTo)}`}
+        change={flow.invited ? undefined : `/sign-in?returnTo=${encodeURIComponent(flow.returnTo)}`}
       />
       <NativeForm action="/forms/sign-in-password" className="au-form">
         <input

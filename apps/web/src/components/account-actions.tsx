@@ -5,12 +5,13 @@ import { BlockedPopup } from "./confirm-popup";
 import { IdentityCheckPopup } from "./identity-check-popup";
 import { OperationPopup } from "./operation-popup";
 
-const notices: Record<AccountOperationAction, string> = {
-  "sessions.revoke": "account-signed-out",
-  "account.suspend": "account-suspended",
-  "account.unsuspend": "account-unsuspended",
-  "account.deactivate": "account-deactivated",
-  "account.reactivate": "account-reactivated",
+/** Each action's toast, naming the account (prototype service.js). */
+const done: Record<AccountOperationAction, (who: string) => string> = {
+  "sessions.revoke": (who) => `${who} signed out of Ntumie. They can sign in again at once.`,
+  "account.suspend": (who) => `${who} suspended. They're signed out and can't use Ntumie.`,
+  "account.unsuspend": (who) => `${who} can use Ntumie again`,
+  "account.deactivate": (who) => `${who} deactivated. They're signed out and can't sign in.`,
+  "account.reactivate": (who) => `${who} reactivated. Their deletion is cancelled.`,
 };
 
 /**
@@ -40,7 +41,7 @@ export function AccountActions({
       targetId={account.id}
       version={account.version}
       href={href}
-      notice={notices[action]}
+      done={done[action](who)}
       opener={opener}
       openerClass={openerClass}
       question={question}

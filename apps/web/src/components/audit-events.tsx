@@ -1,6 +1,6 @@
 "use client";
 
-import { type AuditLogEntry, auditOutcomeLabels } from "@ntumie/types";
+import { type AuditLogEntry, auditOutcomeLabels, teamAuditKinds } from "@ntumie/types";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { auditActionLabel, auditFactRows, auditState } from "../lib/audit-presentation";
 import { readAuditPage } from "../lib/browser-api";
@@ -33,6 +33,14 @@ const why = (event: AuditLogEntry) =>
     : event.action.startsWith("hub.")
       ? "It was your hub"
       : "It was your collection";
+/** A team action's own wording where its shared label names no one to replace. */
+const teamLabels: Partial<Record<string, string>> = {
+  "sessions.revoke": "Signed an account out of Ntumie",
+  "team.remove": "Removed an account from the team",
+  "team.role": "Changed an account's role on the team",
+};
+/** Words in an action's label that the row replaces with what it names, longest first. */
+const named = ["an account's", "an account", "a hub", "a collection"];
 const refused = (event: AuditLogEntry) =>
   event.outcome === "denied" || event.outcome === "rejected";
 // A change's field, as the row's detail names it.
@@ -182,8 +190,14 @@ export function AuditEvents({
     if (event.collectionTitle)
       return <a href={`/c/${event.collectionId}`}>{event.collectionTitle}</a>;
     if (event.action.startsWith("hub.") && hub && event.hubId === hub.id) return hub.name;
+    if (event.action.startsWith("hub.") && event.hubName)
+      return operator ? <a href={`/manage/hubs/${event.hubId}`}>{event.hubName}</a> : event.hubName;
     if (event.byTeam && event.kind === "account") return "your account";
-    if (event.kind === "account" && event.targetUserId && event.targetUsername)
+    if (
+      (event.kind === "account" || event.kind === "staff") &&
+      event.targetUserId &&
+      event.targetUsername
+    )
       return operator ? (
         <a href={`/manage/accounts/${event.targetUserId}`}>{event.targetUsername}</a>
       ) : (
@@ -308,15 +322,17 @@ export function AuditEvents({
                 .filter((event) => calendarDate(event.createdAt, zone) === day)
                 .map((event) => {
                   const on = target(event);
-                  // A hold names its collection; the sentence ends with the reason when there is one.
+                  // A team action's sentence names what it acted on in place of "an account", "a hub"
+                  // or "a collection" ("suspended deals254"); every sentence ends with the reason
+                  // when there is one, else with what it was about.
+                  const team = (teamAuditKinds.admin as readonly string[]).includes(
+                    event.kind ?? "",
+                  );
                   const label =
-                    event.kind === "hold" && event.collectionTitle
-                      ? auditActionLabel(event.action).replace(
-                          "a collection",
-                          `“${event.collectionTitle}”`,
-                        )
-                      : auditActionLabel(event.action);
-                  const named = label !== auditActionLabel(event.action);
+                    (team && teamLabels[event.action]) || auditActionLabel(event.action);
+                  const text = label.charAt(0).toLowerCase() + label.slice(1);
+                  const phrase = on && team ? named.find((p) => text.includes(p)) : undefined;
+                  const at = phrase ? text.indexOf(phrase) : -1;
                   const security = event.kind === "signin" || event.kind === "security";
                   return (
                     <li key={event.id}>
@@ -343,12 +359,22 @@ export function AuditEvents({
                             />
                           </span>
                           <span className="au-s">
-                            <b>{actor(event)}</b> {label.charAt(0).toLowerCase() + label.slice(1)}
+                            <b>{actor(event)}</b>{" "}
+                            {phrase ? (
+                              <>
+                                {text.slice(0, at)}
+                                {phrase === "a collection" ? <>“{on}”</> : on}
+                                {phrase === "an account's" && "'s"}
+                                {text.slice(at + phrase.length)}
+                              </>
+                            ) : (
+                              text
+                            )}
                             {refused(event) && <span className="op-denied"> · denied</span>}
                             {event.reason ? (
                               <span className="au-target"> · {event.reason}</span>
                             ) : (
-                              on && !named && <span className="au-target"> · {on}</span>
+                              on && !phrase && <span className="au-target"> · {on}</span>
                             )}
                           </span>
                           <span className="op-end">

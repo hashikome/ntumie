@@ -13,19 +13,23 @@ import { teamRoleLabel } from "../lib/team-roles";
 import { Avatar } from "./avatar";
 import { ConfirmPopup, sayInPopup } from "./confirm-popup";
 import { type Confirmed, ConfirmOnly, popupName, useConfirm } from "./confirm-step";
+import { flashToast } from "./flash-toast";
 import { FocusOnOpen } from "./focus-on-open";
 import { Icon } from "./icon";
 import { LocalTime } from "./local-time";
 
 const failures: Partial<Record<string, string>> = {
-  already_on_team: "They're already on the team.",
-  already_invited: "That address already has an invitation waiting.",
   conflict: "That address can't be invited. Check it and try again.",
   forbidden: "Only someone above them on the team can do that.",
   not_found: "That changed since you opened Team. Reload the page.",
   version_conflict: "That changed since you opened Team. Reload the page.",
 };
-const failure = (code = "") => failures[code] ?? "That didn't work. Try again in a moment.";
+const failure = (code = "", email = "") =>
+  code === "already_on_team"
+    ? `${email} is already on the team.`
+    : code === "already_invited"
+      ? `${email} already has an invitation waiting.`
+      : (failures[code] ?? "That didn't work. Try again in a moment.");
 
 /**
  * Manage › Team (prototype service.js staff, in People's form): the team, its invitations waiting or
@@ -47,6 +51,7 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
   const send = async (
     form: HTMLFormElement,
     fields: Record<string, string>,
+    /** The toast that says it's done, naming who or what. */
     done: string,
     confirmed: Confirmed,
   ) => {
@@ -56,7 +61,8 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
     // Done: undefined. Closed, or signed out (the plain form goes, and the sign-in that follows
     // finishes it): "", nothing to say.
     if (result.ok) {
-      navigateInApp(`/manage/team?notice=${done}`, true);
+      flashToast(done);
+      navigateInApp("/manage/team", true);
       return undefined;
     }
     if (result.status === 401) {
@@ -100,7 +106,12 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
           const form = select.form;
           if (!form) return;
           const fields = { op: "role", id: p.userId, version: String(p.version), role: chosen };
-          const error = await send(form, fields, "team-role-changed", roleConfirm.confirmed);
+          const error = await send(
+            form,
+            fields,
+            `${p.name} is a ${chosen} now`,
+            roleConfirm.confirmed,
+          );
           if (error !== undefined) select.value = p.role;
           if (error) setRoleError({ userId: p.userId, text: error });
         }}
@@ -127,7 +138,10 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
       danger
       fields={{ op: "remove", id: p.userId, version: String(p.version) }}
       focus="textarea[name=reason]"
-      onSubmit={act({ op: "remove", id: p.userId, version: String(p.version) }, "team-removed")}
+      onSubmit={act(
+        { op: "remove", id: p.userId, version: String(p.version) },
+        `${p.name} is no longer on the team. They keep their account.`,
+      )}
     >
       <ReasonField />
     </ConfirmPopup>
@@ -145,7 +159,10 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
           text="It lasts 7 days from now. The link in the earlier email stops working."
           verb="Resend"
           fields={{ op: "resend", ...fields }}
-          onSubmit={act({ op: "resend", ...fields }, "team-resent")}
+          onSubmit={act(
+            { op: "resend", ...fields },
+            `Sent again to ${v.email}. The invitation lasts 7 days from now.`,
+          )}
         />
         <ConfirmPopup
           id={`st-revoke-${v.id}`}
@@ -161,7 +178,10 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
           verb="Revoke"
           danger
           fields={{ op: "revoke", ...fields }}
-          onSubmit={act({ op: "revoke", ...fields }, "team-revoked")}
+          onSubmit={act(
+            { op: "revoke", ...fields },
+            `Invitation to ${v.email} revoked. The link in their email no longer works.`,
+          )}
         />
       </>
     );
@@ -273,9 +293,12 @@ function Invite({ admin, enhanced }: { admin: boolean; enhanced: boolean }) {
       submitForm<unknown>("/forms/team", new URLSearchParams({ op: "invite", email, role })),
     );
     setBusy(false);
-    if (result.ok) return navigateInApp("/manage/team?notice=team-invited", true);
+    if (result.ok) {
+      flashToast(`Invitation sent to ${email}. It lasts 7 days.`);
+      return navigateInApp("/manage/team", true);
+    }
     if (result.status === 401) return form.submit();
-    if (result.code !== "confirm_cancelled") setError(failure(result.code));
+    if (result.code !== "confirm_cancelled") setError(failure(result.code, email));
   };
   return (
     <>

@@ -35,6 +35,7 @@ const hub: InvitationPreview = {
   invitedBy: "Amina",
   hub: "Kitchen garden notes",
   account: true,
+  locksPrivate: false,
 };
 const request = () => new Request("http://localhost:3004/forms/invitation-open");
 /** Where the answer goes; its cookies are kept (or cleared), as a browser would. */
@@ -83,7 +84,7 @@ it("accepts with the invited address's session, and drops one the API refuses", 
   expect(await accept()).toBe("/invitations/accept/continue?notice=invite-retry");
   expect([...jar.keys()]).toEqual(["invitation_flow"]);
   answers[acceptHub] = () => ({ ok: true, data: { hubId: "x" } });
-  expect(await accept()).toBe("/home?notice=hub-joined");
+  expect(await accept()).toBe("/home?notice=hub-joined-editor");
   expect(jar.size).toBe(0);
 
   await open(token);

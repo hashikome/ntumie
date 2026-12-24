@@ -39,7 +39,10 @@ export function ManageNav({ items }: { items: ManageItem[] }) {
                 <span>{item.label}</span>
                 <Icon name="next" />
               </summary>
-              <div className="nav-sub">{item.pages.map(link)}</div>
+              {/* A group's pages are words only, as the prototype draws them. */}
+              <div className="nav-sub">
+                {item.pages.map((page) => link({ ...page, icon: undefined }))}
+              </div>
             </details>
           );
         })}

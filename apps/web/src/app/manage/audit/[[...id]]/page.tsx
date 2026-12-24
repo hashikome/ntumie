@@ -58,6 +58,15 @@ export default async function Page({
     auditRanges.find(([value]) => value === range)?.[0] ??
     (queryValue(query.from) || queryValue(query.to) ? "custom" : "all");
   if (when !== "all") next.set("range", when);
+  // Opened for one person (an account's "What the team did"), the search box shows their username,
+  // as a search for it would (the id when no event names them): the address keeps the id.
+  const actorId = queryValue(query.actor);
+  const targetId = queryValue(query.targetId);
+  const person = actorId
+    ? result.data.find((event) => event.actorUserId === actorId)?.actorUsername
+    : targetId
+      ? result.data.find((event) => event.targetUserId === targetId)?.targetUsername
+      : undefined;
   // The Kind filter offers the kinds this reader's log holds (and the one chosen).
   const chosen = queryValue(query.kind);
   const kinds = auditKindKeys.filter(
@@ -90,7 +99,7 @@ export default async function Page({
         and the team's events for two years.
       </p>
       <AuditFilters
-        q={queryValue(query.q) ?? queryValue(query.actor) ?? queryValue(query.targetId) ?? ""}
+        q={queryValue(query.q) ?? person ?? actorId ?? targetId ?? ""}
         kind={queryValue(query.kind) ?? ""}
         kinds={kinds}
         range={when}

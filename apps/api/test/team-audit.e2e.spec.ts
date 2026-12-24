@@ -143,6 +143,31 @@ describe("The team's events in the Audit log (HTTP)", () => {
     }
   });
 
+  it("names the hub a team event acted on, never a collection's title", async () => {
+    const hub = await prisma.hub.findUniqueOrThrow({ where: { id: hubId } });
+    const held = await prisma.auditLog.create({
+      data: {
+        category: "operation",
+        action: "hub.hold",
+        actorUserId: admin.id,
+        hubId,
+        reason: "Spam",
+        outcome: "success",
+      },
+    });
+    const events = await log(admin);
+    // The audit log is never edited; this test's row goes only so later counts stay theirs.
+    await prisma.$executeRaw`DELETE FROM audit_logs WHERE id = ${held.id}::uuid`;
+    expect(events.find((e) => e.action === "hub.hold" && e.hubId === hubId)?.hubName).toBe(
+      hub.name,
+    );
+    // A collection's title stays out of the team's log, public or not (ADR-0024).
+    expect(
+      events.find((e) => e.action === "collection.hold" && e.collectionId === collectionId)
+        ?.collectionTitle,
+    ).toBeNull();
+  });
+
   it("shows the team's actions on what's yours as the Ntumie team's", async () => {
     const forOwner = await log(owner);
     const held = forOwner.find(

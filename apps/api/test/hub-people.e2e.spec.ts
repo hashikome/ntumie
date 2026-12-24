@@ -133,6 +133,7 @@ describe("Hub people and roles (e2e)", () => {
       invitedBy: "amina",
       hub: hub.name,
       account: true,
+      locksPrivate: false,
     });
     const fresh = await tokenFor((await invitation(hub.id, newcomer)).id);
     expect(

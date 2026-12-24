@@ -20,14 +20,25 @@ const cookie = "invitation_flow";
 // Through sign-in or sign-up, an email check included: half an hour.
 const life = 1800;
 
-/** Where each kind is accepted, and where the person lands, with what to say. */
-const kinds: Record<InvitationPreview["kind"], { api: ApiPath; lands: string; notice: string }> = {
-  team: { api: "/api/v1/invitations/team/accept", lands: "/manage", notice: "team-joined" },
-  hub: { api: "/api/v1/hubs/invitations/accept", lands: "/home", notice: "hub-joined" },
+/** Where each kind is accepted, and where the person lands, with what to say (by the role given). */
+const kinds: Record<
+  InvitationPreview["kind"],
+  { api: ApiPath; lands: string; notice: (role: string) => string }
+> = {
+  team: {
+    api: "/api/v1/invitations/team/accept",
+    lands: "/manage/reports",
+    notice: (role) => `team-joined-${role}`,
+  },
+  hub: {
+    api: "/api/v1/hubs/invitations/accept",
+    lands: "/home",
+    notice: (role) => `hub-joined-${role}`,
+  },
   transfer: {
     api: "/api/v1/hubs/transfers/accept",
     lands: "/manage/people",
-    notice: "transfer-accepted",
+    notice: () => "transfer-accepted",
   },
 };
 
@@ -68,7 +79,8 @@ export async function acceptInvitation(request: Request, form: URLSearchParams) 
   const session = await readSession();
   if (session) {
     const result = await formPost(request, kind.api, { token: waiting.token });
-    if (result.ok) return redirectResponse(`${kind.lands}?notice=${kind.notice}`, [drop()]);
+    if (result.ok)
+      return redirectResponse(`${kind.lands}?notice=${kind.notice(preview.role)}`, [drop()]);
     if (inviteOutcome(result) === "refused") return redirectResponse(invitationCard, [drop()]);
     if (inviteOutcome(result) === "retry")
       return redirectResponse(`${invitationCard}?notice=invite-retry`);
@@ -82,6 +94,7 @@ export async function acceptInvitation(request: Request, form: URLSearchParams) 
     returnTo: kind.lands,
     purpose: "resume",
     issued: Date.now(),
+    invited: true,
     ...(named ? { named: true } : {}),
   };
   const response = await begin(request, flow, invitationCard, named);
@@ -94,7 +107,7 @@ export async function acceptInvitation(request: Request, form: URLSearchParams) 
       body: { token: waiting.token },
       target: kind.lands,
       label: "accept the invitation",
-      success: kind.notice,
+      success: kind.notice(preview.role),
       owner: accountFingerprint(preview.email),
       issued: Date.now(),
     }),

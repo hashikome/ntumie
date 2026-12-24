@@ -68,7 +68,7 @@ export async function PublicHub({
   );
   return (
     <div className="hub-visit">
-      <FormNotice code={notice} />
+      <FormNotice code={notice} subject={hub.name} />
       {state?.held && (
         <p className="held-note" role="status">
           <Icon name="lock" />

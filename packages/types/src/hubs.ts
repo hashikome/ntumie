@@ -293,7 +293,7 @@ export interface InvitationPreview {
   kind: "team" | "hub" | "transfer";
   /** The invited address. */
   email: string;
-  /** admin or operator (team), manager or editor (hub), owner (transfer). */
+  /** admin, manager or moderator (team), manager or editor (hub), owner (transfer). */
   role: string;
   /** Who invited, as Ntumie shows them; null when that account is gone. */
   invitedBy: string | null;
@@ -301,6 +301,8 @@ export interface InvitationPreview {
   hub: string | null;
   /** The address has a Ntumie account, which signs in; without one, the person makes it here. */
   account: boolean;
+  /** A transfer to an owner whose plan would make some of the hub's private collections read-only. */
+  locksPrivate: boolean;
 }
 
 /** Invite an address into the hub (the owner invites managers and editors; a manager, editors). */

@@ -126,8 +126,9 @@ export default async function Page({
               <FieldError id="au-newpw-hint" message={passwordError} />
             ) : (
               <p className="au-hint" id="au-newpw-hint">
-                At least 12 characters. A few words together is easiest to remember. You can add a
-                passkey later in Settings.
+                At least 12 characters. A few words together is easiest to remember.
+                {/* An invitation's set-up leaves it out, as the prototype does. */}
+                {!flow.named && " You can add a passkey later in Settings."}
               </p>
             )}
             <button type="submit" className="btn primary au-wide">

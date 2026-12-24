@@ -201,6 +201,7 @@ const auditShape = {
   createdAt: iso,
   kind: nullableString,
   collectionTitle: nullableString,
+  hubName: nullableString,
   actorRole: nullableString,
 } satisfies Shape<AuditLogEntry>;
 

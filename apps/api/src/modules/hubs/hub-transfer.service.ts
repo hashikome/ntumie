@@ -11,6 +11,7 @@ import { officialIds } from "../../operations/official-guides";
 import { hubRole, lockHubAs, ownsHub } from "./current-hub";
 import { hashHubToken, hubAcceptUrl, newHubToken } from "./hub-email-link";
 import { endTransfer, transferMail } from "./hub-transfer";
+import { readOnlyCollection } from "./plan";
 
 /** A manager can be given the hub once they have been one this long (prototype WEEK_OK). */
 const transferAfterDays = 7;
@@ -103,7 +104,7 @@ export class HubTransferService {
           },
         },
         from: { select: { name: true } },
-        to: { select: { email: true } },
+        to: { select: { email: true, plan: true } },
       },
     });
     if (
@@ -121,6 +122,11 @@ export class HubTransferService {
       invitedBy: transfer.from.name || null,
       hub: transfer.hub.name,
       account: true,
+      locksPrivate:
+        readOnlyCollection("private", transfer.to.plan) &&
+        (await this.prisma.collection.count({
+          where: { hubId: transfer.hubId, visibility: "private" },
+        })) > 0,
     };
   }
 

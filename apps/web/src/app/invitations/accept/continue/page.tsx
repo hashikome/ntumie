@@ -17,8 +17,7 @@ function asks(preview: InvitationPreview) {
   if (preview.kind === "team")
     return (
       <>
-        to be {preview.role === "admin" ? "Ntumie's" : "a"}{" "}
-        <b>{preview.role === "admin" ? "admin" : "moderator"}</b>
+        to be {preview.role === "admin" ? "Ntumie's" : "a"} <b>{preview.role}</b>
       </>
     );
   return preview.role === "editor" ? "to edit its collections" : "to manage it";
@@ -112,7 +111,9 @@ export default async function Page({
             Accept ownership
           </button>
         </NativeForm>
-        {!session && <p className="au-small">Then sign in as usual.</p>}
+        {preview.locksPrivate && (
+          <p className="au-small">On the free plan, its private collections become read-only.</p>
+        )}
         {ignore}
       </AuthCard>
     );

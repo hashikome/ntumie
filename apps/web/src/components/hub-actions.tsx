@@ -16,7 +16,7 @@ export function HubActions({ hub, href }: { hub: OperatorHub; href: string }) {
   const offered = new Set<HubOperationAction>(hub.availableActions);
   const popup = (
     action: HubOperationAction,
-    notice: string,
+    done: string | ((toUserId: string) => string),
     opener: string,
     openerClass: string,
     question: string,
@@ -29,7 +29,7 @@ export function HubActions({ hub, href }: { hub: OperatorHub; href: string }) {
       targetId={hub.id}
       version={hub.version}
       href={href}
-      notice={notice}
+      done={done}
       opener={opener}
       openerClass={openerClass}
       question={question}
@@ -56,7 +56,7 @@ export function HubActions({ hub, href }: { hub: OperatorHub; href: string }) {
       {offered.has("hub.hold") &&
         popup(
           "hub.hold",
-          "hub-held",
+          `${hub.name} held. The hub is out of sight until released.`,
           "Hold hub",
           "btn sm mg-danger",
           `Hold ${hub.name}?`,
@@ -66,7 +66,7 @@ export function HubActions({ hub, href }: { hub: OperatorHub; href: string }) {
       {offered.has("hub.release") &&
         popup(
           "hub.release",
-          "hub-released",
+          `${hub.name} released. The hub is back as it was.`,
           "Release hub",
           "btn sm primary",
           `Release ${hub.name}?`,
@@ -76,7 +76,8 @@ export function HubActions({ hub, href }: { hub: OperatorHub; href: string }) {
         (hub.members.length ? (
           popup(
             "hub.hand_over",
-            "hub-handed",
+            (to: string) =>
+              `${hub.name} handed to ${hub.members.find((m) => m.id === to)?.name ?? "its new owner"}`,
             "Hand over",
             "btn sm",
             `Hand ${hub.name} to someone else?`,
@@ -95,7 +96,7 @@ export function HubActions({ hub, href }: { hub: OperatorHub; href: string }) {
       {offered.has("hub.close") &&
         popup(
           "hub.close",
-          "hub-closed",
+          `${hub.name} closed. It's deleted in ${hubDeletionDays} days unless it's reopened.`,
           "Close hub",
           "btn sm mg-danger",
           `Close ${hub.name}?`,
@@ -105,7 +106,7 @@ export function HubActions({ hub, href }: { hub: OperatorHub; href: string }) {
       {offered.has("hub.reopen") &&
         popup(
           "hub.reopen",
-          "hub-reopened",
+          `${hub.name} reopened. It stays held until it's released.`,
           "Reopen hub",
           "btn sm primary",
           `Reopen ${hub.name}?`,

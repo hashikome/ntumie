@@ -5087,6 +5087,7 @@ button.an-tile:hover {
   font-size: var(--text-meta);
 }
 .mg-sub {
+  max-width: none;
   margin: -0.75rem 0 1.25rem;
 }
 .op-head {
@@ -5161,10 +5162,10 @@ button.an-tile:hover {
   color: var(--color-muted);
   font-size: var(--text-meta);
 }
+/* Its buttons stretch to the row's tallest control (a role menu), as the prototype's do. */
 .mg-acts {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 0.375rem;
   margin-left: auto;
 }
@@ -5943,6 +5944,11 @@ main .set-field .set-at input[readonly]:not([type="hidden"]) {
   flex: none;
   overflow: hidden;
   border-radius: 0.375rem;
+}
+.op-hubpic {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.5rem;
 }
 .acct-row .acct-hubpic img {
   display: block;

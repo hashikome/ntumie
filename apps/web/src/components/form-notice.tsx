@@ -87,8 +87,11 @@ const messages: Record<string, string> = {
   "hub-role-changed": "Role changed.",
   "hub-removed": "Removed. What they added stays.",
   "hub-left": "You left the hub.",
-  "hub-joined": "You're in. This is the hub's home now.",
-  "team-joined": "You're on the Ntumie team.",
+  "hub-joined-editor": "You edit this hub now.",
+  "hub-joined-manager": "You manage this hub now.",
+  "team-joined-admin": "You're on the Ntumie team as its admin.",
+  "team-joined-manager": "You're on the Ntumie team as a manager.",
+  "team-joined-moderator": "You're on the Ntumie team as a moderator.",
   "team-invited": "Invitation sent. It lasts 7 days.",
   "team-resent": "Sent again. The invitation lasts 7 days from now.",
   "team-revoked": "Invitation revoked. The link in their email no longer works.",
@@ -155,9 +158,19 @@ const messages: Record<string, string> = {
   "comment-empty": "Write something before posting (up to 2,000 characters).",
   "comment-unavailable": "We couldn't update that comment. Reload the page and try again.",
 };
+/** Notices that name what they're about, when the page passes its name as `subject`. */
+const named: Record<string, (subject: string) => string> = {
+  "hub-joined-editor": (hub) => `You edit ${hub} now.`,
+  "hub-joined-manager": (hub) => `You manage ${hub} now.`,
+};
 // Transient confirmations become a top toast; anything the reader must act on
 // stays inline beside the form, in an info, warning or error tone.
 const toasts = new Set([
+  "hub-joined-editor",
+  "hub-joined-manager",
+  "team-joined-admin",
+  "team-joined-manager",
+  "team-joined-moderator",
   "saved",
   "save-removed",
   "subscribed",
@@ -244,8 +257,16 @@ const errors = new Set([
 ]);
 /** A notice's words, for a form that shows its error in its own place (Import's drop area). */
 export const noticeText = (code?: string) => (code ? messages[code] : undefined);
-export function FormNotice({ code, wait }: { code?: string; wait?: string }) {
-  const message = code ? messages[code] : undefined;
+export function FormNotice({
+  code,
+  wait,
+  subject,
+}: {
+  code?: string;
+  wait?: string;
+  subject?: string;
+}) {
+  const message = code ? (subject && named[code]?.(subject)) || messages[code] : undefined;
   if (!code || !message) return null;
   const seconds = Math.min(600, Math.max(0, Number(wait) || 0));
   const text = `${message}${seconds > 0 ? ` Wait at least ${seconds} seconds.` : ""}`;

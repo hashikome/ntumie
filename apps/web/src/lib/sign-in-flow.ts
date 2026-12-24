@@ -20,6 +20,8 @@ export interface SignInFlow {
   retryAt?: number;
   /** Names were given before the code (an invitation's card): set-up asks only how to sign in. */
   named?: boolean;
+  /** An invitation's: the invited address is fixed, so no step offers to change it. */
+  invited?: boolean;
 }
 const flowKey = (secret: string) => createHash("sha256").update(`web-sign-in:${secret}`).digest();
 export function sealSignInFlow(flow: object, secret: string) {

@@ -6,6 +6,7 @@ import { submitForm } from "../lib/http";
 import { navigateInApp } from "../lib/navigation";
 import { ConfirmPopup, sayInPopup } from "./confirm-popup";
 import type { Confirmed } from "./confirm-step";
+import { flashToast } from "./flash-toast";
 
 const failures: Partial<Record<string, string>> = {
   forbidden: "Only someone above them on the team can do that.",
@@ -27,7 +28,7 @@ export function OperationPopup({
   targetId,
   version,
   href,
-  notice,
+  done,
   opener,
   openerClass,
   question,
@@ -38,9 +39,10 @@ export function OperationPopup({
   action: OperationAction;
   targetId: string;
   version: number;
-  /** Where the action returns, with `notice`. */
+  /** Where the action returns. */
   href: string;
-  notice: string;
+  /** The toast that says it's done, naming who or what (and whom `choice` chose). */
+  done: string | ((toUserId: string) => string);
   opener: string;
   openerClass: string;
   question: string;
@@ -69,8 +71,10 @@ export function OperationPopup({
       ...(typeof to === "string" ? { toUserId: to } : {}),
     });
     const result = await confirmed(() => submitForm<unknown>("/forms/operation", body));
-    if (result.ok)
-      return navigateInApp(`${href}${href.includes("?") ? "&" : "?"}notice=${notice}`, true);
+    if (result.ok) {
+      flashToast(typeof done === "string" ? done : done(typeof to === "string" ? to : ""));
+      return navigateInApp(href, true);
+    }
     // Signed out meanwhile: the plain form goes, and the sign-in that follows finishes it.
     if (result.status === 401) return form.submit();
     if (result.code !== "confirm_cancelled") sayInPopup(form, failure(result.code));

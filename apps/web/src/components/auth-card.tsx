@@ -71,15 +71,21 @@ export function SigningInAs({
   verb = "Signing in as",
 }: {
   email: string;
-  change: string;
+  /** Where Change goes; none for an invitation's fixed address. */
+  change?: string;
   verb?: string;
 }) {
   return (
     <p className="au-lead">
-      {verb} <b>{email}</b>.{" "}
-      <a className="au-change" href={change}>
-        Change
-      </a>
+      {verb} <b>{email}</b>.
+      {change && (
+        <>
+          {" "}
+          <a className="au-change" href={change}>
+            Change
+          </a>
+        </>
+      )}
     </p>
   );
 }

@@ -13,6 +13,7 @@ import { navigateInApp } from "../lib/navigation";
 import { Avatar } from "./avatar";
 import { ConfirmPopup, sayInPopup } from "./confirm-popup";
 import { type Confirmed, popupName, useConfirm } from "./confirm-step";
+import { flashToast } from "./flash-toast";
 import { FocusOnOpen } from "./focus-on-open";
 import { Icon } from "./icon";
 import { LocalTime } from "./local-time";
@@ -59,7 +60,8 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
     }
     return result;
   };
-  // A confirmation's verb: with a script, the answer shows here or the page comes back with it.
+  // A confirmation's verb: with a script, the answer shows here or the page comes back with it,
+  // and a toast that names who or what (`done`).
   const act =
     (fields: Record<string, string>, done: string) =>
     async (event: FormEvent<HTMLFormElement>, confirmed: Confirmed) => {
@@ -68,11 +70,10 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
       const form = event.currentTarget;
       const result = await send(fields, confirmed);
       if (!result) return;
-      if (result.ok)
-        return navigateInApp(
-          fields.op === "leave" ? "/home?notice=hub-left" : `/manage/people?notice=${done}`,
-          true,
-        );
+      if (result.ok) {
+        flashToast(done);
+        return navigateInApp(fields.op === "leave" ? "/home" : "/manage/people", true);
+      }
       sayInPopup(form, failure(result.code));
     };
 
@@ -123,7 +124,10 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
           setRoleError(null);
           const result = await send({ op: "role", userId: p.userId, role: chosen });
           if (!result) return;
-          if (result.ok) return navigateInApp("/manage/people?notice=hub-role-changed", true);
+          if (result.ok) {
+            flashToast(`${p.name} is now ${chosen === "manager" ? "a manager" : "an editor"}`);
+            return navigateInApp("/manage/people", true);
+          }
           setRoleError({ userId: p.userId, text: failure(result.code) });
         }}
       >
@@ -153,7 +157,10 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
         danger
         fields={{ op: "remove", userId: p.userId }}
         hubId={hubId}
-        onSubmit={act({ op: "remove", userId: p.userId }, "hub-removed")}
+        onSubmit={act(
+          { op: "remove", userId: p.userId },
+          `${p.role === "manager" ? "Manager" : "Editor"} removed. What they added stays.`,
+        )}
       />
     );
   };
@@ -167,7 +174,7 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
       danger
       fields={{ op: "leave" }}
       hubId={hubId}
-      onSubmit={act({ op: "leave" }, "hub-left")}
+      onSubmit={act({ op: "leave" }, `You left ${name}`)}
     />
   );
   const managesInvitation = (v: HubInvitationView) =>
@@ -252,7 +259,10 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
                         verb="Resend"
                         fields={{ op: "resend", invitationId: v.id }}
                         hubId={hubId}
-                        onSubmit={act({ op: "resend", invitationId: v.id }, "hub-resent")}
+                        onSubmit={act(
+                          { op: "resend", invitationId: v.id },
+                          `Sent again to ${v.email}. The invitation lasts ${invitationDays} days from now.`,
+                        )}
                       />
                       <Confirm
                         id={`hp-revoke-${v.id}`}
@@ -267,7 +277,10 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
                         danger
                         fields={{ op: "revoke", invitationId: v.id }}
                         hubId={hubId}
-                        onSubmit={act({ op: "revoke", invitationId: v.id }, "hub-revoked")}
+                        onSubmit={act(
+                          { op: "revoke", invitationId: v.id },
+                          `Invitation to ${v.email} revoked. The link in their email no longer works.`,
+                        )}
                       />
                     </>
                   )}
@@ -352,7 +365,7 @@ function Ownership({
               quiet
               fields={{ op: "transfer-cancel" }}
               hubId={hubId}
-              onSubmit={act({ op: "transfer-cancel" }, "transfer-cancelled")}
+              onSubmit={act({ op: "transfer-cancel" }, "Transfer cancelled")}
             />
           </span>
         ) : candidates.length ? (
@@ -372,7 +385,10 @@ function Ownership({
                 sayInPopup(event.currentTarget, "Choose who should own it.");
                 return;
               }
-              void act({ op: "transfer", to }, "transfer-sent")(event, confirmed);
+              void act(
+                { op: "transfer", to },
+                `Waiting for ${managers.find((m) => m.userId === to)?.name ?? "them"} to accept`,
+              )(event, confirmed);
             }}
           >
             <fieldset className="hp-pick">
@@ -469,7 +485,10 @@ function Invite({
     );
     setBusy(false);
     if (!result) return;
-    if (result.ok) return navigateInApp("/manage/people?notice=hub-invited", true);
+    if (result.ok) {
+      flashToast(`Invitation sent to ${email}`);
+      return navigateInApp("/manage/people", true);
+    }
     setError(failure(result.code));
   };
   return (

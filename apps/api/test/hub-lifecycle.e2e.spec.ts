@@ -376,6 +376,8 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
       invitedBy: "amina",
       hub: hub.name,
       account: true,
+      // Juma is on the free plan and the hub has a private collection: the card says so.
+      locksPrivate: true,
     });
     // The owner's People and Overview show it waiting; nobody else's do.
     const owners = (await as(amina).get(`/api/v1/hubs/${hub.id}/people`).expect(200)).body

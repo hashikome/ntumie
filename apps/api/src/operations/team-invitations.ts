@@ -62,6 +62,7 @@ export async function previewTeamInvitation(
     invitedBy: inviter?.name || null,
     hub: null,
     account: Boolean(open.account),
+    locksPrivate: false,
   };
 }
 

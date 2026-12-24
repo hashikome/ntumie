@@ -68,7 +68,7 @@ export async function HubsPage({
           {...(on ? { "aria-controls": `hb-exp-${h.id}` } : {})}
         >
           <span className="acct-hubpic op-hubpic" aria-hidden="true">
-            <HubMark hubId={h.id} seed={h.pictureSeed} size={28} />
+            <HubMark hubId={h.id} seed={h.pictureSeed} size={40} />
           </span>
           <span className="op-who">
             <b>{h.name}</b>
@@ -166,6 +166,7 @@ function Panel({ hub: h, href }: { hub: OperatorHub; href: string }) {
           </p>
         )
       )}
+      {/* The panel's pill is the team's view; what its owner did is said here. */}
       {h.closed ? null : h.deleteAfter ? (
         <p className="set-hint">
           Deleted by its owner: it goes for good on <LocalTime at={h.deleteAfter} variant="day" />{" "}
@@ -195,6 +196,7 @@ function Panel({ hub: h, href }: { hub: OperatorHub; href: string }) {
                 </>,
               )}
               {item("Hub ID", <code>{h.id}</code>)}
+              {item("Subscribers", h.subscribers.toLocaleString("en"))}
             </dl>
           </section>
         </div>
@@ -211,7 +213,6 @@ function Panel({ hub: h, href }: { hub: OperatorHub; href: string }) {
               )}
               {item("Managers", String(h.managers))}
               {item("Editors", String(h.editors))}
-              {item("Subscribers", h.subscribers.toLocaleString("en"))}
               {item(
                 "Public collections",
                 `${h.publicCollections}${h.heldCollections ? ` · ${h.heldCollections} held` : ""}`,
@@ -220,14 +221,17 @@ function Panel({ hub: h, href }: { hub: OperatorHub; href: string }) {
           </section>
         </div>
       </div>
-      <section className="au-sec">
-        <h3>Actions</h3>
-        <HubActions hub={h} href={href} />
-        <p className="set-hint">
-          The team never opens a hub's private collections or edits its profile. Only the admin
-          hands over or closes a held hub.
-        </p>
-      </section>
+      {/* The team's own hubs and @ntumie offer none. */}
+      {h.availableActions.length > 0 && (
+        <section className="au-sec">
+          <h3>Actions</h3>
+          <HubActions hub={h} href={href} />
+          <p className="set-hint">
+            The team never opens a hub's private collections or edits its profile. Only the admin
+            hands over or closes a held hub.
+          </p>
+        </section>
+      )}
     </section>
   );
 }

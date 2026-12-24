@@ -6,6 +6,7 @@ import { DraftSummary } from "../../../components/start-steps";
 import { readDraft } from "../../../lib/capture-server";
 import { readFlow } from "../../../lib/form-server";
 import { queryValue } from "../../../lib/http";
+import { invitationCard } from "../../../lib/invitation-path";
 import { draftId } from "../../../lib/validation";
 
 export const metadata: Metadata = { title: "Choose how to sign in" };
@@ -24,7 +25,7 @@ export default async function Page({
   return (
     <AuthCard
       kind={draft?.start ? "start" : "signin"}
-      back={first}
+      back={flow.invited ? invitationCard : first}
       step={draft?.start ? [3, 3] : undefined}
     >
       {draft?.start && <DraftSummary draft={draft} />}
@@ -34,7 +35,7 @@ export default async function Page({
         </p>
       )}
       <h1 id="au-h">Choose how to sign in</h1>
-      <SigningInAs email={flow.email} change={first} />
+      <SigningInAs email={flow.email} change={flow.invited ? undefined : first} />
       <PasskeyStep mode="sign-in" label="Use a passkey" />
       <a className="btn au-wide" href="/sign-in/password">
         Use your password

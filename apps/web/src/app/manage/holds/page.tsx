@@ -127,7 +127,7 @@ function Found({ c }: { c: HoldCandidate }) {
           targetId={c.id}
           version={c.version}
           href="/manage/holds"
-          notice="hold-placed"
+          done={`“${c.title}” held. It's out of sight until released.`}
           opener="Hold"
           openerClass="btn sm mg-danger"
           question={`Hold “${c.title}”?`}
@@ -157,7 +157,7 @@ function Held({ h }: { h: HeldCollection }) {
           targetId={h.id}
           version={h.version}
           href="/manage/holds"
-          notice="hold-released"
+          done={`“${h.title}” released. It's public again.`}
           opener="Release"
           openerClass="btn sm"
           question={`Release “${h.title}”?`}
