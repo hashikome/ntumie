@@ -45,6 +45,10 @@ text):
 - The Share popup's app icons keep the popup's own colours when it opens from the blue band, and
   take the controls' square corner.
 - The ntumie. hub wears Ntumie's own icon as its picture.
+- Someone signing up at an address where their account waits (kept through the rebuild) isn't told
+  to start a first collection on the last step; they land on Your home with their hub, as a sign-in
+  does. Set-up's answer says `waiting` only after the emailed code proves the
+  address.
 - One icon means one thing: the account menu's Manage (the service team's) takes a shield, no
   longer the hub's grid, and Subscriptions a feed icon, no longer the bell of What's new.
 - A Shuffle, Use my Gravatar or a new display name in Settings › Account shows at once in the bar,

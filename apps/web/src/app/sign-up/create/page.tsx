@@ -62,11 +62,15 @@ export default async function Page({
       {flow.named ? (
         <Consent />
       ) : (
-        <p className="au-small au-rule">
-          {draft?.start
-            ? "Next: your collection is created. Your hub comes with it."
-            : "Next: start your first collection. Your hub comes with it."}
-        </p>
+        // Someone whose account waits at this address isn't told what comes next: they land on
+        // their hub, as a sign-in does.
+        !flow.waiting && (
+          <p className="au-small au-rule">
+            {draft?.start
+              ? "Next: your collection is created. Your hub comes with it."
+              : "Next: start your first collection. Your hub comes with it."}
+          </p>
+        )
       )}
     </AuthCard>
   );

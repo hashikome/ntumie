@@ -55,7 +55,10 @@ At `done`, inside one transaction (`accounts.ts`, identity-sso rule 5): the pers
 that subject; else the person with that proved address and no subject yet, linked now; else a new
 person, through the app-owned onboarding (`account-onboarding.ts`) with the two names as the display
 name. A link never moves to another subject. On a first link of an existing person, a team role
-doesn't carry over: the team is invited again. A subject still queued in `pending_removals` (its
+doesn't carry over: the team is invited again. Set-up, reached right after the emailed code proved
+the address, answers `waiting` when an active person with no subject yet owns a hub there; set-up then leaves out
+its "Next: start your first collection" line, and they land on Your home with that hub, as a sign-in
+does. A subject still queued in `pending_removals` (its
 account here deleted, its removal at auth not yet done) is refused (`sign_in_deleted`). A person
 whose account isn't active gets no session, and auth's session is ended (`sign_in_suspended`,
 `sign_in_deactivated`); someone leaving gets a session that reads only their deletion (below).

@@ -161,6 +161,9 @@ export class SignInService {
     }
     const kept = { ...flow, flow: shown.flow, next: shown.next as SignInStep };
     if (shown.email) kept.email = shown.email;
+    // Only once the code proved the address may the answer say an account waits there.
+    const waiting =
+      flow.next === "confirm-email" && kept.next === "set-up" && (await this.waitsFor(kept.email));
     return {
       answer: {
         step: kept.next,
@@ -170,6 +173,7 @@ export class SignInService {
           shown.sent && shown.expiresIn !== null && shown.resendAfter !== null
             ? { expiresIn: shown.expiresIn, resendAfter: shown.resendAfter }
             : null,
+        waiting,
         done: null,
       },
       flow: kept,
@@ -278,6 +282,7 @@ export class SignInService {
         email: signedIn.email,
         passkey: null,
         sent: null,
+        waiting: false,
         done: {
           userId: result.person.userId,
           created: result.person.created,
@@ -287,6 +292,15 @@ export class SignInService {
       flow: null,
       session: { token: result.session.token },
     };
+  }
+
+  /** Whether an account not linked to a sign-in yet, owning a hub, waits at this address. */
+  private async waitsFor(email: string | null | undefined) {
+    if (!email) return false;
+    const hubs = await this.prisma.hub.count({
+      where: { owner: { email: email.toLowerCase(), authSubject: null, accountState: "active" } },
+    });
+    return hubs > 0;
   }
 
   /** Ends the sessions that match, here and at auth. */

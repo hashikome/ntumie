@@ -22,6 +22,8 @@ export interface SignInFlow {
   named?: boolean;
   /** An invitation's: the invited address is fixed, so no step offers to change it. */
   invited?: boolean;
+  /** An account with a hub waits at the confirmed address: set-up says they'll find their hub. */
+  waiting?: boolean;
 }
 const flowKey = (secret: string) => createHash("sha256").update(`web-sign-in:${secret}`).digest();
 export function sealSignInFlow(flow: object, secret: string) {

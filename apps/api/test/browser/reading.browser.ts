@@ -10826,6 +10826,9 @@ describe("signing in and creating an account", () => {
       await browserExpect(page.locator(".au-lead")).toContainText(
         `Creating an account as ${email}.`,
       );
+      await browserExpect(page.locator(".au-rule")).toHaveText(
+        "Next: start your first collection. Your hub comes with it.",
+      );
       await fitsCard(page);
       await page.getByRole("button", { name: "Use a password instead", exact: true }).click();
       // A short password is refused, and the names have to be given again.
@@ -10843,6 +10846,48 @@ describe("signing in and creating an account", () => {
       await browserExpect(
         page.getByRole("button", { name: /^Your account: Amina Hassan/ }),
       ).toBeVisible();
+    } finally {
+      await close();
+    }
+  }, 60000);
+
+  it("signs up into an account kept at the address, and lands on its hub", async () => {
+    await prisma.requestBudget.deleteMany();
+    // An account with no sign-in yet (kept through a rebuild), owning a hub with a collection.
+    const email = `kept-${crypto.randomUUID()}@example.com`;
+    const kept = await prisma.user.create({
+      data: {
+        email,
+        name: "Old Name",
+        username: `u${crypto.randomUUID().slice(0, 12).replace(/-/g, "")}`,
+      },
+    });
+    const hub = await prisma.hub.create({
+      data: {
+        ownerUserId: kept.id,
+        name: "Cyber Security Train",
+        handle: `kept-${crypto.randomUUID().slice(0, 8)}`,
+      },
+    });
+    await prisma.collection.create({ data: { hubId: hub.id, title: "Cyber security basics" } });
+    const { page, close } = await freshPage();
+    try {
+      await ready(page, "/sign-up");
+      await page.getByLabel("Email", { exact: true }).fill(email);
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await enterSignUpCode(page, email);
+      await browserExpect(page.locator("h1")).toHaveText("Create your account");
+      // Nothing about a first collection: they have one.
+      await browserExpect(page.locator(".au-rule")).toHaveCount(0);
+      await page.getByRole("button", { name: "Use a password instead", exact: true }).click();
+      await createWithPassword(page, "Asha", "Kweka");
+      // Like a sign-in: Your home, with their hub and its collection.
+      await browserExpect(page).toHaveURL(`${origin}/home`);
+      await browserExpect(page.locator("h1")).toHaveText("Cyber Security Train");
+      await browserExpect(page.getByRole("link", { name: "Cyber security basics" })).toBeVisible();
+      expect(
+        (await prisma.user.findUniqueOrThrow({ where: { id: kept.id } })).authSubject,
+      ).not.toBeNull();
     } finally {
       await close();
     }

@@ -223,7 +223,7 @@ describe("sign-in routes", () => {
       .set("Cookie", flow)
       .send({ code })
       .expect(200);
-    expect(confirmed.body.data.step).toBe("set-up");
+    expect(confirmed.body.data).toMatchObject({ step: "set-up", waiting: false });
     flow = flowCookie(confirmed) as string;
     // The names are required at set-up.
     const unnamed = await request(server())
@@ -246,6 +246,50 @@ describe("sign-in routes", () => {
     expect(created.method).toBe("new-account");
     // Set-up proved its person: the actions that ask Confirm it's you don't, for 10 minutes.
     expect(created.verifiedAt).not.toBeNull();
+  });
+
+  it("links an account kept at the address, and set-up says its hub is waiting", async () => {
+    // An account with no sign-in yet (kept through a rebuild), owning a hub with a collection.
+    const email = address("kept");
+    const kept = await prisma.user.create({
+      data: {
+        email,
+        name: "Old Name",
+        username: `u${randomUUID().slice(0, 12).replace(/-/g, "")}`,
+      },
+    });
+    const hub = await prisma.hub.create({
+      data: { ownerUserId: kept.id, handle: `kept-${randomUUID().slice(0, 8)}` },
+    });
+    await prisma.collection.create({ data: { hubId: hub.id, title: "Cyber security basics" } });
+    const started = await request(server())
+      .post("/api/v1/auth/sign-up")
+      .send({ email })
+      .expect(200);
+    // Before the code proves the address, nothing says an account waits there.
+    expect(started.body.data).toMatchObject({ step: "confirm-email", waiting: false });
+    const mail = (await (
+      await fetch(`${process.env.SIGNIN_URL}/_fake/mail?to=${encodeURIComponent(email)}`)
+    ).json()) as { kind: string; value: string }[];
+    const confirmed = await request(server())
+      .post("/api/v1/auth/code")
+      .set("Cookie", flowCookie(started) as string)
+      .send({ code: mail.findLast((m) => m.kind === "code")?.value })
+      .expect(200);
+    expect(confirmed.body.data).toMatchObject({ step: "set-up", waiting: true });
+    const done = await request(server())
+      .post("/api/v1/auth/setup/password")
+      .set("Cookie", flowCookie(confirmed) as string)
+      .send({ password, givenName: "Asha", familyName: "Kweka" })
+      .expect(200);
+    // The kept account is linked, not made again: its hub and collection are the person's.
+    expect(done.body.data.done).toMatchObject({ userId: kept.id, created: false });
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: kept.id } })).toMatchObject({
+      authSubject: expect.any(String),
+      givenName: "Asha",
+    });
+    expect(await prisma.hub.count({ where: { ownerUserId: kept.id } })).toBe(1);
+    expect(await prisma.collection.count({ where: { hubId: hub.id } })).toBe(1);
   });
 
   it("keeps names given before the code, so set-up doesn't ask again", async () => {

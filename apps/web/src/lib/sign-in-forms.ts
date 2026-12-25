@@ -37,6 +37,7 @@ async function next(request: Request, flow: SignInFlow, result: Result, notice?:
   const kept: SignInFlow = {
     ...flow,
     email: answer.email ?? flow.email,
+    waiting: answer.waiting || undefined,
     ...(answer.sent ? { retryAt: Date.now() + answer.sent.resendAfter * 1000 } : {}),
   };
   if (answer.step === "done") return completeSignIn(request, kept, result);
