@@ -17,6 +17,7 @@ import { flashSay } from "./flash-toast";
 import { FocusOnOpen } from "./focus-on-open";
 import { Icon } from "./icon";
 import { LocalTime } from "./local-time";
+import { PersonRow, useOpenRow } from "./person-row";
 
 const failures: Partial<Record<string, string>> = {
   conflict: "That address can't be invited. Check it and try again.",
@@ -43,6 +44,7 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
   const [enhanced, setEnhanced] = useState(false);
   useEffect(() => setEnhanced(true), []);
   const [roleError, setRoleError] = useState<{ userId: string; text: string } | null>(null);
+  const rows = useOpenRow();
 
   // A role chosen from its menu confirms it's you in a popup of its own.
   const roleConfirm = useConfirm();
@@ -192,28 +194,46 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
         <h2 id="st-h">People</h2>
         <ul className="mg-rows">
           {team.people.map((p) => (
-            <li key={p.userId} className="mg-row">
-              <Avatar userId={p.userId} />
-              <span className="mg-who">
-                <b>
+            <PersonRow
+              key={p.userId}
+              rowKey={p.userId}
+              label={p.name}
+              face={<Avatar userId={p.userId} />}
+              name={
+                <>
                   {p.name}
                   {p.userId === viewerId && " (you)"}
-                </b>
-                <small>
-                  @{p.username} · {teamRoleLabel[p.role]} since{" "}
-                  <LocalTime at={p.since} variant="day" />
-                </small>
-                {roleError?.userId === p.userId && (
+                </>
+              }
+              line={
+                <>
+                  {teamRoleLabel[p.role]} since <LocalTime at={p.since} variant="day" /> · @
+                  {p.username}
+                </>
+              }
+              notice={
+                roleError?.userId === p.userId && (
                   <small className="share-error" role="alert">
                     {roleError.text}
                   </small>
-                )}
-              </span>
-              <div className="mg-acts">
-                {p.actions.includes("role") && roleMenu(p)}
-                {p.actions.includes("remove") && remove(p)}
-              </div>
-            </li>
+                )
+              }
+              details={[
+                ["Role", teamRoleLabel[p.role]],
+                ["Since", <LocalTime key="since" at={p.since} variant="day" />],
+                ["Username", `@${p.username}`],
+              ]}
+              actions={
+                (p.actions.includes("role") || p.actions.includes("remove")) && (
+                  <>
+                    {p.actions.includes("role") && roleMenu(p)}
+                    {p.actions.includes("remove") && remove(p)}
+                  </>
+                )
+              }
+              open={rows.isOpen(p.userId)}
+              onToggle={() => rows.toggle(p.userId)}
+            />
           ))}
         </ul>
       </section>
@@ -222,19 +242,34 @@ export function TeamList({ team, viewerId }: { team: TeamView; viewerId: string 
           <h2 id="iv-h">Pending invitations</h2>
           <ul className="mg-rows">
             {team.invitations.map((v) => (
-              <li key={v.id} className="mg-row">
-                <span className="avatar guest" aria-hidden="true">
-                  {v.email.charAt(0).toUpperCase()}
-                </span>
-                <span className="mg-who">
-                  <b>{v.email}</b>
-                  <small>
+              <PersonRow
+                key={v.id}
+                rowKey={v.id}
+                label={v.email}
+                face={
+                  <span className="avatar guest" aria-hidden="true">
+                    {v.email.charAt(0).toUpperCase()}
+                  </span>
+                }
+                name={v.email}
+                line={
+                  <>
                     {teamRoleLabel[v.role]} · sent <LocalTime at={v.sentAt} variant="day" /> ·{" "}
                     {v.lapsed ? "lapsed" : "expires"} <LocalTime at={v.expiresAt} variant="day" />
-                  </small>
-                </span>
-                <div className="mg-acts">{v.actions.includes("resend") && invitationActs(v)}</div>
-              </li>
+                  </>
+                }
+                details={[
+                  ["Role", teamRoleLabel[v.role]],
+                  ["Sent", <LocalTime key="sent" at={v.sentAt} variant="day" />],
+                  [
+                    v.lapsed ? "Lapsed" : "Expires",
+                    <LocalTime key="ends" at={v.expiresAt} variant="day" />,
+                  ],
+                ]}
+                actions={v.actions.includes("resend") && invitationActs(v)}
+                open={rows.isOpen(v.id)}
+                onToggle={() => rows.toggle(v.id)}
+              />
             ))}
           </ul>
         </section>

@@ -17,6 +17,7 @@ import { flashSay } from "./flash-toast";
 import { FocusOnOpen } from "./focus-on-open";
 import { Icon } from "./icon";
 import { LocalTime } from "./local-time";
+import { PersonRow, useOpenRow } from "./person-row";
 
 const failures: Partial<Record<string, string>> = {
   already_in_hub: "They're already in this hub.",
@@ -45,6 +46,7 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
   useEffect(() => setEnhanced(true), []);
   // Why a role didn't change, on the row it was changed on.
   const [roleError, setRoleError] = useState<{ userId: string; text: string } | null>(null);
+  const rows = useOpenRow();
   const ownerRow = people.people.find((p) => p.role === "owner");
   const managers = people.people.filter((p) => p.role === "manager");
   const editors = people.people.filter((p) => p.role === "editor");
@@ -77,32 +79,47 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
       sayInPopup(form, failure(result.code));
     };
 
-  const since = (p: HubPersonView) => (
-    <>
-      {hubRoleLabel[p.role]} since <LocalTime at={p.since} variant="day" />
-    </>
-  );
-  const row = (p: HubPersonView, sub: ReactNode, acts: ReactNode = null) => (
-    <li key={p.userId} className="mg-row">
-      <Avatar userId={p.userId} />
-      <span className="mg-who">
-        <b>
-          {p.name}
-          {p.userId === viewerId && " (you)"}
-        </b>
-        <small>
-          @{p.username} · {sub}
-          {!p.active && " · Inactive"}
-        </small>
-        {roleError?.userId === p.userId && (
-          <small className="share-error" role="alert">
-            {roleError.text}
-          </small>
-        )}
-      </span>
-      <div className="mg-acts">{acts}</div>
-    </li>
-  );
+  // The role first, then the handle: "Manager since 3 Dec 2026 · @amina".
+  const row = (p: HubPersonView, acts: ReactNode = null) => {
+    const since = p.role !== "owner" && <LocalTime at={p.since} variant="day" />;
+    return (
+      <PersonRow
+        key={p.userId}
+        rowKey={p.userId}
+        label={p.name}
+        face={<Avatar userId={p.userId} />}
+        name={
+          <>
+            {p.name}
+            {p.userId === viewerId && " (you)"}
+          </>
+        }
+        line={
+          <>
+            {hubRoleLabel[p.role]}
+            {since && <> since {since}</>} · @{p.username}
+            {!p.active && " · Inactive"}
+          </>
+        }
+        notice={
+          roleError?.userId === p.userId && (
+            <small className="share-error" role="alert">
+              {roleError.text}
+            </small>
+          )
+        }
+        details={[
+          ["Role", hubRoleLabel[p.role]],
+          ...(since ? [["Since", since] as [string, ReactNode]] : []),
+          ["Username", `@${p.username}`],
+          ...(p.active ? [] : [["Status", "Inactive"] as [string, ReactNode]]),
+        ]}
+        actions={acts}
+        open={rows.isOpen(p.userId)}
+        onToggle={() => rows.toggle(p.userId)}
+      />
+    );
+  };
   // The owner changes a role in place, as Manage access does: at once, no confirmation.
   const roleMenu = (p: HubPersonView) => (
     <form action="/forms/hub-people" method="post" className="hp-role">
@@ -194,11 +211,10 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
       <section className="mg-card" aria-labelledby="hp-h">
         <h2 id="hp-h">People</h2>
         <ul className="mg-rows">
-          {ownerRow && row(ownerRow, "Owner")}
+          {ownerRow && row(ownerRow)}
           {managers.map((p) =>
             row(
               p,
-              since(p),
               owner ? (
                 <>
                   {/* Someone the hub is being handed to stays a manager meanwhile. */}
@@ -213,7 +229,6 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
           {editors.map((p) =>
             row(
               p,
-              since(p),
               canInvite ? (
                 <>
                   {owner && roleMenu(p)}
@@ -231,19 +246,34 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
           <h2 id="hi-h">Pending invitations</h2>
           <ul className="mg-rows">
             {people.invitations.map((v) => (
-              <li key={v.id} className="mg-row">
-                <span className="avatar guest" aria-hidden="true">
-                  {v.email.charAt(0).toUpperCase()}
-                </span>
-                <span className="mg-who">
-                  <b>{v.email}</b>
-                  <small>
+              <PersonRow
+                key={v.id}
+                rowKey={v.id}
+                label={v.email}
+                face={
+                  <span className="avatar guest" aria-hidden="true">
+                    {v.email.charAt(0).toUpperCase()}
+                  </span>
+                }
+                name={v.email}
+                line={
+                  <>
                     {hubRoleLabel[v.role]} · sent <LocalTime at={v.sentAt} variant="day" /> ·{" "}
                     {lapsed(v) ? "lapsed" : "expires"} <LocalTime at={v.expiresAt} variant="day" />
-                  </small>
-                </span>
-                <div className="mg-acts">
-                  {managesInvitation(v) && (
+                  </>
+                }
+                details={[
+                  ["Role", hubRoleLabel[v.role]],
+                  ["Sent", <LocalTime key="sent" at={v.sentAt} variant="day" />],
+                  [
+                    lapsed(v) ? "Lapsed" : "Expires",
+                    <LocalTime key="ends" at={v.expiresAt} variant="day" />,
+                  ],
+                ]}
+                open={rows.isOpen(v.id)}
+                onToggle={() => rows.toggle(v.id)}
+                actions={
+                  managesInvitation(v) && (
                     <>
                       <Confirm
                         id={`hp-resend-${v.id}`}
@@ -278,9 +308,9 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
                         )}
                       />
                     </>
-                  )}
-                </div>
-              </li>
+                  )
+                }
+              />
             ))}
           </ul>
           <p className="set-hint">

@@ -56,6 +56,12 @@ text):
   longer the hub's grid, and Subscriptions a feed icon, no longer the bell of What's new.
 - A Shuffle, Use my Gravatar or a new display name in Settings › Account shows at once in the bar,
   the account menu and Your home: the session carries the picture's seed, and the card tells the bar.
+- People lists (Manage › Hub › People, Team) are rows: the role first in each row's line. On a
+  computer a row stays flat with its actions at the right; narrower, it opens instead, one at a
+  time, with its details beside their labels and then its actions (44px tall on a phone). Without a
+  script a narrow row shows open.
+- Rows of tabs and chips that don't fit scroll on one line with a fade on the edge where there is
+  more: the ‹ › arrows are gone from Your home, Settings, Manage, Help and Discover's topics.
 - The comparison with the prototype also compares each component's resolved styles (corner,
   colours, type, size, spacing), and `bun run compare:prototype-css` compares the two stylesheets
   rule by rule for what is drawn only on demand. What they found is fixed: side lists' items and

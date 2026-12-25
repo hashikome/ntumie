@@ -9173,7 +9173,7 @@ it("runs Manage › People by role: the owner invites, re-roles and removes; a m
     const rows = page.locator("section[aria-labelledby=hp-h] .mg-row");
     await browserExpect(rows).toHaveCount(3);
     await browserExpect(rows.nth(0)).toContainText("Amina Hassan (you)");
-    await browserExpect(rows.nth(0)).toContainText("· Owner");
+    await browserExpect(rows.nth(0).locator(".pr-line")).toHaveText(/^Owner · @/);
     await browserExpect(rows.nth(1)).toContainText("Manager since");
     await browserExpect(rows.nth(2)).toContainText("Editor since");
     // The Hub item holds People, open on its page.
@@ -9285,6 +9285,70 @@ it("runs Manage › People by role: the owner invites, re-roles and removes; a m
     await page.waitForURL(`${origin}/home`);
     await browserExpect(said(page)).toHaveText(`You left ${hub.name}`);
     expect(await prisma.hubMember.count({ where: { hubId: hub.id, userId: editor.id } })).toBe(0);
+  } finally {
+    await close();
+  }
+}, 120000);
+
+it("opens a person's row where the line and its actions don't fit, one at a time; tabs scroll without arrows", async () => {
+  await prisma.requestBudget.deleteMany();
+  const owner = await hubPerson("Amina Hassan", true);
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
+  const manager = await hubPerson("Wanjiru Kamau");
+  const editor = await hubPerson("Peter Otieno");
+  await joinHub(owner, hub.id, manager, "manager");
+  await joinHub(owner, hub.id, editor, "editor");
+  const { page, close } = await signedPage(true, owner);
+  const shots = process.env.HUB_REVIEW_DIR;
+  try {
+    const rows = page.locator("section[aria-labelledby=hp-h] .mg-row");
+    const row = (name: string) => rows.filter({ hasText: name });
+    const toggle = (name: string) => page.getByRole("button", { name: `Details for ${name}` });
+    // A computer: flat, the role first, the actions at the right, no button to open.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await ready(page, "/manage/people");
+    await browserExpect(row("Wanjiru Kamau").locator(".pr-line")).toContainText(/^Manager since /);
+    await browserExpect(row("Wanjiru Kamau").getByRole("button", { name: "Remove" })).toBeVisible();
+    await browserExpect(toggle("Wanjiru Kamau")).toBeHidden();
+    if (shots) await page.screenshot({ path: `${shots}/people-1440.png`, fullPage: true });
+    // 768: rows open instead, one at a time, details as label beside value, then the actions.
+    await page.setViewportSize({ width: 768, height: 1000 });
+    await browserExpect(row("Wanjiru Kamau").getByRole("button", { name: "Remove" })).toBeHidden();
+    await browserExpect(toggle("Wanjiru Kamau")).toHaveAttribute("aria-expanded", "false");
+    if (shots) await page.screenshot({ path: `${shots}/people-768.png`, fullPage: true });
+    await toggle("Wanjiru Kamau").click();
+    await browserExpect(toggle("Wanjiru Kamau")).toHaveAttribute("aria-expanded", "true");
+    const facts = row("Wanjiru Kamau").locator(".pr-facts");
+    await browserExpect(facts.locator("dt")).toHaveText(["Role", "Since", "Username"]);
+    await browserExpect(facts.locator("dd").first()).toHaveText("Manager");
+    await browserExpect(row("Wanjiru Kamau").getByRole("button", { name: "Remove" })).toBeVisible();
+    if (shots) await page.screenshot({ path: `${shots}/people-768-open.png`, fullPage: true });
+    await toggle("Peter Otieno").click();
+    await browserExpect(toggle("Wanjiru Kamau")).toHaveAttribute("aria-expanded", "false");
+    await browserExpect(row("Wanjiru Kamau").locator(".pr-facts")).toBeHidden();
+    await browserExpect(row("Peter Otieno").getByRole("button", { name: "Remove" })).toBeVisible();
+    // A phone: each action a full-size target; Manage's tabs scroll on one line, no arrows, the
+    // current one in view.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await ready(page, "/manage/people");
+    await toggle("Peter Otieno").click();
+    const remove = row("Peter Otieno").getByRole("button", { name: "Remove" });
+    expect((await remove.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    if (shots) await page.screenshot({ path: `${shots}/people-390-open.png`, fullPage: true });
+    const tabs = page.locator("nav[aria-label=Manage]");
+    await browserExpect(page.locator(".row-arrow")).toHaveCount(0);
+    await browserExpect(tabs.locator('[aria-current="page"]')).toBeInViewport();
+    expect(await tabs.evaluate((nav) => getComputedStyle(nav).scrollbarWidth)).toBe("none");
+    // More on a side fades out on that edge.
+    const edge = await tabs.evaluate((nav) => ({
+      more: nav.scrollWidth > nav.clientWidth,
+      left: (nav as HTMLElement).dataset.left,
+      right: (nav as HTMLElement).dataset.right,
+      mask: getComputedStyle(nav).maskImage,
+    }));
+    expect(edge.more).toBe(true);
+    expect(edge.left === "true" || edge.right === "true").toBe(true);
+    expect(edge.mask).toContain("linear-gradient");
   } finally {
     await close();
   }

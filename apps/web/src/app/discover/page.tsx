@@ -6,7 +6,6 @@ import {
   type PopularTag,
 } from "@ntumie/types";
 import type { Metadata } from "next";
-import { ChipRow } from "../../components/chip-row";
 import { CollectionCard } from "../../components/collection-card";
 import { HubCards, Section } from "../../components/discover-parts";
 import { DiscoverSearch } from "../../components/discover-search";
@@ -14,6 +13,7 @@ import { Feedback } from "../../components/feedback";
 import { FormNotice } from "../../components/form-notice";
 import { OrderSelect } from "../../components/order-select";
 import { PaginatedList } from "../../components/paginated-list";
+import { ScrollRow } from "../../components/scroll-row";
 import { type ApiPath, queryValue, withCursor } from "../../lib/http";
 import { serverRead } from "../../lib/server-api";
 import { plural } from "../../lib/words";
@@ -114,11 +114,13 @@ export default async function DiscoverPage({
       <FormNotice code={queryValue(query.notice)} />
       <h1 className="sr-only">Discover</h1>
       <div className="d-row">
-        <ChipRow label="Topics">
-          {chip("all", "All", "/discover", !tag && tab !== "hubs")}
-          {chip("hubs", "Hubs", "/discover?tab=hubs", !tag && tab === "hubs")}
-          {topTags.map((name) => chip(name, name, address({ tag: name }), tag === name))}
-        </ChipRow>
+        <ScrollRow className="d-chipwrap">
+          <nav className="d-chips" aria-label="Topics" data-row>
+            {chip("all", "All", "/discover", !tag && tab !== "hubs")}
+            {chip("hubs", "Hubs", "/discover?tab=hubs", !tag && tab === "hubs")}
+            {topTags.map((name) => chip(name, name, address({ tag: name }), tag === name))}
+          </nav>
+        </ScrollRow>
         {orderControl}
       </div>
       {tag ? (
