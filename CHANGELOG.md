@@ -45,6 +45,9 @@ text):
 - The Share popup's app icons keep the popup's own colours when it opens from the blue band, and
   take the controls' square corner.
 - The ntumie. hub wears Ntumie's own icon as its picture.
+- A collection opens in Compact for readers, its links without their descriptions; Detailed is a
+  choice in the mode menu. Those who can edit still open in Editing. The mode is one address key,
+  `?mode=compact|detailed|editing`; `view=compact` is gone.
 - Someone signing up at an address where their account waits (kept through the rebuild) isn't told
   to start a first collection on the last step; they land on Your home with their hub, as a sign-in
   does. Set-up's answer says `waiting` only after the emailed code proves the

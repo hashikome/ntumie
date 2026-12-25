@@ -72,8 +72,9 @@ collection read.
 The reader (`/c/<id>`) reads the whole collection, in pages of 100 and at most 50
 pages; a longer collection says that only its first 5,000 links are shown. How the
 reader is looking at it lives in the address (`apps/web/src/lib/reader-view.ts`),
-so every control works without JavaScript and a view can be shared: `view=compact`
-(Detailed by default), `mode=editing` (Editing, for the owner and contributors), `tag=` (repeatable, at most ten, narrowing together),
+so every control works without JavaScript and a view can be shared: `mode=` is `compact` (links without
+their descriptions, the default for readers), `detailed` or `editing` (the default for the owner and
+contributors), `tag=` (repeatable, at most ten, narrowing together),
 `q=` (the words found), `find=1` (Find open), `tags=all` (all tags shown) and
 `focus=1` (Focus). The server draws the chosen view. Sign-in returns keep these
 keys with the collection's `k` and `via`. The side list comes from the outline API,

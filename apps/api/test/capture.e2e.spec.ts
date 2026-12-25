@@ -539,7 +539,7 @@ describe("atomic link capture", () => {
     const body = {
       ...input("new"),
       link: {
-        url: `${publicOrigins(process.env).webOrigin}/c/${collection.id}?view=compact`,
+        url: `${publicOrigins(process.env).webOrigin}/c/${collection.id}?mode=compact`,
       },
     };
     const saved = (await send(body).expect(201)).body.data;

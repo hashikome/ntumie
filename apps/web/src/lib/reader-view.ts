@@ -2,8 +2,8 @@ import type { Resource } from "@ntumie/types";
 import { queryValue } from "./http";
 
 // How a reader is looking at a collection, kept in its address so a view can be shared: the mode
-// (Editing by default for those who can edit, as the prototype opens it; Detailed by default for
-// everyone else; Compact), the tags that narrow it (together, AND), the words found, Find open, all
+// (Editing by default for those who can edit, as the prototype opens it; Compact by default for
+// everyone else, its links without their descriptions; Detailed), all in `mode`; the tags that narrow it (together, AND), the words found, Find open, all
 // tags shown, and Focus.
 export type ReaderView = {
   token?: string;
@@ -26,12 +26,13 @@ export function readerView(query: Query, canEdit = false): ReaderView {
     .map((tag) => tag.trim().toLowerCase())
     .filter((tag) => tag && tag.length <= 64);
   const q = (queryValue(query.q, 200) ?? "").trim();
+  // `mode` is editing, compact or detailed; without it, the reader's default.
   const mode = queryValue(query.mode);
-  const compact = queryValue(query.view) === "compact";
+  const editing = canEdit && (mode === "editing" || !mode);
   return {
     token: queryValue(query.k, 64),
-    compact,
-    editing: canEdit && (mode === "editing" || (!mode && !compact)),
+    compact: !editing && mode !== "detailed",
+    editing,
     editsByDefault: canEdit,
     tags: [...new Set(tags)].slice(0, 10),
     q,
@@ -48,8 +49,9 @@ export function readerHref(id: string, view: ReaderView, change: Partial<ReaderV
   if (next.token) params.set("k", next.token);
   if (next.editing) {
     if (!next.editsByDefault) params.set("mode", "editing");
-  } else if (next.compact) params.set("view", "compact");
-  else if (next.editsByDefault) params.set("mode", "detailed");
+  } else if (next.compact) {
+    if (next.editsByDefault) params.set("mode", "compact");
+  } else params.set("mode", "detailed");
   for (const tag of next.tags) params.append("tag", tag);
   if (next.q) params.set("q", next.q);
   else if (next.find) params.set("find", "1");

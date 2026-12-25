@@ -3255,14 +3255,14 @@ describe("account shell and appearance", () => {
         await browserExpect(page.getByLabel("Display name", { exact: true })).toHaveValue(
           "Mina Reader",
         );
-        expect(originalAvatar).toBe(`${publicApiOrigin}/api/v1/users/${account.id}/avatar`);
+        expect(originalAvatar).toBe(`${publicApiOrigin}/api/v1/users/${account.id}/avatar?v=0`);
         await browserExpect(page.locator(".me-btn .avatar")).toHaveAttribute(
           "src",
-          `${publicApiOrigin}/api/v1/users/${account.id}/avatar`,
+          `${publicApiOrigin}/api/v1/users/${account.id}/avatar?v=0`,
         );
         await browserExpect(page.locator(".me-btn img")).toHaveAttribute(
           "src",
-          `${publicApiOrigin}/api/v1/users/${account.id}/avatar`,
+          `${publicApiOrigin}/api/v1/users/${account.id}/avatar?v=0`,
         );
         await browserExpect
           .poll(() =>
@@ -8476,15 +8476,15 @@ describe("reading by link", () => {
         const row = page.locator(`#item-${link.id}`);
         await browserExpect(row).toContainText("A useful resource");
         await browserExpect(row).toContainText("Reference library");
-        await browserExpect(row).toContainText("Context for this saved link.");
+        // Compact, a reader's default, leaves out what each page is about; Detailed shows it.
+        await browserExpect(row).not.toContainText("Context for this saved link.");
         if (js) await browserExpect(row).toBeInViewport();
-        // Compact leaves out what each page is about.
         await page.getByRole("button", { name: /^View: / }).click();
         await page
           .locator("#reader-mode")
-          .getByRole("link", { name: /^Compact/ })
+          .getByRole("link", { name: /^Detailed/ })
           .click();
-        await browserExpect(row).not.toContainText("Context for this saved link.");
+        await browserExpect(row).toContainText("Context for this saved link.");
         expect(new URL(page.url()).searchParams.get("k")).toBe(token);
         // A tag narrows to its links and keeps the key.
         await row.getByRole("link", { name: "reference", exact: true }).click();
@@ -10644,11 +10644,12 @@ it("shows public Gravatar pictures and links Settings to Help with native fallba
       .expect(201);
     gravatarImages.set(email, { body: png, contentType: "image/png" });
     const { page, close } = await freshPage(js);
-    const loaded = async (selector: string, width: number) => {
+    // The signed-in person's own picture carries its seed (`?v=0`): a Shuffle is a new address.
+    const loaded = async (selector: string, width: number, own = false) => {
       const picture = page.locator(selector);
       await browserExpect(picture).toHaveAttribute(
         "src",
-        `${publicApiOrigin}/api/v1/users/${id}/avatar`,
+        `${publicApiOrigin}/api/v1/users/${id}/avatar${own ? "?v=0" : ""}`,
       );
       await browserExpect
         .poll(() => picture.evaluate((element: HTMLImageElement) => element.naturalWidth))
@@ -10678,7 +10679,7 @@ it("shows public Gravatar pictures and links Settings to Help with native fallba
       await browserSignIn(page, email, "/settings");
       const help = page.getByRole("link", { name: "How to change your picture" });
       await browserExpect(help).toHaveAttribute("href", "/help/profile-picture");
-      await loaded(".me-btn .avatar", 1);
+      await loaded(".me-btn .avatar", 1, true);
       if (js)
         for (const width of [390, 768, 1280, 1440]) {
           await page.setViewportSize({ width, height: 900 });
@@ -10729,7 +10730,7 @@ it("shows public Gravatar pictures and links Settings to Help with native fallba
         }
       gravatarImages.delete(email);
       await ready(page, "/settings");
-      await loaded(".me-btn .avatar", 64);
+      await loaded(".me-btn .avatar", 64, true);
       await browserExpect(help).toBeVisible();
       await page.setViewportSize({ width: 390, height: 900 });
       await page.screenshot({
@@ -10768,7 +10769,7 @@ describe("signing in and creating an account", () => {
       const person = await signIn(app.getHttpServer(), { email, name: "Pat Reader" });
       const { page, close } = await freshPage(js);
       try {
-        const destination = `/c/${sourceId}?view=compact&tag=reading`;
+        const destination = `/c/${sourceId}?mode=compact&tag=reading`;
         await ready(page, `/sign-in?returnTo=${encodeURIComponent(destination)}`);
         await browserExpect(page.locator("h1")).toHaveText("Sign in to Ntumie");
         await fitsCard(page);
