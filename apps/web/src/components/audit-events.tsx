@@ -172,7 +172,7 @@ export function AuditEvents({
         ? "Yesterday"
         : new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", {
             day: "numeric",
-            month: "long",
+            month: "short",
             ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
             timeZone: "UTC",
           });

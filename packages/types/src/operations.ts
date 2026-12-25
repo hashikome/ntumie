@@ -126,6 +126,11 @@ export interface OperatorAccountDetail extends OperatorAccount {
   signsInWith: { passkeys: number; password: boolean; authenticator: boolean } | null;
   /** Verify identity, when this team member may run it: the last check's count and checks left today. */
   identity: IdentityCheckState | null;
+  /**
+   * Who suspended or deactivated it and when, from the audit log (`by` null once that team member's
+   * account is gone); null while active or leaving.
+   */
+  stateChange: { by: string | null; at: string } | null;
 }
 export interface IdentityCheckState {
   last: { matched: number; at: string } | null;

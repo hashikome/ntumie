@@ -2347,9 +2347,29 @@ describe("management: production browser journey", () => {
       await browserExpect(said(page)).toHaveText(
         `${named} suspended. They're signed out and can't use Ntumie.`,
       );
-      await browserExpect(page.locator(".au-exp")).toContainText(
-        "Reason: Spam: loan links in two days",
-      );
+      // The state is said once in the details, in plain text: who, when, and why.
+      // Status sits under Joined.
+      const status = page
+        .locator(".au-exp .au-dl")
+        .first()
+        .locator("div")
+        .filter({ has: page.locator("dt", { hasText: /^Status$/ }) })
+        .locator("dd");
+      await browserExpect(page.locator(".au-exp .au-dl").first().locator("dt")).toContainText([
+        "Joined",
+        "Status",
+      ]);
+      await browserExpect(status).toHaveText(/^Suspended by .+ on .+\. Reason: Spam$/);
+      // The rest of the reason has its own row, under Hubs.
+      const hubsColumn = page.locator(".au-exp .au-dl").nth(1);
+      await browserExpect(hubsColumn.locator("dt")).toContainText(["Hubs", "Reason details"]);
+      await browserExpect(
+        hubsColumn
+          .locator("div")
+          .filter({ has: page.locator("dt", { hasText: /^Reason details$/ }) })
+          .locator("dd"),
+      ).toHaveText("loan links in two days");
+      await browserExpect(page.locator(".au-exp .au-outcome")).toHaveCount(0);
       expect((await prisma.user.findUniqueOrThrow({ where: { id: target.id } })).accountState).toBe(
         "suspended",
       );
@@ -2357,6 +2377,7 @@ describe("management: production browser journey", () => {
       await browserExpect(
         page.locator(".op-acts").getByRole("button", { name: "Suspend", exact: true }),
       ).toBeVisible();
+      await browserExpect(status).toHaveText("Active");
       expect((await prisma.user.findUniqueOrThrow({ where: { id: target.id } })).accountState).toBe(
         "active",
       );

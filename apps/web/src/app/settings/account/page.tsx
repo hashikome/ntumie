@@ -39,7 +39,7 @@ export default async function Page({
       </>
     );
   const since = new Date(result.data.createdAt).toLocaleDateString("en-GB", {
-    month: "long",
+    month: "short",
     year: "numeric",
     timeZone: "UTC",
   });

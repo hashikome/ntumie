@@ -204,14 +204,6 @@ function Panel({
     : "The sign-in service didn't answer. Try again shortly.";
   return (
     <section className="au-exp" id={`op-exp-${a.id}`} aria-label={`Account: ${a.username}`}>
-      <div className="au-exp-head">
-        <p className={`au-outcome ${a.state === "active" ? "ok" : "bad"}`}>
-          <Icon name={a.state === "active" ? "check" : "x"} />
-          {status[a.state]}
-          {a.deletionOn && <> · deletion on {day(a.deletionOn)}</>}
-        </p>
-      </div>
-      {a.stateReason && <p className="set-hint">Reason: {a.stateReason}</p>}
       <div className="au-cols">
         <div>
           <section className="au-sec">
@@ -222,6 +214,7 @@ function Panel({
               {item("Email", `${a.email} · ${a.emailVerified ? "verified" : "not verified"}`)}
               {item("User ID", <code>{a.id}</code>)}
               {item("Joined", day(a.createdAt))}
+              {item("Status", <StatusLine account={a} />)}
               {a.teamRole &&
                 a.teamSince &&
                 item(
@@ -252,6 +245,10 @@ function Panel({
                     ))
                   : "None",
               )}
+              {a.state !== "active" &&
+                a.stateReason &&
+                reasonParts(a.stateReason)[1] &&
+                item("Reason details", reasonParts(a.stateReason)[1])}
               {item("Signs in with", signsIn)}
               {item("Last sign-in", a.lastLoginAt ? day(a.lastLoginAt) : "Never")}
               {item(
@@ -285,6 +282,38 @@ function Panel({
       </section>
     </section>
   );
+}
+
+/**
+ * An account's state as plain text in its details (the row's line carries the mark): "Active", or
+ * one sentence with who, when and why; a deactivated or leaving account says when it is deleted.
+ */
+function StatusLine({ account: a }: { account: OperatorAccountDetail }) {
+  const day = (at: string) => <LocalTime at={at} variant="day" />;
+  if (a.state === "active") return <>Active</>;
+  if (a.state === "leaving")
+    return <>Leaving Ntumie: deleted on {a.deletionOn && day(a.deletionOn)}.</>;
+  const change = a.stateChange;
+  return (
+    <>
+      {a.state === "suspended" ? "Suspended" : "Deactivated"}
+      {change?.by && ` by ${change.by}`}
+      {change && <> on {day(change.at)}</>}.
+      {a.state === "deactivated" && a.deletionOn && (
+        <> Deleted on {day(a.deletionOn)} unless it's reactivated.</>
+      )}
+      {a.stateReason && ` Reason: ${reasonParts(a.stateReason)[0]}`}
+    </>
+  );
+}
+
+/**
+ * A team reason reads "Spam: 14 public collections…": the short reason goes on the Status line, the
+ * rest in its own row under Hubs. A reason without ": " stays whole on the Status line.
+ */
+function reasonParts(reason: string): [string, string] {
+  const at = reason.indexOf(": ");
+  return at > 0 ? [reason.slice(0, at), reason.slice(at + 2)] : [reason, ""];
 }
 
 // Invitations waiting for an address the search names: read only, answered where they lead.

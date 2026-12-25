@@ -62,6 +62,11 @@ text):
   script a narrow row shows open.
 - Rows of tabs and chips that don't fit scroll on one line with a fade on the edge where there is
   more: the ‹ › arrows are gone from Your home, Settings, Manage, Help and Discover's topics.
+- An opened account in Manage › Accounts says its state once, as a plain Status row under Joined
+  ("Active", or "Suspended by <name> on <date>. Reason: <short reason>"; the rest of the reason in a
+  Reason details row under Hubs). The API returns who changed the state and when, from the audit log.
+- Dates read with the short month everywhere ("7 Dec 2026"): screens, the export-ready email and
+  the About page.
 - The comparison with the prototype also compares each component's resolved styles (corner,
   colours, type, size, spacing), and `bun run compare:prototype-css` compares the two stylesheets
   rule by rule for what is drawn only on demand. What they found is fixed: side lists' items and

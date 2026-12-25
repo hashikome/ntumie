@@ -379,7 +379,11 @@ export class OperationsService {
           account && mayVerifyIdentity({ userId: req.user.userId, role }, account)
             ? await this.identityState(id)
             : null;
-        return account ? { account, subject, identity } : null;
+        const stateChange =
+          account?.state === "suspended" || account?.state === "deactivated"
+            ? await this.stateChange(id, account.state)
+            : null;
+        return account ? { account, subject, identity, stateChange } : null;
       },
       "accounts",
     );
@@ -388,7 +392,29 @@ export class OperationsService {
       ...found.account,
       signsInWith: await this.signsInWith(req, found.subject),
       identity: found.identity,
+      stateChange: found.stateChange,
     };
+  }
+  /** The team's latest suspension or deactivation of the account that left it in `state`. */
+  private async stateChange(id: string, state: "suspended" | "deactivated") {
+    const event = await this.prisma.auditLog.findFirst({
+      where: {
+        targetUserId: id,
+        action: state === "suspended" ? "account.suspend" : "account.deactivate",
+        afterState: state,
+        outcome: "success",
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { actorUserId: true, createdAt: true },
+    });
+    if (!event) return null;
+    const actor = event.actorUserId
+      ? await this.prisma.user.findUnique({
+          where: { id: event.actorUserId },
+          select: { name: true },
+        })
+      : null;
+    return { by: actor?.name ?? null, at: event.createdAt.toISOString() };
   }
   /**
    * Verify identity's checks on this account: the newest's count, and those left (3 a day and 5 a

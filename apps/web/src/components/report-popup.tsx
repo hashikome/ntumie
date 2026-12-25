@@ -103,7 +103,7 @@ function alreadyReported(at: string) {
   const when =
     day.toDateString() === new Date().toDateString()
       ? "today"
-      : `on ${day.toLocaleDateString("en-GB", { day: "numeric", month: "long" })}`;
+      : `on ${day.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
   return `You reported this ${when}. The team will look at it and tell you what happened.`;
 }
 

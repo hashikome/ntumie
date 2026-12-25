@@ -58,6 +58,8 @@ the same change, with his words and the date, and says so; a pattern is updated,
 | A set-up that takes steps | Sign-in and security › Add a passkey, Set up your authenticator app | A dialog titled for the task; above the title, the back arrow (from step 2) and "Step 1 of 2", as Start a collection (none for one step), as HashiNet's sign-in flows (Paul, 13 December 2026); a passkey is added, then tried; the authenticator is scanned, then confirmed with its code |
 | A collection's row in Manage | Manage › Collections (`#amina-manage/content`) | Title (and Held), then who can read it, links, saves and updated in columns the rows share, the action at the right; below 75rem the facts sit under the title |
 | Dashboard | Manage › Overview | At a glance; Needs your attention (links to sections); latest items |
+| An account's details | Manage › Accounts, an opened account (`#ntumie-manage/accounts/deals254`) | The state's mark only on the row's line; in the details, Status is a plain-text row under Joined in the Account column: "Active", or one sentence with who, when and the short reason ("Suspended by Halima Said on 7 Dec 2026. Reason: Spam"). The rest of a reason is a Reason details row under Hubs. No mark or block above the columns (owner, 25 Dec 2026: "put status under Joined") |
+| A date | Every screen, email and export (`LocalTime`) | Day, short month, year: "7 Dec 2026"; "7 Dec" within this year where the row allows it; the month is never spelled out (owner, 25 Dec 2026) |
 
 ## Actions
 

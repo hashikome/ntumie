@@ -155,7 +155,7 @@ export default async function Page() {
               </a>
             </p>
             <p className="pub-sig-place">
-              Dar es Salaam, Tanzania · <time dateTime="2026-12-06">6 December 2026</time>
+              Dar es Salaam, Tanzania · <time dateTime="2026-12-06">6 Dec 2026</time>
             </p>
           </div>
         </div>

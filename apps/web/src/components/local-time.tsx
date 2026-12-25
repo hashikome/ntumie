@@ -12,10 +12,10 @@ const formats: Record<Variant, Intl.DateTimeFormatOptions> = {
     minute: "2-digit",
   },
   date: { day: "numeric", month: "short", year: "numeric" },
-  // "7 October 2026" (day first, in every locale): when an item was added.
-  day: { day: "numeric", month: "long", year: "numeric" },
-  // "7 October" this year, "7 October 2025" before (a list row's date).
-  "day-recent": { day: "numeric", month: "long" },
+  // "7 Oct 2026" (day first, in every locale, the month short): when an item was added.
+  day: { day: "numeric", month: "short", year: "numeric" },
+  // "7 Oct" this year, "7 Oct 2025" before (a list row's date).
+  "day-recent": { day: "numeric", month: "short" },
 };
 const yearIn = (at: Date, zone: string | undefined) =>
   at.toLocaleString("en-GB", { year: "numeric", timeZone: zone });

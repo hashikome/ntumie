@@ -3,7 +3,7 @@ import { renderFileReady } from "./file-ready.js";
 
 const base = {
   downloadUrl: "https://ntumie.link/exports/0194f2c0-0000-7000-8000-000000000001",
-  until: "30 December 2026",
+  until: "30 Dec 2026",
   recipient: "amina@example.org",
   supportUrl: "https://ntumie.link/help/contact",
 };
@@ -19,7 +19,7 @@ describe("file ready email", () => {
     for (const part of [
       "Your export is ready to download: All collections (5), as an Excel workbook.",
       `Download: ${base.downloadUrl}`,
-      "It works until 30 December 2026, only for you: you sign in to download it.",
+      "It works until 30 Dec 2026, only for you: you sign in to download it.",
       "Sent to amina@example.org because you asked for an export on Ntumie.",
       "Didn't ask for it? You can ignore this email; the file is deleted after 7 days.",
     ])

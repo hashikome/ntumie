@@ -123,7 +123,7 @@ export class ExportJobs {
       ).href,
       until: new Intl.DateTimeFormat("en-GB", {
         day: "numeric",
-        month: "long",
+        month: "short",
         year: "numeric",
         timeZone: job.timeZone,
       }).format(job.expiresAt),
