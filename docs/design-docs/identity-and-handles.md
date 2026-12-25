@@ -84,9 +84,10 @@ door). See [sign-in](sign-in.md#leaving-ntumie),
 The shared avatar endpoint is public and viewer-neutral under
 [ADR-0034](../engineering-decisions/0034-public-gravatar-avatars.md). For an active
 account with a verified email, it serves proxied Gravatar
-image bytes. Missing images or provider failure use our existing UUID-seeded SVG;
-missing, unverified, inactive and suspended accounts use that
-same fallback without contacting the provider. Stored chosen-image URLs no longer
+image bytes. Missing images or provider failure use a generated portrait, DiceBear's Notionists
+(CC0) drawn from the account's id or its Shuffle seed (`/api/v1/portraits/<seed>.svg`); missing,
+unverified, inactive and suspended accounts use that same fallback without contacting the provider.
+A hub's generated picture is shapes on a square, never a portrait. Stored chosen-image URLs no longer
 participate in selection. Existing vendor image fields are not erased.
 
 Contributor lists, the collection bar's people and account navigation use the

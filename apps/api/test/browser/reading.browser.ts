@@ -3126,12 +3126,12 @@ describe("account shell and appearance", () => {
     }
   }, 60000);
 
-  it("serves generated avatars through the backend API as valid SVG images", async () => {
+  it("serves generated portraits through the backend API as valid SVG images", async () => {
     const { page, close } = await freshPage();
     try {
       await ready(page);
       for (const seed of ["user-1", "user-2", "3f1c9a2e-0000-4000-8000-000000000000"]) {
-        const response = await page.request.get(`${publicApiOrigin}/api/v1/avatars/${seed}.svg`);
+        const response = await page.request.get(`${publicApiOrigin}/api/v1/portraits/${seed}.svg`);
         expect(response.status()).toBe(200);
         const svg = await response.text();
         const parsed = await page.evaluate((xml) => {
@@ -3148,7 +3148,7 @@ describe("account shell and appearance", () => {
           errors: 0,
           tag: "svg",
           namespace: "http://www.w3.org/2000/svg",
-          viewBox: "0 0 40 40",
+          viewBox: "0 0 1744 1744",
           unsafe: 0,
         });
         expect(svg).not.toContain(seed);

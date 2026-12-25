@@ -4,7 +4,7 @@ import type { GravatarService } from "./gravatar.service";
 import { UserAvatarService } from "./user-avatar.service";
 
 const id = "01923456-789a-7bcd-8ef0-123456789abc";
-const fallback = { location: `/api/v1/avatars/${id}.svg` };
+const fallback = { location: `/api/v1/portraits/${id}.svg` };
 const image = { body: Buffer.from("image bytes"), contentType: "image/png" };
 const active = {
   email: "reader@example.com",

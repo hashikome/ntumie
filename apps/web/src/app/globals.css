@@ -68,7 +68,6 @@
   --radius-card: 0.875rem;
   --radius-panel: 1rem;
   --radius-dialog: 1.25rem;
-  --radius-band: 1.5rem;
   --radius-pill: 999px;
   --shadow-elevation:
     0 1px 2px oklch(0.21 0.06 271 / 0.08), 0 20px 50px oklch(0.21 0.06 271 / 0.14);
@@ -1131,7 +1130,7 @@ html[data-revalidating="true"] main {
     padding: 1rem;
   }
 }
-.brand-band :focus-visible {
+.brand-band :focus-visible:not([popover] *) {
   outline-color: var(--color-on-primary);
 }
 main:has(> .brand-page) {
@@ -1150,7 +1149,8 @@ body:has(.brand-page) {
   color: var(--color-on-primary);
   border-image: linear-gradient(var(--color-primary), var(--color-primary)) fill 0 / 0 / 0 100vmax;
 }
-.brand-band a:not(.button) {
+/* A popup opened from the band (Share) keeps its own ink and focus colours. */
+.brand-band a:not(.button):not([popover] *) {
   color: var(--color-on-primary);
 }
 .brand-hero {
@@ -3968,7 +3968,7 @@ a.ref:hover span {
   place-items: center;
   width: 3rem;
   height: 3rem;
-  border-radius: 50%;
+  border-radius: var(--radius-control);
   background: color-mix(in oklch, var(--color-ink) 7%, var(--sheet));
 }
 .app-btn:hover .app-ico {
@@ -6225,12 +6225,11 @@ body:has(.brand-page.pub) {
 main.shell:has(> .brand-page.pub) {
   padding-bottom: 0;
 }
+/* The public pages' band runs the window's full width (owner, 25 December 2026), in the band's
+   colour; its content keeps the page's column. */
 .pub .brand-band {
-  margin: 0.75rem -1rem 0;
-  padding-inline: 2rem;
-  border-image: none;
-  border-radius: var(--radius-band);
-  background: var(--color-band);
+  margin-top: 0.75rem;
+  border-image: linear-gradient(var(--color-band), var(--color-band)) fill 0 / 0 / 0 100vmax;
 }
 .pub .guide-card,
 .pub-note-more .guide-card {
@@ -6353,10 +6352,6 @@ main.shell:has(> .brand-page.pub) {
 @media (max-width: 47.99rem) {
   body:has(.brand-page.pub) {
     --gutter: 1rem;
-  }
-  .pub .brand-band {
-    margin-inline: 0;
-    padding-inline: 1rem;
   }
   .pub-note-text p {
     font-size: var(--text-row);
@@ -7548,15 +7543,6 @@ main .sp-form .au-in:focus-visible {
   :root .bar-middle .bar-search {
     width: 100%;
     margin-inline: 0;
-  }
-}
-
-/* The public pages' blue band is the prototype's card, min(100% - 2rem, 80rem) of the window: 1rem in
-   from each edge until it reaches 80rem, then centred (80px in at 1440). The shell's 2rem gutters
-   make that -1rem up to an 80rem window and -2rem from 82rem. */
-@media (min-width: 64rem) {
-  :root .pub .brand-band {
-    margin-inline: clamp(-2rem, (78rem - 100vw) / 2, -1rem);
   }
 }
 

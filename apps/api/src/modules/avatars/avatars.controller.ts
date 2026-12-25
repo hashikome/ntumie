@@ -17,7 +17,7 @@ import { AvatarQueryDto, HubAvatarQueryDto } from "./dto/avatar-query.dto";
 import { UserAvatarService } from "./user-avatar.service";
 
 @ApiTags("avatars")
-@Controller("api/v1/avatars")
+@Controller("api/v1/portraits")
 export class AvatarsController {
   constructor(private readonly avatars: AvatarsService) {}
 

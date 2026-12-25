@@ -29,8 +29,8 @@ afterAll(async () => {
   await app?.close();
 });
 
-describe("public generated avatar HTTP contract", () => {
-  const path = "/api/v1/avatars/user-1.svg";
+describe("public generated portrait HTTP contract", () => {
+  const path = "/api/v1/portraits/user-1.svg";
   it("serves safe immutable SVGs with validated dimensions", async () => {
     for (const size of [undefined, 16, 128, 512]) {
       const result = await request(app.getHttpServer())
@@ -42,7 +42,7 @@ describe("public generated avatar HTTP contract", () => {
       expect(result.headers["content-security-policy"]).toContain("sandbox");
       const svg = Buffer.isBuffer(result.body) ? result.body.toString() : result.text;
       expect(svg).toContain(`width="${size ?? 64}" height="${size ?? 64}"`);
-      expect(svg).toContain('viewBox="0 0 40 40"');
+      expect(svg).toContain("<dc:title>Notionists</dc:title>");
       expect(svg).not.toContain("user-1");
     }
   });
@@ -50,11 +50,11 @@ describe("public generated avatar HTTP contract", () => {
   it("rejects malformed seeds and query input without cacheable errors", async () => {
     for (const seed of ["bad%20seed", "bad%40seed", "%3Csvg%3E", "x".repeat(129)]) {
       const response = await request(app.getHttpServer())
-        .get(`/api/v1/avatars/${seed}.svg`)
+        .get(`/api/v1/portraits/${seed}.svg`)
         .expect(400);
       expect(response.headers["cache-control"]).toContain("no-store");
     }
-    await request(app.getHttpServer()).get("/api/v1/avatars/.svg").expect(400);
+    await request(app.getHttpServer()).get("/api/v1/portraits/.svg").expect(400);
     for (const query of [
       "size=",
       "size=15",
@@ -83,7 +83,7 @@ describe("public generated avatar HTTP contract", () => {
       expect(response.text ?? "").toBe("");
     }
     await request(app.getHttpServer()).head(path).set("If-None-Match", etag).expect(304);
-    for (const other of [`${path}?size=128`, "/api/v1/avatars/user-2.svg"]) {
+    for (const other of [`${path}?size=128`, "/api/v1/portraits/user-2.svg"]) {
       const response = await request(app.getHttpServer())
         .get(other)
         .set("If-None-Match", etag)
@@ -97,7 +97,7 @@ describe("public generated avatar HTTP contract", () => {
     const response = await request(app.getHttpServer())
       .get(`/api/v1/users/${id}/avatar`)
       .expect(302);
-    expect(response.headers.location).toBe(`/api/v1/avatars/${id}.svg`);
+    expect(response.headers.location).toBe(`/api/v1/portraits/${id}.svg`);
     expect(response.headers["cache-control"]).toContain("no-store");
     await request(app.getHttpServer()).get("/api/v1/users/not-a-uuid/avatar").expect(400);
   });
@@ -131,7 +131,7 @@ describe("public account avatar HTTP resolution", () => {
     const nextEmail = `avatar-missing-${crypto.randomUUID()}@example.com`;
     await prisma.user.update({ where: { id: user.id }, data: { email: nextEmail } });
     const missing = await request(app.getHttpServer()).get(path).expect(302);
-    expect(missing.headers.location).toBe(`/api/v1/avatars/${user.id}.svg`);
+    expect(missing.headers.location).toBe(`/api/v1/portraits/${user.id}.svg`);
     expect(resolveAvatar).toHaveBeenLastCalledWith(nextEmail);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).image).toBe(
       "https://images.example.com/chosen.png",
@@ -153,11 +153,11 @@ describe("public account avatar HTTP resolution", () => {
     const first = (await picture("shuffle").expect(200)).body.data;
     expect(first).toMatchObject({ pictureSeed: 1, gravatar: true });
     expect((await request(app.getHttpServer()).get(path).expect(302)).headers.location).toBe(
-      `/api/v1/avatars/${login.id}-1.svg`,
+      `/api/v1/portraits/${login.id}-1.svg`,
     );
     expect((await picture("shuffle").expect(200)).body.data.pictureSeed).toBe(2);
     expect((await request(app.getHttpServer()).get(path).expect(302)).headers.location).toBe(
-      `/api/v1/avatars/${login.id}-2.svg`,
+      `/api/v1/portraits/${login.id}-2.svg`,
     );
     const back = (await picture("gravatar").expect(200)).body.data;
     expect(back).toMatchObject({ pictureSeed: 0, gravatar: false });
@@ -184,7 +184,7 @@ describe("public account avatar HTTP resolution", () => {
       await prisma.user.update({ where: { id }, data });
       resolveAvatar.mockClear();
       const hidden = await request(app.getHttpServer()).get(path).expect(302);
-      expect(hidden.headers.location).toBe(`/api/v1/avatars/${id}.svg`);
+      expect(hidden.headers.location).toBe(`/api/v1/portraits/${id}.svg`);
       expect(hidden.headers["cache-control"]).toBe("private, no-store");
       expect(resolveAvatar).not.toHaveBeenCalled();
     }
@@ -196,7 +196,7 @@ describe("public account avatar HTTP resolution", () => {
     await prisma.user.delete({ where: { id } });
     resolveAvatar.mockClear();
     const deleted = await request(app.getHttpServer()).get(path).expect(302);
-    expect(deleted.headers.location).toBe(`/api/v1/avatars/${id}.svg`);
+    expect(deleted.headers.location).toBe(`/api/v1/portraits/${id}.svg`);
     expect(resolveAvatar).not.toHaveBeenCalled();
   });
 
@@ -235,7 +235,7 @@ describe("public account avatar HTTP resolution", () => {
       }
       const response = await result;
       expect(response.status).toBe(302);
-      expect(response.headers.location).toBe(`/api/v1/avatars/${id}.svg`);
+      expect(response.headers.location).toBe(`/api/v1/portraits/${id}.svg`);
     }
   });
 });

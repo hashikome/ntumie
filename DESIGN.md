@@ -75,7 +75,6 @@ rounded:
   card: 0.875rem
   panel: 1rem
   dialog: 1.25rem
-  band: 1.5rem
   pill: 999px
 spacing:
   unit: 0.25rem
@@ -218,7 +217,6 @@ Installed in the global stylesheet as Tailwind's theme (`@theme`); semantic util
   --radius-card: 0.875rem;
   --radius-panel: 1rem;
   --radius-dialog: 1.25rem;
-  --radius-band: 1.5rem;
   --radius-pill: 999px;
   --shadow-elevation: 0 1px 2px oklch(0.21 0.06 271 / 0.08), 0 20px 50px oklch(0.21 0.06 271 / 0.14);
   --ease-feedback: cubic-bezier(0.22, 1, 0.36, 1);
@@ -271,8 +269,8 @@ ring and the scroll-row fades are separations, not elevation.
 
 - Radii: 0.5rem for every button, icon button, field and menu row; 0.75rem the large calls to action
   (52px tall); a box that holds a control is its radius plus the gap (the share link box, 14px);
-  0.875rem cards in lists; 1rem panels and side cards; 1.25rem dialogs and sheets; 1.5rem the brand
-  band; pills (999px) only for tags, chips and segmented filters; circles only for avatars.
+  0.875rem cards in lists; 1rem panels and side cards; 1.25rem dialogs and sheets; the brand band
+  runs the window's full width, square; pills (999px) only for tags, chips and segmented filters; circles only for avatars.
 - Borders: 1px divider for cards and rules; 1px border for every editable field; a 2px blue marker on a
   side list's current item and Help's On this page; tabs underline the current one in blue.
 

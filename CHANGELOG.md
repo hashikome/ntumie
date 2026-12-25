@@ -38,6 +38,12 @@ text):
   - Every invitation is Ntumie's own email; a new address signs up from its card.
   - Actions need the page's script: their no-JavaScript fallbacks are removed, and reading stays
     server-rendered. Signing up needs a script.
+- A person's generated picture is a DiceBear Notionists portrait (`/api/v1/portraits/<seed>.svg`);
+  a hub's stays its geometric shapes.
+- The landing page's and About's blue band runs the window's full width, square, its content on the
+  page's column.
+- The Share popup's app icons keep the popup's own colours when it opens from the blue band, and
+  take the controls' square corner.
 - The redesign's first slice, Reading, from the locked prototype (built on `slice-1`, released with
   the complete version):
   - The frame: one bar on every page, the wordmark signed out and the icon signed in, the account

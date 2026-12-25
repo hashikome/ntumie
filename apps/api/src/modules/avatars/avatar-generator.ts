@@ -1,3 +1,6 @@
+import { createAvatar } from "@dicebear/core";
+import * as notionists from "@dicebear/notionists";
+
 const PALETTE: ReadonlyArray<readonly [string, string]> = [
   ["#D4537E", "#F4C0D1"],
   ["#7F77DD", "#CECBF6"],
@@ -75,17 +78,31 @@ function cells({ foreground, shape }: AvatarSpec): string {
   return out;
 }
 
+// A person's portraits' backgrounds: the prototype's samples (img/person-*.svg).
+const PORTRAIT_BACKGROUNDS = [
+  "cdebee",
+  "cfe0f5",
+  "d4ecd9",
+  "d6e4f7",
+  "dcd6f7",
+  "e9e2c4",
+  "f3d3e6",
+  "f4d6c6",
+  "f7dcc8",
+];
+
+/**
+ * A person's generated portrait (prototype app.js `portrait`): DiceBear's Notionists (CC0), drawn
+ * from their id or Shuffle's seed, in a circle. Hubs keep the shapes below, so a hub never looks like
+ * a person.
+ */
 export function renderAvatarSvg(seed: string, size = 64): string {
-  const spec = avatarSpec(seed);
-  const clipId = `a${hash(seed, 9).toString(36)}`;
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="${size}" height="${size}" role="img" aria-label="Avatar">` +
-    `<defs><clipPath id="${clipId}"><circle cx="20" cy="20" r="20"/></clipPath></defs>` +
-    `<g clip-path="url(#${clipId})">` +
-    `<rect width="40" height="40" fill="${spec.background}"/>` +
-    `<g transform="rotate(${spec.rotation} 20 20)">${cells(spec)}</g>` +
-    `</g></svg>`
-  );
+  return createAvatar(notionists, {
+    seed,
+    size,
+    radius: 50,
+    backgroundColor: PORTRAIT_BACKGROUNDS,
+  }).toString();
 }
 
 /** A hub's generated picture is drawn from its id, or from "<id>#<n>" once Shuffle drew the nth. */
@@ -93,8 +110,8 @@ export const hubPictureSeed = (hubId: string, pictureSeed: number) =>
   pictureSeed ? `${hubId}#${pictureSeed}` : hubId;
 
 /**
- * A hub's generated picture (DESIGN.md, Avatars; prototype hubpic.js): a person's portrait's palette,
- * shapes and hash, square, so a hub never looks like a person. Pages round its corners.
+ * A hub's generated picture (DESIGN.md, Avatars; prototype hubpic.js): a palette, shapes and a hash,
+ * square, so a hub never looks like a person. Pages round its corners.
  */
 export function renderHubPictureSvg(seed: string, size = 64): string {
   const spec = avatarSpec(seed);

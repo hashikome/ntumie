@@ -8,25 +8,27 @@ import {
   renderHubPictureSvg,
 } from "./avatar-generator";
 
-describe("approved avatar generator", () => {
-  it("preserves the prototype's byte-level reference outputs", () => {
-    const references = [
-      ["user-1", "e453ee5325480d97e3201f569bc79a696807c98a1df0784605fb81d9d9299933"],
-      ["user-2", "bb6a3c5e1c4352b74d1dc2c5965f8d89ebb6da5c7a0d7a7a0a21cba1b169140c"],
-      [
-        "3f1c9a2e-0000-4000-8000-000000000000",
-        "460e05869135aafa36a6495c3ebb5e5649e957bdc32b371a419908d2055d4be3",
-      ],
-    ];
-    for (const [seed, digest] of references) {
-      const svg = renderAvatarSvg(seed);
-      expect(svg).toBe(renderAvatarSvg(seed));
-      expect(createHash("sha256").update(svg).digest("hex")).toBe(digest);
-      expect(svg).not.toContain(seed);
-    }
-    expect(avatarSpec("user-1")).not.toEqual(avatarSpec("user-2"));
+describe("a person's portrait", () => {
+  it("draws the same Notionists portrait for a seed and another for another seed", () => {
+    const first = renderAvatarSvg("user-1");
+    expect(first).toBe(renderAvatarSvg("user-1"));
+    expect(first).toContain("<dc:title>Notionists</dc:title>");
+    expect(first).not.toBe(renderAvatarSvg("user-2"));
+    expect(first).not.toContain("user-1");
   });
 
+  it("changes only its dimensions with the size and never embeds a seed", () => {
+    const seed = '<script>alert("seed")</script>';
+    const original = renderAvatarSvg(seed);
+    expect(renderAvatarSvg(seed, 128)).toBe(
+      original.replace('width="64" height="64"', 'width="128" height="128"'),
+    );
+    expect(original).not.toContain("<script");
+    expect(original).not.toContain("alert");
+  });
+});
+
+describe("hub picture shapes", () => {
   it("uses every palette and shape with the approved inversion distribution", () => {
     const palettes = new Set<number>();
     const shapes = new Set<number>();
@@ -45,16 +47,6 @@ describe("approved avatar generator", () => {
     expect(rotations.size).toBe(4);
     expect(inverted).toBeGreaterThanOrEqual(1700);
     expect(inverted).toBeLessThanOrEqual(2300);
-  });
-
-  it("changes only output dimensions when size changes and never embeds a seed", () => {
-    const seed = '<script>alert("seed")</script>';
-    const original = renderAvatarSvg(seed);
-    expect(renderAvatarSvg(seed, 128)).toBe(
-      original.replace('width="64" height="64"', 'width="128" height="128"'),
-    );
-    expect(original).not.toContain("script");
-    expect(original).toContain('width="5.05" height="5.05"');
   });
 });
 
