@@ -260,6 +260,14 @@ const paths = {
       <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
     </>
   ),
+  shield: <path d="M12 3.5 19 6v5.5c0 4.3-3 7.7-7 9-4-1.3-7-4.7-7-9V6z" />,
+  rss: (
+    <>
+      <path d="M5 11a8 8 0 0 1 8 8" />
+      <path d="M5 5a14 14 0 0 1 14 14" />
+      <circle cx="6" cy="18" r="1.25" />
+    </>
+  ),
   compass: (
     <>
       <circle cx="12" cy="12" r="8.5" />

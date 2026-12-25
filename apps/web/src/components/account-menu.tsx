@@ -145,7 +145,7 @@ export function AccountMenu({ session }: { session: SessionView }) {
             </a>
             {session.teamRole && (
               <a className="acct-row" href="/manage">
-                <Icon name="grid" />
+                <Icon name="shield" />
                 <span>Manage</span>
                 <span className="mg-pill staff">{teamRoleLabel[session.teamRole]}</span>
               </a>

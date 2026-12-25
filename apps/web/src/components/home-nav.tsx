@@ -36,7 +36,7 @@ export function HomeNav({
       : []),
     ["shared", "/home/shared", "Shared with me", "people", shared],
     ["saved", "/home/saved", "Saved", "bookmark", saved],
-    ["subscriptions", "/home/subscriptions", "Subscriptions", "bell", subscriptions],
+    ["subscriptions", "/home/subscriptions", "Subscriptions", "rss", subscriptions],
     ["communities", "/home/communities", "Communities", "hash", null],
   ];
   return (

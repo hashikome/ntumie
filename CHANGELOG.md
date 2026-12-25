@@ -45,6 +45,8 @@ text):
 - The Share popup's app icons keep the popup's own colours when it opens from the blue band, and
   take the controls' square corner.
 - The ntumie. hub wears Ntumie's own icon as its picture.
+- One icon means one thing: the account menu's Manage (the service team's) takes a shield, no
+  longer the hub's grid, and Subscriptions a feed icon, no longer the bell of What's new.
 - A Shuffle, Use my Gravatar or a new display name in Settings › Account shows at once in the bar,
   the account menu and Your home: the session carries the picture's seed, and the card tells the bar.
 - The comparison with the prototype also compares each component's resolved styles (corner,
