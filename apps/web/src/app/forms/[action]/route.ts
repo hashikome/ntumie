@@ -735,6 +735,8 @@ async function signOutForm(request: Request, form: URLSearchParams): Promise<Res
     : redirectResponse("/sign-in?notice=signout-failed");
 }
 
+const accountRoles = ["admin", "manager", "moderator", "none"];
+const accountStates = ["active", "suspended", "deactivated", "leaving"];
 async function manageSearchForm(_request: Request, form: URLSearchParams): Promise<Response> {
   if (form.get("page") === "audit") {
     const query = Object.fromEntries(form);
@@ -769,10 +771,15 @@ async function manageSearchForm(_request: Request, form: URLSearchParams): Promi
     if (range) next.set("range", range);
     return redirectResponse(`/manage/audit?${next}`);
   }
-  // Account searches may include email; keep them sealed in the page URL.
+  // Account searches may include email; keep them sealed in the page URL. Role and Status are
+  // plain (prototype service.js accounts' filters).
   const query = new URLSearchParams();
   const text = (form.get("q") ?? "").trim().slice(0, 254);
   if (text) query.set("s", sealSearch(text));
+  const role = form.get("role") ?? "";
+  if (accountRoles.includes(role)) query.set("role", role);
+  const status = form.get("status") ?? "";
+  if (accountStates.includes(status)) query.set("status", status);
   return redirectResponse(`/manage/accounts${query.size ? `?${query}` : ""}`);
 }
 

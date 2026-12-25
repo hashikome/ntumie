@@ -8,16 +8,26 @@ import {
 } from "@ntumie/types";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { submitForm } from "../lib/http";
-import { hubRoleLabel } from "../lib/hub-roles";
+import { hubRoleDoes, hubRoleLabel } from "../lib/hub-roles";
+import type { ListFilters } from "../lib/list-filters";
 import { navigateInApp } from "../lib/navigation";
 import { Avatar } from "./avatar";
-import { ConfirmPopup, sayInPopup } from "./confirm-popup";
+import { ConfirmPopup, closePopup, sayInPopup } from "./confirm-popup";
 import { type Confirmed, popupName, useConfirm } from "./confirm-step";
 import { flashSay } from "./flash-toast";
 import { FocusOnOpen } from "./focus-on-open";
 import { Icon } from "./icon";
 import { LocalTime } from "./local-time";
-import { PersonRow, useOpenRow } from "./person-row";
+import {
+  ChangeRole,
+  countLine,
+  Facts,
+  FilterBar,
+  InvitationList,
+  NoMatch,
+  OpenRow,
+  useListFilters,
+} from "./people-list";
 
 const failures: Partial<Record<string, string>> = {
   already_in_hub: "They're already in this hub.",
@@ -31,151 +41,106 @@ const failures: Partial<Record<string, string>> = {
 const failure = (code = "") => failures[code] ?? "That didn't work. Try again in a moment.";
 
 /**
- * Manage › Hub › People (prototype settings.js hubPeople): the hub's owner, managers and editors, its
- * invitations waiting, and what the reader's role lets them do. The owner invites anyone, changes
- * roles and removes anyone; a manager invites, resends, revokes and removes for editors; managers and
- * editors can leave; the owner transfers the hub to a manager of at least 7 days, or cancels it.
- * Every action is a plain form to /forms/hub-people, so it works without a script; with one, it
- * answers in place.
+ * Manage › Hub › People (prototype settings.js hubPeople): the filter row, the hub's owner, managers
+ * and editors as rows that open into the person and their part in the hub, then its invitations
+ * (waiting, or expired or revoked within 30 days). The owner invites anyone, changes roles and
+ * removes anyone; a manager invites, resends, revokes and removes for editors; managers and editors
+ * can leave; the owner transfers the hub to a manager of at least 7 days, or cancels it. Every action
+ * is a plain form to /forms/hub-people; with a script it answers in place, after Confirm it's you
+ * when the sign-in is older than 10 minutes.
  */
-export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerId: string }) {
+export function HubPeopleList({
+  people,
+  viewerId,
+  initial,
+}: {
+  people: HubPeople;
+  viewerId: string;
+  initial: ListFilters;
+}) {
   const { hubId, name, role } = people;
   const owner = role === "owner";
   const canInvite = owner || role === "manager";
   const [enhanced, setEnhanced] = useState(false);
   useEffect(() => setEnhanced(true), []);
-  // Why a role didn't change, on the row it was changed on.
-  const [roleError, setRoleError] = useState<{ userId: string; text: string } | null>(null);
-  const rows = useOpenRow();
+  const filters = useListFilters(initial);
+  const { role: roleFilter, status } = filters.values;
   const ownerRow = people.people.find((p) => p.role === "owner");
   const managers = people.people.filter((p) => p.role === "manager");
-  const editors = people.people.filter((p) => p.role === "editor");
 
-  // `confirmed` for an action that asks Confirm it's you first (all but a role's change).
-  const send = async (fields: Record<string, string>, confirmed?: Confirmed) => {
-    const attempt = () =>
-      submitForm<unknown>("/forms/hub-people", new URLSearchParams({ hubId, ...fields }));
-    const result = await (confirmed ? confirmed(attempt) : attempt());
+  const send = async (fields: Record<string, string>, confirmed: Confirmed) => {
+    const result = await confirmed(() =>
+      submitForm<unknown>("/forms/hub-people", new URLSearchParams({ hubId, ...fields })),
+    );
     if (!result.ok && result.status === 401) {
       navigateInApp(`/sign-in?returnTo=${encodeURIComponent("/manage/people")}`);
       return null;
     }
     return result;
   };
-  // A confirmation's verb: with a script, the answer shows here or the page comes back with it,
-  // and words said to screen readers that name who or what (`done`).
+  // A confirmation's verb: the answer shows here or the page comes back with it, and words said to
+  // screen readers that name who or what (`done`). A role chosen in the form goes with it.
   const act =
-    (fields: Record<string, string>, done: string) =>
+    (fields: Record<string, string>, done: string | ((data: FormData) => string)) =>
     async (event: FormEvent<HTMLFormElement>, confirmed: Confirmed) => {
       if (!enhanced) return;
       event.preventDefault();
       const form = event.currentTarget;
-      const result = await send(fields, confirmed);
+      const data = new FormData(form);
+      const chosen = data.get("role");
+      const all = typeof chosen === "string" ? { ...fields, role: chosen } : fields;
+      const result = await send(all, confirmed);
       if (!result) return;
       if (result.ok) {
-        flashSay(done);
-        return navigateInApp(fields.op === "leave" ? "/home" : "/manage/people", true);
+        flashSay(typeof done === "string" ? done : done(data));
+        closePopup(form);
+        return navigateInApp(
+          fields.op === "leave" ? "/home" : `/manage/people${window.location.search}`,
+          true,
+        );
       }
-      sayInPopup(form, failure(result.code));
+      if (result.code !== "confirm_cancelled") sayInPopup(form, failure(result.code));
     };
 
-  // The role first, then the handle: "Manager since 3 Dec 2026 · @amina".
-  const row = (p: HubPersonView, acts: ReactNode = null) => {
-    const since = p.role !== "owner" && <LocalTime at={p.since} variant="day" />;
-    return (
-      <PersonRow
-        key={p.userId}
-        rowKey={p.userId}
-        label={p.name}
-        face={<Avatar userId={p.userId} />}
-        name={
-          <>
-            {p.name}
-            {p.userId === viewerId && " (you)"}
-          </>
-        }
-        line={
-          <>
-            {hubRoleLabel[p.role]}
-            {since && <> since {since}</>} · @{p.username}
-            {!p.active && " · Inactive"}
-          </>
-        }
-        notice={
-          roleError?.userId === p.userId && (
-            <small className="share-error" role="alert">
-              {roleError.text}
-            </small>
-          )
-        }
-        details={[
-          ["Role", hubRoleLabel[p.role]],
-          ...(since ? [["Since", since] as [string, ReactNode]] : []),
-          ["Username", `@${p.username}`],
-          ...(p.active ? [] : [["Status", "Inactive"] as [string, ReactNode]]),
-        ]}
-        actions={acts}
-        open={rows.isOpen(p.userId)}
-        onToggle={() => rows.toggle(p.userId)}
-      />
-    );
-  };
-  // The owner changes a role in place, as Manage access does: at once, no confirmation.
-  const roleMenu = (p: HubPersonView) => (
-    <form action="/forms/hub-people" method="post" className="hp-role">
-      <input type="hidden" name="op" value="role" />
-      <input type="hidden" name="hubId" value={hubId} />
-      <input type="hidden" name="userId" value={p.userId} />
-      <label className="sr-only" htmlFor={`hr-${p.userId}`}>
-        Role for {p.name}
-      </label>
-      <select
-        className="quiet-select"
-        id={`hr-${p.userId}`}
-        name="role"
-        defaultValue={p.role}
-        onChange={async (event) => {
-          if (!enhanced) return;
-          const chosen = event.target.value;
-          event.target.value = p.role;
-          setRoleError(null);
-          const result = await send({ op: "role", userId: p.userId, role: chosen });
-          if (!result) return;
-          if (result.ok) {
-            flashSay(`${p.name} is now ${chosen === "manager" ? "a manager" : "an editor"}`);
-            return navigateInApp("/manage/people", true);
-          }
-          setRoleError({ userId: p.userId, text: failure(result.code) });
-        }}
-      >
-        <option value="manager">Manager</option>
-        <option value="editor">Editor</option>
-      </select>
-    </form>
+  const changeRole = (p: HubPersonView) => (
+    <ChangeRole
+      id={`hp-role-${p.userId}`}
+      name={p.name}
+      current={p.role}
+      choices={(["editor", "manager"] as const).map((value) => ({
+        value,
+        label: hubRoleLabel[value],
+        does: hubRoleDoes[value],
+      }))}
+      action="/forms/hub-people"
+      fields={{ hubId, op: "role", userId: p.userId }}
+      onSubmit={act({ op: "role", userId: p.userId }, (data) =>
+        data.get("role") === "manager"
+          ? `${p.name} is now a manager`
+          : `${p.name} is now an editor`,
+      )}
+    />
   );
-  const remove = (p: HubPersonView) => {
-    const manager = p.role === "manager";
-    return (
-      <Confirm
-        id={`hp-remove-${p.userId}`}
-        opener="Remove"
-        question={`Remove ${p.name}?`}
-        text={
-          manager
-            ? "They stop running this hub at once. What they added stays."
-            : "They stop editing this hub's collections at once. What they made stays."
-        }
-        verb="Remove"
-        danger
-        fields={{ op: "remove", userId: p.userId }}
-        hubId={hubId}
-        onSubmit={act(
-          { op: "remove", userId: p.userId },
-          `${p.role === "manager" ? "Manager" : "Editor"} removed. What they added stays.`,
-        )}
-      />
-    );
-  };
+  const remove = (p: HubPersonView) => (
+    <Confirm
+      id={`hp-remove-${p.userId}`}
+      opener="Remove"
+      question={`Remove ${p.name}?`}
+      text={
+        p.role === "manager"
+          ? "They stop running this hub at once. What they added stays."
+          : "They stop editing this hub's collections at once. What they made stays."
+      }
+      verb="Remove"
+      danger
+      fields={{ op: "remove", userId: p.userId }}
+      hubId={hubId}
+      onSubmit={act(
+        { op: "remove", userId: p.userId },
+        `${p.role === "manager" ? "Manager" : "Editor"} removed. What they added stays.`,
+      )}
+    />
+  );
   const leave = (
     <Confirm
       id="hp-leave"
@@ -189,136 +154,194 @@ export function HubPeopleList({ people, viewerId }: { people: HubPeople; viewerI
       onSubmit={act({ op: "leave" }, `You left ${name}`)}
     />
   );
-  const managesInvitation = (v: HubInvitationView) =>
-    owner || (role === "manager" && v.role === "editor");
-  const lapsed = (v: HubInvitationView) => new Date(v.expiresAt).getTime() < Date.now();
-  const count = people.people.filter((p) => p.active).length;
+  // What the reader may do on a person's row: the owner on managers and editors, a manager on
+  // editors; anyone but the owner on their own row, Leave.
+  const actsFor = (p: HubPersonView): ReactNode => {
+    if (p.role === "owner") return null;
+    if (p.userId === viewerId) return leave;
+    if (p.role === "manager" && owner)
+      return (
+        <>
+          {/* Someone the hub is being handed to stays a manager meanwhile. */}
+          {people.ownership?.transferTo?.userId !== p.userId && changeRole(p)}
+          {remove(p)}
+        </>
+      );
+    if (p.role === "editor" && canInvite)
+      return (
+        <>
+          {owner && changeRole(p)}
+          {remove(p)}
+        </>
+      );
+    return null;
+  };
+  const invitationActs = (v: HubInvitationView) => (
+    <>
+      {v.actions.includes("resend") && (
+        <Confirm
+          id={`hp-resend-${v.id}`}
+          opener="Resend"
+          question={`Send ${v.email} a new invitation?`}
+          text={`It lasts ${invitationDays} days from now. The link in the earlier email stops working.`}
+          verb="Resend"
+          fields={{ op: "resend", invitationId: v.id }}
+          hubId={hubId}
+          onSubmit={act(
+            { op: "resend", invitationId: v.id },
+            `Sent again to ${v.email}. The invitation lasts ${invitationDays} days from now.`,
+          )}
+        />
+      )}
+      {v.actions.includes("revoke") && (
+        <Confirm
+          id={`hp-revoke-${v.id}`}
+          opener="Revoke"
+          question={`Revoke the invitation to ${v.email}?`}
+          text="The link in their email stops working. It stays on the list as revoked; Resend sends a new one."
+          verb="Revoke"
+          danger
+          fields={{ op: "revoke", invitationId: v.id }}
+          hubId={hubId}
+          onSubmit={act(
+            { op: "revoke", invitationId: v.id },
+            `Invitation to ${v.email} revoked. The link in their email no longer works.`,
+          )}
+        />
+      )}
+    </>
+  );
+
+  const shown = people.people.filter(
+    (p) =>
+      status !== "invited" &&
+      (!roleFilter || p.role === roleFilter) &&
+      filters.matches(p.name, p.username),
+  );
+  const invitations = people.invitations.filter(
+    (v) =>
+      status !== "active" && (!roleFilter || v.role === roleFilter) && filters.matches(v.email),
+  );
+  const count = countLine(
+    { shown: shown.length, total: people.people.length },
+    { shown: invitations.length, total: people.invitations.length },
+    filters.filtered,
+  );
+  const day = (at: string) => <LocalTime at={at} variant="day" />;
 
   return (
     <>
       <div className="op-head">
         <div>
           <h1 id="mg-h">People</h1>
-          <p className="set-hint">
-            {count} {count === 1 ? "person works" : "people work"} on {name}. Managers run it with
-            the owner: its people, profile and every collection. Editors make and edit every
-            collection, and delete only their own. Only the owner adds or removes managers,
-            transfers the hub or deletes it.
+          <p className="set-hint" aria-live="polite">
+            {count}
           </p>
         </div>
         {canInvite && <Invite hubId={hubId} owner={owner} enhanced={enhanced} send={send} />}
       </div>
-      <section className="mg-card" aria-labelledby="hp-h">
-        <h2 id="hp-h">People</h2>
-        <ul className="mg-rows">
-          {ownerRow && row(ownerRow)}
-          {managers.map((p) =>
-            row(
-              p,
-              owner ? (
+      <FilterBar
+        placeholder="Name or email"
+        filters={filters}
+        selects={[
+          {
+            name: "role",
+            label: "Role",
+            options: [
+              ["", "All roles"],
+              ["owner", "Owner"],
+              ["manager", "Manager"],
+              ["editor", "Editor"],
+            ],
+          },
+          {
+            name: "status",
+            label: "Status",
+            options: [
+              ["", "Everyone"],
+              ["active", "Active"],
+              ["invited", "Invitations"],
+            ],
+          },
+        ]}
+      />
+      {!shown.length && !invitations.length && <NoMatch />}
+      {shown.length > 0 && (
+        <ul className="au-list op-list pp-list" aria-label="People">
+          {shown.map((p) => (
+            <OpenRow
+              key={p.userId}
+              group="people"
+              label={`${p.name}, ${hubRoleLabel[p.role]}${p.active ? "" : ", inactive"}`}
+              face={<Avatar userId={p.userId} />}
+              name={
                 <>
-                  {/* Someone the hub is being handed to stays a manager meanwhile. */}
-                  {people.ownership?.transferTo?.userId !== p.userId && roleMenu(p)}
-                  {remove(p)}
+                  {p.name}
+                  {p.userId === viewerId && " (you)"}
                 </>
-              ) : p.userId === viewerId ? (
-                leave
-              ) : null,
-            ),
-          )}
-          {editors.map((p) =>
-            row(
-              p,
-              canInvite ? (
+              }
+              line={
                 <>
-                  {owner && roleMenu(p)}
-                  {remove(p)}
+                  {hubRoleLabel[p.role]} since {day(p.since)} · @{p.username}
                 </>
-              ) : p.userId === viewerId ? (
-                leave
-              ) : null,
-            ),
-          )}
-        </ul>
-      </section>
-      {people.invitations.length > 0 && (
-        <section className="mg-card" aria-labelledby="hi-h">
-          <h2 id="hi-h">Pending invitations</h2>
-          <ul className="mg-rows">
-            {people.invitations.map((v) => (
-              <PersonRow
-                key={v.id}
-                rowKey={v.id}
-                label={v.email}
-                face={
-                  <span className="avatar guest" aria-hidden="true">
-                    {v.email.charAt(0).toUpperCase()}
-                  </span>
-                }
-                name={v.email}
-                line={
-                  <>
-                    {hubRoleLabel[v.role]} · sent <LocalTime at={v.sentAt} variant="day" /> ·{" "}
-                    {lapsed(v) ? "lapsed" : "expires"} <LocalTime at={v.expiresAt} variant="day" />
-                  </>
-                }
-                details={[
-                  ["Role", hubRoleLabel[v.role]],
-                  ["Sent", <LocalTime key="sent" at={v.sentAt} variant="day" />],
+              }
+              end={!p.active && <span className="mg-pill op-inactive">Inactive</span>}
+              actions={actsFor(p)}
+            >
+              <Facts
+                title="Person"
+                items={[
+                  ["Name", p.name],
+                  ["Username", `@${p.username}`],
                   [
-                    lapsed(v) ? "Lapsed" : "Expires",
-                    <LocalTime key="ends" at={v.expiresAt} variant="day" />,
+                    "Role",
+                    <>
+                      {hubRoleLabel[p.role]} since {day(p.since)}
+                    </>,
+                  ],
+                  !p.active && ["Status", "Inactive"],
+                  canInvite && [
+                    "Audit log",
+                    <a key="log" href={`/manage/audit?actor=${p.userId}`}>
+                      What they did in this hub
+                    </a>,
                   ],
                 ]}
-                open={rows.isOpen(v.id)}
-                onToggle={() => rows.toggle(v.id)}
-                actions={
-                  managesInvitation(v) && (
-                    <>
-                      <Confirm
-                        id={`hp-resend-${v.id}`}
-                        opener="Resend"
-                        quiet={false}
-                        question={`Send ${v.email} a new invitation?`}
-                        text={`It lasts ${invitationDays} days from now. The link in the earlier email stops working.`}
-                        verb="Resend"
-                        fields={{ op: "resend", invitationId: v.id }}
-                        hubId={hubId}
-                        onSubmit={act(
-                          { op: "resend", invitationId: v.id },
-                          `Sent again to ${v.email}. The invitation lasts ${invitationDays} days from now.`,
-                        )}
-                      />
-                      <Confirm
-                        id={`hp-revoke-${v.id}`}
-                        opener="Revoke"
-                        question={`Revoke the invitation to ${v.email}?`}
-                        text={
-                          lapsed(v)
-                            ? "It has already lapsed; this takes it off the list. You can invite them again later."
-                            : "The link in their email stops working. You can invite them again later."
-                        }
-                        verb="Revoke"
-                        danger
-                        fields={{ op: "revoke", invitationId: v.id }}
-                        hubId={hubId}
-                        onSubmit={act(
-                          { op: "revoke", invitationId: v.id },
-                          `Invitation to ${v.email} revoked. The link in their email no longer works.`,
-                        )}
-                      />
-                    </>
-                  )
-                }
               />
-            ))}
-          </ul>
-          <p className="set-hint">
-            An invitation lasts {invitationDays} days. They accept from the email and take the role
-            it names.
-          </p>
-        </section>
+              <Facts
+                title="In this hub"
+                items={[
+                  p.invitedBy && [
+                    "Invited by",
+                    <>
+                      {p.invitedBy.name}, on {day(p.invitedBy.at)}
+                    </>,
+                  ],
+                  [
+                    "Collections",
+                    p.collections ? (
+                      <a key="made" href="/manage/content">
+                        {p.collections} collection{p.collections === 1 ? "" : "s"}
+                      </a>
+                    ) : (
+                      "None yet"
+                    ),
+                  ],
+                  ["Last active", p.lastActiveAt ? day(p.lastActiveAt) : "Nothing added yet"],
+                ]}
+              />
+            </OpenRow>
+          ))}
+        </ul>
       )}
+      <InvitationList
+        rows={invitations.map((v) => ({
+          ...v,
+          role: hubRoleLabel[v.role],
+          does: hubRoleDoes[v.role],
+          actions: v.actions.length > 0 && invitationActs(v),
+        }))}
+      />
       {owner && people.ownership && (
         <Ownership
           hubId={hubId}
@@ -357,7 +380,7 @@ function Ownership({
   managers: HubPersonView[];
   act: (
     fields: Record<string, string>,
-    done: string,
+    done: string | ((data: FormData) => string),
   ) => (event: FormEvent<HTMLFormElement>, confirmed: Confirmed) => Promise<void>;
 }) {
   const pending = ownership.transferTo;
@@ -454,7 +477,7 @@ function Ownership({
 
 // A confirmation of a change to the hub's people, its opener a small button.
 function Confirm({
-  quiet = true,
+  quiet = false,
   danger = false,
   hubId,
   fields,
@@ -487,7 +510,7 @@ function Invite({
   enhanced: boolean;
   send: (
     fields: Record<string, string>,
-    confirmed?: Confirmed,
+    confirmed: Confirmed,
   ) => Promise<{ ok: boolean; code?: string } | null>;
 }) {
   const id = "hp-invite";
@@ -497,7 +520,8 @@ function Invite({
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     if (!enhanced) return;
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const data = new FormData(form);
     const email = String(data.get("email") ?? "")
       .trim()
       .toLowerCase();
@@ -512,6 +536,10 @@ function Invite({
     if (!result) return;
     if (result.ok) {
       flashSay(`Invitation sent to ${email}`);
+      // The list refreshes in place, so the dialog closes itself, emptied, back on Invite people.
+      form.reset();
+      closePopup(form);
+      document.getElementById("mgr-invite")?.focus();
       return navigateInApp("/manage/people", true);
     }
     setError(failure(result.code));
@@ -575,14 +603,14 @@ function Invite({
                 <input type="radio" name="role" value="editor" defaultChecked />
                 <span>
                   <b>Editor</b>
-                  <small>Makes and edits every collection in the hub, and deletes their own.</small>
+                  <small>{hubRoleDoes.editor}</small>
                 </span>
               </label>
               <label>
                 <input type="radio" name="role" value="manager" />
                 <span>
                   <b>Manager</b>
-                  <small>Runs the hub with you: its people, profile and every collection.</small>
+                  <small>{hubRoleDoes.manager}</small>
                 </span>
               </label>
             </fieldset>

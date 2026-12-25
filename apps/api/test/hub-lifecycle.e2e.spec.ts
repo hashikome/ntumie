@@ -678,6 +678,7 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
     await refused(as(amina).delete(hubs, { handle: hub.handle }));
     await refused(as(amina).post(`${hubs}/transfer`, { toUserId: baraka.id }));
     await refused(as(amina).delete(`${hubs}/people/${baraka.id}`));
+    await refused(as(amina).patch(`${hubs}/people/${baraka.id}`, { role: "editor" }));
     await refused(as(baraka).post(`${hubs}/leave`));
     await refused(as(amina).delete(`/api/v1/collections/${c.id}/shares/${zawadi.id}`));
     await refused(as(amina).delete(`/api/v1/collections/${c.id}/invitations/${invitation.id}`));
@@ -686,7 +687,9 @@ describe("Hide, delete and transfer a hub (e2e)", () => {
       hiddenAt: null,
       deletedAt: null,
     });
-    expect(await prisma.hubMember.count({ where: { hubId: hub.id, userId: baraka.id } })).toBe(1);
+    expect(
+      await prisma.hubMember.findFirstOrThrow({ where: { hubId: hub.id, userId: baraka.id } }),
+    ).toMatchObject({ role: "manager" });
     expect(await prisma.collectionShare.count({ where: { collectionId: c.id } })).toBe(1);
     expect(
       (await prisma.hub.findUniqueOrThrow({ where: { id: only.hubId } })).deletedAt,

@@ -131,6 +131,8 @@ export interface HubCollectionRow {
   visibility: import("./common.js").Visibility;
   /** Held by the service (out of sight for everyone outside the hub). */
   held: boolean;
+  /** Who started it; null once their account is gone. */
+  madeBy: { id: string; name: string } | null;
   links: number;
   saves: ReaderCount;
   /** Views over the last 28 days (Overview's latest collections only). */
@@ -141,6 +143,8 @@ export interface HubCollectionRow {
 /** Manage › Collections: how many the hub holds, and a page of them, recently updated first. */
 export interface HubCollectionRows {
   total: number;
+  /** How many the search leaves. */
+  matching: number;
   collections: HubCollectionRow[];
 }
 
@@ -170,6 +174,8 @@ export interface HubComments {
   /** Across the hub's collections, whichever collection or state the page shows; plain comments
    * have no segment of their own (they show under All). */
   counts: { all: number } & Record<Exclude<HubCommentState, "comment">, number>;
+  /** How many the search, collection and state leave. */
+  matching: number;
   comments: HubCommentRow[];
 }
 
@@ -246,19 +252,28 @@ export interface HubPersonView {
   name: string;
   username: string;
   role: import("./operations.js").HubRole;
-  /** When they took this role (the owner: when the hub started). */
+  /** When they took this role (the owner: when they became the owner). */
   since: IsoTimestamp;
+  /** How many of the hub's collections they made, and when they last added one or an item. */
+  collections: number;
+  lastActiveAt: IsoTimestamp | null;
+  /** Who sent the invitation they accepted, and when they joined; null for the owner. */
+  invitedBy: import("./operations.js").InvitedBy | null;
   /** False for someone whose account isn't active; only those who run the hub are told. */
   active: boolean;
 }
 
-/** An invitation into the hub, waiting (or lapsed: `expiresAt` passed) until its address accepts. */
+/** An invitation into the hub: waiting, or expired or revoked within the last 30 days. */
 export interface HubInvitationView {
   id: string;
   email: string;
   role: import("./operations.js").HubMemberRole;
   sentAt: IsoTimestamp;
   expiresAt: IsoTimestamp;
+  state: import("./operations.js").InvitationState;
+  revokedAt: IsoTimestamp | null;
+  /** What the reader may do: Resend, and Revoke while it waits. */
+  actions: ("resend" | "revoke")[];
 }
 
 /** Manage › Hub › People: the hub's people and its invitations, for everyone in the hub. */

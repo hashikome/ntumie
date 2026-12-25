@@ -4,6 +4,7 @@ import { emailConfig } from "../../email/config";
 import { cancelQueuedEmails } from "../../email/outbox";
 import type { Prisma } from "../../generated/prisma/client";
 import { memberRole, runsHub } from "./current-hub";
+import { hashHubToken, newHubToken } from "./hub-email-link";
 
 /** The outbox identifier of a hub invitation's email: sending it again replaces one still waiting. */
 export const hubInvitationMail = (invitationId: string) => `hub-invitation:${invitationId}`;
@@ -26,11 +27,15 @@ export async function cancelHubInvitationsFrom(
   await cancelQueuedEmails(tx, secret, ids.map(hubInvitationMail));
 }
 
+/** Waiting until it expires or someone revokes it; an accepted invitation no longer exists. */
+export const invitationState = (invitation: { expiresAt: Date; revokedAt: Date | null }) =>
+  invitation.revokedAt ? "revoked" : invitation.expiresAt <= new Date() ? "expired" : "waiting";
+
 // The owner invites anyone; a manager invites (and resends or revokes) editors only.
 export const mayInvite = (actor: HubRole, role: HubMemberRole) =>
   actor === "owner" || (runsHub(actor) && role === "editor");
 
-/** Withdraw an invitation the actor may revoke: its link stops working, an unsent email is
+/** Withdraw a waiting invitation the actor may revoke: its link stops working, an unsent email is
  * cancelled, and it is audited. */
 export async function revokeHubInvitation(
   tx: Prisma.TransactionClient,
@@ -38,7 +43,11 @@ export async function revokeHubInvitation(
   actorUserId: string,
   invitation: { id: string; role: string },
 ) {
-  await tx.hubInvitation.delete({ where: { id: invitation.id } });
+  // It stays listed as revoked (30 days); a fresh hash nobody holds stops its link working.
+  await tx.hubInvitation.update({
+    where: { id: invitation.id },
+    data: { revokedAt: new Date(), tokenHash: hashHubToken(newHubToken()) },
+  });
   await cancelQueuedEmails(tx, emailConfig().secret, [hubInvitationMail(invitation.id)]);
   await recordAudit(tx, {
     hubId,

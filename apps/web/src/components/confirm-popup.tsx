@@ -178,6 +178,14 @@ export function BlockedPopup({
 }
 
 /** Show a refusal in the form (a popup's, or a plain one), where its error line waits. */
+/**
+ * Close the popup a form's action has finished in. The page refreshes in place, so an open popup would
+ * otherwise stay open over whatever is drawn where its row was.
+ */
+export function closePopup(form: HTMLFormElement) {
+  form.closest<HTMLElement>("[popover]")?.hidePopover();
+}
+
 export function sayInPopup(form: HTMLFormElement, text: string) {
   const error = form.querySelector<HTMLElement>(".act-err");
   if (!error) return;

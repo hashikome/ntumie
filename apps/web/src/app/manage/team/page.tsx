@@ -5,6 +5,7 @@ import { NotInRole } from "../../../components/manage-refusals";
 import { OperatorFailure } from "../../../components/operator-failure";
 import { TeamList } from "../../../components/team-list";
 import { queryValue } from "../../../lib/http";
+import { listFilters } from "../../../lib/list-filters";
 import { manageAccess } from "../../../lib/manage-access";
 import { operatorRead } from "../../../lib/operator-read";
 export const metadata: Metadata = { title: "Team · Manage" };
@@ -18,12 +19,22 @@ export default async function Page({
 }) {
   const { allowed, session } = await manageAccess("team", "/manage/team");
   if (!allowed) return <NotInRole />;
-  const team = await operatorRead<TeamView>("/api/v1/operations/team", "/manage/team");
+  const [team, query] = await Promise.all([
+    operatorRead<TeamView>("/api/v1/operations/team", "/manage/team"),
+    searchParams,
+  ]);
   if (!team.ok) return <OperatorFailure error={team} returnTo="/manage/team" />;
   return (
     <div className="mg-page">
-      <FormNotice code={queryValue((await searchParams).notice, 64)} />
-      <TeamList team={team.data} viewerId={session.userId} />
+      <FormNotice code={queryValue(query.notice, 64)} />
+      <TeamList
+        team={team.data}
+        viewerId={session.userId}
+        initial={listFilters(query, {
+          role: ["admin", "manager", "moderator"],
+          status: ["active", "invited"],
+        })}
+      />
     </div>
   );
 }

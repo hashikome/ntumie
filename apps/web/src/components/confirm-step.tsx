@@ -284,41 +284,6 @@ export function useConfirm() {
 }
 export type Confirmed = ReturnType<typeof useConfirm>["confirmed"];
 
-/**
- * Confirm it's you on its own (prototype popup with codeOnly), for an action without a popup of its
- * own, such as a role chosen from a menu: it opens while `confirm` asks, and closes once it's done.
- */
-export function ConfirmOnly({
-  id,
-  confirm,
-}: {
-  id: string;
-  confirm: ReturnType<typeof useConfirm>;
-}) {
-  const popover = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const element = popover.current;
-    if (!element) return;
-    if (confirm.asking) element.showPopover();
-    else if (element.matches(":popover-open")) element.hidePopover();
-  }, [confirm.asking]);
-  return (
-    <div
-      ref={popover}
-      id={id}
-      className="share-pop access-pop"
-      popover="auto"
-      role="dialog"
-      aria-label="Confirm it's you"
-      onToggle={(event) => {
-        if ((event.nativeEvent as ToggleEvent).newState === "closed") confirm.cancel();
-      }}
-    >
-      {confirm.step}
-    </div>
-  );
-}
-
 /** A popup's name: its own heading's, or "Confirm it's you" while that step shows. */
 export const popupName = (asking: boolean, labelledBy: string) =>
   asking ? { "aria-label": "Confirm it's you" } : { "aria-labelledby": labelledBy };

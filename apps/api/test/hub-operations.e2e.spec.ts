@@ -86,6 +86,20 @@ describe("Manage › Hubs (HTTP)", () => {
       ).body.data as OperatorHub[];
       expect(found.map((h) => h.id)).toContain(hubId);
     }
+    // Status: public now, so Public lists it and Held doesn't; meta counts every hub and the matches.
+    const inState = async (state: string) =>
+      await as(
+        "get",
+        `/api/v1/operations/hubs?${new URLSearchParams({ q: hubId, state })}`,
+        manager,
+      ).expect(200);
+    const listed = await inState("public");
+    expect(listed.body.data.map((h: OperatorHub) => h.id)).toEqual([hubId]);
+    expect(listed.body.meta).toMatchObject({ matching: 1 });
+    expect(listed.body.meta.total).toBeGreaterThanOrEqual(1);
+    expect((await inState("held")).body.data).toEqual([]);
+    expect((await inState("closed")).body.data).toEqual([]);
+    await as("get", "/api/v1/operations/hubs?state=gone", manager).expect(400);
     const one = await hubOf(hubId, manager);
     expect(one).toMatchObject({
       name: hub.name,

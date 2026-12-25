@@ -7,7 +7,7 @@ import { FormNotice } from "../../../components/form-notice";
 import { Updated } from "../../../components/local-time";
 import { NotInRole } from "../../../components/manage-refusals";
 import { OperatorFailure } from "../../../components/operator-failure";
-import { SelectNav } from "../../../components/select-nav";
+import { SentFilterBar } from "../../../components/people-list";
 import { type ApiPath, queryValue } from "../../../lib/http";
 import { manageAccess } from "../../../lib/manage-access";
 import { operatorRead } from "../../../lib/operator-read";
@@ -16,17 +16,18 @@ export const metadata: Metadata = { title: "Comments · Manage" };
 export const dynamic = "force-dynamic";
 
 const states = ["all", "waiting", "answered", "hidden"] as const;
-const label: Record<(typeof states)[number], string> = {
-  all: "All",
+const stateLabel: Record<HubCommentState, string> = {
   waiting: "Waiting",
   answered: "Answered",
   hidden: "Hidden",
+  comment: "Comment",
 };
+const discussions = (n: number) => `${n} ${n === 1 ? "discussion" : "discussions"}`;
 
 // Manage › Comments (prototype manage.js comments), for those who run the current hub: every
-// discussion on its collections, newest first, narrowed to a collection and a state (the segments
-// count the whole hub). Each opens its discussion to reply or mark the answer; Hide and Show are the
-// discussion's own moderation, as plain forms.
+// discussion on its collections, newest first, under the filter row (Search, Collection, Status, in
+// the address) and the count. Each opens its discussion to reply or mark the answer; Hide and Show
+// are the discussion's own moderation, as plain forms.
 export default async function Page({
   searchParams,
 }: {
@@ -34,15 +35,18 @@ export default async function Page({
 }) {
   const query = await searchParams;
   const collection = queryValue(query.collection);
-  const state = states.find((s) => s === queryValue(query.state)) ?? "all";
+  const state = states.find((s) => s === queryValue(query.status)) ?? "all";
+  const q = (queryValue(query.q, 200) ?? "").trim();
   const cursor = queryValue(query.cursor, 4096);
   const filters = new URLSearchParams();
+  if (q) filters.set("q", q);
   if (collection && isUuid(collection)) filters.set("collection", collection);
-  if (state !== "all") filters.set("state", state);
+  if (state !== "all") filters.set("status", state);
   const here = `/manage/comments${filters.size ? `?${filters}` : ""}`;
   const { allowed, hub } = await manageAccess("comments", here);
   if (!allowed || !hub) return <NotInRole />;
   const api = new URLSearchParams({ state });
+  if (q) api.set("q", q);
   if (filters.has("collection")) api.set("collectionId", filters.get("collection") ?? "");
   if (cursor) api.set("cursor", cursor);
   const result = await operatorRead<HubComments>(
@@ -51,45 +55,52 @@ export default async function Page({
   );
   if (!result.ok && result.status === 404) notFound();
   if (!result.ok) return <OperatorFailure error={result} returnTo="/manage/comments" />;
-  const { collections, counts, comments } = result.data;
+  const { collections, counts, matching, comments } = result.data;
   const next = result.meta?.nextCursor;
-  const segment = (s: (typeof states)[number]) => {
-    const to = new URLSearchParams(filters);
-    if (s === "all") to.delete("state");
-    else to.set("state", s);
-    return `/manage/comments${to.size ? `?${to}` : ""}`;
-  };
-  const stateLabel: Record<HubCommentState, string> = { ...label, comment: "Comment" };
+  const filtered = filters.size > 0;
   return (
     <div className="mg-page">
       <h1 id="mg-h">Comments</h1>
+      {counts.all > 0 && (
+        <p className="set-hint mg-sub">
+          {filtered && matching !== counts.all ? `${matching} of ` : ""}
+          {discussions(counts.all)}
+        </p>
+      )}
       <FormNotice code={queryValue(query.notice, 64)} />
-      <div className="mg-filters">
-        <SelectNav
-          id="cm-col"
-          label="Collection"
-          name="collection"
-          value={filters.get("collection") ?? ""}
-          options={[
-            ["", "All collections"],
-            ...collections.map((c): [string, string] => [c.id, c.title]),
-          ]}
+      {counts.all > 0 && (
+        <SentFilterBar
           action="/manage/comments"
-          hidden={state === "all" ? {} : { state }}
+          method="get"
+          placeholder="Comment or name"
+          q={q}
+          values={{
+            collection: filters.get("collection") ?? "",
+            status: filters.get("status") ?? "",
+          }}
+          clearHref="/manage/comments"
+          selects={[
+            {
+              name: "collection",
+              label: "Collection",
+              options: [
+                ["", "All collections"],
+                ...collections.map((c): [string, string] => [c.id, c.title]),
+              ],
+            },
+            {
+              name: "status",
+              label: "Status",
+              options: [
+                ["", "All comments"],
+                ["waiting", "Waiting"],
+                ["answered", "Answered"],
+                ["hidden", "Hidden"],
+              ],
+            },
+          ]}
         />
-        <nav className="segm" aria-label="Show">
-          {states.map((s) => (
-            <a
-              key={s}
-              className="segm-o"
-              href={segment(s)}
-              aria-current={s === state ? "page" : undefined}
-            >
-              {label[s]} <span className="seg-n">{counts[s]}</span>
-            </a>
-          ))}
-        </nav>
-      </div>
+      )}
       <section className="mg-card" aria-label="Discussions">
         {comments.length ? (
           <ul className="mg-rows">
@@ -121,8 +132,12 @@ export default async function Page({
             ))}
           </ul>
         ) : (
-          <p className="set-hint">
-            {counts.all ? "Nothing matches." : "No discussions on your collections yet."}
+          <p className="set-hint pf-none">
+            {counts.all ? (
+              <>Nothing matches these filters.</>
+            ) : (
+              "No discussions on your collections yet."
+            )}
           </p>
         )}
       </section>

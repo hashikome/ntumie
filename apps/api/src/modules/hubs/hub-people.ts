@@ -31,6 +31,8 @@ interface HubPersonRole {
   role: HubRole;
   since: Date;
   active: boolean;
+  /** Who sent the invitation they accepted, and when they joined; null for the owner. */
+  invitedBy: { name: string; at: Date } | null;
 }
 
 /**
@@ -43,23 +45,34 @@ export async function hubPeopleOf(db: Db, hubId: string): Promise<HubPersonRole[
   const [hub, members] = await Promise.all([
     db.hub.findUnique({
       where: { id: hubId },
-      select: { createdAt: true, owner: { select: person } },
+      select: { ownerSince: true, owner: { select: person } },
     }),
     db.hubMember.findMany({
       where: { hubId },
-      select: { role: true, since: true, user: { select: person } },
+      select: {
+        role: true,
+        since: true,
+        createdAt: true,
+        user: { select: person },
+        invitedBy: { select: { name: true } },
+      },
       orderBy: [{ since: "asc" }, { userId: "asc" }],
     }),
   ]);
   if (!hub) return [];
+  const of = (role: "manager" | "editor") =>
+    members
+      .filter((member) => member.role === role)
+      .map((member) => ({
+        ...view(member.user),
+        role,
+        since: member.since,
+        invitedBy: member.invitedBy ? { name: member.invitedBy.name, at: member.createdAt } : null,
+      }));
   return [
-    { ...view(hub.owner), role: "owner", since: hub.createdAt },
-    ...members
-      .filter((member) => member.role === "manager")
-      .map((member) => ({ ...view(member.user), role: "manager" as const, since: member.since })),
-    ...members
-      .filter((member) => member.role === "editor")
-      .map((member) => ({ ...view(member.user), role: "editor" as const, since: member.since })),
+    { ...view(hub.owner), role: "owner", since: hub.ownerSince, invitedBy: null },
+    ...of("manager"),
+    ...of("editor"),
   ];
 }
 

@@ -56,10 +56,40 @@ text):
   longer the hub's grid, and Subscriptions a feed icon, no longer the bell of What's new.
 - A Shuffle, Use my Gravatar or a new display name in Settings › Account shows at once in the bar,
   the account menu and Your home: the session carries the picture's seed, and the card tells the bar.
-- People lists (Manage › Hub › People, Team) are rows: the role first in each row's line. On a
-  computer a row stays flat with its actions at the right; narrower, it opens instead, one at a
-  time, with its details beside their labels and then its actions (44px tall on a phone). Without a
-  script a narrow row shows open.
+- People lists (Manage › Hub › People, Team) are rows that open, as Accounts': "{Role} since
+  {date} · @username" on the line; opened, two columns of facts (Person; In this hub or On the team:
+  invited by "{name}, on {date}", collections and last active, or the last action and actions in the
+  last 30 days) and then the actions the reader may take. Change role is a dialog of the roles, each
+  with what it does, after Confirm it's you (Manage › People's role change now asks for a recent
+  sign-in too). A hub owner's "since" is when they became the owner (`hubs.owner_since`).
+- Team, People, Access and Accounts have one filter row: a labelled Search and selects (Role,
+  Status; Access's Collection), Clear filters and a count ("1 of 4 people · 2 invitations"), kept in
+  the address. Accounts filters by team role (or none) and state on the server, with
+  `meta.total` and `meta.matching`. Each filter keeps its own width; on a phone the search takes its
+  own row and the selects pair two to a row.
+- Invitations (team and hub) read "Expires {date}" while waiting; "Expired {date}" and "Revoked
+  {date}" show in red for 30 days with Resend only, then leave the list; accepted ones are not
+  shown. Revoking keeps the invitation (`revoked_at`) and stops its link at once. The heading is
+  "Invitations".
+- Manage › Hubs says a hub's state once, as a Status row, with Subscribers under People and
+  collections; its actions sit flat under the row, as an account's.
+- Every other Manage list takes the same filter row and count: Comments (Search, Collection, Status
+  in place of the segments), Collections (Search "Title or owner" and Show, a visibility), Hubs (Search and Status: Public,
+  Held, Closed), Holds (one search that narrows what's held or shows a pasted public collection to
+  hold; held collections are rows that open, with Release under them), Reports (Search, Kind,
+  Status) and the Audit log (labelled, with Clear filters; Custom's dates on a row of their own).
+  The APIs take the search (`q`, Hubs' `state`) and say how many match.
+- Manage › Collections is a table: Title (and Held), Visibility, Owner (who started it, from
+  `madeBy` on each row), Updated, Size and Saves under column headings; the whole row opens the
+  collection, so the Access column is gone (the collection's toolbar has Manage access). On a phone
+  each row is its title with its facts on two lines under it.
+- An empty filtered list says only that nothing matches; Clear filters stays in the filter row. A
+  popup closes once its action is done (Release, Hold, Change role, Invite), where the list refreshes
+  under it in place.
+- Expired and revoked invitations, the team's and a hub's, are deleted 30 days after that date, with
+  the address they were sent to.
+- An opened audit event reads as a sentence: Event ID, Event, On, then its details; Where from sits
+  beside Who and When, and the Reference section is gone.
 - Rows of tabs and chips that don't fit scroll on one line with a fade on the edge where there is
   more: the ‹ › arrows are gone from Your home, Settings, Manage, Help and Discover's topics.
 - An opened account in Manage › Accounts says its state once, as a plain Status row under Joined

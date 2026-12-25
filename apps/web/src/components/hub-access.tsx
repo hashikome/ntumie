@@ -10,6 +10,7 @@ import { Avatar } from "./avatar";
 import { type Confirmed, popupName, useConfirm } from "./confirm-step";
 import { HubSubscribers } from "./hub-subscribers";
 import { Icon } from "./icon";
+import { FilterBar, useListFilters } from "./people-list";
 import { Toast } from "./toast";
 
 type Grant = HubAccessPerson["grants"][number];
@@ -19,17 +20,19 @@ const roleName = (role: ShareRole) => (role === "contributor" ? "Contributor" : 
  * Manage › Access (prototype manage.js access): everyone with access across the hub's collections, by
  * person, each collection with its Reader / Contributor / Remove menu (the hub's managers and
  * editors with their fixed role), then the collections shared by link with Copy link, Reset link
- * and Turn off. Filtered to one collection from its Manage access or Manage › Collections. Find a
- * person narrows the list as you type (in the browser only: what is typed never reaches an
- * address). Every change goes through the collection's own share and setting forms. The page adds
- * Subscribers below for the whole hub.
+ * and Turn off. The filter row (prototype filterBar): Search narrows the people as you type, and
+ * Collection opens the list for one collection (`/manage/access/<id>`, as its Manage access links);
+ * both stay in the address. Every change goes through the collection's own share and setting forms.
+ * The page adds Subscribers below for the whole hub.
  */
 export function HubAccessView({
   access,
   origin,
   returnTo,
   subscribers,
+  initialQuery,
 }: {
+  initialQuery: string;
   access: HubAccess;
   origin: string;
   returnTo: string;
@@ -38,7 +41,17 @@ export function HubAccessView({
 }) {
   const only = access.collection;
   const [enhanced, setEnhanced] = useState(false);
-  const [query, setQuery] = useState("");
+  const filters = useListFilters({ q: initialQuery, collection: only?.id ?? "" });
+  // Collection opens that collection's list; Clear filters, the whole hub's.
+  const bar = {
+    ...filters,
+    set: (name: string, value: string) => {
+      if (name !== "collection") return filters.set(name, value);
+      const keep = filters.values.q ? `?${new URLSearchParams({ q: filters.values.q })}` : "";
+      navigateInApp(`/manage/access${value ? `/${value}` : ""}${keep}`);
+    },
+    clear: () => (only ? navigateInApp("/manage/access") : filters.clear()),
+  };
   const [toast, setToast] = useState<{ n: number; text: string; undo?: () => void } | null>(null);
   useEffect(() => setEnhanced(true), []);
   const say = (text: string, undo?: () => void) =>
@@ -71,10 +84,7 @@ export function HubAccessView({
     return true;
   };
 
-  const q = query.trim().toLowerCase();
-  const found = (p: { name: string; username?: string | null }) =>
-    !q || `${p.name} @${p.username ?? ""}`.toLowerCase().includes(q);
-  const people = access.people.filter(found);
+  const people = access.people.filter((p) => filters.matches(p.name, `@${p.username ?? ""}`));
   const link = (id: string, key: string) => `${origin}/c/${id}?k=${encodeURIComponent(key)}`;
   // Turn off asks the setting for the collection's current version first (it may have changed).
   const setting = async (id: string, visibility: "private" | "link", known: number) => {
@@ -88,45 +98,21 @@ export function HubAccessView({
 
   return (
     <>
-      <h1 id="mg-h">Access{only ? `: ${only.title}` : ""}</h1>
-      <div className="mg-filters">
-        {enhanced && (
-          <>
-            <label className="sr-only" htmlFor="mg-q">
-              Find a person
-            </label>
-            <input
-              id="mg-q"
-              type="search"
-              placeholder="Find a person"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </>
-        )}
-        <form action="/manage/access" method="get">
-          <label className="sr-only" htmlFor="mg-col">
-            Collection
-          </label>
-          <select
-            id="mg-col"
-            name="c"
-            defaultValue={only?.id ?? ""}
-            onChange={(event) => {
-              if (!enhanced) return;
-              const id = event.target.value;
-              navigateInApp(`/manage/access${id ? `/${id}` : ""}`);
-            }}
-          >
-            <option value="">All collections</option>
-            {access.collections.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.title}
-              </option>
-            ))}
-          </select>
-        </form>
-      </div>
+      <h1 id="mg-h">Access</h1>
+      <FilterBar
+        placeholder="Name or email"
+        filters={bar}
+        selects={[
+          {
+            name: "collection",
+            label: "Collection",
+            options: [
+              ["", "All collections"],
+              ...access.collections.map((c): [string, string] => [c.id, c.title]),
+            ],
+          },
+        ]}
+      />
       <section className="mg-card" aria-labelledby="pp-h">
         <h2 id="pp-h">People with access</h2>
         {people.length ? (
@@ -176,11 +162,13 @@ export function HubAccessView({
           </ul>
         ) : (
           <p className="set-hint">
-            {q
-              ? "No one matches."
-              : only
-                ? "Only you can open this collection."
-                : "No one else has access to your collections yet. Share one from its Manage access."}
+            {filters.values.q ? (
+              <>No one matches these filters.</>
+            ) : only ? (
+              "Only you can open this collection."
+            ) : (
+              "No one else has access to your collections yet. Share one from its Manage access."
+            )}
           </p>
         )}
       </section>
@@ -271,17 +259,11 @@ export function HubAccessView({
       {subscribers && (
         <HubSubscribers
           {...subscribers}
-          subscribers={subscribers.subscribers.filter(found)}
+          subscribers={subscribers.subscribers.filter((p) =>
+            filters.matches(p.name, `@${p.username ?? ""}`),
+          )}
           returnTo={returnTo}
         />
-      )}
-      {only && (
-        <p>
-          <a className="set-link" href="/manage/access">
-            <Icon name="people" />
-            <span>Everyone with access across your hub</span>
-          </a>
-        </p>
       )}
       {toast && (
         <Toast

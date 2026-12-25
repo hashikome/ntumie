@@ -69,6 +69,8 @@ model User {
   hubBlocks                 HubBlock[]             @relation("HubBlockUser")
   hubBlocksMade             HubBlock[]             @relation("HubBlockBy")
   hubInvitationsSent        HubInvitation[]        @relation("HubInvitationsSent")
+  hubMembersInvited         HubMember[]            @relation("HubMembersInvited")
+  teamMembersInvited        TeamMember[]           @relation("TeamMembersInvited")
   hubTransfersSent          HubTransfer[]          @relation("HubTransfersSent")
   hubTransfersReceived      HubTransfer[]          @relation("HubTransfersReceived")
   invitationsAccepted       AcceptedInvitation[]   @relation("InvitationsAccepted")
@@ -97,6 +99,8 @@ model Hub {
   handleChangedAt       DateTime? @map("handle_changed_at") @db.Timestamptz(6)
   id                    String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
   ownerUserId           String    @map("owner_user_id") @db.Uuid
+  // When the current owner took the hub: its start, or the transfer or hand-over that gave it.
+  ownerSince            DateTime  @default(now()) @map("owner_since") @db.Timestamptz(6)
   handle                String    @unique @db.VarChar(60)
   name                  String    @default("My hub") @db.VarChar(255)
   description           String?
@@ -231,34 +235,38 @@ model AcceptedInvitation {
 }
 
 model HubMember {
-  hubId     String   @map("hub_id") @db.Uuid
-  userId    String   @map("user_id") @db.Uuid
-  role      String   @db.VarChar(16)
-  since     DateTime @default(now()) @db.Timestamptz(6)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  hubId       String   @map("hub_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  role        String   @db.VarChar(16)
+  since       DateTime @default(now()) @db.Timestamptz(6)
+  // Whoever sent the invitation they accepted; created_at is when they joined.
+  invitedById String?  @map("invited_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
 
-  hub  Hub  @relation(fields: [hubId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  hub       Hub   @relation(fields: [hubId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user      User  @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  invitedBy User? @relation("HubMembersInvited", fields: [invitedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@id([hubId, userId])
   @@index([userId])
   @@map("hub_members")
 }
 
-// An emailed invitation to join a hub as a manager or an editor: one per hub and address, 30 days;
-// only the token's hash is kept.
+// An emailed invitation to join a hub as a manager or an editor: one per hub and address, 7 days;
+// only the token's hash is kept. A revoked or expired one stays listed 30 days, then goes.
 model HubInvitation {
-  id          String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  hubId       String   @map("hub_id") @db.Uuid
-  email       String   @db.VarChar(255)
-  role        String   @db.VarChar(16)
-  invitedById String?  @map("invited_by_id") @db.Uuid
-  tokenHash   String   @unique @map("token_hash") @db.VarChar(64)
-  sentAt      DateTime @default(now()) @map("sent_at") @db.Timestamptz(6)
-  expiresAt   DateTime @map("expires_at") @db.Timestamptz(6)
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  hubId       String    @map("hub_id") @db.Uuid
+  email       String    @db.VarChar(255)
+  role        String    @db.VarChar(16)
+  invitedById String?   @map("invited_by_id") @db.Uuid
+  tokenHash   String    @unique @map("token_hash") @db.VarChar(64)
+  sentAt      DateTime  @default(now()) @map("sent_at") @db.Timestamptz(6)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
 
   hub       Hub   @relation(fields: [hubId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   invitedBy User? @relation("HubInvitationsSent", fields: [invitedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
@@ -528,7 +536,11 @@ model TeamMember {
   role         String   @db.VarChar(16)
   since        DateTime @default(now()) @db.Timestamptz(6)
   invitationId String?  @map("invitation_id") @db.Uuid
+  // Whoever sent the invitation they accepted, and when they joined the team.
+  invitedById  String?  @map("invited_by_id") @db.Uuid
+  joinedAt     DateTime @default(now()) @map("joined_at") @db.Timestamptz(6)
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  invitedBy    User?    @relation("TeamMembersInvited", fields: [invitedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@map("team_members")
 }
@@ -563,19 +575,21 @@ model CollectionHold {
 }
 
 model ServiceInvitation {
-  tokenHash     String?  @unique @map("token_hash") @db.VarChar(64)
-  id            String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  role          String   @db.VarChar(16)
-  email         String   @db.VarChar(254)
-  inviteeUserId String?  @map("invitee_user_id") @db.Uuid
-  invitedById   String?  @map("invited_by_id") @db.Uuid
-  acceptedById  String?  @map("accepted_by_id") @db.Uuid
-  state         String   @default("pending") @db.VarChar(16)
-  version       Int      @default(1)
-  deliveryId    String?  @map("delivery_id") @db.Uuid
-  expiresAt     DateTime @map("expires_at") @db.Timestamptz(6)
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  tokenHash     String?   @unique @map("token_hash") @db.VarChar(64)
+  id            String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  role          String    @db.VarChar(16)
+  email         String    @db.VarChar(254)
+  inviteeUserId String?   @map("invitee_user_id") @db.Uuid
+  invitedById   String?   @map("invited_by_id") @db.Uuid
+  acceptedById  String?   @map("accepted_by_id") @db.Uuid
+  state         String    @default("pending") @db.VarChar(16)
+  version       Int       @default(1)
+  deliveryId    String?   @map("delivery_id") @db.Uuid
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(6)
+  // Set when someone revoked it (state cancelled); other cancellations leave it empty.
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([email, state])
   @@index([invitedById, state])

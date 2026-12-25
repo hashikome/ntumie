@@ -214,6 +214,24 @@ describe("Manage across the hub: Access, Comments and the Audit log (e2e)", () =
     expect(garden1.data.counts).toEqual(all.counts);
     await get(amina, `${path}?collectionId=${randomUUID()}`).expect(404);
     await get(amina, `${path}?state=deleted`).expect(400);
+    // The search reads the comment, its collection's title and its author; matching counts the rows.
+    const wet = await list("q=wet");
+    expect(wet.data.comments.map((c) => c.id)).toEqual([newest.id]);
+    expect(wet.data.matching).toBe(1);
+    expect(wet.data.counts).toEqual(all.counts);
+    expect((await list("q=garden")).data.comments.map((c) => c.body)).toEqual([
+      "Spam",
+      "Which soil first?",
+    ]);
+    expect((await list("q=compost%20wet&state=waiting")).data.matching).toBe(1);
+    expect((await list("q=nothing-like-this")).data.comments).toEqual([]);
+    expect(all.matching).toBe(5);
+    // A cursor made for one search is refused for another.
+    const searched = await list("q=compost&limit=1");
+    await get(
+      amina,
+      `${path}?q=garden&limit=1&cursor=${encodeURIComponent(searched.meta.nextCursor ?? "")}`,
+    ).expect(400);
 
     // A page at a time; the cursor holds to its hub and filters.
     const first = await list("limit=4");

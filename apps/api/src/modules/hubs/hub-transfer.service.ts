@@ -169,7 +169,10 @@ export class HubTransferService {
         data: { tokenHash: transfer.tokenHash, kind: "hub_transfer", hubId, acceptedById: userId },
       });
       await tx.hubMember.delete({ where: { hubId_userId: { hubId, userId } } });
-      await tx.hub.update({ where: { id: hubId }, data: { ownerUserId: userId } });
+      await tx.hub.update({
+        where: { id: hubId },
+        data: { ownerUserId: userId, ownerSince: new Date() },
+      });
       await tx.hubMember.create({
         data: {
           hubId,

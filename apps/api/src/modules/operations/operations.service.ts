@@ -65,7 +65,7 @@ import { currentHub, hubRole, rolesInHub, runsHub } from "../hubs/current-hub";
 import { notifyTeamAction } from "../notifications/notify";
 import { collectionIdIn } from "./collection-id";
 import { hubMatch, operatorHubs } from "./hub-operations";
-import type { AccountListQueryDto } from "./operations.dto";
+import type { AccountListQueryDto, HoldsQueryDto, HubsQueryDto } from "./operations.dto";
 import { closeReports, privateTitle, reportGroups, reportsOn, waiting } from "./report-operations";
 import {
   type AuditReader,
@@ -262,7 +262,7 @@ export class OperationsService {
       false,
       async (role) => {
         const key = query.q?.trim().toLowerCase().replace(/^@/, "") ?? "";
-        const page = this.page(query, `accounts:${key}`);
+        const page = this.page(query, `accounts:${key}:${query.role ?? ""}:${query.state ?? ""}`);
         const words = key.split(/\s+/).filter(Boolean);
         const match: Prisma.UserWhereInput = isUUID(key)
           ? { id: key }
@@ -276,17 +276,42 @@ export class OperationsService {
                 ],
               })),
             };
-        const rows = await this.accounts({ AND: [page.where, match] }, page.limit + 1, {
-          userId: req.user.userId,
-          role,
-        });
+        // The filters (Manage › Accounts' Role and Status); the count says how many they leave.
+        const filters: Prisma.UserWhereInput[] = [
+          ...(query.role === "none"
+            ? [{ teamMember: null }]
+            : query.role
+              ? [{ teamMember: { role: query.role } }]
+              : []),
+          ...(query.state === "deactivated"
+            ? [{ accountState: "inactive", selfDeactivated: false }]
+            : query.state === "leaving"
+              ? [{ accountState: "inactive", selfDeactivated: true }]
+              : query.state
+                ? [{ accountState: query.state }]
+                : []),
+        ];
+        const filtered = Boolean(key || filters.length);
+        const [rows, total, matching] = await Promise.all([
+          this.accounts({ AND: [page.where, match, ...filters] }, page.limit + 1, {
+            userId: req.user.userId,
+            role,
+          }),
+          this.prisma.user.count(),
+          filtered ? this.prisma.user.count({ where: { AND: [match, ...filters] } }) : null,
+        ]);
         await this.audit(req, {
           action: key ? "accounts.lookup" : "accounts.list",
           ...(key && rows.length === 1 ? { targetUserId: rows[0].id } : {}),
           outcome: !key || rows.length ? "success" : "no_match",
         });
         const invitations = key.length >= 3 && !page.cursor ? await this.waiting(key) : [];
-        return { ...this.paged(rows, page), invitations };
+        const result = this.paged(rows, page);
+        return {
+          ...result,
+          meta: { ...result.meta, total, matching: matching ?? total },
+          invitations,
+        };
       },
       "accounts",
     );
@@ -297,7 +322,7 @@ export class OperationsService {
     const email = { contains: key, mode: "insensitive" as const };
     const [hubs, team, collections] = await Promise.all([
       this.prisma.hubInvitation.findMany({
-        where: { email, expiresAt: { gt: now }, hub: { deletedAt: null } },
+        where: { email, revokedAt: null, expiresAt: { gt: now }, hub: { deletedAt: null } },
         select: { email: true, role: true, sentAt: true, expiresAt: true, hub: true },
         orderBy: { sentAt: "desc" },
         take: 20,
@@ -493,17 +518,32 @@ export class OperationsService {
     }
   }
   /**
-   * Manage › Holds: the public, open collection a link or ID names (never anything else), then the
-   * held list, newest first, as the public saw each when it was held. The team never opens a held
-   * collection: its row is the hold's own snapshot.
+   * Manage › Holds: one search for both. A pasted link or ID names a public, open collection that
+   * isn't held (never anything else), to hold; otherwise the words narrow the held list (title, hub
+   * or reason). The held list is newest first, as the public saw each when it was held, with how many
+   * are held and how many match. The team never opens a held collection: its row is the hold's own
+   * snapshot.
    */
-  async holds(req: OperatorRequest, query: CursorQueryDto & { q?: string }) {
+  async holds(req: OperatorRequest, query: HoldsQueryDto) {
     return this.run(req, false, async () => {
       const q = query.q?.trim() ?? "";
+      const named = q ? collectionIdIn(q) : null;
+      // Every word in the held collection's title, its hub's handle or the reason.
+      const words = named ? [] : q.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
+      const narrowed = named
+        ? Prisma.sql`AND h.collection_id = ${named}::uuid`
+        : words.length
+          ? Prisma.sql`AND ${Prisma.join(
+              words.map((word) => {
+                const like = `%${word.replace(/[\\%_]/g, "\\$&")}%`;
+                return Prisma.sql`(h.title ILIKE ${like} OR h.hub_handle ILIKE ${like} OR h.reason ILIKE ${like})`;
+              }),
+              " AND ",
+            )}`
+          : Prisma.empty;
       let found: HoldCandidate | null = null;
-      if (q && !query.cursor) {
-        const id = collectionIdIn(q);
-        const c = id ? await this.holdable(id) : null;
+      if (named && !query.cursor) {
+        const c = await this.holdable(named);
         found = c && !c.held ? c.candidate : null;
         await this.audit(req, {
           action: "collection.inspect",
@@ -511,7 +551,7 @@ export class OperationsService {
           outcome: found ? "success" : "no_match",
         });
       }
-      const page = this.page(query, `holds:${req.user.userId}`);
+      const page = this.page(query, `holds:${req.user.userId}:${q}`);
       // The anchor's full timestamp is compared in SQL; a JS Date would drop its microseconds.
       const after = page.cursor
         ? Prisma.sql`AND (h.updated_at, h.collection_id) < (SELECT a.updated_at, a.collection_id
@@ -527,7 +567,7 @@ export class OperationsService {
         throw appError("invalid_cursor");
       const ids = await this.prisma.$queryRaw<{ id: string; at: Date }[]>`
         SELECT h.collection_id AS id, h.updated_at AS at FROM collection_holds h
-        WHERE h.active AND h.updated_at <= ${new Date(page.cutoff)} ${after}
+        WHERE h.active AND h.updated_at <= ${new Date(page.cutoff)} ${narrowed} ${after}
         ORDER BY h.updated_at DESC, h.collection_id DESC LIMIT ${page.limit + 1}`;
       const rows = await this.prisma.collectionHold.findMany({
         where: { collectionId: { in: ids.map((r) => r.id) } },
@@ -560,12 +600,17 @@ export class OperationsService {
           : [];
       });
       const total = await this.prisma.collectionHold.count({ where: { active: true } });
+      const [{ n: matching }] = q
+        ? await this.prisma.$queryRaw<{ n: number }[]>`
+            SELECT count(*)::int AS n FROM collection_holds h WHERE h.active ${narrowed}`
+        : [{ n: total }];
       await this.audit(req, { action: "collections.list", outcome: "success" });
       const result = this.paged(held, page);
       return {
         view: {
           found,
           total,
+          matching,
           held: result.items.map(({ createdAt: _, ...row }) => row),
         } satisfies HoldsView,
         meta: result.meta,
@@ -594,20 +639,33 @@ export class OperationsService {
       return { open, done: done.filter((g) => !waitingOn.has(`${g.kind}:${g.targetId}`)) };
     });
   }
-  /** Manage › Hubs: hubs found by ID, name, handle or owner, newest first (managers and the admin). */
-  listHubs(req: OperatorRequest, query: CursorQueryDto & { q?: string }) {
+  /**
+   * Manage › Hubs: hubs found by ID, name, handle or owner, in one state or all (public, held, or
+   * closed by the team), newest first, with how many there are and how many match (managers and the
+   * admin).
+   */
+  listHubs(req: OperatorRequest, query: HubsQueryDto) {
     return this.run(
       req,
       false,
       async (role) => {
         const key = query.q?.trim().toLowerCase() ?? "";
-        const page = this.page(query, `hubs:${key}`);
-        const rows = await operatorHubs(
-          this.prisma,
-          { AND: [page.where, key ? hubMatch(key) : {}] },
-          page.limit + 1,
-          role,
-        );
+        const state = query.state ?? "";
+        const page = this.page(query, `hubs:${state}:${key}`);
+        const inState: Prisma.HubWhereInput =
+          state === "closed"
+            ? { closedByTeam: true }
+            : state === "held"
+              ? { closedByTeam: false, hold: { isNot: null } }
+              : state === "public"
+                ? { closedByTeam: false, hold: { is: null } }
+                : {};
+        const matchingWhere = { AND: [inState, key ? hubMatch(key) : {}] };
+        const [rows, total, matching] = await Promise.all([
+          operatorHubs(this.prisma, { AND: [page.where, matchingWhere] }, page.limit + 1, role),
+          this.prisma.hub.count(),
+          this.prisma.hub.count({ where: matchingWhere }),
+        ]);
         await this.audit(req, {
           action: "hubs.list",
           ...(key && rows.length === 1 ? { hubId: rows[0].id } : {}),
@@ -620,7 +678,7 @@ export class OperationsService {
           items: result.items.map(({ createdAt: _, ...hub }) =>
             own.has(hub.id) ? { ...hub, availableActions: [] } : hub,
           ),
-          meta: result.meta,
+          meta: { ...result.meta, total, matching },
         };
       },
       "accounts",
@@ -836,7 +894,10 @@ export class OperationsService {
               await tx.hubMember.delete({
                 where: { hubId_userId: { hubId: targetId, userId: toUserId } },
               });
-              await tx.hub.update({ where: { id: targetId }, data: { ownerUserId: toUserId } });
+              await tx.hub.update({
+                where: { id: targetId },
+                data: { ownerUserId: toUserId, ownerSince: new Date() },
+              });
             } else {
               // Closed: deleted with its content after the hub's 30 days, unless reopened.
               const closing = action === "hub.close";

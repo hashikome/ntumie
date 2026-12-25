@@ -175,6 +175,7 @@ const cursorShape = {
     v === undefined ||
     (typeof v === "object" && v !== null && "id" in v && "kind" in v && v.kind === "heading"),
   total: (v: unknown) => v === undefined || number(v),
+  matching: (v: unknown) => v === undefined || number(v),
   limit: number,
   nextCursor: nullableString,
   auditFilters: (v: unknown) => v === undefined || (typeof v === "object" && v !== null),
@@ -216,6 +217,7 @@ function shape(
     "auditFilters",
     "auditKinds",
     "total",
+    "matching",
     "section",
     "restriction",
     "hub",

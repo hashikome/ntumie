@@ -44,10 +44,11 @@ describe("web HTTP boundary", () => {
     const id = "019a0000-0000-7000-8000-000000000001";
     for (const path of ["/manage/access", `/manage/access/${id}`, "/manage/comments"])
       expect(safeReturn(path)).toBe(path);
-    expect(safeReturn(`/manage/comments?collection=${id}&state=hidden&cursor=x`)).toBe(
-      `/manage/comments?collection=${id}&state=hidden`,
+    expect(safeReturn(`/manage/comments?collection=${id}&status=hidden&q=wet&cursor=x`)).toBe(
+      `/manage/comments?collection=${id}&status=hidden&q=wet`,
     );
-    expect(safeReturn("/manage/comments?state=deleted")).toBe("/manage/comments");
+    expect(safeReturn("/manage/comments?status=deleted&state=hidden")).toBe("/manage/comments");
+    expect(safeReturn(`/manage/comments?q=${"w".repeat(201)}`)).toBe("/manage/comments");
     expect(safeReturn("/manage/access/elsewhere")).toBe("/");
   });
   it("submits native form enhancements with bounded same-origin requests and safe errors", async () => {

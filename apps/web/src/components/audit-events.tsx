@@ -244,9 +244,11 @@ export function AuditEvents({
         </div>
         <div className="au-cols">
           <div>
+            {/* Read as a sentence: event y, an event z, happened on w, then its details. */}
             {section("What happened", [
-              on && row("On", on),
+              row("Event ID", <code>{event.id}</code>),
               row("Event", <code>{event.action}</code>),
+              on && row("On", on),
               person && row("Person", person),
               event.reason && row("Reason", event.reason),
               ...(event.facts
@@ -295,17 +297,16 @@ export function AuditEvents({
               ),
               row("UTC", <code>{event.createdAt.replace(/\.\d+Z$/, "Z")}</code>),
             ])}
+            {/* The team's own actions keep a rough country only, never an address or device. */}
+            {event.country &&
+              section("Where from", [
+                row(
+                  "Country",
+                  `${countries.of(event.country) ?? event.country} (approximate, from the network)`,
+                ),
+              ])}
           </div>
         </div>
-        {/* The team's own actions keep a rough country only, never an address or device. */}
-        {event.country &&
-          section("Where from", [
-            row(
-              "Country",
-              `${countries.of(event.country) ?? event.country} (approximate, from the network)`,
-            ),
-          ])}
-        {section("Reference", [row("Event ID", <code>{event.id}</code>)])}
         {!event.outcome && !changed && !event.facts && !event.reason && (
           <p className="set-hint">No more details were recorded for this event.</p>
         )}

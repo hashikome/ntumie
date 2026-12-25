@@ -10,7 +10,7 @@ import type {
 import { PrismaService } from "src/database/prisma.service";
 import { recordAudit } from "../../common/audit";
 import { appError } from "../../common/errors/app-exception";
-import { invitationLifetime } from "../../common/invitations";
+import { goneShown, invitationLifetime } from "../../common/invitations";
 import { spendSharingEmails } from "../../common/sharing-emails";
 import { emailConfig } from "../../email/config";
 import { enqueueRenderedEmail } from "../../email/outbox";
@@ -18,7 +18,12 @@ import type { Prisma } from "../../generated/prisma/client";
 import { hubRole, lockHubAs, memberRole, ownsHub, runsHub } from "./current-hub";
 import { blockedIn } from "./hub-blocks.service";
 import { hashHubToken, hubAcceptUrl, newHubToken } from "./hub-email-link";
-import { hubInvitationMail, mayInvite, revokeHubInvitation } from "./hub-invitations";
+import {
+  hubInvitationMail,
+  invitationState,
+  mayInvite,
+  revokeHubInvitation,
+} from "./hub-invitations";
 import { hubPeopleOf } from "./hub-people";
 import { endTransfer } from "./hub-transfer";
 
@@ -48,11 +53,44 @@ export class HubPeopleService {
         select: { name: true, transfer: { select: { to: { select: { id: true, name: true } } } } },
       }),
       hubPeopleOf(this.prisma, hubId),
+      // Waiting, or expired or revoked within the last 30 days.
       this.prisma.hubInvitation.findMany({
-        where: { hubId },
+        where: {
+          hubId,
+          OR: [
+            { revokedAt: null, expiresAt: { gt: new Date(Date.now() - goneShown) } },
+            { revokedAt: { gt: new Date(Date.now() - goneShown) } },
+          ],
+        },
         orderBy: [{ sentAt: "asc" }, { id: "asc" }],
       }),
     ]);
+    // What each person made here: collections, and when they last added one or an item.
+    const ids = people.map((person) => person.userId);
+    const [collectionRows, itemRows] = await Promise.all([
+      this.prisma.collection.groupBy({
+        by: ["creatorUserId"],
+        where: { hubId, creatorUserId: { in: ids } },
+        _count: { _all: true },
+        _max: { createdAt: true },
+      }),
+      this.prisma.resource.groupBy({
+        by: ["addedByUserId"],
+        where: { addedByUserId: { in: ids }, collection: { hubId } },
+        _max: { createdAt: true },
+      }),
+    ]);
+    const made = new Map(collectionRows.map((row) => [row.creatorUserId, row._count._all]));
+    const collectionAt = new Map(
+      collectionRows.map((row) => [row.creatorUserId, row._max.createdAt]),
+    );
+    const itemAt = new Map(itemRows.map((row) => [row.addedByUserId, row._max.createdAt]));
+    const lastActive = (userId: string) => {
+      const times = [collectionAt.get(userId), itemAt.get(userId)].filter((at): at is Date =>
+        Boolean(at),
+      );
+      return times.length ? new Date(Math.max(...times.map(Number))).toISOString() : null;
+    };
     // The Ownership card is the owner's alone.
     const ownership =
       role === "owner"
@@ -76,15 +114,30 @@ export class HubPeopleService {
           username: person.username,
           role: person.role,
           since: person.since.toISOString(),
+          collections: made.get(person.userId) ?? 0,
+          lastActiveAt: lastActive(person.userId),
+          invitedBy: person.invitedBy
+            ? { name: person.invitedBy.name, at: person.invitedBy.at.toISOString() }
+            : null,
           active: person.active,
         })),
-      invitations: invitations.map((invitation) => ({
-        id: invitation.id,
-        email: invitation.email,
-        role: memberRole(invitation.role),
-        sentAt: invitation.sentAt.toISOString(),
-        expiresAt: invitation.expiresAt.toISOString(),
-      })),
+      invitations: invitations.map((invitation) => {
+        const state = invitationState(invitation);
+        return {
+          id: invitation.id,
+          email: invitation.email,
+          role: memberRole(invitation.role),
+          sentAt: invitation.sentAt.toISOString(),
+          expiresAt: invitation.expiresAt.toISOString(),
+          state,
+          revokedAt: invitation.revokedAt?.toISOString() ?? null,
+          actions: !mayInvite(role, memberRole(invitation.role))
+            ? []
+            : state === "waiting"
+              ? (["resend", "revoke"] as const)
+              : (["resend"] as const),
+        };
+      }),
       ownership,
     };
   }
@@ -102,8 +155,10 @@ export class HubPeopleService {
       await requireOpenToNewPeople(tx, hubId);
       if ((await hubPeopleOf(tx, hubId)).some((person) => person.email.toLowerCase() === email))
         throw appError("already_in_hub");
-      if (await tx.hubInvitation.findUnique({ where: { hubId_email: { hubId, email } } }))
-        throw appError("already_invited");
+      const earlier = await tx.hubInvitation.findUnique({
+        where: { hubId_email: { hubId, email } },
+      });
+      if (earlier && invitationState(earlier) === "waiting") throw appError("already_invited");
       const blocked = await tx.hubBlock.findFirst({
         where: { hubId, user: { email: { equals: email, mode: "insensitive" } } },
         select: { userId: true },
@@ -112,6 +167,8 @@ export class HubPeopleService {
       await spendSharingEmails(tx, userId, 1);
       const token = newHubToken();
       const now = new Date();
+      // A new invitation replaces an expired or revoked one for the same address.
+      if (earlier) await tx.hubInvitation.delete({ where: { id: earlier.id } });
       const invitation = await tx.hubInvitation.create({
         data: {
           hubId,
@@ -129,7 +186,10 @@ export class HubPeopleService {
     });
   }
 
-  /** Send the invitation again: a new link for 30 days from now; the earlier link stops working. */
+  /**
+   * Send the invitation again, expired or revoked too: a new link for 7 days from now; the earlier
+   * link stops working.
+   */
   async resend(hubId: string, userId: string, invitationId: string) {
     return this.prisma.$transaction(async (tx) => {
       const { role: actor } = await lockHubAs(tx, hubId, userId);
@@ -147,6 +207,7 @@ export class HubPeopleService {
           tokenHash: hashHubToken(token),
           sentAt: now,
           expiresAt: new Date(now.getTime() + invitationLifetime),
+          revokedAt: null,
         },
       });
       await this.mail(tx, hubId, userId, sent, token);
@@ -163,6 +224,8 @@ export class HubPeopleService {
       const { role: actor } = await lockHubAs(tx, hubId, userId);
       const invitation = await this.invitation(tx, hubId, invitationId);
       if (!mayInvite(actor, memberRole(invitation.role))) throw appError("forbidden");
+      // Revoked or expired, it can only be sent again.
+      if (invitationState(invitation) !== "waiting") throw appError("not_found");
       await revokeHubInvitation(tx, hubId, userId, invitation);
       return { id: invitation.id, revoked: true };
     });
@@ -240,7 +303,7 @@ export class HubPeopleService {
       where: { tokenHash: hashHubToken(token) },
       include: { hub: { select: { name: true } }, invitedBy: { select: { name: true } } },
     });
-    if (!invitation || invitation.expiresAt <= new Date()) return null;
+    if (!invitation || invitationState(invitation) !== "waiting") return null;
     if (!(await openToNewPeople(this.prisma, invitation.hubId))) return null;
     const account = await this.prisma.user.findUnique({
       where: { email: invitation.email },
@@ -276,7 +339,7 @@ export class HubPeopleService {
         locked && (await tx.hubInvitation.findUnique({ where: { id: locked.id } }));
       if (
         !invitation ||
-        invitation.expiresAt <= new Date() ||
+        invitationState(invitation) !== "waiting" ||
         !account.emailVerified ||
         invitation.email !== account.email.toLowerCase()
       )
@@ -287,7 +350,9 @@ export class HubPeopleService {
         throw appError("not_found");
       const role = memberRole(invitation.role);
       if (!(await hubRole(tx, userId, hubId))) {
-        await tx.hubMember.create({ data: { hubId, userId, role } });
+        await tx.hubMember.create({
+          data: { hubId, userId, role, invitedById: invitation.invitedById },
+        });
         await audit(tx, hubId, userId, "hub.member_joined", { role });
       }
       // The invitation goes, address and all; its link is kept as accepted (it works once).

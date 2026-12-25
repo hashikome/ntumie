@@ -24,8 +24,10 @@ export interface CursorMeta {
   };
   /** The Audit log's first page: the kinds the reader's log holds, which its Kind filter offers. */
   auditKinds?: import("./audit.js").AuditKind[];
-  /** Discover's lists: how many there are in all. */
+  /** Discover's lists, Manage › Accounts and Manage › Hubs: how many there are in all. */
   total?: number;
+  /** Manage › Accounts and Manage › Hubs: how many the search and filters leave. */
+  matching?: number;
   limit: number;
   nextCursor: string | null;
 }

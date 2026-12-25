@@ -54,9 +54,14 @@ EMAIL`, [below](#the-admin)). The team is separate from hub and collection roles
 
 `/manage/team`, for managers and the admin (`team-list.tsx`).
 
-- **People**: each member with their role and since when. The admin's role menu (Moderator or
-  Manager) changes a role at once, as every role menu does; a role change keeps the invitations the
-  member sent and withdraws those addressed to them. **Remove** (red, quiet) asks first, with a
+- **Filters**: Search (name, username or email), Role and Status (Everyone, Active, Invitations),
+  kept in the address, with the count ("4 people · 2 invitations").
+- **People**: each member as a row that opens into Person (name, username, email, "{Role} since
+  {date}", their Audit log) and On the team (invited by whom and when, their last action and how
+  many in the last 30 days, reads left out), then the actions. The admin's **Change role** is a
+  dialog of the roles (Moderator or Manager, each with what it does) that takes effect at once after
+  Confirm it's you; a role change keeps the invitations the member sent and withdraws those
+  addressed to them. **Remove** (red, quiet) asks first, with a
   required reason: "They keep their account, but lose the team's pages and audit events at once.
   Inviting them again is the only way back." Removing withdraws the team invitations they sent and
   were sent, and never touches their account. Each row offers only what the reader may do: someone below
@@ -65,8 +70,13 @@ EMAIL`, [below](#the-admin)). The team is separate from hub and collection roles
   moderator, a manager a moderator). An address already on the team (`already_on_team`) or already
   invited (`already_invited`) is said so. The email names the inviter ("Zawadi Said, a manager on
   the Ntumie team, invited you…").
-- **Pending invitations**: those waiting, and those lapsed in the last 30 days, with Resend (a new
-  token and 7 days from now; the earlier link stops working) and Revoke, both asking first.
+- **Invitations**: "Expires {date}" while waiting; "Expired {date}" or "Revoked {date}" in red,
+  kept 30 days from that date with Resend only; accepted ones are not shown. Resend (a new token and
+  7 days from now; the earlier link stops working) and Revoke (the link stops working at once) both
+  ask first. Hub invitations on Manage › People follow the same states. A revoked invitation keeps
+  its row (`revoked_at`, with a token hash nobody holds), because `cancelled` also covers a
+  replacement, a removal and the admin transfer; after the 30 days the API's maintenance deletes it,
+  and an expired one, with the address it was sent to.
 
 Every invitation lasts 7 days. The emailed token travels only in the fragment of
 `/invitations/accept#token=…` and only its digest is stored. The card
@@ -89,7 +99,11 @@ can't restore a lost role. The admin's invitation stands while there is no activ
 `/manage/accounts`, for managers and the admin. A search takes an exact user ID, or words matched
 in the name, username, email or the handle of a hub they own; with three letters or more it also
 lists the invitations waiting for an address that contains them, each with the role it offers and
-where to (a hub by name, the team, or a collection by title with its hub). The search text is never written to the audit; a lookup records its outcome, and the
+where to (a hub by name, the team, or a collection by title with its hub). **Role** (Admin,
+Manager, Moderator, No team role) and **Status** (Active, Suspended, Deactivated, Leaving Ntumie)
+narrow the list (`role` and `state` on `GET /operations/accounts`, kept in the page's address and the
+cursor), and the count says "{matching} of {total} accounts" while filtered (`meta.total`,
+`meta.matching`). The search text is never written to the audit; a lookup records its outcome, and the
 one account it found.
 
 A row opens in place (`/manage/accounts/<id>`, `GET /operations/accounts/:id`) with: every hub
@@ -159,11 +173,15 @@ A match lets support reset the person's sign-in in the sign-in service's console
 `/manage/holds`, for the whole team. A hold hides one public collection from everyone outside its hub
 until it is released.
 
-- **Find** a collection by its `/c/<id>` address or bare ID; only a public collection in an open hub
-  that isn't held is shown (anything else isn't, and the lookup records `no_match`).
+- The count ("3 held collections", "1 of 3" while searching), then one **Search** (Title, hub, link or
+  ID): words narrow the held list (its snapshot's title, hub handle or reason); a pasted `/c/<id>`
+  address or bare ID of a public collection in an open hub that isn't held shows it as a row to hold
+  (anything else isn't shown, and the lookup records `no_match`).
 - **Hold** with a reason. The hold (`collection_holds`) keeps what the public saw: title, hub handle
   and link count; the team never opens a held collection. Holding closes the reports it answers.
-- **The held list**, newest first, 20 a page with its count; **Release** from its row, with a reason.
+- **The held list**, newest first, 20 a page, as rows that open: Collection (Title, Hub, Collection
+  ID, Size) and Hold (Status "Held by … Reason: …", then Reason details), with **Release** under them,
+  with a reason.
 - Outside the hub nobody can read, list, search, save or export it; references show a neutral
   unavailable entry. Its owner, and the managers and editors who were in the hub when it was held,
   keep their access and see the hold's reason; someone who joins later is outside it until the
@@ -174,11 +192,13 @@ until it is released.
 
 ## Hubs
 
-`/manage/hubs`, for managers and the admin (`hub-operations.ts`). A search takes a hub's ID (bare or
-`hub-<id>`) or words in its name, handle, or its owner's name or username. A row opens in place
-(`/manage/hubs/<id>`) with its facts: handle and earlier handles, owner and their state, managers and
-editors, public collections and how many are held, open reports on the hub, hidden or deleting, and
-any hold or closure with its reason and who acted.
+`/manage/hubs`, for managers and the admin (`hub-operations.ts`). The count ("7 hubs", "1 of 7" while
+filtered), then the filter row: Search takes a hub's ID (bare or `hub-<id>`) or words in its name,
+handle, or its owner's name or username; Status is All hubs, Public, Held or Closed (by the team). A
+row opens in place (`/manage/hubs/<id>`, the filters kept in the address) with its facts: handle and earlier handles, owner and their state, managers and
+editors, subscribers, public collections and how many are held, and open reports on the hub. Its
+state is one Status row: Public, Hidden or deleted by its owner, or Held / Closed by whom and when
+with the reason's short part (the rest under Reason details), as an account's.
 
 - **Hold hub** and **Release hub** (managers and the admin), with a reason (`hub_holds`, one row a
   hub, its version the hub's). A held hub is out of sight for everyone outside it, takes no one new
@@ -200,8 +220,9 @@ Harassment or hate, and Something else, with up to 500 characters. One waiting r
 the same thing (asking again says when it was sent), at most 20 a day. Whoever was reported is never
 told who.
 
-`/manage/reports`, for the whole team, groups reports by what was reported: waiting first, then
-those done in the last 30 days. Actions on a group, each with a reason and audited:
+`/manage/reports`, for the whole team, groups reports by what was reported: the count ("3 reported
+things"), the filter row (Search by title or reason, Kind, Status: Waiting or Done), then waiting
+first and those done in the last 30 days under Done; an opened row keeps the filters in the address. Actions on a group, each with a reason and audited:
 
 - a comment: **Hide comment** (it stays hidden from readers; its hub's people see it marked hidden by
   the Ntumie team and can't show it again) or **Dismiss**;

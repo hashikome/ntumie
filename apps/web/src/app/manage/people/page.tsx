@@ -5,6 +5,7 @@ import { HubPeopleList } from "../../../components/hub-people";
 import { NotInRole } from "../../../components/manage-refusals";
 import { OperatorFailure } from "../../../components/operator-failure";
 import { type ApiPath, queryValue } from "../../../lib/http";
+import { listFilters } from "../../../lib/list-filters";
 import { manageAccess } from "../../../lib/manage-access";
 import { operatorRead } from "../../../lib/operator-read";
 export const metadata: Metadata = { title: "People · Manage" };
@@ -24,10 +25,18 @@ export default async function Page({
     "/manage/people",
   );
   if (!result.ok) return <OperatorFailure error={result} returnTo="/manage/people" />;
+  const query = await searchParams;
   return (
     <div className="mg-page">
-      <FormNotice code={queryValue((await searchParams).notice, 64)} />
-      <HubPeopleList people={result.data} viewerId={session.userId} />
+      <FormNotice code={queryValue(query.notice, 64)} />
+      <HubPeopleList
+        people={result.data}
+        viewerId={session.userId}
+        initial={listFilters(query, {
+          role: ["owner", "manager", "editor"],
+          status: ["active", "invited"],
+        })}
+      />
     </div>
   );
 }

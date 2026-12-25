@@ -7,12 +7,20 @@ import { Icon } from "../../../components/icon";
 import { LocalTime } from "../../../components/local-time";
 import { NotInRole } from "../../../components/manage-refusals";
 import { OperatorFailure } from "../../../components/operator-failure";
+import { SentFilterBar } from "../../../components/people-list";
 import { type ApiPath, failure, queryValue } from "../../../lib/http";
 import { manageAccess } from "../../../lib/manage-access";
 import { operatorRead } from "../../../lib/operator-read";
+import { reasonParts } from "../../../lib/reason-parts";
 import { isUuid } from "../../../lib/validation";
 import { plural } from "../../../lib/words";
 
+const hubStates: [string, string][] = [
+  ["", "All hubs"],
+  ["public", "Public"],
+  ["held", "Held"],
+  ["closed", "Closed"],
+];
 const ownerState: Record<OperatorHub["owner"]["state"], string> = {
   active: "",
   suspended: "Suspended from Ntumie",
@@ -21,8 +29,8 @@ const ownerState: Record<OperatorHub["owner"]["state"], string> = {
 };
 
 /**
- * Manage › Service › Hubs (prototype service.js hubsPage), for managers and the admin: find a hub
- * by name, handle, owner or ID; a row opens in place at its own address (`/manage/hubs/<id>`) with
+ * Manage › Service › Hubs (prototype service.js hubsPage), for managers and the admin: the count,
+ * the filter row (Search by name, handle, owner or ID; Status), and rows that open in place at its own address (`/manage/hubs/<id>`) with
  * its facts and actions. The team never opens a hub's private collections, edits its profile or
  * changes its people. The API checks every read and action again.
  */
@@ -37,8 +45,10 @@ export async function HubsPage({
   if (!(await manageAccess("hubs", path)).allowed) return <NotInRole />;
   if (openId && !isUuid(openId)) return <OperatorFailure error={failure("not_found", 404)} />;
   const q = (queryValue(query.q, 200) ?? "").trim();
+  const state = hubStates.find(([value]) => value && value === queryValue(query.status))?.[0] ?? "";
   const params = new URLSearchParams();
   if (q) params.set("q", q);
+  if (state) params.set("state", state);
   const cursor = queryValue(query.cursor);
   if (cursor) params.set("cursor", cursor);
   const [list, open] = await Promise.all([
@@ -52,7 +62,10 @@ export async function HubsPage({
   if (open && !open.ok) return <OperatorFailure error={open} returnTo={path} />;
   const opened = open?.ok ? open.data : null;
   if (openId && !opened) return <OperatorFailure error={failure("not_found", 404)} />;
-  const search = q ? `?${new URLSearchParams({ q })}` : "";
+  const kept = new URLSearchParams({ ...(q ? { q } : {}), ...(state ? { status: state } : {}) });
+  const search = kept.size ? `?${kept}` : "";
+  const total = list.meta?.total ?? list.data.length;
+  const matching = list.meta?.matching ?? total;
   const rows = opened ? [opened, ...list.data.filter((h) => h.id !== opened.id)] : list.data;
   const next = list.meta?.nextCursor;
 
@@ -95,31 +108,25 @@ export async function HubsPage({
     <div className="mg-page">
       <h1 id="mg-h">Hubs</h1>
       <p className="set-hint mg-sub">
-        Find a hub by name, handle, owner or ID. A hold hides its page and every collection from
-        everyone outside the hub until it's released; nothing is deleted.
+        {(q || state) && matching !== total ? `${matching} of ` : ""}
+        {plural(total, "hub")}
       </p>
       <FormNotice code={queryValue(query.notice, 64)} />
-      <form method="get" action="/manage/hubs" className="mg-filters">
-        <label className="sr-only" htmlFor="hb-q">
-          Find a hub
-        </label>
-        <input
-          id="hb-q"
-          type="search"
-          name="q"
-          defaultValue={q}
-          maxLength={200}
-          placeholder="Find a hub"
-          autoComplete="off"
-          spellCheck={false}
-        />
-      </form>
+      <SentFilterBar
+        action="/manage/hubs"
+        method="get"
+        placeholder="Name, handle or owner"
+        q={q}
+        values={{ status: state }}
+        clearHref="/manage/hubs"
+        selects={[{ name: "status", label: "Status", options: hubStates }]}
+      />
       {rows.length ? (
         <ul className="au-list op-list">{rows.map(row)}</ul>
       ) : (
         <section className="card mg-card">
-          <p className="set-hint">
-            {q ? `No hub matches “${q}”. Try a handle, an owner or a hub ID.` : "No hubs yet."}
+          <p className="set-hint pf-none">
+            {q || state ? <>Nothing matches these filters.</> : "No hubs yet."}
           </p>
         </section>
       )}
@@ -127,7 +134,7 @@ export async function HubsPage({
         <p className="au-more">
           <a
             className="btn"
-            href={`/manage/hubs?${new URLSearchParams({ ...(q ? { q } : {}), cursor: next })}`}
+            href={`/manage/hubs?${new URLSearchParams({ ...Object.fromEntries(kept), cursor: next })}`}
           >
             More hubs
           </a>
@@ -145,36 +152,31 @@ function Panel({ hub: h, href }: { hub: OperatorHub; href: string }) {
     </div>
   );
   const owner = ownerState[h.owner.state];
+  const day = (at: string) => <LocalTime at={at} variant="day" />;
+  const why = reasonParts(h.closed?.reason ?? h.hold?.reason ?? "");
+  // The hub's state once, as a sentence (the row carries the mark): the team's hold or closing
+  // first, then what its owner did.
+  const status = h.closed ? (
+    <>
+      Closed by {h.closed.by ?? "a former team member"}.{why[0] && ` Reason: ${why[0]}.`}
+      {h.deleteAfter && (
+        <> Deleted with its collections on {day(h.deleteAfter)} unless it's reopened.</>
+      )}
+    </>
+  ) : h.hold ? (
+    <>
+      Held by {h.hold.heldBy ?? "a former team member"} on {day(h.hold.heldAt)}.
+      {why[0] && ` Reason: ${why[0]}`}
+    </>
+  ) : h.deleteAfter ? (
+    <>Deleted by its owner: it goes for good on {day(h.deleteAfter)} unless they restore it.</>
+  ) : h.hidden ? (
+    "Hidden by its owner"
+  ) : (
+    "Public"
+  );
   return (
     <section className="au-exp" id={`hb-exp-${h.id}`} aria-label={`Hub: ${h.name}`}>
-      <div className="au-exp-head">
-        <p className={`au-outcome ${h.hold || h.closed ? "bad" : "ok"}`}>
-          <Icon name={h.hold || h.closed ? "x" : "check"} />
-          {h.closed ? "Closed" : h.hold ? "Held" : "Public"}
-        </p>
-      </div>
-      {h.closed && h.deleteAfter ? (
-        <p className="set-hint">
-          Closed by {h.closed.by ?? "a former team member"}: {h.closed.reason}. It's deleted with
-          its collections on <LocalTime at={h.deleteAfter} variant="day" /> unless it's reopened.
-        </p>
-      ) : (
-        h.hold && (
-          <p className="set-hint">
-            Held <LocalTime at={h.hold.heldAt} variant="day" /> by{" "}
-            {h.hold.heldBy ?? "a former team member"}: {h.hold.reason}
-          </p>
-        )
-      )}
-      {/* The panel's pill is the team's view; what its owner did is said here. */}
-      {h.closed ? null : h.deleteAfter ? (
-        <p className="set-hint">
-          Deleted by its owner: it goes for good on <LocalTime at={h.deleteAfter} variant="day" />{" "}
-          unless they restore it.
-        </p>
-      ) : (
-        h.hidden && <p className="set-hint">Hidden by its owner.</p>
-      )}
       {h.openReports > 0 && (
         <p className="set-hint">
           {plural(h.openReports, "open report")} on this hub ·{" "}
@@ -196,7 +198,7 @@ function Panel({ hub: h, href }: { hub: OperatorHub; href: string }) {
                 </>,
               )}
               {item("Hub ID", <code>{h.id}</code>)}
-              {item("Subscribers", h.subscribers.toLocaleString("en"))}
+              {item("Status", status)}
             </dl>
           </section>
         </div>
@@ -213,24 +215,21 @@ function Panel({ hub: h, href }: { hub: OperatorHub; href: string }) {
               )}
               {item("Managers", String(h.managers))}
               {item("Editors", String(h.editors))}
+              {item("Subscribers", h.subscribers.toLocaleString("en"))}
               {item(
                 "Public collections",
                 `${h.publicCollections}${h.heldCollections ? ` · ${h.heldCollections} held` : ""}`,
               )}
+              {why[1] && item("Reason details", why[1])}
             </dl>
           </section>
         </div>
       </div>
       {/* The team's own hubs and @ntumie offer none. */}
       {h.availableActions.length > 0 && (
-        <section className="au-sec">
-          <h3>Actions</h3>
+        <div className="au-acts">
           <HubActions hub={h} href={href} />
-          <p className="set-hint">
-            The team never opens a hub's private collections or edits its profile. Only the admin
-            hands over or closes a held hub.
-          </p>
-        </section>
+        </div>
       )}
     </section>
   );

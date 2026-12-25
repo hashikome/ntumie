@@ -182,6 +182,7 @@ describe("Manage › Hub: profile, overview and collections (e2e)", () => {
         title: "In the first",
         visibility: "private",
         held: true,
+        madeBy: null,
         links: 0,
         saves: 0,
         updatedAt: kept.updatedAt.toISOString(),
@@ -227,6 +228,45 @@ describe("Manage › Hub: profile, overview and collections (e2e)", () => {
     expect(two.body.meta.nextCursor).toBeNull();
     await as(
       request(server()).get(`/api/v1/hubs/${hub.id}/manage/collections?cursor=nonsense`),
+      dawa,
+    ).expect(400);
+    // A search of titles: every word in the title, with how many match; its pages keep it.
+    const found = await as(
+      request(server()).get(`/api/v1/hubs/${hub.id}/manage/collections?q=collection%205`),
+      dawa,
+    ).expect(200);
+    expect(found.body.data.total).toBe(52);
+    expect(found.body.data.matching).toBe(found.body.data.collections.length);
+    expect(found.body.data.collections.every((row: { title: string }) => /5/.test(row.title))).toBe(
+      true,
+    );
+    expect(found.body.data.collections.map((row: { title: string }) => row.title)).toContain(
+      "Collection 5",
+    );
+    // The search reads the owner's name too; Visibility narrows to one read setting.
+    const mine = await prisma.collection.create({
+      data: { hubId: hub.id, title: "Seed swap", visibility: "private", creatorUserId: dawa.id },
+    });
+    const list = async (query: string) =>
+      (
+        await as(
+          request(server()).get(`/api/v1/hubs/${hub.id}/manage/collections?${query}`),
+          dawa,
+        ).expect(200)
+      ).body.data;
+    const { username } = await prisma.user.findUniqueOrThrow({ where: { id: dawa.id } });
+    const byOwner = await list(`q=${encodeURIComponent(username)}`);
+    expect(byOwner.matching).toBe(1);
+    expect(byOwner.collections[0]).toMatchObject({
+      id: mine.id,
+      madeBy: { id: dawa.id, name: expect.any(String) },
+    });
+    expect((await list("visibility=private")).collections.map((c: { id: string }) => c.id)).toEqual(
+      [mine.id],
+    );
+    expect((await list("visibility=link")).matching).toBe(0);
+    await as(
+      request(server()).get(`/api/v1/hubs/${hub.id}/manage/collections?visibility=published`),
       dawa,
     ).expect(400);
   });

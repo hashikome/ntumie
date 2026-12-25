@@ -48,6 +48,9 @@ export function AppForm({ onSubmit, children, ...props }: ComponentProps<"form">
         for (const [key, value] of data)
           encoded.append(key, typeof value === "string" ? value : value.name);
         if (method === "get") {
+          // A filter form leaves its unset fields out of the address.
+          if (form.hasAttribute("data-drop-empty"))
+            for (const [key, value] of [...encoded]) if (!value) encoded.delete(key, value);
           url.search = encoded.toString();
           navigateInApp(url.pathname + url.search + url.hash, false, false);
           return;

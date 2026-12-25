@@ -6,6 +6,7 @@ import type { TeamRole, TeamView } from "@ntumie/types";
 import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
+import { RequestBudgetMaintenance } from "../src/common/request-budget-maintenance";
 import { PrismaService } from "../src/database/prisma.service";
 import { joinTeam } from "./fixtures/operator";
 import { signIn, withSession } from "./fixtures/sign-in";
@@ -135,6 +136,33 @@ describe("team", () => {
     await as(manager)
       .post(`${team}/invitations/${invitation.id}`, { action: "cancel", version: 2 })
       .expect(201);
+    // Revoked, it stays listed (30 days) with Resend only, and isn't revoked twice.
+    const listed = (await as(admin).get(team).expect(200)).body.data as TeamView;
+    const revoked = listed.invitations.find((v) => v.id === invitation.id);
+    expect([revoked?.state, revoked?.actions]).toEqual(["revoked", ["resend"]]);
+    expect(revoked?.revokedAt).not.toBeNull();
+    await as(manager)
+      .post(`${team}/invitations/${invitation.id}`, { action: "cancel", version: 3 })
+      .expect(404);
+    // Sent again, it waits once more.
+    await as(manager)
+      .post(`${team}/invitations/${invitation.id}`, { action: "resend", version: 3 })
+      .expect(201);
+    const resent = ((await as(admin).get(team).expect(200)).body.data as TeamView).invitations;
+    expect(resent.find((v) => v.id === invitation.id)?.state).toBe("waiting");
+    // 30 days after a revoke it leaves the list; a new invitation to the address replaces it.
+    await as(manager)
+      .post(`${team}/invitations/${invitation.id}`, { action: "cancel", version: 4 })
+      .expect(201);
+    await prisma.serviceInvitation.update({
+      where: { id: invitation.id },
+      data: { revokedAt: new Date(Date.now() - 31 * 86_400_000) },
+    });
+    const gone = ((await as(admin).get(team).expect(200)).body.data as TeamView).invitations;
+    expect(gone.some((v) => v.id === invitation.id)).toBe(false);
+    // Then the sweep deletes it, with the address it was sent to.
+    await app.get(RequestBudgetMaintenance).prune();
+    expect(await prisma.serviceInvitation.count({ where: { id: invitation.id } })).toBe(0);
   });
 
   it("lets only the admin change a role, between Moderator and Manager", async () => {

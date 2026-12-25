@@ -10,7 +10,6 @@ import type {
   HubOverview,
 } from "@ntumie/types";
 import { readerCount } from "@ntumie/types";
-import { CursorQueryDto } from "../../common/dto/cursor-query.dto";
 import { ResourceKind } from "../../common/enums/resource-kind.enum";
 import { appError } from "../../common/errors/app-exception";
 import { readTimeIdCursor, timeIdCursor } from "../../common/utils/cursor.util";
@@ -22,7 +21,11 @@ import { isQuestion, questionBody } from "../comments/question";
 import { hubCollectionsFor } from "../hubs/availability";
 import { hubRole, runsHub } from "../hubs/current-hub";
 import { hubPeopleOf } from "../hubs/hub-people";
-import type { HubAccessQueryDto, HubCommentsQueryDto } from "./dto/hub-manage-query.dto";
+import type {
+  HubAccessQueryDto,
+  HubCommentsQueryDto,
+  ManageCollectionsQueryDto,
+} from "./dto/hub-manage-query.dto";
 import { visibilities } from "./dto/visibility";
 import { linkKey } from "./link-key";
 import { afterRecent, recentCursor, recentFirst } from "./recent-page";
@@ -34,6 +37,7 @@ const rowSelect = {
   title: true,
   visibility: true,
   updatedAt: true,
+  creator: { select: { id: true, name: true } },
   hold: { select: { active: true } },
   _count: { select: { resources: { where: { kind: ResourceKind.EXTERNAL_LINK } } } },
 } satisfies Prisma.CollectionSelect;
@@ -79,15 +83,23 @@ export class HubManageService {
   async collections(
     hubId: string,
     userId: string,
-    query: CursorQueryDto,
+    query: ManageCollectionsQueryDto,
   ): Promise<{ data: HubCollectionRows; nextCursor: string | null }> {
     await this.requireRole(hubId, userId);
     const after = await afterRecent(this.prisma, query.cursor);
     const inHub = await hubCollectionsFor(this.prisma, hubId, userId);
-    const [total, rows] = await Promise.all([
+    // Every word of the search in the title or its owner's name or username; then the visibility.
+    const words = (query.q ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
+    const found = words.map((word) => {
+      const has = { contains: word, mode: "insensitive" as const };
+      return { OR: [{ title: has }, { creator: { OR: [{ name: has }, { username: has }] } }] };
+    });
+    const narrowed = [...found, ...(query.visibility ? [{ visibility: query.visibility }] : [])];
+    const [total, matching, rows] = await Promise.all([
       this.prisma.collection.count({ where: inHub }),
+      this.prisma.collection.count({ where: { AND: [inHub, ...narrowed] } }),
       this.prisma.collection.findMany({
-        where: { AND: [inHub, after] },
+        where: { AND: [inHub, ...narrowed, after] },
         select: rowSelect,
         orderBy: recentFirst,
         take: PAGE + 1,
@@ -100,7 +112,7 @@ export class HubManageService {
       page.map((c) => c.id),
     );
     return {
-      data: { total, collections: page.map((c) => toRow(c, saves.get(c.id)?.n ?? 0)) },
+      data: { total, matching, collections: page.map((c) => toRow(c, saves.get(c.id)?.n ?? 0)) },
       nextCursor: rows.length > PAGE && last ? await recentCursor(this.prisma, last) : null,
     };
   }
@@ -127,7 +139,9 @@ export class HubManageService {
         // Waiting for review: found or in review, not yet done.
         where: { hubId, userId, stage: { not: "done" }, expiresAt: { gt: new Date() } },
       }),
-      this.prisma.hubInvitation.count({ where: { hubId, expiresAt: { gt: new Date() } } }),
+      this.prisma.hubInvitation.count({
+        where: { hubId, revokedAt: null, expiresAt: { gt: new Date() } },
+      }),
       this.prisma.collection.findMany({
         where: hubCollections,
         select: rowSelect,
@@ -182,9 +196,10 @@ export class HubManageService {
   }
 
   /**
-   * Manage › Comments, for those who run the hub: its discussions newest first, in one collection
-   * or all and one state or all, with each state's count across the hub. The cursor is bound to
-   * the hub and the filters it was made for.
+   * Manage › Comments, for those who run the hub: its discussions newest first, matching the search
+   * (words in the comment, its author's name or username, or its collection's title), in one
+   * collection or all and one state or all, with each state's count across the hub and how many
+   * match. The cursor is bound to the hub and the filters it was made for.
    */
   async comments(
     hubId: string,
@@ -205,27 +220,47 @@ export class HubManageService {
     });
     if (collectionId && !collections.some((collection) => collection.id === collectionId))
       throw appError("not_found");
-    const scope = { h: hubId, c: collectionId, s: state };
+    const text = query.q?.trim() ?? "";
+    const scope = { h: hubId, c: collectionId, s: state, q: text };
     const cursor = query.cursor ? readTimeIdCursor<typeof scope>(query.cursor) : null;
     if (
       query.cursor &&
-      (!cursor || cursor.h !== hubId || cursor.c !== collectionId || cursor.s !== state)
+      (!cursor ||
+        cursor.h !== hubId ||
+        cursor.c !== collectionId ||
+        cursor.s !== state ||
+        (cursor.q ?? "") !== text)
     )
       throw appError("invalid_cursor");
     const limit = query.limit ?? 20;
     const inHub = { collection: hubCollections, parentId: null };
     const count = (key: keyof typeof discussionStates) =>
       this.prisma.collectionComment.count({ where: { ...inHub, ...discussionStates[key] } });
-    const [all, waiting, answered, hidden, rows] = await Promise.all([
+    // Every word somewhere in the comment, its author or its collection's title.
+    const words = text.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
+    const matches = words.map((word) => ({
+      OR: [
+        { body: { contains: word, mode: "insensitive" as const } },
+        { author: { username: { contains: word, mode: "insensitive" as const } } },
+        { author: { name: { contains: word, mode: "insensitive" as const } } },
+        { collection: { title: { contains: word, mode: "insensitive" as const } } },
+      ],
+    }));
+    const filtered = {
+      ...inHub,
+      ...discussionStates[state],
+      ...(collectionId ? { collectionId } : {}),
+      ...(matches.length ? { AND: matches } : {}),
+    };
+    const [all, waiting, answered, hidden, matching, rows] = await Promise.all([
       count("all"),
       count("waiting"),
       count("answered"),
       count("hidden"),
+      this.prisma.collectionComment.count({ where: filtered }),
       this.prisma.collectionComment.findMany({
         where: {
-          ...inHub,
-          ...discussionStates[state],
-          ...(collectionId ? { collectionId } : {}),
+          ...filtered,
           ...(cursor
             ? {
                 OR: [
@@ -246,6 +281,7 @@ export class HubManageService {
       data: {
         collections,
         counts: { all, waiting, answered, hidden },
+        matching,
         comments: page.map(toDiscussion),
       },
       nextCursor: rows.length > limit && last ? timeIdCursor(last, scope) : null,
@@ -404,6 +440,7 @@ function toRow(
     title: c.title,
     visibility: wireToken(c.visibility, visibilities),
     held: c.hold?.active ?? false,
+    madeBy: c.creator,
     links: c._count.resources,
     saves: readerCount(saves),
     updatedAt: c.updatedAt.toISOString(),

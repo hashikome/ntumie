@@ -19,7 +19,6 @@ import { OptionalAuthGuard } from "src/common/guards/optional-auth.guard";
 import { RecentProofGuard } from "src/common/guards/recent-proof.guard";
 import type { AuthUser } from "src/common/interfaces/auth-user.interface";
 import { apiOk } from "src/common/utils/response.util";
-import { CursorQueryDto } from "../../common/dto/cursor-query.dto";
 import { HubBlocksService } from "../hubs/hub-blocks.service";
 import { HubLifecycleService } from "../hubs/hub-lifecycle.service";
 import { HubPeopleService } from "../hubs/hub-people.service";
@@ -33,6 +32,7 @@ import { HubCollectionsQueryDto } from "./dto/hub-collections-query.dto";
 import {
   HubAccessQueryDto,
   HubCommentsQueryDto,
+  ManageCollectionsQueryDto,
   SetSubscriptionDto,
 } from "./dto/hub-manage-query.dto";
 import {
@@ -256,7 +256,7 @@ export class HubsController {
     return apiOk(await this.people.leave(hubId, user.userId));
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RecentProofGuard)
   @Patch(":hubId/people/:userId")
   async changeRole(
     @Param("hubId", new ParseUUIDPipe()) hubId: string,
@@ -292,7 +292,7 @@ export class HubsController {
   async manageCollections(
     @Param("hubId", new ParseUUIDPipe()) hubId: string,
     @CurrentUser() user: AuthUser,
-    @Query() query: CursorQueryDto,
+    @Query() query: ManageCollectionsQueryDto,
   ) {
     const { data, nextCursor } = await this.manage.collections(hubId, user.userId, query);
     return apiOk(data, { nextCursor });

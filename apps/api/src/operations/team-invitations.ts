@@ -89,7 +89,9 @@ export async function acceptTeamInvitation(prisma: PrismaService, userId: string
       // There is one admin.
       if (row.role === "admin" && (await tx.teamMember.count({ where: { role: "admin" } })))
         throw appError("conflict");
-      await tx.teamMember.create({ data: { userId, role: row.role, invitationId: row.id } });
+      await tx.teamMember.create({
+        data: { userId, role: row.role, invitationId: row.id, invitedById: row.invitedById },
+      });
       await tx.user.update({
         where: { id: userId },
         data: { operationsVersion: { increment: 1 } },

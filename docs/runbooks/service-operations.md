@@ -45,10 +45,10 @@ Open **Manage › Platform › Team** (managers and the admin). **Invite** at th
 address and a role below yours: the admin invites managers and moderators, a manager moderators.
 The invitee gets **Accept invitation** by email; the card's button is **Continue to Ntumie**, and
 the role is given once they are signed in as that address. Invitations last 7 days; **Resend**
-starts the 7 days again and the earlier link stops working; **Revoke** ends it. Lapsed invitations
-stay listed for 30 days.
+starts the 7 days again and the earlier link stops working; **Revoke** ends it. Expired and revoked invitations
+stay listed for 30 days, with Resend only.
 
-On the team list, the admin changes a role with the row's menu (Moderator or Manager), at once.
+On the team list, the admin opens a person's row and uses **Change role** (Moderator or Manager), at once.
 **Remove** (someone below you) asks for a reason; it takes only their team role and the team
 invitations they sent and were sent. Their account is untouched; only a new invitation brings them back.
 
@@ -60,10 +60,10 @@ it's you); otherwise the web asks you to sign in again and runs the waiting acti
 - **Reports** (Manage › Service › Reports, everyone on the team): open what was reported as the
   public sees it, then Hold (a collection), Hold hub, Hide comment, Dismiss, or pass a hub's report
   on (a moderator to a manager, a manager to the admin). Each asks for a reason.
-- **Holds** (everyone on the team): paste a collection's `/c/<id>` address or ID; only a public
-  collection in an open hub is found. Hold with a reason; the held list keeps what the public saw.
-  Release from its row. The owner sees the hold's reason.
-- **Hubs** (managers and the admin): find a hub by name, handle, owner or ID; Hold hub or Release
+- **Holds** (everyone on the team): Search narrows the held list; paste a collection's `/c/<id>`
+  address or ID and a public collection in an open hub that isn't held shows as a row. Open it and
+  Hold with a reason; a held row keeps what the public saw. Open a held row to Release it. The owner sees the hold's reason.
+- **Hubs** (managers and the admin): search by name, handle, owner or ID, or filter by Status; Hold hub or Release
   hub. For a held hub whose owner is gone or abusive, the admin hands it over to one of its managers
   or editors, or closes it (deleted with its content after 30 days unless reopened).
 - **Accounts** (managers and the admin, below your rank): search by ID, name, username, email or a

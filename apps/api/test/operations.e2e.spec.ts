@@ -116,6 +116,26 @@ describe("service operator authority (HTTP)", () => {
     expect(stale.body.error.code).toBe("invalid_cursor");
     await holdsView("", reader).expect(403);
   });
+  it("narrows the held list by its words, and finds a pasted public collection to hold", async () => {
+    const c = await create();
+    await prisma.$executeRaw`INSERT INTO collection_holds
+      (collection_id, reason, title, hub_handle, links, actor_user_id)
+      VALUES (${c.id}::uuid, 'Spam: loan links', 'Quick loans zq7', 'loans-hub', 0, ${operator.id}::uuid)`;
+    for (const q of ["zq7", "loans-hub zq7", "loan links zq7"]) {
+      const view = (await holdsView(q).expect(200)).body.data;
+      expect(view.held.map((row: { id: string }) => row.id)).toEqual([c.id]);
+      expect(view.matching).toBe(1);
+      expect(view.total).toBeGreaterThanOrEqual(1);
+      expect(view.found).toBeNull();
+    }
+    // A pasted ID of a held collection lists its held row, never a second "found" one.
+    const byId = (await holdsView(c.id).expect(200)).body.data;
+    expect(byId.held.map((row: { id: string }) => row.id)).toEqual([c.id]);
+    expect(byId.found).toBeNull();
+    // Words that match nothing leave nothing, and a % is a character, not a wildcard.
+    expect((await holdsView("100%zz").expect(200)).body.data.matching).toBe(0);
+    await prisma.collectionHold.update({ where: { collectionId: c.id }, data: { active: false } });
+  });
   it("commits managed audit denials before returning cursor errors", async () => {
     for (const role of ["moderator", "manager"] as const) {
       const actor = await login(`audit-denial-${role}`);
@@ -407,6 +427,30 @@ describe("service operator authority (HTTP)", () => {
       data: { verifiedAt: new Date() },
     });
   });
+  it("filters accounts by team role and state, and counts what the filters leave", async () => {
+    const suspended = await login("filtered-suspended");
+    await prisma.user.update({ where: { id: suspended.id }, data: { accountState: "suspended" } });
+    const ids = async (query: string) => {
+      const r = await as("get", `/api/v1/operations/accounts?${query}&limit=100`).expect(200);
+      return {
+        ids: r.body.data.accounts.map((a: { id: string }) => a.id) as string[],
+        meta: r.body.meta as { total: number; matching: number },
+      };
+    };
+    const admins = await ids("role=admin");
+    expect(admins.ids).toEqual([operator.id]);
+    expect(admins.meta.matching).toBe(1);
+    expect(admins.meta.total).toBe(await prisma.user.count());
+    const outside = await ids("role=none");
+    expect(outside.ids).toContain(owner.id);
+    expect(outside.ids).not.toContain(operator.id);
+    const held = await ids("state=suspended");
+    expect(held.ids).toContain(suspended.id);
+    expect(held.ids).not.toContain(owner.id);
+    expect(held.meta.matching).toBe(held.ids.length);
+    await as("get", "/api/v1/operations/accounts?role=owner").expect(400);
+  });
+
   it("does not inspect private collections or turn operator status into a content grant", async () => {
     const c = await create(false);
     expect((await holdsView(c.id).expect(200)).body.data.found).toBeNull();

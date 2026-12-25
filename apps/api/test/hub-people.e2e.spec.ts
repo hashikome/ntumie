@@ -6,6 +6,7 @@ import type { CollectionAccessList, HubComments, HubPeople, SessionView } from "
 import request from "supertest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
+import { RequestBudgetMaintenance } from "../src/common/request-budget-maintenance";
 import { PrismaService } from "../src/database/prisma.service";
 import { emailConfig } from "../src/email/config";
 import { emailKey, unseal } from "../src/email/outbox";
@@ -250,7 +251,7 @@ describe("Hub people and roles (e2e)", () => {
     await as(amina).post(`/api/v1/hubs/${hub.id}/invitations/${row.id}/resend`).expect(429);
   });
 
-  it("resends with a new link for 30 more days and revokes, the old links stopping", async () => {
+  it("resends with a new link for 7 more days and revokes, the old links stopping", async () => {
     const amina = await person("amina");
     const hub = await hubOf(amina);
     const manager = await person("manager", { hub: false });
@@ -286,8 +287,43 @@ describe("Hub people and roles (e2e)", () => {
       data: { expiresAt: new Date(Date.now() - 1000) },
     });
     await accept(late, lapsedToken).expect(404);
-    // Still listed (lapsed) until it's revoked or sent again.
-    expect((await people(amina, hub.id)).invitations.map((i) => i.email)).toEqual([late.email]);
+    // Revoked and expired both stay listed, Resend only; a revoked one isn't revoked twice.
+    const listed = (await people(amina, hub.id)).invitations;
+    expect(listed.map((i) => [i.email, i.state, i.actions])).toEqual([
+      [invitee.email, "revoked", ["resend"]],
+      [late.email, "expired", ["resend"]],
+    ]);
+    expect(listed[0].revokedAt).not.toBeNull();
+    await as(amina).delete(`/api/v1/hubs/${hub.id}/invitations/${first.id}`).expect(404);
+    // 30 days after it expired or was revoked, it leaves the list.
+    await prisma.hubInvitation.update({
+      where: { id: first.id },
+      data: { revokedAt: new Date(Date.now() - 31 * 86_400_000) },
+    });
+    await prisma.hubInvitation.update({
+      where: { id: lapsing.id },
+      data: { expiresAt: new Date(Date.now() - 31 * 86_400_000) },
+    });
+    expect((await people(amina, hub.id)).invitations).toEqual([]);
+    // Sent again, a revoked one waits once more and its new link works.
+    await as(amina).post(`/api/v1/hubs/${hub.id}/invitations/${first.id}/resend`).expect(200);
+    const revived = (await people(amina, hub.id)).invitations;
+    expect(revived.map((i) => [i.email, i.state])).toEqual([[invitee.email, "waiting"]]);
+    await accept(invitee, (await tokenFor(first.id)).token).expect(201);
+    // Off the list, the sweep deletes it and the address it was sent to; one revoked yesterday stays.
+    const recent = await prisma.hubInvitation.create({
+      data: {
+        hubId: hub.id,
+        email: `recent-${randomUUID()}@example.com`,
+        role: "editor",
+        tokenHash: randomUUID().replaceAll("-", ""),
+        expiresAt: new Date(Date.now() + 86_400_000),
+        revokedAt: new Date(Date.now() - 86_400_000),
+      },
+    });
+    await app.get(RequestBudgetMaintenance).prune();
+    expect(await prisma.hubInvitation.count({ where: { id: lapsing.id } })).toBe(0);
+    expect(await prisma.hubInvitation.count({ where: { id: recent.id } })).toBe(1);
     const events = await prisma.auditLog.findMany({
       where: {
         hubId: hub.id,
@@ -298,7 +334,11 @@ describe("Hub people and roles (e2e)", () => {
     expect(events.map((e) => e.action)).toEqual([
       "hub.member_invitation_resent",
       "hub.member_invitation_revoked",
+      "hub.member_invitation_resent",
     ]);
+    // Who invited them is kept with the membership.
+    const joined = (await people(amina, hub.id)).people.find((p) => p.userId === invitee.id);
+    expect(joined?.invitedBy?.name).toBe("amina");
   });
 
   it("gives each role its powers over the hub's collections and settings", async () => {

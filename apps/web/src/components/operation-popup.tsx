@@ -4,7 +4,7 @@ import { maxReasonLength } from "@ntumie/types";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { submitForm } from "../lib/http";
 import { navigateInApp } from "../lib/navigation";
-import { ConfirmPopup, sayInPopup } from "./confirm-popup";
+import { ConfirmPopup, closePopup, sayInPopup } from "./confirm-popup";
 import type { Confirmed } from "./confirm-step";
 import { flashSay } from "./flash-toast";
 
@@ -73,6 +73,7 @@ export function OperationPopup({
     const result = await confirmed(() => submitForm<unknown>("/forms/operation", body));
     if (result.ok) {
       flashSay(typeof done === "string" ? done : done(typeof to === "string" ? to : ""));
+      closePopup(form);
       return navigateInApp(href, true);
     }
     // Signed out meanwhile: sign in again, back to this page.

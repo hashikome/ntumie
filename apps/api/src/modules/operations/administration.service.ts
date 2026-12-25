@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import type { TeamInvitationView, TeamPersonView, TeamRole, TeamView } from "@ntumie/types";
 import { appError } from "../../common/errors/app-exception";
-import { invitationLifetime } from "../../common/invitations";
+import { goneShown, invitationLifetime } from "../../common/invitations";
 import { PrismaService } from "../../database/prisma.service";
 import type { Prisma } from "../../generated/prisma/client";
 import {
@@ -15,8 +15,7 @@ import { holds, outranks } from "../../operations/team-policy";
 import type { InviteCommandDto, InviteDto, TeamRemoveDto, TeamRoleDto } from "./administration.dto";
 import { OperationsService, type OperatorRequest } from "./operations.service";
 
-/** Lapsed invitations stay on Team this long, so whoever sent one sees it lapsed. */
-const lapsedShown = 30 * 86_400_000;
+/** Expired and revoked invitations stay on Team this long from that date, then leave the list. */
 
 /**
  * Manage › Team (docs/design-docs/service-operations.md): admins and managers read the team and its
@@ -39,17 +38,45 @@ export class AdministrationService {
         const [members, invitations] = await Promise.all([
           this.prisma.teamMember.findMany({
             include: {
-              user: { select: { name: true, username: true, operationsVersion: true } },
+              user: {
+                select: { name: true, username: true, email: true, operationsVersion: true },
+              },
+              invitedBy: { select: { name: true } },
             },
             orderBy: [{ since: "asc" }, { userId: "asc" }],
           }),
           this.prisma.serviceInvitation.findMany({
             where: {
               role: { not: "admin" },
-              state: "pending",
-              expiresAt: { gt: new Date(Date.now() - lapsedShown) },
+              OR: [
+                { state: "pending", expiresAt: { gt: new Date(Date.now() - goneShown) } },
+                { state: "cancelled", revokedAt: { gt: new Date(Date.now() - goneShown) } },
+              ],
             },
             orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          }),
+        ]);
+        // Each person's latest team action and their count for the last 30 days.
+        const ids = members.map((m) => m.userId);
+        const monthAgo = new Date(Date.now() - 30 * 86_400_000);
+        // What they did, not what they looked at.
+        const acted = {
+          actorUserId: { in: ids },
+          actorTeamRole: { not: null },
+          outcome: "success",
+          NOT: [".read", ".list", ".lookup"].map((end) => ({ action: { endsWith: end } })),
+        };
+        const [latest, month] = await Promise.all([
+          this.prisma.auditLog.findMany({
+            where: acted,
+            distinct: ["actorUserId"],
+            orderBy: [{ actorUserId: "asc" }, { createdAt: "desc" }],
+            select: { actorUserId: true, action: true, createdAt: true },
+          }),
+          this.prisma.auditLog.groupBy({
+            by: ["actorUserId"],
+            where: { ...acted, createdAt: { gte: monthAgo } },
+            _count: { _all: true },
           }),
         ]);
         await this.ops.audit(req, { action: "team.read", outcome: "success" });
@@ -62,8 +89,18 @@ export class AdministrationService {
               userId: m.userId,
               name: m.user.name,
               username: m.user.username,
+              email: m.user.email,
               role: memberRole,
               since: m.since.toISOString(),
+              invitedBy: m.invitedBy
+                ? { name: m.invitedBy.name, at: m.joinedAt.toISOString() }
+                : null,
+              lastAction: ((last) =>
+                last ? { action: last.action, at: last.createdAt.toISOString() } : null)(
+                latest.find((row) => row.actorUserId === m.userId),
+              ),
+              actionsLast30Days:
+                month.find((row) => row.actorUserId === m.userId)?._count._all ?? 0,
               version: m.user.operationsVersion,
               actions: [
                 ...(below && holds(role, "admin") ? (["role"] as const) : []),
@@ -77,15 +114,25 @@ export class AdministrationService {
           people,
           invitations: invitations.map((row): TeamInvitationView => {
             const invited = row.role as TeamInvitationView["role"];
+            const state = row.revokedAt
+              ? "revoked"
+              : invitationState(row) === "expired"
+                ? "expired"
+                : "waiting";
             return {
               id: row.id,
               email: row.email,
               role: invited,
               sentAt: new Date(row.expiresAt.getTime() - invitationLifetime).toISOString(),
               expiresAt: row.expiresAt.toISOString(),
-              lapsed: invitationState(row) === "expired",
+              state,
+              revokedAt: row.revokedAt?.toISOString() ?? null,
               version: row.version,
-              actions: outranks(role, invited) ? ["resend", "revoke"] : [],
+              actions: !outranks(role, invited)
+                ? []
+                : state === "waiting"
+                  ? ["resend", "revoke"]
+                  : ["resend"],
             };
           }),
         };
@@ -142,7 +189,12 @@ export class AdministrationService {
         ]);
         if (result) return result;
         const user = await this.inviteable(email);
+        // A new invitation replaces an expired or revoked one, which leaves the list.
         await cancelInvitations(this.prisma, { email, expiresAt: { lte: new Date() } });
+        await this.prisma.serviceInvitation.updateMany({
+          where: { email, state: "cancelled", revokedAt: { not: null } },
+          data: { revokedAt: null },
+        });
         if (await this.prisma.serviceInvitation.count({ where: { email, state: "pending" } }))
           throw appError("already_invited");
         const invite = await this.prisma.serviceInvitation.create({
@@ -185,11 +237,20 @@ export class AdministrationService {
         ]);
         if (result) return result;
         const row = await this.prisma.serviceInvitation.findUnique({ where: { id } });
-        if (!row || row.role === "admin" || row.state !== "pending") throw appError("not_found");
+        // A revoked one can be sent again, never revoked twice; other cancellations are gone.
+        const revoked = row?.state === "cancelled" && row.revokedAt !== null;
+        if (!row || row.role === "admin" || (row.state !== "pending" && !revoked))
+          throw appError("not_found");
         if (!outranks(role, row.role as TeamRole)) throw appError("forbidden");
         if (row.version !== dto.version) throw appError("version_conflict");
-        if (dto.action === "cancel") await cancelInvitations(this.prisma, { id });
-        else {
+        if (dto.action === "cancel") {
+          if (revoked) throw appError("not_found");
+          // Cancelled and marked revoked together, so it never lists as cancelled without a date.
+          await this.prisma.$transaction(async (tx) => {
+            await cancelInvitations(tx, { id });
+            await tx.serviceInvitation.update({ where: { id }, data: { revokedAt: new Date() } });
+          });
+        } else {
           const user = await this.inviteable(row.email, row.inviteeUserId ?? undefined);
           // The earlier email, if it hasn't gone yet, never goes: its link stops working anyway.
           if (row.deliveryId)
@@ -202,6 +263,8 @@ export class AdministrationService {
             data: {
               invitedById: req.user.userId,
               inviteeUserId: row.inviteeUserId ?? user?.id,
+              state: "pending",
+              revokedAt: null,
               expiresAt: new Date(Date.now() + invitationLifetime),
               version: { increment: 1 },
             },

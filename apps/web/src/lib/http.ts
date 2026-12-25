@@ -370,10 +370,12 @@ export function safeReturn(value: unknown): string {
   if (parsed.pathname === "/manage/comments") {
     const query = new URLSearchParams();
     const collection = parsed.searchParams.get("collection");
-    const state = parsed.searchParams.get("state");
+    const status = parsed.searchParams.get("status");
+    const q = parsed.searchParams.get("q")?.trim();
     if (isUuid(collection)) query.set("collection", collection);
-    if (state === "waiting" || state === "answered" || state === "hidden")
-      query.set("state", state);
+    if (status === "waiting" || status === "answered" || status === "hidden")
+      query.set("status", status);
+    if (q && q.length <= 200) query.set("q", q);
     return `/manage/comments${query.size ? `?${query}` : ""}`;
   }
   // Import keeps the Review tab and how many links it shows.

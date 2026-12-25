@@ -58,7 +58,10 @@ export async function transferAdmin(
         await tx.hubTransfer.deleteMany({ where: { hubId: hub.id } });
         await tx.hubMember.deleteMany({ where: { hubId: hub.id, userId: to.id } });
         await tx.hubSubscription.deleteMany({ where: { hubId: hub.id, userId: to.id } });
-        await tx.hub.update({ where: { id: hub.id }, data: { ownerUserId: to.id } });
+        await tx.hub.update({
+          where: { id: hub.id },
+          data: { ownerUserId: to.id, ownerSince: new Date() },
+        });
       }
       await tx.auditLog.create({
         data: {

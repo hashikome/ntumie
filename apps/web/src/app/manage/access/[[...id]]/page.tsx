@@ -29,10 +29,13 @@ export default async function Page({
   const [{ id: path = [] }, query] = await Promise.all([params, searchParams]);
   const id = path[0];
   if (path.length > 1 || (id !== undefined && !isUuid(id))) notFound();
-  // The collection select, sent without a script, comes back as its address.
-  const chosen = queryValue(query.c);
-  if (chosen !== undefined && !id)
-    redirect(isUuid(chosen) ? `/manage/access/${chosen}` : "/manage/access");
+  // The filter row sent without a script: Collection comes back as its address, Search kept.
+  const q = queryValue(query.q, 254) ?? "";
+  const chosen = queryValue(query.collection);
+  if (chosen !== undefined) {
+    const keep = q ? `?${new URLSearchParams({ q })}` : "";
+    redirect(isUuid(chosen) ? `/manage/access/${chosen}${keep}` : `/manage/access${keep}`);
+  }
   const here = id ? `/manage/access/${id}` : "/manage/access";
   const { allowed, hub } = await manageAccess("access", here);
   if (!allowed || !hub) return <NotInRole />;
@@ -53,6 +56,7 @@ export default async function Page({
       <HubAccessView
         key={here}
         access={result.data}
+        initialQuery={q}
         origin={webServerConfig().publicOrigin}
         returnTo={here}
         subscribers={

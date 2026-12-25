@@ -36,9 +36,20 @@ export class RequestBudgetMaintenance implements OnModuleInit, OnModuleDestroy {
         SELECT token_hash FROM pending_action_payloads WHERE expires_at < clock_timestamp()
         ORDER BY expires_at LIMIT 1000 FOR UPDATE SKIP LOCKED
       )`;
+    // An invitation, the team's or a hub's, stays listed 30 days from when it expired or was
+    // revoked (goneShown in common/invitations.ts), then goes with the address it was sent to.
     await this.prisma.$executeRaw`
       DELETE FROM service_invitations WHERE id IN (
-        SELECT id FROM service_invitations WHERE expires_at < clock_timestamp() - interval '30 days'
+        SELECT id FROM service_invitations
+        WHERE expires_at < clock_timestamp() - interval '30 days'
+           OR revoked_at < clock_timestamp() - interval '30 days'
+        ORDER BY expires_at LIMIT 1000 FOR UPDATE SKIP LOCKED
+      )`;
+    await this.prisma.$executeRaw`
+      DELETE FROM hub_invitations WHERE id IN (
+        SELECT id FROM hub_invitations
+        WHERE expires_at < clock_timestamp() - interval '30 days'
+           OR revoked_at < clock_timestamp() - interval '30 days'
         ORDER BY expires_at LIMIT 1000 FOR UPDATE SKIP LOCKED
       )`;
     await this.prisma.$executeRaw`

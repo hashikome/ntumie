@@ -1,17 +1,18 @@
 import type { OperatorAccount, OperatorAccountDetail, WaitingInvitation } from "@ntumie/types";
 import type { ReactNode } from "react";
 import { AccountActions } from "../../../components/account-actions";
-import { AppForm } from "../../../components/app-form";
 import { Avatar } from "../../../components/avatar";
 import { FormNotice } from "../../../components/form-notice";
 import { Icon } from "../../../components/icon";
 import { LocalTime } from "../../../components/local-time";
 import { NotInRole } from "../../../components/manage-refusals";
 import { OperatorFailure } from "../../../components/operator-failure";
+import { SentFilterBar } from "../../../components/people-list";
 import { type ApiPath, failure, queryValue } from "../../../lib/http";
 import { manageAccess } from "../../../lib/manage-access";
 import { openSearch } from "../../../lib/manage-search";
 import { operatorRead } from "../../../lib/operator-read";
+import { reasonParts } from "../../../lib/reason-parts";
 import { teamRoleLabel } from "../../../lib/team-roles";
 import { isUuid } from "../../../lib/validation";
 
@@ -22,6 +23,21 @@ const status: Record<OperatorAccount["state"], string> = {
   leaving: "Leaving Ntumie",
 };
 const hubRole = { owner: "Owner", manager: "Manager", editor: "Editor" } as const;
+// The filters (prototype service.js accounts): who is on the team, and the account's state.
+const roles: [string, string][] = [
+  ["", "All roles"],
+  ["admin", "Admin"],
+  ["manager", "Manager"],
+  ["moderator", "Moderator"],
+  ["none", "No team role"],
+];
+const states: [string, string][] = [
+  ["", "Everyone"],
+  ["active", "Active"],
+  ["suspended", "Suspended"],
+  ["deactivated", "Deactivated"],
+  ["leaving", "Leaving Ntumie"],
+];
 const invitedAs: Record<string, string> = {
   editor: "Editor",
   manager: "Manager",
@@ -50,8 +66,12 @@ export async function AccountsPage({
   if (openId && !isUuid(openId)) return <OperatorFailure error={failure("not_found", 404)} />;
   const sealed = queryValue(query.s) ?? "";
   const q = openSearch(sealed);
+  const role = roles.find(([value]) => value && value === queryValue(query.role))?.[0] ?? "";
+  const state = states.find(([value]) => value && value === queryValue(query.status))?.[0] ?? "";
   const params = new URLSearchParams();
   if (q) params.set("q", q);
+  if (role) params.set("role", role);
+  if (state) params.set("state", state);
   const cursor = queryValue(query.cursor);
   if (cursor) params.set("cursor", cursor);
   const [list, open] = await Promise.all([
@@ -67,7 +87,16 @@ export async function AccountsPage({
   if (open && !open.ok) return <OperatorFailure error={open} returnTo={path} />;
   const opened = open?.ok ? open.data : null;
   if (openId && !opened) return <OperatorFailure error={failure("not_found", 404)} />;
-  const search = sealed ? `?${new URLSearchParams({ s: sealed })}` : "";
+  // The filters every link here keeps: the sealed search, Role and Status.
+  const kept = new URLSearchParams({
+    ...(sealed ? { s: sealed } : {}),
+    ...(role ? { role } : {}),
+    ...(state ? { status: state } : {}),
+  });
+  const search = kept.size ? `?${kept}` : "";
+  const filtered = Boolean(q || role || state);
+  const total = list.meta?.total ?? list.data.accounts.length;
+  const matching = list.meta?.matching ?? total;
   const rows = opened
     ? [opened, ...list.data.accounts.filter((a) => a.id !== opened.id)]
     : list.data.accounts;
@@ -122,34 +151,29 @@ export async function AccountsPage({
     <div className="mg-page">
       <h1 id="mg-h">Accounts</h1>
       <p className="set-hint mg-sub">
-        Find an account by name, username, email, hub handle or ID. The team never sees an account's
-        private collections, comments or saves.
+        {filtered ? `${matching} of ` : ""}
+        {total} {total === 1 ? "account" : "accounts"}
       </p>
       <FormNotice code={queryValue(query.notice, 64)} />
-      <AppForm method="post" action="/forms/manage-search" className="mg-filters">
-        <input type="hidden" name="page" value="accounts" />
-        <label className="sr-only" htmlFor="op-q">
-          Find an account
-        </label>
-        <input
-          id="op-q"
-          type="search"
-          name="q"
-          defaultValue={q}
-          maxLength={254}
-          placeholder="Find an account"
-          autoComplete="off"
-          spellCheck={false}
-        />
-      </AppForm>
+      <SentFilterBar
+        maxLength={254}
+        action="/forms/manage-search"
+        hidden={{ page: "accounts" }}
+        placeholder="Name or email"
+        q={q}
+        values={{ role, status: state }}
+        clearHref="/manage/accounts"
+        selects={[
+          { name: "role", label: "Role", options: roles },
+          { name: "status", label: "Status", options: states },
+        ]}
+      />
       {rows.length ? (
         <ul className="au-list op-list">{rows.map(row)}</ul>
       ) : (
         <section className="card mg-card">
-          <p className="set-hint">
-            {q
-              ? `No account matches “${q}”. Try an email, a username or a user ID.`
-              : "No accounts yet."}
+          <p className="set-hint pf-none">
+            {filtered ? <>No one matches these filters.</> : "No accounts yet."}
           </p>
         </section>
       )}
@@ -157,7 +181,7 @@ export async function AccountsPage({
         <p className="au-more">
           <a
             className="btn"
-            href={`/manage/accounts?${new URLSearchParams({ ...(sealed ? { s: sealed } : {}), cursor: next })}`}
+            href={`/manage/accounts?${new URLSearchParams({ ...Object.fromEntries(kept), cursor: next })}`}
           >
             More accounts
           </a>
@@ -211,7 +235,13 @@ function Panel({
             <dl className="au-dl">
               {item("Name", a.name)}
               {item("Username", `@${a.username}`)}
-              {item("Email", `${a.email} · ${a.emailVerified ? "verified" : "not verified"}`)}
+              {item(
+                "Email",
+                <>
+                  {a.email} · {a.emailVerified ? "verified" : "not verified"}
+                  <span className="set-hint au-note">Changed in the sign-in service</span>
+                </>,
+              )}
               {item("User ID", <code>{a.id}</code>)}
               {item("Joined", day(a.createdAt))}
               {item("Status", <StatusLine account={a} />)}
@@ -249,7 +279,13 @@ function Panel({
                 a.stateReason &&
                 reasonParts(a.stateReason)[1] &&
                 item("Reason details", reasonParts(a.stateReason)[1])}
-              {item("Signs in with", signsIn)}
+              {item(
+                "Signs in with",
+                <>
+                  {signsIn}
+                  <span className="set-hint au-note">Reset in the sign-in service</span>
+                </>,
+              )}
               {item("Last sign-in", a.lastLoginAt ? day(a.lastLoginAt) : "Never")}
               {item(
                 "Signed in on",
@@ -259,8 +295,7 @@ function Panel({
           </section>
         </div>
       </div>
-      <section className="au-sec">
-        <h3>Actions</h3>
+      <div className="au-acts">
         {locked ? (
           <p className="set-hint op-locked">
             <Icon name="lock" />
@@ -272,14 +307,9 @@ function Panel({
             unless they sign in and cancel it.
           </p>
         ) : (
-          <>
-            <AccountActions account={a} href={href} />
-            <p className="set-hint">
-              Resetting a sign-in or changing an email is done in the sign-in service.
-            </p>
-          </>
+          <AccountActions account={a} href={href} />
         )}
-      </section>
+      </div>
     </section>
   );
 }
@@ -305,15 +335,6 @@ function StatusLine({ account: a }: { account: OperatorAccountDetail }) {
       {a.stateReason && ` Reason: ${reasonParts(a.stateReason)[0]}`}
     </>
   );
-}
-
-/**
- * A team reason reads "Spam: 14 public collections…": the short reason goes on the Status line, the
- * rest in its own row under Hubs. A reason without ": " stays whole on the Status line.
- */
-function reasonParts(reason: string): [string, string] {
-  const at = reason.indexOf(": ");
-  return at > 0 ? [reason.slice(0, at), reason.slice(at + 2)] : [reason, ""];
 }
 
 // Invitations waiting for an address the search names: read only, answered where they lead.

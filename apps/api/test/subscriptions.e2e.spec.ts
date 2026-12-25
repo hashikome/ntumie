@@ -134,9 +134,10 @@ describe("Subscriptions (HTTP)", () => {
     expect(await prisma.hubInvitation.count({ where: { hubId, email } })).toBe(1);
     expect(await revoked()).toBe(before);
     await as("delete", `/api/v1/hubs/${hubId}/blocks/${invitee.id}`, owner).expect(200);
-    // The owner's block withdraws it, as a revoke does: audited.
+    // The owner's block withdraws it, as a revoke does: kept as revoked, audited.
     await as("put", `/api/v1/hubs/${hubId}/blocks/${invitee.id}`, owner).expect(200);
-    expect(await prisma.hubInvitation.count({ where: { hubId, email } })).toBe(0);
+    expect(await prisma.hubInvitation.count({ where: { hubId, email, revokedAt: null } })).toBe(0);
+    expect(await prisma.hubInvitation.count({ where: { hubId, email } })).toBe(1);
     expect(await revoked()).toBe(before + 1);
     await as("delete", `/api/v1/hubs/${hubId}/blocks/${invitee.id}`, owner).expect(200);
     await prisma.hubMember.delete({ where: { hubId_userId: { hubId, userId: other.id } } });

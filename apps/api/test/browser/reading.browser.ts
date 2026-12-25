@@ -2183,6 +2183,12 @@ async function operatorFixture(
   return { email, id: signed.id, token: signed.token as string };
 }
 // One of the team's actions: its button in `scope`, then the popup's reason and verb.
+// Opens a row that opens (OpenRow) unless it is open already: a row stays open after its action.
+async function openRow(item: Locator) {
+  const row = item.locator("details").first();
+  if (!(await row.evaluate((d) => (d as HTMLDetailsElement).open)))
+    await item.locator("summary").first().click();
+}
 async function teamAction(page: Page, scope: Locator, verb: string, reason: string) {
   await scope.getByRole("button", { name: verb, exact: true }).click();
   const dialog = page.getByRole("dialog");
@@ -2331,8 +2337,14 @@ describe("management: production browser journey", () => {
         "aria-current",
         "page",
       );
-      await page.getByLabel("Find an account", { exact: true }).fill(targetEmail);
-      await page.getByLabel("Find an account", { exact: true }).press("Enter");
+      await page
+        .getByRole("search", { name: "Filter the list" })
+        .getByLabel("Search", { exact: true })
+        .fill(targetEmail);
+      await page
+        .getByRole("search", { name: "Filter the list" })
+        .getByLabel("Search", { exact: true })
+        .press("Enter");
       // The searched email never appears in the address.
       await browserExpect(page.locator(".op-list > li")).toHaveCount(1);
       expect(page.url()).not.toContain(targetEmail);
@@ -2389,19 +2401,32 @@ describe("management: production browser journey", () => {
       );
       await tabs.getByText("Service", { exact: true }).click();
       await tabs.getByRole("link", { name: "Holds" }).click();
-      await page.getByLabel("Link or collection ID", { exact: true }).fill(`${origin}/c/${id}`);
-      await page.getByRole("button", { name: "Find", exact: true }).click();
-      const found = page.locator(".op-found");
-      await browserExpect(found).toContainText("Moderation browser fixture");
+      // Accounts has a Search too: wait for Holds before typing into it.
+      await browserExpect(page.locator("h1")).toHaveText("Holds");
+      // One search: a pasted link shows its public collection as a row to hold.
+      const holdSearch = page.getByRole("searchbox", { name: "Search", exact: true });
+      await holdSearch.fill(`${origin}/c/${id}`);
+      await holdSearch.press("Enter");
+      const found = page.getByRole("list", { name: "Held collections" }).locator("li").filter({
+        hasText: "Moderation browser fixture",
+      });
+      await browserExpect(found.locator("summary")).toContainText("Public");
+      await openRow(found);
+      await browserExpect(found).toContainText(id);
       await teamAction(page, found, "Hold", "Harmful content");
       await browserExpect(said(page)).toHaveText(
         "“Moderation browser fixture” held. It's out of sight until released.",
       );
       await request(app.getHttpServer()).get(`/api/v1/collections/${id}`).expect(404);
       // Held collections are listed, as the public saw them, and released from their row.
-      const held = page.locator(".mg-rows > li").filter({ hasText: id });
-      await browserExpect(held).toContainText("Moderation browser fixture");
-      await browserExpect(held).toContainText("Harmful content");
+      const held = page
+        .getByRole("list", { name: "Held collections" })
+        .locator("li")
+        .filter({ hasText: "Moderation browser fixture" });
+      await browserExpect(held.locator("summary")).toContainText("Held");
+      await openRow(held);
+      await browserExpect(held).toContainText(id);
+      await browserExpect(held).toContainText("Reason: Harmful content");
       await teamAction(page, held, "Release", "Reviewed");
       await browserExpect(said(page)).toHaveText(
         "“Moderation browser fixture” released. It's public again.",
@@ -6940,33 +6965,28 @@ it("lists the current hub's collections in Manage, and sums the hub up in Overvi
         "href",
         "/capture?new=1",
       );
-      const rows = page.locator(".mg-card .mg-row");
+      const rows = page.locator("table.ct tbody tr");
       await browserExpect(rows).toHaveCount(3);
-      await browserExpect(rows.filter({ hasText: "Seed list" }).locator(".hpill")).toHaveText(
+      await browserExpect(rows.filter({ hasText: "Seed list" }).locator(".ct-read")).toHaveText(
         "Anyone with the link",
       );
       const plotRow = rows.filter({ hasText: "Plot plan" });
-      await browserExpect(plotRow.locator(".hpill")).toHaveText("Only people with access");
+      await browserExpect(plotRow.locator(".ct-read")).toHaveText("Only people with access");
       await browserExpect(plotRow.locator(".mg-pill")).toHaveText("Held");
       const gardenRow = rows.filter({ hasText: "Starting a kitchen garden" });
-      await browserExpect(gardenRow.locator(".hpill")).toHaveCount(0);
-      await browserExpect(gardenRow.locator(".ov-links")).toHaveText("1 link");
-      await browserExpect(gardenRow.locator(".ov-saves")).toHaveText("fewer than 5 saves");
-      await browserExpect(gardenRow.locator(".ov-updated")).not.toBeEmpty();
-      // One width for every page, and columns the rows share.
+      // Every row says who can read it, Public too, and who started it.
+      await browserExpect(gardenRow.locator(".ct-read")).toHaveText("Public");
+      await browserExpect(gardenRow.locator(".ct-who")).not.toBeEmpty();
+      await browserExpect(gardenRow.locator("td.num").first()).toHaveText("1 link");
+      await browserExpect(gardenRow.locator("td.num").last()).toContainText("fewer than 5");
+      await browserExpect(gardenRow.locator(".ct-when")).not.toBeEmpty();
+      // One width for every page; no Access column: the row opens the collection.
       await page.setViewportSize({ width: 1440, height: 900 });
       expect((await page.locator(".home-main").boundingBox())?.width).toBe(960);
-      for (const cell of [".ov-links", ".ov-saves", ".ov-updated", ".linkish"]) {
-        const lefts = await rows
-          .locator(cell)
-          .evaluateAll((cells) => cells.map((c) => Math.round(c.getBoundingClientRect().left)));
-        expect(lefts).toHaveLength(3);
-        expect(new Set(lefts).size).toBe(1);
-      }
-      await browserExpect(gardenRow.getByRole("link", { name: "Access" })).toHaveAttribute(
-        "href",
-        `/manage/access/${garden.id}`,
-      );
+      await browserExpect(gardenRow.getByRole("link")).toHaveAttribute("href", `/c/${garden.id}`);
+      await browserExpect(
+        page.locator("table.ct").getByRole("link", { name: "Access" }),
+      ).toHaveCount(0);
       await browserExpect(page.locator("main")).not.toContainText("Swapping seeds");
       if (js) await review(page, "manage-collections");
       await noOverflow(page);
@@ -7027,8 +7047,8 @@ it("lists the current hub's collections in Manage, and sums the hub up in Overvi
   const { page, close } = await signedPage(true, signed);
   try {
     await ready(page, "/manage/content");
-    await browserExpect(page.locator(".mg-card .mg-row")).toHaveCount(1);
-    await browserExpect(page.locator(".mg-card .mg-row a").first()).toHaveText("Swapping seeds");
+    await browserExpect(page.locator("table.ct tbody tr")).toHaveCount(1);
+    await browserExpect(page.locator("table.ct tbody th a")).toHaveText("Swapping seeds");
     await ready(page, "/manage");
     await browserExpect(page.locator(".mg-sub")).toHaveText("Seed swap · the last 28 days");
     await browserExpect(page.locator('section[aria-labelledby="ov-todo"]')).toContainText(
@@ -7611,8 +7631,14 @@ it("pages Accounts and Holds by 20, with and without JavaScript", async () => {
     try {
       await browserSignIn(page, op.email, "/manage/accounts");
       // Accounts pages by 20, the search sealed out of the address.
-      await page.getByLabel("Find an account", { exact: true }).fill(prefix);
-      await page.getByLabel("Find an account", { exact: true }).press("Enter");
+      await page
+        .getByRole("search", { name: "Filter the list" })
+        .getByLabel("Search", { exact: true })
+        .fill(prefix);
+      await page
+        .getByRole("search", { name: "Filter the list" })
+        .getByLabel("Search", { exact: true })
+        .press("Enter");
       const people = page.locator(".op-list > li");
       await browserExpect(people).toHaveCount(20);
       expect(page.url()).not.toContain(prefix);
@@ -7624,13 +7650,18 @@ it("pages Accounts and Holds by 20, with and without JavaScript", async () => {
       expect(page.url()).not.toContain(prefix);
       // Holds: the held list by 20, newest first, then the rest.
       await ready(page, "/manage/holds");
-      const held = page.locator(".mg-rows > li");
+      const held = page.getByRole("list", { name: "Held collections" }).locator("> li");
       await browserExpect(held).toHaveCount(20);
       await browserExpect(held.first()).toContainText(`${prefix} Held 24`);
       await page.getByRole("link", { name: "More held collections", exact: true }).click();
       await browserExpect(page).toHaveURL(/cursor=/);
       await browserExpect(held.first()).toContainText(`${prefix} Held 4`);
-      await browserExpect(page.locator("#hl-h .mg-count")).not.toHaveText("0");
+      await browserExpect(page.locator(".mg-sub")).toContainText(/held collections?$/);
+      // The search narrows what's held, and the count says how many of them match.
+      await page.getByRole("searchbox", { name: "Search", exact: true }).fill(`${prefix} Held 24`);
+      await page.getByRole("searchbox", { name: "Search", exact: true }).press("Enter");
+      await browserExpect(held).toHaveCount(1);
+      await browserExpect(page.locator(".mg-sub")).toContainText(/^1 of \d+ held collections$/);
     } finally {
       await close();
     }
@@ -7718,8 +7749,14 @@ it("normalizes hub and service audit identities with full ID copying and stable 
       );
       await page.screenshot({ path: `/tmp/audit-identities-hub-${js}.png` });
       await ready(page, "/manage/accounts");
-      await page.getByLabel("Find an account", { exact: true }).fill(op.id);
-      await page.getByLabel("Find an account", { exact: true }).press("Enter");
+      await page
+        .getByRole("search", { name: "Filter the list" })
+        .getByLabel("Search", { exact: true })
+        .fill(op.id);
+      await page
+        .getByRole("search", { name: "Filter the list" })
+        .getByLabel("Search", { exact: true })
+        .press("Enter");
       const accountRow = page.locator(".op-list > li");
       await browserExpect(accountRow).toHaveCount(1);
       await browserExpect(accountRow.locator(".op-who b")).toHaveText(user.name);
@@ -9188,15 +9225,30 @@ it("runs Manage › People by role: the owner invites, re-roles and removes; a m
   try {
     await ready(page, "/manage/people");
     await browserExpect(page.locator("h1")).toHaveText("People");
-    await browserExpect(page.locator(".set-hint").first()).toContainText(
-      `3 people work on ${hub.name}.`,
-    );
-    const rows = page.locator("section[aria-labelledby=hp-h] .mg-row");
+    await browserExpect(page.locator(".op-head .set-hint")).toHaveText("3 people");
+    const rows = page.getByRole("list", { name: "People" }).getByRole("listitem");
     await browserExpect(rows).toHaveCount(3);
     await browserExpect(rows.nth(0)).toContainText("Amina Hassan (you)");
-    await browserExpect(rows.nth(0).locator(".pr-line")).toHaveText(/^Owner · @/);
+    await browserExpect(rows.nth(0).locator("summary small")).toHaveText(/^Owner since .* · @/);
     await browserExpect(rows.nth(1)).toContainText("Manager since");
     await browserExpect(rows.nth(2)).toContainText("Editor since");
+    // A row opens into who they are and what they did in the hub; Wanjiru was invited by Amina.
+    const wanjiru = rows.filter({ hasText: "Wanjiru Kamau" });
+    await openRow(wanjiru);
+    await browserExpect(wanjiru.locator("h3")).toHaveText(["Person", "In this hub"]);
+    await browserExpect(wanjiru.locator("dd").filter({ hasText: "Amina Hassan, on" })).toHaveCount(
+      1,
+    );
+    // The filters narrow the list and stay in the address.
+    const filters = page.getByRole("search", { name: "Filter the list" });
+    await filters.getByLabel("Role", { exact: true }).selectOption("editor");
+    await browserExpect(rows).toHaveCount(1);
+    await browserExpect(page.locator(".op-head .set-hint")).toHaveText("1 of 3 people");
+    await browserExpect(page).toHaveURL(/role=editor/);
+    await filters.getByLabel("Search", { exact: true }).fill("nobody-here");
+    await browserExpect(page.getByText("No one matches these filters.")).toBeVisible();
+    await filters.getByRole("button", { name: "Clear filters" }).click();
+    await browserExpect(rows).toHaveCount(3);
     // The Hub item holds People, open on its page.
     const nav = page.getByRole("navigation", { name: "Manage" });
     await browserExpect(nav.getByRole("link", { name: "People" })).toHaveAttribute(
@@ -9217,12 +9269,14 @@ it("runs Manage › People by role: the owner invites, re-roles and removes; a m
     await invite.getByRole("radio", { name: /Manager/ }).check();
     await invite.getByRole("button", { name: "Send invitation" }).click();
     await browserExpect(said(page)).toHaveText(`Invitation sent to ${invitee}`);
-    const pending = page.locator("section[aria-labelledby=hi-h] .mg-row");
+    const pending = page.getByRole("list", { name: "Invitations" }).getByRole("listitem");
     await browserExpect(pending).toHaveCount(1);
     await browserExpect(pending).toContainText(invitee);
-    await browserExpect(pending).toContainText("Manager · sent");
+    await browserExpect(pending.locator("summary small")).toHaveText(/^Manager · Expires \d/);
+    await browserExpect(page.locator(".op-head .set-hint")).toHaveText("3 people · 1 invitation");
     await review(page, "manage-people-invited");
     // Resend asks first.
+    await openRow(pending);
     await pending.getByRole("button", { name: "Resend" }).click();
     await browserExpect(
       page.getByRole("heading", { name: `Send ${invitee} a new invitation?` }),
@@ -9231,19 +9285,28 @@ it("runs Manage › People by role: the owner invites, re-roles and removes; a m
     await browserExpect(said(page)).toHaveText(
       `Sent again to ${invitee}. The invitation lasts 7 days from now.`,
     );
+    // Revoked, it stays on the list in red with Resend only.
+    await openRow(pending);
     await pending.getByRole("button", { name: "Revoke" }).click();
     await page.locator(".access-pop:popover-open").getByRole("button", { name: "Revoke" }).click();
-    await browserExpect(pending).toHaveCount(0);
-    // The role menu changes a role at once.
-    const editorRow = rows.filter({ hasText: "Peter Otieno" });
-    await editorRow.getByLabel("Role for Peter Otieno").selectOption("manager");
+    await browserExpect(pending.locator("summary small")).toHaveText(/^Manager · Revoked \d/);
+    await openRow(pending);
+    await browserExpect(pending.getByRole("button", { name: "Revoke" })).toHaveCount(0);
+    await browserExpect(pending.getByRole("button", { name: "Resend" })).toBeVisible();
+    // Change role is a dialog of the roles, the current one chosen; it takes effect at once.
+    const peter = () => rows.filter({ hasText: "Peter Otieno" });
+    const changeTo = async (label: RegExp) => {
+      await openRow(peter());
+      await peter().getByRole("button", { name: "Change role" }).click();
+      const dialog = page.locator(".access-pop:popover-open");
+      await dialog.getByRole("radio", { name: label }).check();
+      await dialog.getByRole("button", { name: "Change role" }).click();
+    };
+    await changeTo(/^Manager/);
     await browserExpect(said(page)).toHaveText("Peter Otieno is now a manager");
-    await browserExpect(rows.filter({ hasText: "Peter Otieno" })).toContainText("Manager since");
-    await rows
-      .filter({ hasText: "Peter Otieno" })
-      .getByLabel("Role for Peter Otieno")
-      .selectOption("editor");
-    await browserExpect(rows.filter({ hasText: "Peter Otieno" })).toContainText("Editor since");
+    await browserExpect(peter()).toContainText("Manager since");
+    await changeTo(/^Editor/);
+    await browserExpect(peter()).toContainText("Editor since");
     await noOverflow(page);
   } finally {
     await close();
@@ -9253,13 +9316,12 @@ it("runs Manage › People by role: the owner invites, re-roles and removes; a m
   ({ page, close } = await signedPage(true, manager));
   try {
     await ready(page, "/manage/people");
-    const rows = page.locator("section[aria-labelledby=hp-h] .mg-row");
-    await browserExpect(
-      rows
-        .filter({ hasText: "Wanjiru Kamau (you)" })
-        .getByRole("button", { name: "Leave this hub" }),
-    ).toBeVisible();
-    await browserExpect(page.getByLabel("Role for Peter Otieno")).toHaveCount(0);
+    const rows = page.getByRole("list", { name: "People" }).getByRole("listitem");
+    const own = rows.filter({ hasText: "Wanjiru Kamau (you)" });
+    await openRow(own);
+    await browserExpect(own.getByRole("button", { name: "Leave this hub" })).toBeVisible();
+    await rows.filter({ hasText: "Peter Otieno" }).locator("summary").click();
+    await browserExpect(page.getByRole("button", { name: "Change role" })).toHaveCount(0);
     await browserExpect(
       page.getByText(`Amina Hassan owns this hub. Only they can add managers or transfer it.`),
     ).toBeVisible();
@@ -9296,6 +9358,12 @@ it("runs Manage › People by role: the owner invites, re-roles and removes; a m
     await browserExpect(page.getByRole("button", { name: "Invite people" })).toHaveCount(0);
     await browserExpect(page.getByRole("button", { name: "Remove" })).toHaveCount(0);
     await review(page, "manage-people-editor");
+    await page
+      .getByRole("list", { name: "People" })
+      .getByRole("listitem")
+      .filter({ hasText: "(you)" })
+      .locator("summary")
+      .click();
     await page.getByRole("button", { name: "Leave this hub" }).click();
     const confirm = page.locator(".access-pop:popover-open");
     await browserExpect(confirm.getByRole("heading", { name: `Leave ${hub.name}?` })).toBeVisible();
@@ -9311,7 +9379,7 @@ it("runs Manage › People by role: the owner invites, re-roles and removes; a m
   }
 }, 120000);
 
-it("opens a person's row where the line and its actions don't fit, one at a time; tabs scroll without arrows", async () => {
+it("opens a person's row in place, one at a time; filters keep their widths; tabs scroll without arrows", async () => {
   await prisma.requestBudget.deleteMany();
   const owner = await hubPerson("Amina Hassan", true);
   const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: owner.id } });
@@ -9322,37 +9390,55 @@ it("opens a person's row where the line and its actions don't fit, one at a time
   const { page, close } = await signedPage(true, owner);
   const shots = process.env.HUB_REVIEW_DIR;
   try {
-    const rows = page.locator("section[aria-labelledby=hp-h] .mg-row");
+    const rows = page.getByRole("list", { name: "People" }).getByRole("listitem");
     const row = (name: string) => rows.filter({ hasText: name });
-    const toggle = (name: string) => page.getByRole("button", { name: `Details for ${name}` });
-    // A computer: flat, the role first, the actions at the right, no button to open.
+    const open = (name: string) =>
+      row(name)
+        .locator("details")
+        .evaluate((d) => (d as HTMLDetailsElement).open);
+    const box = (selector: string) =>
+      page.locator(selector).evaluateAll((all) =>
+        all.map((e) => {
+          const r = e.getBoundingClientRect();
+          return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) };
+        }),
+      );
+    // A computer: rows closed, the role and since on the line; the filters in one row, each its own
+    // width (the search the widest), none stretched to fill it.
     await page.setViewportSize({ width: 1440, height: 900 });
     await ready(page, "/manage/people");
-    await browserExpect(row("Wanjiru Kamau").locator(".pr-line")).toContainText(/^Manager since /);
-    await browserExpect(row("Wanjiru Kamau").getByRole("button", { name: "Remove" })).toBeVisible();
-    await browserExpect(toggle("Wanjiru Kamau")).toBeHidden();
-    if (shots) await page.screenshot({ path: `${shots}/people-1440.png`, fullPage: true });
-    // 768: rows open instead, one at a time, details as label beside value, then the actions.
-    await page.setViewportSize({ width: 768, height: 1000 });
+    await browserExpect(row("Wanjiru Kamau").locator("summary small")).toHaveText(
+      /^Manager since /,
+    );
     await browserExpect(row("Wanjiru Kamau").getByRole("button", { name: "Remove" })).toBeHidden();
-    await browserExpect(toggle("Wanjiru Kamau")).toHaveAttribute("aria-expanded", "false");
-    if (shots) await page.screenshot({ path: `${shots}/people-768.png`, fullPage: true });
-    await toggle("Wanjiru Kamau").click();
-    await browserExpect(toggle("Wanjiru Kamau")).toHaveAttribute("aria-expanded", "true");
-    const facts = row("Wanjiru Kamau").locator(".pr-facts");
-    await browserExpect(facts.locator("dt")).toHaveText(["Role", "Since", "Username"]);
-    await browserExpect(facts.locator("dd").first()).toHaveText("Manager");
+    const wide = await box(".pf-field");
+    expect(new Set(wide.map((f) => f.y)).size).toBe(1);
+    expect(wide[0].w).toBeGreaterThan(wide[1].w);
+    expect(wide[1].w).toBe(wide[2].w);
+    const form = await box(".pf");
+    expect(wide[2].x + wide[2].w).toBeLessThan(form[0].x + form[0].w - 100);
+    // Opened: two columns of facts, then the actions; opening another closes it.
+    await row("Wanjiru Kamau").locator("summary").click();
+    const cols = await box(".au-row[open] .au-cols > div");
+    expect(cols[0].y).toBe(cols[1].y);
     await browserExpect(row("Wanjiru Kamau").getByRole("button", { name: "Remove" })).toBeVisible();
-    if (shots) await page.screenshot({ path: `${shots}/people-768-open.png`, fullPage: true });
-    await toggle("Peter Otieno").click();
-    await browserExpect(toggle("Wanjiru Kamau")).toHaveAttribute("aria-expanded", "false");
-    await browserExpect(row("Wanjiru Kamau").locator(".pr-facts")).toBeHidden();
-    await browserExpect(row("Peter Otieno").getByRole("button", { name: "Remove" })).toBeVisible();
+    if (shots) await page.screenshot({ path: `${shots}/people-1440-open.png`, fullPage: true });
+    await row("Peter Otieno").locator("summary").click();
+    expect(await open("Wanjiru Kamau")).toBe(false);
+    expect(await open("Peter Otieno")).toBe(true);
+    if (shots) {
+      await page.setViewportSize({ width: 768, height: 1000 });
+      await page.screenshot({ path: `${shots}/people-768-open.png`, fullPage: true });
+    }
     // A phone: each action a full-size target; Manage's tabs scroll on one line, no arrows, the
     // current one in view.
     await page.setViewportSize({ width: 390, height: 844 });
     await ready(page, "/manage/people");
-    await toggle("Peter Otieno").click();
+    // The search takes its own row; the two selects share the next.
+    const phone = await box(".pf-field");
+    expect(phone[1].y).toBeGreaterThan(phone[0].y);
+    expect(phone[1].y).toBe(phone[2].y);
+    await row("Peter Otieno").locator("summary").click();
     const remove = row("Peter Otieno").getByRole("button", { name: "Remove" });
     expect((await remove.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     if (shots) await page.screenshot({ path: `${shots}/people-390-open.png`, fullPage: true });
@@ -9524,8 +9610,30 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
   try {
     const secret = await browserSignIn(page, admin.email, "/manage/team", { authenticator: true });
     await browserExpect(page.locator("h1")).toHaveText("Team");
-    const people = page.getByRole("region", { name: "People" });
+    const people = page.getByRole("list", { name: "People" });
     await browserExpect(people.getByText("(you)")).toBeVisible();
+    // Each row opens into its facts, then its actions: one open at a time.
+    const opener = (name: string) =>
+      people.getByRole("listitem").filter({ hasText: name }).locator("summary");
+    await opener("Juma Ali").click();
+    const juma1 = people.getByRole("listitem").filter({ hasText: "Juma Ali" });
+    await browserExpect(juma1.locator("dt")).toContainText([
+      "Name",
+      "Username",
+      "Email",
+      "Role",
+      "Audit log",
+    ]);
+    await browserExpect(juma1.locator("dd").filter({ hasText: "since" })).toHaveText(
+      /^Moderator since /,
+    );
+    // The filters narrow the list; Clear filters brings everyone back.
+    const filters = page.getByRole("search", { name: "Filter the list" });
+    await filters.getByLabel("Role", { exact: true }).selectOption("admin");
+    await browserExpect(people.getByText("Juma Ali")).toHaveCount(0);
+    await browserExpect(page).toHaveURL(/role=admin/);
+    await filters.getByRole("button", { name: "Clear filters" }).click();
+    await browserExpect(people.locator("summary").filter({ hasText: "Juma Ali" })).toBeVisible();
 
     // Invite a manager: the admin chooses the role.
     await page.getByRole("button", { name: "Invite people", exact: true }).click();
@@ -9536,10 +9644,11 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
     await browserExpect(said(page)).toHaveText(`Invitation sent to ${invited}. It lasts 7 days.`);
     // Other cases leave invitations of their own: this one is found by its address.
     const pending = page
-      .getByRole("region", { name: "Pending invitations" })
+      .getByRole("list", { name: "Invitations" })
       .getByRole("listitem")
       .filter({ hasText: invited });
     await browserExpect(pending).toContainText("Manager");
+    await browserExpect(pending.locator("summary")).toContainText(/Expires \d/);
     // Again: the address already has one waiting. The page has just reloaded with its notice.
     await browserExpect(async () => {
       await page.getByRole("button", { name: "Invite people", exact: true }).click();
@@ -9558,19 +9667,26 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
       where: { userId: admin.id },
       data: { verifiedAt: lapsed() },
     });
-    const role = people.getByLabel("Role for Juma Ali", { exact: true });
-    await role.selectOption("manager");
+    const jumaRow = people.getByRole("listitem").filter({ hasText: "Juma Ali" });
+    if (!(await jumaRow.locator("details").evaluate((d) => (d as HTMLDetailsElement).open)))
+      await opener("Juma Ali").click();
+    const changeTo = async (label: RegExp) => {
+      await jumaRow.getByRole("button", { name: "Change role", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Change Juma Ali's role" });
+      await dialog.getByRole("radio", { name: label }).check();
+      await dialog.getByRole("button", { name: "Change role", exact: true }).click();
+    };
+    await changeTo(/^Manager/);
     const proof = page.getByRole("dialog", { name: "Confirm it's you" });
     await browserExpect(
       proof.getByText("Enter the code your authenticator app shows."),
     ).toBeVisible();
     await proof.getByRole("button", { name: "Cancel", exact: true }).click();
     await browserExpect(proof).toBeHidden();
-    await browserExpect(role).toHaveValue("moderator");
     expect((await prisma.teamMember.findUniqueOrThrow({ where: { userId: juma.id } })).role).toBe(
       "moderator",
     );
-    await role.selectOption("manager");
+    await changeTo(/^Manager/);
     await proof.getByLabel("Code from your authenticator app").fill(totpCode(secret ?? ""));
     await proof.getByRole("button", { name: "Confirm", exact: true }).click();
     await browserExpect(said(page)).toHaveText("Juma Ali is a manager now");
@@ -9580,6 +9696,8 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
 
     // Remove asks for the reason, which is kept with the action.
     const row = people.getByRole("listitem").filter({ hasText: "Juma Ali" });
+    if (!(await row.locator("details").evaluate((d) => (d as HTMLDetailsElement).open)))
+      await opener("Juma Ali").click();
     await row.getByRole("button", { name: "Remove", exact: true }).click();
     const confirm = page.getByRole("dialog", { name: "Remove Juma Ali from the team?" });
     await confirm.getByRole("button", { name: "Remove", exact: true }).click();
@@ -9600,7 +9718,8 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
       }),
     ).toEqual({ reason: "Left the moderation rota", beforeState: "manager" });
 
-    // Revoke takes the invitation off the list.
+    // Revoke keeps the invitation on the list, in red, with Resend only.
+    await openRow(pending);
     await pending.getByRole("button", { name: "Revoke", exact: true }).click();
     await page
       .getByRole("dialog", { name: `Revoke the invitation to ${invited}?` })
@@ -9609,10 +9728,12 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
     await browserExpect(said(page)).toHaveText(
       `Invitation to ${invited} revoked. The link in their email no longer works.`,
     );
-    // Gone from the list (the announcement that said so names it too).
-    await browserExpect(
-      page.locator("main").getByText(invited).and(page.locator(":not([data-flash-said])")),
-    ).toHaveCount(0);
+    await browserExpect(pending.locator("summary")).toContainText(/Revoked \d/);
+    await openRow(pending);
+    await browserExpect(pending.getByRole("button", { name: "Revoke", exact: true })).toHaveCount(
+      0,
+    );
+    await browserExpect(pending.getByRole("button", { name: "Resend", exact: true })).toBeVisible();
   } finally {
     await close();
   }
@@ -9622,11 +9743,11 @@ it("runs Team by rank: invite, a role changed in place, Remove with its reason, 
   const asManager = await freshPage(true);
   try {
     await browserSignIn(asManager.page, manager.email, "/manage/team", { authenticator: true });
-    const people = asManager.page.getByRole("region", { name: "People" });
+    const people = asManager.page.getByRole("list", { name: "People" });
     await browserExpect(
       asManager.page.getByRole("button", { name: "Invite a moderator", exact: true }),
     ).toBeVisible();
-    await browserExpect(people.getByRole("combobox")).toHaveCount(0);
+    await browserExpect(people.getByRole("button", { name: "Change role" })).toHaveCount(0);
     await browserExpect(
       people
         .getByRole("listitem")
@@ -9670,12 +9791,16 @@ it("runs Hubs: find a hub, hold it with its reason shown to its people, release 
     // The admin, with no hub of their own, opens Manage on Hubs.
     await browserSignIn(page, admin.email, "/manage");
     await browserExpect(page).toHaveURL(`${origin}/manage/hubs`);
-    await page.getByLabel("Find a hub", { exact: true }).fill(hub.handle);
-    await page.getByLabel("Find a hub", { exact: true }).press("Enter");
+    await browserExpect(page.locator(".mg-sub")).toHaveText(/^\d+ hubs?$/);
+    const hubSearch = page.getByRole("searchbox", { name: "Search", exact: true });
+    await hubSearch.fill(hub.handle);
+    await hubSearch.press("Enter");
     await browserExpect(page).toHaveURL(/q=/);
+    await browserExpect(page.locator(".mg-sub")).toHaveText(/^1 of \d+ hubs$/);
     const row = page.locator(".op-list > li").filter({ hasText: `@${hub.handle}` });
     await row.locator(".au-line").click();
-    await browserExpect(page).toHaveURL(new RegExp(`/manage/hubs/${hub.id}`));
+    // An opened row keeps the filters in the address.
+    await browserExpect(page).toHaveURL(new RegExp(`/manage/hubs/${hub.id}\\?q=`));
     const panel = page.locator(`#hb-exp-${hub.id}`);
     await browserExpect(panel).toContainText("Neema Seeds");
     await teamAction(page, panel, "Hold hub", reason);
@@ -9683,6 +9808,18 @@ it("runs Hubs: find a hub, hold it with its reason shown to its people, release 
       `${hub.name} held. The hub is out of sight until released.`,
     );
     await browserExpect(panel).toContainText(reason);
+    // Status: Held lists it; Closed doesn't.
+    await page.getByLabel("Status", { exact: true }).selectOption("held");
+    await browserExpect(page).toHaveURL(/status=held/);
+    await browserExpect(
+      page.locator(".op-list > li").filter({ hasText: `@${hub.handle}` }),
+    ).toHaveCount(1);
+    await page.getByLabel("Status", { exact: true }).selectOption("closed");
+    await browserExpect(page).toHaveURL(/status=closed/);
+    await browserExpect(
+      page.locator(".op-list > li").filter({ hasText: `@${hub.handle}` }),
+    ).toHaveCount(0);
+    await ready(page, `/manage/hubs/${hub.id}`);
     await review(page, "manage-hubs-held");
     await request(app.getHttpServer()).get(`/api/v1/hubs/${hub.id}`).expect(404);
     // Its people see why, on the hub's page.
@@ -9846,6 +9983,22 @@ it("reports a collection and a comment, and the team holds and hides them in Rep
     );
     await browserExpect(team.page.getByRole("heading", { name: "Done" })).toBeVisible();
     await review(team.page, "manage-reports-done");
+    // The filter row: Kind and Status narrow the list, the count says how many of all match, and
+    // an opened row keeps them in the address.
+    const rpFilters = team.page.getByRole("search", { name: "Filter the list" });
+    await rpFilters.getByLabel("Kind", { exact: true }).selectOption("comment");
+    await browserExpect(team.page).toHaveURL(/kind=comment/);
+    await browserExpect(team.page.locator(".mg-sub")).toHaveText(/^\d+ of \d+ reported things?$/);
+    await browserExpect(
+      team.page.getByRole("link", { name: "Miracle seeds, 1 report", exact: true }),
+    ).toHaveCount(0);
+    await team.page.getByRole("link", { name: /comment on Miracle seeds, 1 report/ }).click();
+    await browserExpect(team.page).toHaveURL(
+      new RegExp(`/manage/reports/comment/${comment}\\?kind=comment`),
+    );
+    await rpFilters.getByLabel("Search", { exact: true }).fill("no such reason anywhere");
+    await rpFilters.getByLabel("Search", { exact: true }).press("Enter");
+    await browserExpect(team.page.getByText("Nothing matches these filters.")).toBeVisible();
   } finally {
     await team.close();
   }
@@ -9986,9 +10139,11 @@ it("runs Manage › Access, Comments and the Audit log across the hub", async ()
     await page.getByRole("link", { name: "1 question is waiting for an answer" }).click();
     await browserExpect(page).toHaveURL(`${origin}/manage/comments`);
     await browserExpect(page.locator("h1")).toHaveText("Comments");
-    const segments = page.getByRole("navigation", { name: "Show" }).getByRole("link");
-    await browserExpect(segments).toHaveText(["All 2", "Waiting 1", "Answered 0", "Hidden 0"]);
-    await browserExpect(segments.first()).toHaveAttribute("aria-current", "page");
+    const count = page.locator(".mg-sub");
+    await browserExpect(count).toHaveText("2 discussions");
+    const cmFilters = page.getByRole("search", { name: "Filter the list" });
+    const status = cmFilters.getByLabel("Status", { exact: true });
+    await browserExpect(status).toHaveValue("");
     const rows = page.locator("section[aria-label=Discussions] .mg-row");
     await browserExpect(rows).toHaveCount(2);
     await browserExpect(rows.first()).toContainText("Lovely list.");
@@ -10004,25 +10159,68 @@ it("runs Manage › Access, Comments and the Audit log across the hub", async ()
     await review(page, "manage-comments");
     await row.getByRole("button", { name: "Hide" }).click();
     await browserExpect(page.getByText("Hidden from readers")).toBeVisible();
-    await browserExpect(segments).toHaveText(["All 2", "Waiting 0", "Answered 0", "Hidden 1"]);
-    await segments.nth(3).click();
+    await status.selectOption("hidden");
+    await browserExpect(page).toHaveURL(/status=hidden/);
+    await browserExpect(count).toHaveText("1 of 2 discussions");
+    await browserExpect(rows).toHaveCount(1);
     await browserExpect(row.locator(".mg-pill")).toHaveText("Hidden");
     await row.getByRole("button", { name: "Show" }).click();
     await browserExpect(page.getByText("Shown to readers")).toBeVisible();
-    await browserExpect(segments).toHaveText(["All 2", "Waiting 1", "Answered 0", "Hidden 0"]);
-    await page.getByLabel("Collection", { exact: true }).selectOption(compost);
+    // The search reads the comment, its author and its collection.
+    await ready(page, "/manage/comments");
+    await cmFilters.getByLabel("Search", { exact: true }).fill("beans");
+    await cmFilters.getByLabel("Search", { exact: true }).press("Enter");
+    await browserExpect(page).toHaveURL(/q=beans/);
+    await browserExpect(rows).toHaveCount(1);
+    await browserExpect(count).toHaveText("1 of 2 discussions");
+    await ready(page, "/manage/comments");
+    await cmFilters.getByLabel("Collection", { exact: true }).selectOption(compost);
     await browserExpect(page).toHaveURL(new RegExp(`collection=${compost}`));
-    await browserExpect(page.getByText("Nothing matches.")).toBeVisible();
+    await browserExpect(page.getByText("Nothing matches these filters.")).toBeVisible();
+    await cmFilters.getByRole("link", { name: "Clear filters" }).first().click();
+    await browserExpect(page).toHaveURL(`${origin}/manage/comments`);
 
-    // Manage › Collections' Access opens Access filtered to the collection.
+    // Collections: a search of titles, with the count of what matches.
     await ready(page, "/manage/content");
-    await page
-      .locator(".mg-row")
-      .filter({ hasText: "Seed library" })
-      .getByRole("link", { name: "Access" })
-      .click();
-    await browserExpect(page).toHaveURL(`${origin}/manage/access/${seeds}`);
-    await browserExpect(page.locator("h1")).toHaveText("Access: Seed library");
+    const colFilters = page.getByRole("search", { name: "Filter the list" });
+    await colFilters.getByLabel("Search", { exact: true }).fill("compost");
+    await colFilters.getByLabel("Search", { exact: true }).press("Enter");
+    await browserExpect(page).toHaveURL(/q=compost/);
+    await browserExpect(page.locator(".op-head .set-hint")).toContainText(
+      /^1 of \d+ collections in /,
+    );
+    const table = page.getByRole("table");
+    await browserExpect(table.locator("tbody tr")).toHaveCount(1);
+    await browserExpect(table.getByRole("columnheader")).toHaveText([
+      "Title",
+      "Visibility",
+      "Owner",
+      "Updated",
+      "Size",
+      "Saves",
+    ]);
+
+    // Show narrows to one visibility.
+    await ready(page, "/manage/content");
+    await colFilters.getByLabel("Show", { exact: true }).selectOption("private");
+    await browserExpect(page).toHaveURL(/visibility=private/);
+    await browserExpect(table.getByRole("row").filter({ hasText: "Seed library" })).toHaveCount(1);
+    for (const read of await table.locator("tbody .ct-read").allTextContents())
+      expect(read).toBe("Only people with access");
+    // The whole row opens the collection: a click on its Visibility cell goes there.
+    await ready(page, "/manage/content");
+    const seedRow = page.getByRole("row").filter({ hasText: "Seed library" });
+    await browserExpect(seedRow.locator(".ct-read")).not.toHaveText("");
+    // The title's link covers the row, so a click anywhere on it lands on the link.
+    await seedRow.locator(".ct-when").click({ force: true });
+    await browserExpect(page).toHaveURL(`${origin}/c/${seeds}`);
+
+    // Access filtered to one collection.
+    await ready(page, `/manage/access/${seeds}`);
+    await browserExpect(page.locator("h1")).toHaveText("Access");
+    const filters = page.getByRole("search", { name: "Filter the list" });
+    const find = filters.getByLabel("Search", { exact: true });
+    await browserExpect(filters.getByLabel("Collection", { exact: true })).toHaveValue(seeds);
     const people = page.locator("section[aria-labelledby=pp-h] .mg-person");
     await browserExpect(people).toHaveCount(3);
     await browserExpect(people.nth(0)).toContainText("Peter Mwangi");
@@ -10055,8 +10253,8 @@ it("runs Manage › Access, Comments and the Audit log across the hub", async ()
     await browserExpect(grant).toHaveValue("contributor");
     expect(await prisma.collectionShare.count({ where: { userId: reader.id } })).toBe(1);
     await provedAt(manager.id);
-    // Everyone across the hub: both collections, Shared by link with Compost notes.
-    await page.getByRole("link", { name: "Everyone with access across your hub" }).click();
+    // Clear filters: everyone across the hub, both collections, Shared by link with Compost notes.
+    await filters.getByRole("button", { name: "Clear filters" }).click();
     await browserExpect(page).toHaveURL(`${origin}/manage/access`);
     await browserExpect(page.locator("h1")).toHaveText("Access");
     await browserExpect(people.nth(1).locator(".mg-grants li")).toHaveCount(2);
@@ -10064,13 +10262,13 @@ it("runs Manage › Access, Comments and the Audit log across the hub", async ()
     await browserExpect(links).toHaveCount(1);
     await browserExpect(links).toContainText("Compost notes");
     await browserExpect(links).toContainText(`/c/${compost}?k=`);
-    await page.getByLabel("Find a person").fill("achieng");
+    await find.fill("achieng");
     await browserExpect(people).toHaveCount(1);
     await browserExpect(people).toContainText("Achieng Odhiambo");
     await review(page, "manage-access", async () => {
-      await page.getByLabel("Find a person").fill("");
+      await find.fill("");
     });
-    await page.getByLabel("Find a person").fill("");
+    await find.fill("");
     // Subscribers and Blocked: Block acts at once and moves the person to Blocked.
     const fan = await hubPerson("Sam Subscriber");
     await prisma.hubSubscription.create({ data: { hubId: hub.id, userId: fan.id } });
@@ -10078,12 +10276,12 @@ it("runs Manage › Access, Comments and the Audit log across the hub", async ()
     const fans = page.locator("section[aria-labelledby=sb-h] .mg-row");
     await browserExpect(fans).toHaveCount(1);
     await browserExpect(fans).toContainText("Sam Subscriber");
-    // Find a person narrows Subscribers too.
-    await page.getByLabel("Find a person").fill("nobody by that name");
+    // The search narrows Subscribers too.
+    await find.fill("nobody by that name");
     await browserExpect(fans).toHaveCount(0);
-    await page.getByLabel("Find a person").fill("sam");
+    await find.fill("sam");
     await browserExpect(fans).toHaveCount(1);
-    await page.getByLabel("Find a person").fill("");
+    await find.fill("");
     await browserExpect(page.locator("section[aria-labelledby=bl-h]")).toContainText("No one.");
     await fans.getByRole("button", { name: "Block" }).click();
     const blockedRows = page.locator("section[aria-labelledby=bl-h] .mg-row");
@@ -10101,10 +10299,10 @@ it("runs Manage › Access, Comments and the Audit log across the hub", async ()
       page.getByText("New link made. The old link no longer works."),
     ).toBeVisible();
     await browserExpect(links.locator("small")).not.toHaveText(before ?? "");
-    // The collection select moves between the whole hub and one collection.
-    await page.getByLabel("Collection", { exact: true }).selectOption(compost);
+    // Collection moves between the whole hub and one collection.
+    await filters.getByLabel("Collection", { exact: true }).selectOption(compost);
     await browserExpect(page).toHaveURL(`${origin}/manage/access/${compost}`);
-    await browserExpect(page.locator("h1")).toHaveText("Access: Compost notes");
+    await browserExpect(filters.getByLabel("Collection", { exact: true })).toHaveValue(compost);
     await links.getByRole("button", { name: "Turn off" }).click();
     await browserExpect(page.getByText("This collection isn't shared by link.")).toBeVisible();
     expect((await prisma.collection.findUniqueOrThrow({ where: { id: compost } })).visibility).toBe(
@@ -10135,7 +10333,8 @@ it("runs Manage › Access, Comments and the Audit log across the hub", async ()
     // An event recorded without an outcome is one that happened.
     await browserExpect(event.locator(".au-outcome")).toHaveText("Succeeded");
     // Its own address opens it in place; Escape closes it, and the address follows.
-    const eventId = (await event.locator(".au-exp code").last().textContent()) ?? "";
+    const eventId =
+      (await event.locator('.au-exp dt:text-is("Event ID") + dd').textContent())?.trim() ?? "";
     await browserExpect(page).toHaveURL(`${origin}/manage/audit/${eventId}`);
     await page.keyboard.press("Escape");
     await browserExpect(event.locator(".au-exp")).toBeHidden();
@@ -10206,18 +10405,17 @@ it("marks someone inactive in People for those who run the hub, and says why a r
     where: { id: inactive.id },
     data: { accountState: "suspended" },
   });
-  const rows = (page: Page) => page.locator("section[aria-labelledby=hp-h] .mg-row");
+  const rows = (page: Page) => page.getByRole("list", { name: "People" }).getByRole("listitem");
+  const open = openRow;
   // Without a script first: the scripted pass ends by removing the inactive manager.
   for (const js of [false, true]) {
     const { page, close } = await signedPage(js, owner);
     try {
       await ready(page, "/manage/people");
-      await browserExpect(page.locator(".set-hint").first()).toContainText(
-        `3 people work on ${hub.name}.`,
-      );
-      await browserExpect(rows(page).filter({ hasText: "· Inactive" })).toHaveCount(1);
+      await browserExpect(page.locator(".set-hint").first()).toHaveText(/^4 people/);
+      await browserExpect(rows(page).filter({ hasText: "Inactive" })).toHaveCount(1);
       const row = rows(page).filter({ hasText: "Juma Mwangi" });
-      await browserExpect(row).toContainText("· Inactive");
+      await browserExpect(row.locator("summary")).toContainText("Inactive");
       await browserExpect(page.locator("main")).not.toContainText(/suspended/i);
       await noOverflow(page);
       // They can't be handed the hub.
@@ -10236,14 +10434,19 @@ it("marks someone inactive in People for those who run the hub, and says why a r
           where: { hubId_userId: { hubId: hub.id, userId: editor.id } },
         });
         const peter = rows(page).filter({ hasText: "Peter Otieno" });
-        await peter.getByRole("combobox").selectOption("manager");
-        await browserExpect(peter.getByRole("alert")).toHaveText(
-          "They're no longer in this hub. Reload the page.",
-        );
-        await browserExpect(peter.getByRole("combobox")).toHaveValue("editor");
+        await open(peter);
+        await peter.getByRole("button", { name: "Change role", exact: true }).click();
+        const dialog = page.getByRole("dialog", { name: "Change Peter Otieno's role" });
+        await dialog.getByRole("radio", { name: /^Manager/ }).check();
+        await dialog.getByRole("button", { name: "Change role", exact: true }).click();
+        await browserExpect(
+          dialog.getByText("They're no longer in this hub. Reload the page."),
+        ).toBeVisible();
         await noOverflow(page);
+        await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
         await prisma.hubMember.create({ data: gone });
         // The inactive manager can still be removed.
+        await open(row);
         await row.getByRole("button", { name: "Remove" }).click();
         await page
           .locator(".access-pop:popover-open")
@@ -10622,7 +10825,7 @@ it("transfers a hub to a manager of 7 days, who accepts from the email", async (
     await signInWithPassword(page);
     await page.waitForURL(`${origin}/manage/people?notice=transfer-accepted`);
     await browserExpect(page.getByText("You own this hub now.")).toBeVisible();
-    const rows = page.locator("section[aria-labelledby=hp-h] .mg-row");
+    const rows = page.getByRole("list", { name: "People" }).locator("summary");
     await browserExpect(rows.nth(0)).toContainText("Juma Mwangi (you)");
     await browserExpect(rows.filter({ hasText: "Amina Hassan" })).toContainText("Manager since");
   } finally {

@@ -190,11 +190,16 @@ export interface HeldCollection {
   heldAt: string;
   version: number;
 }
-/** Manage › Holds: the collection a search found (or null), then the held list, newest first. */
+/**
+ * Manage › Holds: the public collection a pasted link or ID names that isn't held (or null), then
+ * the held list, newest first, narrowed by the search.
+ */
 export interface HoldsView {
   found: HoldCandidate | null;
-  /** Every collection held now; `held` is a page of them. */
+  /** Every collection held now; `held` is a page of those the search leaves. */
   total: number;
+  /** How many held collections the search leaves. */
+  matching: number;
   held: HeldCollection[];
 }
 /** A hub as the team sees it in Manage › Hubs: its facts, its hold, and what the reader may do. */
@@ -236,22 +241,39 @@ export interface TeamPersonView {
   userId: string;
   name: string;
   username: string;
+  email: string;
   role: TeamRole;
   since: string;
+  /** Who sent the invitation they accepted, and when they joined; null for the first admin. */
+  invitedBy: InvitedBy | null;
+  /** Their latest action on the team (an audit action key), and how many in the last 30 days. */
+  lastAction: { action: string; at: string } | null;
+  actionsLast30Days: number;
   version: number;
-  /** `role`: the admin's menu between Moderator and Manager; `remove`: someone below the reader. */
+  /** `role`: the admin's Change role between Moderator and Manager; `remove`: someone below the reader. */
   actions: ("role" | "remove")[];
 }
-/** A team invitation waiting, or lapsed within the last 30 days. */
+/**
+ * An invitation's state on a list: waiting until it expires; expired or revoked, it stays 30 days
+ * from that date, then leaves the list. An accepted one is never listed.
+ */
+export type InvitationState = "waiting" | "expired" | "revoked";
+/** Who invited a person, and when they joined. */
+export interface InvitedBy {
+  name: string;
+  at: string;
+}
+/** A team invitation waiting, or expired or revoked within the last 30 days. */
 export interface TeamInvitationView {
   id: string;
   email: string;
   role: Exclude<TeamRole, "admin">;
   sentAt: string;
   expiresAt: string;
-  lapsed: boolean;
+  state: InvitationState;
+  revokedAt: string | null;
   version: number;
-  /** Resend and Revoke, for an invitation to a role below the reader's. */
+  /** For an invitation to a role below the reader's: Resend, and Revoke while it waits. */
   actions: ("resend" | "revoke")[];
 }
 /** Manage › Team: the reader's role, the team, and its invitations. */

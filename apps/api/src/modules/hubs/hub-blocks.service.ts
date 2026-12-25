@@ -55,7 +55,7 @@ export class HubBlocksService {
       // Only invitations the blocker could revoke themselves go, as a revoke does; one they can't
       // (a manager's, sent by the owner) stays, and a blocked account can't accept it.
       const invitations = await tx.hubInvitation.findMany({
-        where: { hubId, email },
+        where: { hubId, email, revokedAt: null },
         select: { id: true, role: true },
       });
       for (const invitation of invitations)
