@@ -15,6 +15,7 @@ import { spendSharingEmails } from "../../common/sharing-emails";
 import { emailConfig } from "../../email/config";
 import { enqueueRenderedEmail } from "../../email/outbox";
 import type { Prisma } from "../../generated/prisma/client";
+import { hubCollectionsFor } from "./availability";
 import { hubRole, lockHubAs, memberRole, ownsHub, runsHub } from "./current-hub";
 import { blockedIn } from "./hub-blocks.service";
 import { hashHubToken, hubAcceptUrl, newHubToken } from "./hub-email-link";
@@ -28,6 +29,19 @@ import { hubPeopleOf } from "./hub-people";
 import { endTransfer } from "./hub-transfer";
 
 type Tx = Prisma.TransactionClient;
+
+/** Which of these addresses (lowercase) belong to someone blocked from the hub. */
+async function blockedAmong(db: Tx, hubId: string, emails: string[]): Promise<Set<string>> {
+  if (!emails.length) return new Set();
+  const blocks = await db.hubBlock.findMany({
+    where: {
+      hubId,
+      user: { OR: emails.map((email) => ({ email: { equals: email, mode: "insensitive" } })) },
+    },
+    select: { user: { select: { email: true } } },
+  });
+  return new Set(blocks.map((block) => block.user.email.toLowerCase()));
+}
 
 /**
  * A hub's people (ADR-0079): its owner, managers and editors, and the invitations that bring people
@@ -65,18 +79,25 @@ export class HubPeopleService {
         orderBy: [{ sentAt: "asc" }, { id: "asc" }],
       }),
     ]);
-    // What each person made here: collections, and when they last added one or an item.
+    // What each person made here, in the collections the reader works with (none held from them):
+    // collections, and when they last added one or an item.
     const ids = people.map((person) => person.userId);
+    const visible = await hubCollectionsFor(this.prisma, hubId, userId);
+    const blocked = await blockedAmong(
+      this.prisma,
+      hubId,
+      invitations.map((invitation) => invitation.email),
+    );
     const [collectionRows, itemRows] = await Promise.all([
       this.prisma.collection.groupBy({
         by: ["creatorUserId"],
-        where: { hubId, creatorUserId: { in: ids } },
+        where: { AND: [visible, { creatorUserId: { in: ids } }] },
         _count: { _all: true },
         _max: { createdAt: true },
       }),
       this.prisma.resource.groupBy({
         by: ["addedByUserId"],
-        where: { addedByUserId: { in: ids }, collection: { hubId } },
+        where: { addedByUserId: { in: ids }, collection: visible },
         _max: { createdAt: true },
       }),
     ]);
@@ -131,11 +152,16 @@ export class HubPeopleService {
           expiresAt: invitation.expiresAt.toISOString(),
           state,
           revokedAt: invitation.revokedAt?.toISOString() ?? null,
+          // A blocked address is never sent it again; a waiting one can still be revoked.
           actions: !mayInvite(role, memberRole(invitation.role))
             ? []
-            : state === "waiting"
-              ? (["resend", "revoke"] as const)
-              : (["resend"] as const),
+            : blocked.has(invitation.email)
+              ? state === "waiting"
+                ? (["revoke"] as const)
+                : []
+              : state === "waiting"
+                ? (["resend", "revoke"] as const)
+                : (["resend"] as const),
         };
       }),
       ownership,
@@ -159,11 +185,7 @@ export class HubPeopleService {
         where: { hubId_email: { hubId, email } },
       });
       if (earlier && invitationState(earlier) === "waiting") throw appError("already_invited");
-      const blocked = await tx.hubBlock.findFirst({
-        where: { hubId, user: { email: { equals: email, mode: "insensitive" } } },
-        select: { userId: true },
-      });
-      if (blocked) throw appError("person_blocked");
+      if ((await blockedAmong(tx, hubId, [email])).size) throw appError("person_blocked");
       await spendSharingEmails(tx, userId, 1);
       const token = newHubToken();
       const now = new Date();
@@ -196,6 +218,9 @@ export class HubPeopleService {
       const invitation = await this.invitation(tx, hubId, invitationId);
       if (!mayInvite(actor, memberRole(invitation.role))) throw appError("forbidden");
       await requireOpenToNewPeople(tx, hubId);
+      // A block revokes the invitation; Resend never brings it back.
+      if ((await blockedAmong(tx, hubId, [invitation.email])).size)
+        throw appError("person_blocked");
       await spendSharingEmails(tx, userId, 1);
       const token = newHubToken();
       const now = new Date();

@@ -197,6 +197,27 @@ describe("Subscriptions (HTTP)", () => {
       .send({ email, role: "editor" })
       .expect(409);
     expect(invite.body.error.code).toBe("person_blocked");
+    // An invitation the block revoked offers no Resend, and Resend is refused.
+    const revoked = await prisma.hubInvitation.create({
+      data: {
+        hubId,
+        email: email.toLowerCase(),
+        role: "editor",
+        tokenHash: randomUUID().replaceAll("-", ""),
+        expiresAt: new Date(Date.now() + 86_400_000),
+        revokedAt: new Date(),
+      },
+    });
+    const people = (await as("get", `/api/v1/hubs/${hubId}/people`, owner).expect(200)).body
+      .data as { invitations: { id: string; actions: string[] }[] };
+    expect(people.invitations.find((i) => i.id === revoked.id)?.actions).toEqual([]);
+    const resent = await as(
+      "post",
+      `/api/v1/hubs/${hubId}/invitations/${revoked.id}/resend`,
+      owner,
+    ).expect(409);
+    expect(resent.body.error.code).toBe("person_blocked");
+    await prisma.hubInvitation.delete({ where: { id: revoked.id } });
 
     // Unblock: audited, and the person isn't subscribed again but may subscribe.
     await as("delete", `/api/v1/hubs/${hubId}/blocks/${reader.id}`, owner).expect(200);
