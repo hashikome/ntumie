@@ -6,8 +6,10 @@ import { browserEnv, freePort } from "./browser-env";
 import { withTestDatabase } from "./test-database";
 
 // The app against the approved prototype, screen by screen: each prototype screen and its app page,
-// with the prototype's own data, at each width and theme; screenshots, measured landmarks and the
-// differences over 2px, in a report. Run locally with the prototype served (the prototype skill's
+// with the prototype's own data, at each width and theme; screenshots, measured landmarks, each
+// component's resolved styles (the same tag and classes on both sides: corner, colours, type, size,
+// spacing) and the differences, in a report. Popups the prototype draws only when opened aren't on
+// either page: compare their rules in the stylesheets. Run locally with the prototype served (the prototype skill's
 // server); infra as for the browser suite (`bun run infra:up`).
 //
 //   bun run compare:prototype [--only <route prefix>]... [--widths 1440,768,390]

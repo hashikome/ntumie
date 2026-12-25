@@ -42,6 +42,7 @@
     "check:web": "bun tooling/check-web-boundaries.ts",
     "test:browser": "bun tooling/verify-browser.ts",
     "compare:prototype": "bun tooling/compare-prototype.ts",
+    "compare:prototype-css": "bun tooling/compare-prototype-css.ts",
     "test:dev": "bun tooling/verify-dev-loop.ts",
     "db:seed": "bun run --filter @ntumie/api db:seed",
     "test:browser:critical": "bun tooling/verify-browser.ts --test-name-pattern '\\[critical\\]'"
@@ -49,7 +50,8 @@
   "devDependencies": {
     "@biomejs/biome": "2.4.16",
     "@playwright/test": "1.63.0",
-    "knip": "6.46.1"
+    "knip": "6.46.1",
+    "postcss": "8.5.29"
   },
   "trustedDependencies": [
     "@prisma/engines",

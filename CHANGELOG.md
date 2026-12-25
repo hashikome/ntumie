@@ -44,6 +44,17 @@ text):
   page's column.
 - The Share popup's app icons keep the popup's own colours when it opens from the blue band, and
   take the controls' square corner.
+- The ntumie. hub wears Ntumie's own icon as its picture.
+- The comparison with the prototype also compares each component's resolved styles (corner,
+  colours, type, size, spacing), and `bun run compare:prototype-css` compares the two stylesheets
+  rule by rule for what is drawn only on demand. What they found is fixed: side lists' items and
+  the date chips' arrows take the controls' corner; the toast is the prototype's (ink, at the foot
+  of the screen); Save a link's page keeps the dialog's width, title and inner space; Discover's hub
+  cards keep two lines for the name; Help's contact labels, the discussion's ink, the home rows',
+  references' and buttons' spacing, the Overview row gaps, the phone toolbar and the collection's
+  bar on a phone, the account menu's legal line, Save a link's steps, the confirmations, the audit
+  details, the invite field, `#` references, codes, switches, chips and the held-content note
+  follow the prototype. Dead pre-redesign section rules are removed.
 - The redesign's first slice, Reading, from the locked prototype (built on `slice-1`, released with
   the complete version):
   - The frame: one bar on every page, the wordmark signed out and the icon signed in, the account

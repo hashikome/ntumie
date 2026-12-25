@@ -117,11 +117,30 @@ export type Landmarks = {
     background: string;
   }[];
   lines: string[];
+  /** Each component by its tag and classes (the first shown one): the styles the browser resolved. */
+  components: Record<string, Record<string, string>>;
 };
+
+/** The computed properties compared per component: shape, colour, type and size. */
+const COMPONENT_PROPS = [
+  "border-top-left-radius",
+  "background-color",
+  "color",
+  "font-size",
+  "font-weight",
+  "height",
+  "padding",
+  "margin",
+  "line-height",
+  "border-top-width",
+  "border-top-color",
+  "box-shadow",
+  "gap",
+] as const;
 
 /** The page's landmarks, by tag and role, since class names differ between the two. */
 export function measure(page: Page): Promise<Landmarks> {
-  return page.evaluate(() => {
+  return page.evaluate((props) => {
     const box = (el: Element | null) => {
       if (!el) return null;
       const r = el.getBoundingClientRect();
@@ -206,8 +225,19 @@ export function measure(page: Page): Promise<Landmarks> {
         .split("\n")
         .map((line) => line.replace(/\s+/g, " ").trim())
         .filter(Boolean),
+      components: (() => {
+        const found: Record<string, Record<string, string>> = {};
+        for (const el of document.body.querySelectorAll("[class]")) {
+          if (el.closest("svg") || !shown(el)) continue;
+          const key = `${el.tagName.toLowerCase()}.${[...el.classList].sort().join(".")}`;
+          if (found[key]) continue;
+          const style = getComputedStyle(el);
+          found[key] = Object.fromEntries(props.map((p) => [p, style.getPropertyValue(p)]));
+        }
+        return found;
+      })(),
     };
-  });
+  }, COMPONENT_PROPS);
 }
 
 type Difference = { what: string; prototype: unknown; app: unknown };
@@ -298,6 +328,34 @@ export function compare(proto: Landmarks, app: Landmarks) {
   for (const b of app.buttons)
     if (!protoButtons.has(b.text))
       found.push({ what: "button extra", prototype: null, app: b.text });
+  // A component both sides draw (the same tag and classes) must resolve to the same styles: its
+  // corner, colours, type and size, so a rule the prototype applies to it can't be left out.
+  // What can't be seen is left out: screen-reader-only text, a corner or border colour on a box with
+  // neither fill nor border, a gap where there is no flex or grid, and the height of text, which
+  // follows its words; a control's height counts.
+  const control = /^(button|input|select|textarea|summary)\.|^a\..*\b(btn|chip|pick-t)\b/;
+  const clear = (c: string | undefined) => !c || c === "rgba(0, 0, 0, 0)" || /\/ 0\)$/.test(c);
+  const painted = (x: Record<string, string>) =>
+    !clear(x["background-color"]) || x["border-top-width"] !== "0px";
+  for (const [key, styles] of Object.entries(proto.components)) {
+    const other = app.components[key];
+    if (!other || key.includes(".sr-only")) continue;
+    for (const [prop, value] of Object.entries(styles)) {
+      const mine = other[prop];
+      if (value === mine) continue;
+      if (prop === "height" && (!control.test(key) || near(parseFloat(value), parseFloat(mine))))
+        continue;
+      if (prop === "gap" && (value === "normal" || mine === "normal")) continue;
+      if (prop === "border-top-left-radius" && !painted(styles) && !painted(other)) continue;
+      if (
+        prop === "border-top-color" &&
+        styles["border-top-width"] === "0px" &&
+        other["border-top-width"] === "0px"
+      )
+        continue;
+      found.push({ what: `${key} ${prop}`, prototype: value, app: mine });
+    }
+  }
   return { differences: found, text: wordDiff(proto.lines.join(" "), app.lines.join(" ")) };
 }
 

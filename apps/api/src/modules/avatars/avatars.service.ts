@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { Injectable } from "@nestjs/common";
+import { officialIds } from "../../operations/official-guides";
 import { hubPictureSeed, renderAvatarSvg, renderHubPictureSvg } from "./avatar-generator";
+import { ntumieMark } from "./ntumie-mark";
 
 @Injectable()
 export class AvatarsService {
@@ -12,6 +14,11 @@ export class AvatarsService {
   }
 
   renderHubPicture(hubId: string, pictureSeed: number, size: number) {
+    if (hubId === officialIds.hub)
+      return {
+        svg: ntumieMark(size),
+        etag: `"${createHash("sha256").update(`ntumie-mark-v1\0${size}`).digest("hex")}"`,
+      };
     const seed = hubPictureSeed(hubId, pictureSeed);
     return {
       svg: renderHubPictureSvg(seed, size),

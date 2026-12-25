@@ -58,7 +58,9 @@ Before the owner approves the whole prototype, review it as the people who will 
   building, with the trade-off and a recommended alternative, and build what the owner decides.
 - **Checked against the prototype, screen by screen.** Each built screen is compared with its
   prototype screen with the same data, at 1440, 768 and 390 wide, light and dark: structure, words,
-  controls, states, and the layout measured in the browser, not judged by eye. Each difference is
+  controls, states, and the layout measured in the browser, not judged by eye; and each component's
+  own styles as the browser resolves them (corner, colours, type, size, spacing), with popups and
+  other pieces drawn only on demand checked rule by rule in the stylesheets. Each difference is
   fixed or raised. A slice isn't done while one is open.
 - **Tested locally; live only for what dev can't reach.** Everything that can run in development is
   tested there, against the local app and a local auth. A live check is only for what development
