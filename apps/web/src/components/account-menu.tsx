@@ -6,7 +6,7 @@ import { hubRoleLabel } from "../lib/hub-roles";
 import { teamRoleLabel } from "../lib/team-roles";
 import { plural } from "../lib/words";
 import { AppForm } from "./app-form";
-import { Avatar } from "./avatar";
+import { Avatar, type ProfileUpdated } from "./avatar";
 import { HubMark } from "./hub-mark";
 import { Icon } from "./icon";
 
@@ -19,8 +19,10 @@ export function AccountMenu({ session }: { session: SessionView }) {
   const pathname = usePathname();
   const search = useSearchParams().toString();
   const [name, setName] = useState(session.name);
+  const [seed, setSeed] = useState(session.pictureSeed);
   const [unread, setUnread] = useState(session.unreadNotifications);
   useEffect(() => setName(session.name), [session.name]);
+  useEffect(() => setSeed(session.pictureSeed), [session.pictureSeed]);
   useEffect(() => setUnread(session.unreadNotifications), [session.unreadNotifications]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: close the menu after a route change.
   useEffect(() => {
@@ -28,8 +30,9 @@ export function AccountMenu({ session }: { session: SessionView }) {
   }, [pathname, search]);
   useEffect(() => {
     const updated = (event: Event) => {
-      const detail = (event as CustomEvent<{ name?: string }>).detail;
+      const detail = (event as CustomEvent<ProfileUpdated>).detail;
       if (typeof detail?.name === "string") setName(detail.name);
+      if (typeof detail?.pictureSeed === "number") setSeed(detail.pictureSeed);
     };
     const seen = () => setUnread(0);
     window.addEventListener("profile:updated", updated);
@@ -48,7 +51,7 @@ export function AccountMenu({ session }: { session: SessionView }) {
         aria-label={`Your account: ${name}${unread ? `, ${plural(unread, "new notification")}` : ""}`}
         title={name}
       >
-        <Avatar userId={session.userId} />
+        <Avatar userId={session.userId} version={seed} />
         {unread > 0 && (
           <span className="me-badge" aria-hidden="true">
             {unread}
@@ -77,7 +80,7 @@ export function AccountMenu({ session }: { session: SessionView }) {
             </button>
           </div>
           <div className="acct-me">
-            <Avatar userId={session.userId} large />
+            <Avatar userId={session.userId} large version={seed} />
             <div>
               <b>{name}</b>
               <small>{session.email}</small>

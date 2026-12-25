@@ -4,7 +4,7 @@ import type { Profile } from "@ntumie/types";
 import { useId, useState } from "react";
 import { submitForm } from "../lib/http";
 import { AppForm } from "./app-form";
-import { Avatar } from "./avatar";
+import { Avatar, announceProfile } from "./avatar";
 import { TimeZoneFinder, zoneCity, zoneOffset } from "./time-zone-finder";
 
 type Field = "displayName" | "username" | "timeZone";
@@ -53,6 +53,7 @@ export function AccountProfile({ profile, since }: { profile: Profile; since: st
     const result = await submitForm<Profile>("/forms/profile-save", body);
     if (!result.ok) return fail(key, failed(result.code));
     setSaved(result.data);
+    announceProfile({ name: result.data.displayName });
     setState({ saved: key });
     setSaid("Saved");
   }
@@ -64,6 +65,7 @@ export function AccountProfile({ profile, since }: { profile: Profile; since: st
     );
     if (!result.ok) return setSaid("Your picture didn't change. Try again.");
     setSaved(result.data);
+    announceProfile({ pictureSeed: result.data.pictureSeed });
     setSaid(done);
   }
   function fail(key: Field, text: string) {

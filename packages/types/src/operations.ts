@@ -81,6 +81,8 @@ export interface SessionView {
   unreadNotifications: number;
   userId: string;
   name: string;
+  /** Their picture's Shuffle seed (0 is their Gravatar), drawn as the picture's `v`, so a new one shows at once. */
+  pictureSeed: number;
   /** Their role on the service's team, or null (slice 5: one admin, managers, moderators). */
   teamRole: TeamRole | null;
   /** The account's plan: Only people with access (private) is premium. */

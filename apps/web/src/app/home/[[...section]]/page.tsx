@@ -199,7 +199,7 @@ export default async function Page({
         <FormNotice code={notice} />
         <section className="banner" aria-labelledby="home-h">
           <div className="banner-id">
-            <Avatar userId={session.userId} large />
+            <Avatar userId={session.userId} large version={session.pictureSeed} />
             <div>
               <h1 id="home-h">{session.name}</h1>
               <p className="banner-by">@{session.username}</p>

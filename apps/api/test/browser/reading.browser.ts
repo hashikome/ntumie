@@ -6697,15 +6697,22 @@ it("shuffles a person's portrait from Account, and goes back to their Gravatar",
   try {
     await ready(page, "/settings/account");
     const picture = page.locator(".set-pic img");
-    await browserExpect(picture).toHaveAttribute("src", /\/avatar$/);
+    const bar = page.locator(".me-btn img");
+    await browserExpect(picture).toHaveAttribute("src", /\/avatar\?v=0$/);
+    await browserExpect(bar).toHaveAttribute("src", /\/avatar\?v=0$/);
     await browserExpect(page.getByRole("button", { name: "Use my Gravatar" })).toHaveCount(0);
-    // Each Shuffle is a new address, drawn at once.
+    // Each Shuffle is a new address, drawn at once, in the card and in the bar.
     await page.getByRole("button", { name: "Shuffle", exact: true }).click();
     await browserExpect(picture).toHaveAttribute("src", /\/avatar\?v=1$/);
+    await browserExpect(bar).toHaveAttribute("src", /\/avatar\?v=1$/);
     await browserExpect(page.locator(".set-card > [role=status]")).toHaveText("New portrait");
     await page.getByRole("button", { name: "Shuffle", exact: true }).click();
     await browserExpect(picture).toHaveAttribute("src", /\/avatar\?v=2$/);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: signed.id } })).pictureSeed).toBe(2);
+    // A rename reaches the bar too, without a reload.
+    await page.getByLabel("Display name").fill("Baraka M. Mollel");
+    await page.getByLabel("Display name").blur();
+    await browserExpect(page.locator(".me-btn")).toHaveAttribute("title", "Baraka M. Mollel");
     await browserExpect
       .poll(() => picture.evaluate((image) => (image as HTMLImageElement).naturalWidth))
       .toBeGreaterThan(0);

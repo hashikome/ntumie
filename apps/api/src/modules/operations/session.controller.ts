@@ -23,6 +23,7 @@ export class SessionController {
         id: true,
         name: true,
         username: true,
+        pictureSeed: true,
         email: true,
         emailVerified: true,
         teamMember: { select: { role: true } },
@@ -59,6 +60,7 @@ export class SessionController {
       email: user.email,
       name: user.name,
       username: user.username,
+      pictureSeed: user.pictureSeed,
       teamRole: (user.teamMember?.role as TeamRole | undefined) ?? null,
       plan: user.plan === "premium" ? "premium" : "free",
       newCollectionVisibility: wireToken(
