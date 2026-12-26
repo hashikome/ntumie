@@ -6041,17 +6041,29 @@ main .set-field .set-at input[readonly]:not([type="hidden"]) {
 body:has(main > .au) .bar {
   display: none;
 }
+/* Main fills what the footer leaves (body's grid), so the card's page fills main and the footer stays
+   on screen however many lines it wraps to. */
+/* The hidden bar leaves the body's grid: main keeps the row that stretches, the footer the last. */
+body:has(main > .au) > .pub-foot {
+  grid-row: 3;
+}
 main.shell:has(> .au) {
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   padding: 0;
 }
+/* A one-task page outside the app (sign-in, sign-up, an invitation, a page opened from an email):
+   buttons and fields are 44px tall at every width, with 8px corners, as auth's sign-in. */
 .au {
+  --ctl: 2.75rem;
   position: relative;
   display: grid;
   place-items: center;
   align-content: center;
   gap: 1rem;
-  min-height: calc(100dvh - 3rem);
+  flex: 1;
   padding: 3rem 1rem 9rem;
   overflow: hidden;
 }
@@ -6141,7 +6153,8 @@ main.shell:has(> .au) {
 }
 /* As specific as the product's input rule (main input:not(...)), so the card's sizes hold. */
 main .au :is(.au-in, .field input):not([type="hidden"]):not([type="checkbox"]):not([type="radio"]) {
-  min-height: 2.5rem;
+  min-height: var(--ctl);
+  border-radius: var(--radius-control);
   padding: 0.375rem 0.75rem;
   background: var(--sheet);
   font-size: var(--text-ui);
@@ -6159,7 +6172,7 @@ main .au :is(.au-in, .field input):not([type="hidden"]):not([type="checkbox"]):n
 }
 .au .btn.au-wide {
   width: 100%;
-  min-height: 2.5rem;
+  min-height: var(--ctl);
   margin-top: 0.5rem;
   border-radius: var(--radius-control);
   font-size: var(--text-ui);
@@ -6302,9 +6315,12 @@ main .au-code-in {
     transition: none;
   }
 }
+/* On a phone the footer wraps to two lines: the card's room above and below shrinks, so the longest
+   card (an invitation's names and password) and the footer fit a 390×844 screen without a scroll. */
 @media (max-width: 47.99rem) {
   .au {
-    padding-bottom: 6rem;
+    padding-top: 2rem;
+    padding-bottom: 4.5rem;
   }
 }
 

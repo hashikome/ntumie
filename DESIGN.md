@@ -254,7 +254,9 @@ fallback. Text is never under 14px except the 11px count badge.
 - **Single-task cards** (sign in, Start a collection, Start a hub): one centred card on the page, a
   back arrow and "Step n of m" on its top line, the faint wordmark below; one width through every step.
 - **Spacing** steps of 0.25rem: 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1, 1.25, 1.5, 1.75, 2, 2.5,
-  3, 4 and 6rem. Controls are 2.5rem tall (2rem small), 2.75rem on touch screens and under 48rem.
+  3, 4 and 6rem. Controls are 2.5rem tall (2rem small), 2.75rem on touch screens and under 48rem. On a
+  one-task page outside the app (`.au`: sign-in, sign-up, an invitation, a page opened from an email)
+  buttons and fields are 2.75rem at every width, with 0.5rem corners, as Hashikome's sign-in.
 - **Breakpoints:** 48rem is the main switch (phone below: side lists become tabs, dialogs become bottom
   sheets, the right column moves to a sheet); 64rem, 68.75rem (Help drops On this page) and 75rem (three
   columns). Page gutters: 1rem on a phone, 1.5rem on a tablet, 2.5rem on a desktop.

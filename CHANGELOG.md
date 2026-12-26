@@ -79,6 +79,10 @@ text):
   hold; held collections are rows that open, with Release under them), Reports (Search, Kind,
   Status) and the Audit log (labelled, with Clear filters; Custom's dates on a row of their own).
   The APIs take the search (`q`, Hubs' `state`) and say how many match.
+- Sign-up, sign-in and invitation cards: buttons and fields are 44px tall at every width, with 8px
+  corners, as Hashikome's sign-in.
+- Their footer (Privacy, Terms, Help, Send feedback) sits at the window's foot without a scroll at
+  1440×800 and 390×844; on a phone the card's room above and below shrinks to fit the invitation.
 - A step in Save a link (Choose a collection, Choose a section, Who can read it?) is the dialog's only
   title, with ← beside it and × at its end; "Save a link" comes back with the form.
 - An opened audit event's outcome is a coloured line with its icon ("✓ Succeeded", "✗ Denied"),

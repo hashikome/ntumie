@@ -20,6 +20,12 @@ describe("Manage across the hub: Access, Comments and the Audit log (e2e)", () =
   const person = async (name: string, hub = false): Promise<Person> => {
     const email = `${name}-${randomUUID()}@example.com`;
     const r = await (hub ? signInHubOwner : signIn)(server(), { email, name }, { plan: "premium" });
+    // A generated username is two words from a list ("garden" among them), so a search would match
+    // it by chance: each person gets one no search here reads.
+    await prisma.user.update({
+      where: { id: r.id },
+      data: { username: `u${randomUUID().replaceAll("-", "").slice(0, 16)}` },
+    });
     return { id: r.id, email, token: r.token as string };
   };
   const get = (who: Person, path: string) =>

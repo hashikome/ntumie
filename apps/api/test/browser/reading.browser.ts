@@ -123,6 +123,24 @@ async function setVisibility(id: string, visibility: Visibility, token = owner) 
     .expect(200);
   return saved.body.data as { id: string; visibility: Visibility; linkKey: string | null };
 }
+/** A one-task page's footer (Privacy, Terms, Help, Send feedback) sits at the window's foot, no scroll. */
+async function footerInView(page: Page) {
+  for (const size of [
+    { width: 1440, height: 800 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    const bottom = await page.evaluate(
+      () => document.querySelector(".pub-foot")?.getBoundingClientRect().bottom ?? Infinity,
+    );
+    // On screen, and at the window's foot rather than floating above an empty band.
+    expect({ ...size, atFoot: Math.round(bottom) === size.height }).toEqual({
+      ...size,
+      atFoot: true,
+    });
+  }
+}
+
 async function freshPage(js = true, timezoneId?: string) {
   const context = await browser.newContext({ javaScriptEnabled: js, timezoneId });
   const close = await diagnosticContext(context);
@@ -9484,6 +9502,19 @@ it("opens a person's row in place, one at a time; filters keep their widths; tab
   }
 }, 120000);
 
+it("keeps the footer on screen on the sign-in and sign-up cards", async () => {
+  const { page, close } = await freshPage();
+  try {
+    for (const path of ["/sign-in", "/sign-up", "/sign-up/code"]) {
+      await page.goto(origin + path);
+      await browserExpect(page.locator(".au h1")).toBeVisible();
+      await footerInView(page);
+    }
+  } finally {
+    await close();
+  }
+});
+
 it("lets a new address invited to a hub give its names, confirm a code, choose a password and land in the hub", async () => {
   await prisma.requestBudget.deleteMany();
   const owner = await hubPerson("Neema Joseph", true);
@@ -9504,6 +9535,21 @@ it("lets a new address invited to a hub give its names, confirm a code, choose a
     await browserExpect(page.locator(".au-lead")).toHaveText(
       `Neema Joseph invited ${invitee} to edit its collections.`,
     );
+    // A one-task page: its fields and buttons are 44px tall at every width, with 8px corners.
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const sizes = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>(".au input:not([type=hidden]), .au .au-wide")]
+          .filter((el) => el.offsetParent)
+          .map((el) => [
+            Math.round(el.getBoundingClientRect().height),
+            getComputedStyle(el).borderTopLeftRadius,
+          ]),
+      );
+      expect(sizes.length).toBeGreaterThan(1);
+      expect(sizes.every(([height, radius]) => height === 44 && radius === "8px")).toBe(true);
+    }
+    await footerInView(page);
     // Both names first.
     await page.getByLabel("First name", { exact: true }).fill("Wanjiru");
     await page.getByRole("button", { name: "Continue to Ntumie", exact: true }).click();
