@@ -140,6 +140,13 @@ export function SaveLinkPanel({
   const form = useRef<HTMLFormElement>(null);
   const focusAfter = useRef<string | null>(null);
   const caret = useRef<[number, number] | null>(null);
+  // A step is the whole panel: the frame is named by the step's heading while it is open, by
+  // "Save a link" (the frame's own) otherwise.
+  useEffect(() => {
+    const frame = form.current?.closest(".save-link-panel");
+    const named = { form: "save-link-title", aud: "sv-aud-h", dest: "sv-pick-h", sec: "sv-pick-h" };
+    frame?.setAttribute("aria-labelledby", named[step]);
+  }, [step]);
   useEffect(() => {
     if (!focusAfter.current) return;
     const target = form.current?.querySelector<HTMLElement>(focusAfter.current);
@@ -308,7 +315,7 @@ export function SaveLinkPanel({
     const current = kind === "dest" ? dest : sec;
     const heading = kind === "dest" ? "Choose a collection" : "Choose a section";
     return (
-      <section className="sv-pop sv-step" aria-label={heading}>
+      <div className="sv-pop sv-step">
         <div className="sv-audhead">
           <button
             className="btn quiet icon"
@@ -319,7 +326,7 @@ export function SaveLinkPanel({
           >
             <Icon name="back" />
           </button>
-          <h3>{heading}</h3>
+          <h3 id="sv-pick-h">{heading}</h3>
         </div>
         <div className="sv-box sv-find">
           <Icon name="search" />
@@ -373,7 +380,7 @@ export function SaveLinkPanel({
             </p>
           )}
         </div>
-      </section>
+      </div>
     );
   };
   const audienceStep = () => (

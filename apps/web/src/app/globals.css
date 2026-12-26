@@ -8123,6 +8123,11 @@ p.sv-pick {
 .sv-pop.sv-step {
   margin: 0;
   padding: 0;
+  border: 0;
+  background: none;
+}
+.sv-pop.sv-step .sv-audhead {
+  margin-bottom: 0.75rem;
 }
 .sv-find {
   margin-bottom: 0.375rem;
@@ -8304,6 +8309,40 @@ p.sv-pick {
     animation: none;
     background: color-mix(in oklch, var(--color-link) 10%, transparent);
   }
+}
+/* A step is the whole panel: its name, with Back beside it, is the only title, so "Save a link" steps
+   aside and the × stays at the step's end; it comes back with the form. */
+.save-link-panel:has(.sv-step, .sv-audstep) {
+  position: relative;
+}
+.save-link-panel:has(.sv-step, .sv-audstep) .save-link-heading {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  padding-top: 0.75rem;
+}
+/* On a phone the sheet's grab bar sits above the step's title. */
+@media (max-width: 40rem) {
+  .save-link-panel:has(.sv-step, .sv-audstep) .save-link-heading {
+    padding-top: 2.0625rem;
+  }
+}
+.save-link-panel:has(.sv-step, .sv-audstep) .save-link-heading :is(h1, h2) {
+  display: none;
+}
+.save-link-panel:has(.sv-step, .sv-audstep) .sv-form {
+  padding-top: 1.25rem;
+}
+.save-link-panel .sv-audhead {
+  padding-right: 2.5rem;
+}
+.save-link-panel .sv-audhead :is(h1, h2, h3) {
+  margin: 0;
+  font-weight: 650;
+  font-size: var(--text-section);
+  line-height: var(--text-section--line-height);
+  letter-spacing: -0.02em;
 }
 /* The panel's own space inside the Save a link frame (dialog, sheet or page), under its heading. */
 .save-link-panel .sv-form {

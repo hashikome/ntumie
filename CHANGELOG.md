@@ -79,6 +79,8 @@ text):
   hold; held collections are rows that open, with Release under them), Reports (Search, Kind,
   Status) and the Audit log (labelled, with Clear filters; Custom's dates on a row of their own).
   The APIs take the search (`q`, Hubs' `state`) and say how many match.
+- A step in Save a link (Choose a collection, Choose a section, Who can read it?) is the dialog's only
+  title, with ← beside it and × at its end; "Save a link" comes back with the form.
 - An opened audit event's outcome is a coloured line with its icon ("✓ Succeeded", "✗ Denied"),
   not a pill.
 - Manage › Collections is a table: Title (and Held), Visibility, Owner (who started it, from

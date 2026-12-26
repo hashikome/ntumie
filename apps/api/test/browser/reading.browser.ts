@@ -3954,7 +3954,7 @@ it("saves a link from the header into a section, and starts a collection in plac
     await browserExpect(page.locator("h1")).toHaveText("Backend building blocks");
     // The header's Save a link opens over the collection, which it preselects.
     await page.getByRole("banner").getByRole("link", { name: "Save a link", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Save a link" });
+    const dialog = page.locator("dialog.save-link-dialog");
     await browserExpect(dialog).toBeVisible();
     await page.waitForURL(new RegExp(`/capture\\?collection=${id}`));
     await browserExpect(page.locator("main h1")).toHaveText("Backend building blocks");
@@ -3986,10 +3986,15 @@ it("saves a link from the header into a section, and starts a collection in plac
     await dialog.getByLabel("Note", { exact: true }).fill("Read the index chapter.");
     // Escape in a step closes only the step; the dialog and what was typed stay.
     await dialog.locator("#sv-dest").click();
-    await browserExpect(dialog.getByRole("region", { name: "Choose a collection" })).toBeVisible();
+    await browserExpect(dialog.locator(".sv-step")).toBeVisible();
+    // A step is the whole dialog: its name is the only title, and names the dialog.
+    await browserExpect(dialog.getByRole("heading", { name: "Save a link" })).toBeHidden();
+    await browserExpect(dialog).toHaveAccessibleName("Choose a collection");
     await page.keyboard.press("Escape");
-    await browserExpect(dialog.getByRole("region", { name: "Choose a collection" })).toHaveCount(0);
+    await browserExpect(dialog.locator(".sv-step")).toHaveCount(0);
     await browserExpect(dialog).toBeVisible();
+    await browserExpect(dialog.getByRole("heading", { name: "Save a link" })).toBeVisible();
+    await browserExpect(dialog).toHaveAccessibleName("Save a link");
     // Another collection and back keeps the note and tags (the section starts again).
     await dialog.locator("#sv-dest").click();
     await dialog.getByRole("option", { name: "New collection", exact: true }).click();
@@ -4471,7 +4476,13 @@ it("saves a link through its collection, section and audience steps, with its er
                 const box = (selector: string) =>
                   document.querySelector(selector)?.getBoundingClientRect();
                 const panel = box("dialog.save-link-dialog");
-                const heading = box("#save-link-title");
+                // In a step the step's own row is the title: its Back icon starts half a step
+                // (0.5rem) out, so its glyph lines up with the fields.
+                const title = document.querySelector<HTMLElement>("#save-link-title");
+                const stepHead = box(".sv-audhead");
+                const heading = title?.offsetParent
+                  ? title.getBoundingClientRect()
+                  : stepHead && { left: stepHead.left + 8 };
                 const element = document.querySelector<HTMLElement>(".sv-form");
                 const rect = element?.getBoundingClientRect();
                 // The panel's own space is the form's padding: its content starts inside it.
@@ -4485,7 +4496,13 @@ it("saves a link through its collection, section and audience steps, with its er
                 ]
                   .find((el) => el.offsetParent)
                   ?.getBoundingClientRect();
+                // In a step, × sits on the step title's line.
+                const close = box(".save-link-close");
+                const stepTitle = box(".sv-audhead :is(h1, h2, h3)");
+                const middle = (r?: DOMRect) => (r ? r.top + r.height / 2 : 0);
+                const offset = stepTitle ? Math.round(middle(close) - middle(stepTitle)) : 0;
                 return {
+                  closeOnTitle: Math.abs(offset) <= 2 ? true : offset,
                   aligned: Math.abs((form?.left ?? 0) - (heading?.left ?? -99)) <= 1,
                   inset: (form?.left ?? 0) - (panel?.left ?? 0),
                   clear: !primary || (panel?.right ?? 0) - primary.right >= 16,
@@ -4494,6 +4511,7 @@ it("saves a link through its collection, section and audience steps, with its er
               expect({ state, width, ...edges, inset: edges.inset >= 16 }).toEqual({
                 state,
                 width,
+                closeOnTitle: true,
                 aligned: true,
                 inset: true,
                 clear: true,
@@ -4514,7 +4532,7 @@ it("saves a link through its collection, section and audience steps, with its er
           .getByRole("banner")
           .getByRole("link", { name: "Save a link", exact: true })
           .click();
-        const dialog = page.getByRole("dialog", { name: "Save a link" });
+        const dialog = page.locator("dialog.save-link-dialog");
         await browserExpect(dialog).toBeVisible();
         await dialog.getByLabel("Link", { exact: true }).fill("https://fixture-links.dev/pictured");
         await browserExpect(dialog.locator(".sv-preview b")).toHaveText("fixture-links.dev");
