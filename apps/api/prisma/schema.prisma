@@ -284,6 +284,10 @@ model Collection {
   visibility    String    @default("public") @db.VarChar(16)
   /// The first time it became Public; it reaches its hub's subscribers then, once.
   publishedAt   DateTime? @map("published_at") @db.Timestamptz(6)
+  /// The first time anyone but its hub's owner could read it (made public or link, shared, an
+  /// invitation sent, someone added to its hub); set by triggers, never cleared. Verify identity
+  /// counts only collections never read by anyone else.
+  sharedAt      DateTime? @map("shared_at") @db.Timestamptz(6)
   // The link key is derived from it with the server secret; Reset link replaces it.
   linkNonce     String?   @map("link_nonce") @db.VarChar(32)
   creatorUserId String?   @map("creator_user_id") @db.Uuid

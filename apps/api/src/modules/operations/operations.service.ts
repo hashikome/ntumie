@@ -484,7 +484,10 @@ export class OperationsService {
         const tx = authorityContext.getStore();
         if (!tx) throw new Error("Missing authority transaction");
         const reason = dto.reason.trim();
-        if (!reason || !(dto.joined?.trim() || dto.privateCollection?.trim() || dto.last?.trim()))
+        if (
+          !reason ||
+          !(dto.privateCollection?.trim() || dto.sharedWith?.trim() || dto.link?.trim())
+        )
           throw appError("bad_request");
         const [account] = await this.accounts({ id }, 1, { userId: req.user.userId, role });
         if (!account) throw appError("not_found");

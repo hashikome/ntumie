@@ -852,12 +852,16 @@ async function identityForm(request: Request, form: URLSearchParams): Promise<Re
   const targetId = form.get("targetId") ?? "";
   const answer = (name: string, max: number) => (form.get(name) ?? "").trim().slice(0, max);
   const body = {
-    joined: answer("joined", 100),
     privateCollection: answer("privateCollection", 200),
-    last: answer("last", 2048),
+    sharedWith: answer("sharedWith", 254),
+    link: answer("link", 2048),
     reason: answer("reason", maxReasonLength),
   } satisfies IdentityCheckRequest;
-  if (!isUuid(targetId) || !body.reason || !(body.joined || body.privateCollection || body.last))
+  if (
+    !isUuid(targetId) ||
+    !body.reason ||
+    !(body.privateCollection || body.sharedWith || body.link)
+  )
     return formReply({ ok: false, code: "bad_request", status: 400 });
   return formReply(
     await formPost<IdentityCheckResult>(

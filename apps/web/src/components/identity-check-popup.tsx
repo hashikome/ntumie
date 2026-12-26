@@ -13,7 +13,7 @@ import { BlockedPopup, ConfirmPopup, sayInPopup } from "./confirm-popup";
 import type { Confirmed } from "./confirm-step";
 
 const failures: Partial<Record<string, string>> = {
-  forbidden: "Only someone above them on the team can do that.",
+  forbidden: "Only the admin can check someone's answers.",
   too_many_requests: "No checks left for this account: try again later.",
   not_found: "That changed since you opened it. Reload the page.",
 };
@@ -69,15 +69,15 @@ export function IdentityCheckPopup({
     const form = event.currentTarget;
     const data = new FormData(form);
     const value = (name: string) => String(data.get(name) ?? "").trim();
-    if (!value("joined") && !value("privateCollection") && !value("last"))
+    if (!value("privateCollection") && !value("sharedWith") && !value("link"))
       return sayInPopup(form, "Type at least one answer.");
     if (!value("reason"))
       return sayInPopup(form, "Write the reason: it's kept with the check in the Audit log.");
     const body = new URLSearchParams({
       ...fields,
-      joined: value("joined"),
       privateCollection: value("privateCollection"),
-      last: value("last"),
+      sharedWith: value("sharedWith"),
+      link: value("link"),
       reason: value("reason"),
     });
     const result = await confirmed(() => submitForm<IdentityCheckResult>("/forms/identity", body));
@@ -104,8 +104,8 @@ export function IdentityCheckPopup({
       text={
         <>
           Type what they wrote to support, from this account's address. You'll see only how many
-          matched, never the account's records. Two must match; if they have no private collection,
-          the other two must.
+          matched, never the account's records. Two must match, and one of them must be the
+          collection's title.
           {account.state === "suspended" && (
             <>
               <br />
@@ -125,25 +125,22 @@ export function IdentityCheckPopup({
       }
       verb="Check the answers"
       fields={fields}
-      focus="input[name=joined]"
+      focus="input[name=privateCollection]"
       onSubmit={submit}
     >
       <label className="act-field">
-        <span>
-          When they joined <small>(month and year)</small>
-        </span>
-        <input name="joined" autoComplete="off" maxLength={100} />
-      </label>
-      <label className="act-field">
-        <span>The name of one private collection</span>
+        <span>The title of one of their private collections</span>
         <input name="privateCollection" autoComplete="off" maxLength={200} />
       </label>
       <label className="act-field">
+        <span>An email address they shared a collection with or invited</span>
+        <input name="sharedWith" type="email" autoComplete="off" maxLength={254} />
+      </label>
+      <label className="act-field">
         <span>
-          The email of who they last shared with, or the address of the last link they saved
-          privately
+          A link they saved in the last 30 days <small>(the site is enough)</small>
         </span>
-        <input name="last" autoComplete="off" maxLength={2048} />
+        <input name="link" autoComplete="off" maxLength={2048} />
       </label>
       <label className="act-field">
         <span>

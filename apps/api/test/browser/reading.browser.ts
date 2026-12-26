@@ -2559,13 +2559,17 @@ describe("management: production browser journey", () => {
 
 it("verifies someone's identity in Accounts, telling only how many matched", async () => {
   await prisma.requestBudget.deleteMany();
-  const op = await operatorFixture(`verify-${crypto.randomUUID().slice(0, 8)}`);
-  const person = await signIn(app.getHttpServer(), {
-    email: `verify-person-${crypto.randomUUID()}@example.com`,
-    name: "Verify Person",
+  // The admin only: the one who resets a sign-in in auth's console.
+  const op = await operatorFixture(`verify-${crypto.randomUUID().slice(0, 8)}`, { role: "admin" });
+  const person = await signInHubOwner(
+    app.getHttpServer(),
+    { email: `verify-person-${crypto.randomUUID()}@example.com`, name: "Verify Person" },
+    { plan: "premium" },
+  );
+  const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: person.id } });
+  await prisma.collection.create({
+    data: { hubId: hub.id, title: "Bean diary", visibility: "private", creatorUserId: person.id },
   });
-  const joined = (await prisma.user.findUniqueOrThrow({ where: { id: person.id } })).createdAt;
-  const month = `${joined.toLocaleString("en", { month: "long", timeZone: "UTC" })} ${joined.getUTCFullYear()}`;
   const { page, close } = await freshPage();
   try {
     await browserSignIn(page, op.email, `/manage/accounts/${person.id}`);
@@ -2575,8 +2579,9 @@ it("verifies someone's identity in Accounts, telling only how many matched", asy
       .click();
     const dialog = page.getByRole("dialog");
     await browserExpect(dialog).toContainText("Is this");
-    await dialog.getByLabel(/When they joined/).fill(month);
-    await dialog.getByLabel(/last shared with/).fill("someone else");
+    await dialog.getByLabel(/private collections/).fill("bean diary");
+    await dialog.getByLabel(/shared a collection with/).fill("someone@else.example");
+    await dialog.getByLabel(/saved in the last 30 days/).fill("nowhere.example");
     await dialog.getByLabel(/Reason/).fill("Lost their authenticator; wrote from their address");
     await dialog.getByRole("button", { name: "Check the answers", exact: true }).click();
     await browserExpect(
@@ -2591,7 +2596,7 @@ it("verifies someone's identity in Accounts, telling only how many matched", asy
     where: { action: "account.verify_identity", targetUserId: person.id },
   });
   expect(audited.map((a) => a.afterState)).toEqual(["1"]);
-  expect(JSON.stringify(audited)).not.toContain("someone else");
+  expect(JSON.stringify(audited)).not.toContain("someone@else");
   await prisma.teamMember.deleteMany({ where: { userId: op.id } });
 }, 60000);
 

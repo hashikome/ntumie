@@ -79,6 +79,8 @@ text):
   hold; held collections are rows that open, with Release under them), Reports (Search, Kind,
   Status) and the Audit log (labelled, with Clear filters; Custom's dates on a row of their own).
   The APIs take the search (`q`, Hubs' `state`) and say how many match.
+- An opened audit event's outcome is a coloured line with its icon ("✓ Succeeded", "✗ Denied"),
+  not a pill.
 - Manage › Collections is a table: Title (and Held), Visibility, Owner (who started it, from
   `madeBy` on each row), Updated, Size and Saves under column headings; the whole row opens the
   collection, so the Access column is gone (the collection's toolbar has Manage access). On a phone
@@ -239,8 +241,13 @@ text):
     and one row of actions with free-text reasons: Sign out, Verify identity, Suspend or Lift the
     suspension, Deactivate or Reactivate (the admin). The account detail page, the reason catalog
     and the admin's immediate Delete account are gone. A blocked action opens a popup that says why.
-  - Verify identity: support types three non-public answers and learns only how many matched (two
-    needed; 3 checks an account a day, 5 a week; audited with the count and reason).
+  - Verify identity, the admin only: three answers the person recorded themselves (the title of a
+    private collection only they can read, an address they shared a collection with or invited, a
+    link they saved in the last 30 days in such a collection, where the site is enough; the title must
+    be one of the two matches; a collection anyone else has ever read never counts, kept as
+    `collections.shared_at` by database triggers); the admin learns only how many matched
+    (two needed; 3 checks an account a day, 5 a week; audited with the count and reason, never the
+    answers). When they joined is no longer asked.
   - Leave Ntumie and Deactivate wait 30 days: the person can sign in and cancel Leave, the admin
     reactivates. Then the API's maintenance deletes the account, queues it at the sign-in service
     (`pending_removals`) and retries `people/remove` until it answers; a sign-in with a queued

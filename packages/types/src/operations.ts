@@ -138,11 +138,15 @@ export interface IdentityCheckState {
   /** The week's limit (5) binds, not the day's (3). */
   weekly: boolean;
 }
-/** Verify identity's three answers, as the person wrote them to support, with the reason. */
+/**
+ * Verify identity's three answers, as the person wrote them to support, with the reason: the title
+ * of one of their private collections, an address they shared a collection with or invited, and a
+ * link they saved in the last 30 days (its site is enough).
+ */
 export interface IdentityCheckRequest {
-  joined?: string;
   privateCollection?: string;
-  last?: string;
+  sharedWith?: string;
+  link?: string;
   reason: string;
 }
 /** Verify identity's checks an account allows a day and a week, and the answers that must match. */

@@ -146,19 +146,38 @@ checks it's them with Verify identity, and the admin deactivates the account.
 ## Verify identity
 
 Someone who lost their way in writes to support from the account's address with three answers.
-A manager or the admin types them in Accounts (`POST /operations/accounts/:id/identity`,
+The admin, and only the admin, types them in Accounts (`POST /operations/accounts/:id/identity`,
 `identity-check.ts`, `identity-check-popup.tsx`) and learns only how many matched, never the
-account's records or which answer was wrong. It runs for active or suspended accounts below the
-reader's rank, never their own.
+account's records or which answer was wrong. The admin is the one who resets a sign-in in the
+sign-in service's console, so no one else probes an account's records through the count. It runs
+for active or suspended accounts, never the admin's own; the API refuses anyone else (403) and
+offers no check to them (`identity: null`).
 
-- The three answers, none of them public (no name, username or site): **when they joined** (month
-  and year, read in UTC; "December 2026", "dec 2026" and "12/2026" all work); **the name of one
-  private collection** in a hub they own; **the email of who they last shared with** (the newest
-  share on a collection in a hub they own, or the newest collection invitation they sent) **or the
-  whole address of the last link they saved in a private collection** (its scheme, a leading
-  `www.` and a final slash aside).
-- Only whole values match, after trimming and case-folding; a fragment matches nothing.
-- **Two of three** say it is the person; with no private collection, the other two must match. The
+- The three answers are things the person recorded themselves and can read off their own
+  collections; none is public or shown to the team:
+  - **the title of one of their private collections** that only they can read;
+  - **an email address they shared a collection with or invited**: any share on a collection in a
+    hub they own, or any collection or hub invitation they sent, or anyone who joined a hub on their
+    invitation;
+  - **a link they saved in the last 30 days** in a collection only they can read, where **the site
+    is enough**: the host, without a scheme or a leading `www.` ("rhs.org.uk" matches
+    `https://www.rhs.org.uk/advice`).
+- A collection only they can read is private and has never been read by anyone else: never made
+  public or link, shared, invited to, or in a hub with managers or editors (`collections.shared_at`,
+  set by database triggers on each of those and never cleared). Anyone who has read a collection,
+  now or before, knows its title, its links and their own address, so counting it would hand one
+  collaborator every answer. Collections made before `shared_at` existed count as shared: who read
+  them was not recorded.
+- A title Ntumie gave ("Saved links, 7 Oct", for a collection made by saving a link) never counts:
+  anyone can guess it.
+- When they joined is not asked: it is Ntumie's own record, shown to the team, and nothing the
+  person would know.
+- Only whole values match, after trimming and case-folding; a fragment of a title or an address
+  matches nothing, and a link's site must be the whole host.
+- **Two of three** say it is the person, and **one of them must be the title**: it is the answer no
+  one else holds. Without it, the address and the site (each guessable by someone who knows the
+  person) count once at most, so someone with no collection only they can read can't be verified
+  this way. The
   popup shows the last check's count and the checks left.
 - **3 checks an account a day and 5 a week** (rolling 24 hours and 7 days, counted from the audit),
   one at a time under the person's row lock; with none left, Verify identity opens a popup that says
@@ -166,7 +185,7 @@ reader's rank, never their own.
 - Each check needs a reason and is audited (`account.verify_identity`) with the count and the reason,
   never the answers.
 
-A match lets support reset the person's sign-in in the sign-in service's console.
+A match lets the admin reset the person's sign-in in the sign-in service's console.
 
 ## Holds
 

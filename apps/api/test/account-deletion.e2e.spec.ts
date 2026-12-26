@@ -160,19 +160,19 @@ describe("account deletion and Verify identity (HTTP)", () => {
     );
   });
 
-  it("checks a person's three answers, telling only how many matched, 3 a day and 5 a week", async () => {
+  it("checks a person's three answers, the admin only, telling only how many matched, 3 a day and 5 a week", async () => {
     const support = await signIn(
       server(),
       { email: address("support"), name: "Halima" },
       { authenticator: true },
     );
-    await joinTeam(prisma, support.id, "manager");
-    const moderator = await signIn(
+    await joinTeam(prisma, support.id, "admin");
+    const manager = await signIn(
       server(),
-      { email: address("mod"), name: "Omari" },
+      { email: address("manager"), name: "Omari" },
       { authenticator: true },
     );
-    await joinTeam(prisma, moderator.id, "moderator");
+    await joinTeam(prisma, manager.id, "manager");
     const person = await signInHubOwner(
       server(),
       { email: address("person"), name: "Neema Ally" },
@@ -196,8 +196,47 @@ describe("account deletion and Verify identity (HTTP)", () => {
         addedByUserId: person.id,
       },
     });
-    const joined = (await prisma.user.findUniqueOrThrow({ where: { id: person.id } })).createdAt;
-    const month = joined.toLocaleString("en", { month: "long", timeZone: "UTC" });
+    // A link saved long ago doesn't count, nor one in a public collection.
+    await prisma.resource.create({
+      data: {
+        collectionId: ledger.id,
+        kind: "external_link",
+        url: "https://old.example/notes",
+        position: 2,
+        addedByUserId: person.id,
+        createdAt: new Date(Date.now() - 40 * 86_400_000),
+      },
+    });
+    // A collection someone else can read counts for nothing: that reader knows its title, its links
+    // and their own address.
+    const club = await prisma.collection.create({
+      data: {
+        hubId: hub.id,
+        title: "Garden club notes",
+        visibility: "private",
+        creatorUserId: person.id,
+      },
+    });
+    await prisma.resource.create({
+      data: {
+        collectionId: club.id,
+        kind: "external_link",
+        url: "https://club.example/meetings",
+        position: 1,
+        addedByUserId: person.id,
+      },
+    });
+    const friend = address("friend");
+    await prisma.collectionInvitation.create({
+      data: {
+        collectionId: club.id,
+        email: friend.toLowerCase(),
+        role: "viewer",
+        invitedById: person.id,
+        tokenHash: randomUUID().replaceAll("-", ""),
+        expiresAt: new Date(Date.now() + 86_400_000),
+      },
+    });
     const check = (who: { token: string }, body: object) =>
       request(server())
         .post(`/api/v1/operations/accounts/${person.id}/identity`)
@@ -205,23 +244,31 @@ describe("account deletion and Verify identity (HTTP)", () => {
         .set("Origin", origin)
         .send({ reason: "Lost their authenticator; wrote from the account's address", ...body });
 
-    // A moderator can't; at least one answer is needed.
-    await check(moderator, { joined: `${month} ${joined.getUTCFullYear()}` }).expect(403);
+    // A manager can't (the admin only); at least one answer is needed.
+    await check(manager, { privateCollection: "Seed bank ledger" }).expect(403);
     await check(support, {}).expect(400);
+    // The manager isn't offered it either.
+    const seen = (
+      await request(server())
+        .get(`/api/v1/operations/accounts/${person.id}`)
+        .set(withSession(manager.token))
+        .expect(200)
+    ).body.data as OperatorAccountDetail;
+    expect(seen.identity).toBeNull();
 
     const first = (
       await check(support, {
-        joined: `${month} ${joined.getUTCFullYear()}`,
         privateCollection: "seed bank ledger",
-        last: "seedsavers.example/heirloom-beans/",
+        sharedWith: ` ${friend.toUpperCase()} `,
+        link: "seedsavers.example",
       }).expect(201)
     ).body.data as IdentityCheckResult;
     expect(first).toEqual({ matched: 3, needed: 2, left: 2 });
     const wrong = (
       await check(support, {
-        joined: "March 1999",
         privateCollection: "Recipes",
-        last: "nobody",
+        sharedWith: "nobody@example.com",
+        link: "old.example",
       }).expect(201)
     ).body.data as IdentityCheckResult;
     expect(wrong).toEqual({ matched: 0, needed: 2, left: 1 });
@@ -236,8 +283,8 @@ describe("account deletion and Verify identity (HTTP)", () => {
     ).body.data as OperatorAccountDetail;
     expect(detail.identity).toMatchObject({ last: { matched: 0 }, left: 1, weekly: false });
 
-    // Only whole answers match: a part of the title never does, nor the link's site alone, nor
-    // anything public (a link in a public collection).
+    // Only whole answers match: a part of the title or the address never does, nor anything
+    // public (a link in a public collection).
     const open = await prisma.collection.create({
       data: { hubId: hub.id, title: "Open list", visibility: "public", creatorUserId: person.id },
     });
@@ -251,9 +298,11 @@ describe("account deletion and Verify identity (HTTP)", () => {
       },
     });
     const partial = (
-      await check(support, { privateCollection: "ledger", last: "public.example/beans" }).expect(
-        201,
-      )
+      await check(support, {
+        privateCollection: "ledger",
+        sharedWith: friend.split("@")[1],
+        link: "public.example",
+      }).expect(201)
     ).body.data as IdentityCheckResult;
     expect(partial.matched).toBe(0);
     await check(support, { privateCollection: "Seed bank ledger" }).expect(429);
@@ -277,8 +326,93 @@ describe("account deletion and Verify identity (HTTP)", () => {
         .expect(200)
     ).body.data as OperatorAccountDetail;
     expect(week.identity).toMatchObject({ left: 2, weekly: true });
-    await check(support, { last: "seedsavers.example" }).expect(201);
-    await check(support, { last: "seedsavers.example" }).expect(201);
-    await check(support, { last: "seedsavers.example" }).expect(429);
+    // Everything the invited friend knows (the shared collection's title, its link, their own
+    // address) is one match, not enough.
+    const collaborator = (
+      await check(support, {
+        privateCollection: "Garden club notes",
+        sharedWith: friend,
+        link: "club.example",
+      }).expect(201)
+    ).body.data as IdentityCheckResult;
+    expect(collaborator.matched).toBe(1);
+    // An address and a site without the title count once: both are guessable by someone who knows
+    // the person; the title is the answer no one else holds.
+    const guessable = (
+      await check(support, { sharedWith: friend, link: "https://seedsavers.example/" }).expect(201)
+    ).body.data as IdentityCheckResult;
+    expect(guessable.matched).toBe(1);
+    await check(support, { link: "seedsavers.example" }).expect(429);
+  });
+
+  it("counts no collection anyone else has read, even once", async () => {
+    const support = await signIn(
+      server(),
+      { email: address("support2"), name: "Halima" },
+      { authenticator: true },
+    );
+    await joinTeam(prisma, support.id, "admin");
+    const person = await signInHubOwner(
+      server(),
+      { email: address("owner2"), name: "Asha Mrema" },
+      { plan: "premium" },
+    );
+    const reader = await signIn(server(), { email: address("reader2"), name: "Zuberi" });
+    const hub = await prisma.hub.findFirstOrThrow({ where: { ownerUserId: person.id } });
+    const collect = async (title: string, url: string) => {
+      const c = await prisma.collection.create({
+        data: { hubId: hub.id, title, visibility: "private", creatorUserId: person.id },
+      });
+      await prisma.resource.create({
+        data: {
+          collectionId: c.id,
+          kind: "external_link",
+          url,
+          position: 1,
+          addedByUserId: person.id,
+        },
+      });
+      return c;
+    };
+    // Shared once and taken back: its reader still knows the title and the link.
+    const diary = await collect("Rain diary", "https://rain.example/log");
+    await prisma.collectionShare.create({
+      data: { collectionId: diary.id, userId: reader.id, role: "viewer" },
+    });
+    await prisma.collectionShare.deleteMany({ where: { collectionId: diary.id } });
+    expect(
+      (await prisma.collection.findUniqueOrThrow({ where: { id: diary.id } })).sharedAt,
+    ).not.toBeNull();
+    // Never read by anyone else.
+    const notebook = await collect("Seed notebook", "https://notebook.example/2026");
+    expect(
+      (await prisma.collection.findUniqueOrThrow({ where: { id: notebook.id } })).sharedAt,
+    ).toBeNull();
+    const check = (body: object) =>
+      request(server())
+        .post(`/api/v1/operations/accounts/${person.id}/identity`)
+        .set(withSession(support.token))
+        .set("Origin", origin)
+        .send({ reason: "Lost their authenticator; wrote from the account's address", ...body });
+    const past = (
+      await check({ privateCollection: "Rain diary", link: "rain.example" }).expect(201)
+    ).body.data as IdentityCheckResult;
+    expect(past.matched).toBe(0);
+    const own = (
+      await check({ privateCollection: "Seed notebook", link: "notebook.example" }).expect(201)
+    ).body.data as IdentityCheckResult;
+    expect(own.matched).toBe(2);
+    // A title Ntumie gave (a collection made by saving a link) is anyone's guess: it never counts.
+    const given = await collect("Saved links, 26 Dec", "https://given.example/");
+    const guessed = (
+      await check({ privateCollection: given.title, link: "given.example" }).expect(201)
+    ).body.data as IdentityCheckResult;
+    expect(guessed.matched).toBe(1);
+    // Someone added to the hub reads all of it: from then on nothing in it counts.
+    const editor = await signIn(server(), { email: address("editor2"), name: "Imani" });
+    await prisma.hubMember.create({ data: { hubId: hub.id, userId: editor.id, role: "editor" } });
+    expect(
+      (await prisma.collection.findUniqueOrThrow({ where: { id: notebook.id } })).sharedAt,
+    ).not.toBeNull();
   });
 });

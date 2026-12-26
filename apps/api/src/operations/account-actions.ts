@@ -21,16 +21,17 @@ export function mayActOn(
 }
 
 /**
- * Verify identity: managers and the admin, below their own role and never on themselves, for an
- * account that can still sign in or is suspended (someone leaving or deactivated has nothing to get
- * back into).
+ * Verify identity: the admin only, never on themselves, for an account that can still sign in or is
+ * suspended (someone leaving or deactivated has nothing to get back into). The one who checks is the
+ * one who resets a sign-in in auth's console, and a manager never probes an account's records
+ * through the count.
  */
 export function mayVerifyIdentity(
   actor: Actor,
   account: Pick<OperatorAccount, "id" | "teamRole" | "state">,
 ): boolean {
   return (
-    holds(actor.role, "accounts") &&
+    holds(actor.role, "admin") &&
     account.id !== actor.userId &&
     outranks(actor.role, account.teamRole) &&
     (account.state === "active" || account.state === "suspended")

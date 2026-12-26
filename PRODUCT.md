@@ -687,8 +687,10 @@ Built (slice 5). Contract: `docs/design-docs/service-operations.md`; decision AD
 - **Accounts**: one row of actions (Sign out, Verify identity, Suspend or Lift the suspension, and
   the admin's Deactivate or Reactivate). Suspension blocks sign-in and hides the person's hubs.
   Deactivate, like the person's own Leave Ntumie, deletes the account after 30 days unless
-  reversed. **Verify identity** checks three non-public answers and tells support only how many
-  matched (two needed; 3 checks a day, 5 a week).
+  reversed. **Verify identity** (the admin only) checks three answers the person recorded
+  themselves (a private collection's title, an address they shared with or invited, a link saved in
+  the last 30 days, its site enough) and tells only how many matched (two needed, one of them
+  the title; 3 checks a day, 5 a week).
 - Every action carries a free-text reason and is audited; sensitive actions need a sign-in within
   five minutes. Owners see the team's actions on what is theirs as "The Ntumie team". The team
   never sees private content, impersonates anyone or edits credentials.

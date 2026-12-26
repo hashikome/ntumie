@@ -26,9 +26,9 @@ export class OperationDto implements OperationCommand {
 }
 /** Verify identity: the answers support has (at least one; an unanswered one counts as wrong), and the reason. */
 export class IdentityCheckDto implements IdentityCheckRequest {
-  @IsOptional() @IsString() @MaxLength(100) joined?: string;
   @IsOptional() @IsString() @MaxLength(200) privateCollection?: string;
-  @IsOptional() @IsString() @MaxLength(2048) last?: string;
+  @IsOptional() @IsString() @MaxLength(254) sharedWith?: string;
+  @IsOptional() @IsString() @MaxLength(2048) link?: string;
   @IsString() @MinLength(1) @MaxLength(maxReasonLength) reason!: string;
 }
 // Accounts are found the way people know them: a name, username, email, hub handle or ID.
